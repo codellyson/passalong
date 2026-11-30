@@ -75,6 +75,14 @@ Tools: `take`, `progress`, `hand_in`, `pass` and `ask` for working any piece of 
 
 The same server is hosted at `https://passalong.dev/v1/mcp` for assistants that add remote MCP servers. A screenshot reaches it differently by assistant — ChatGPT passes the file, Claude sends it from its code sandbox to a one-time upload link (`add_file` mints it, with `passalong.dev` allowed in its network settings), and a local server reads a path. [passalong.dev/connect](https://passalong.dev/connect#screenshots) has the steps.
 
+## Guides
+
+- [Claude Code task management](https://passalong.dev/learn/claude-code-task-management): a board your agents work from
+- [Running several Claude Code agents in parallel](https://passalong.dev/learn/run-multiple-ai-coding-agents)
+- [Claude Code handoff and the HANDOFF.md pattern](https://passalong.dev/learn/handoff-md)
+- [Handing work to AI coding agents](https://passalong.dev/learn/ai-agent-handoff)
+- Setting up [Claude Code](https://passalong.dev/learn/setup-claude-code), [Codex](https://passalong.dev/learn/setup-codex), [ChatGPT](https://passalong.dev/learn/setup-chatgpt) or [Claude](https://passalong.dev/learn/setup-claude)
+
 ## Principles
 
 - **No lock-in.** Work is markdown. `passalong export` dumps everything.

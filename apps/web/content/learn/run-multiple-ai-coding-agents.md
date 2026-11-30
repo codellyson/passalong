@@ -1,11 +1,11 @@
 ---
-title: Running several AI coding agents at once
+title: Running several Claude Code agents in parallel
 date: 2026-10-03
-description: How to run several AI coding agents without collisions: separate workspaces, one job per agent, work split so it doesn't overlap, proof on every hand-in.
+description: How to run multiple Claude Code agents in parallel without collisions: a worktree each, one job per agent, work split so it does not overlap, and evidence on every hand-in.
 draft: false
 ---
 
-One coding agent at a time is easy to manage: you watch it, answer its questions, review what it
+One Claude Code session at a time is easy to manage: you watch it, answer its questions, review what it
 did. The moment you start a second one, in another terminal or another worktree, a new set of
 problems appears. They edit the same file. They both pick up the same bug. One finishes while you
 are reading the other's output, and its work sits unreviewed for a day.

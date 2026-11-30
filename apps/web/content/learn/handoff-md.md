@@ -1,7 +1,7 @@
 ---
-title: The HANDOFF.md pattern, and when it stops working
+title: Claude Code handoff: the HANDOFF.md pattern, and when it stops working
 date: 2026-10-03
-description: How to keep an AI coding agent from starting cold every session with a HANDOFF.md file, a template to copy, and the four ways it breaks as the work grows.
+description: How to hand off from one Claude Code session to a new one with a HANDOFF.md file, a template to copy, and the four ways it breaks as the work grows.
 draft: false
 ---
 
