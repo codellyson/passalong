@@ -142,6 +142,10 @@ const TOC = [
           </li>
         </ul>
         <p>Ignored events still get a 200, because Sentry turns off a webhook that keeps failing.</p>
+        <p>
+          How Claude Code takes these and hands them back:
+          <a href="/learn/claude-code-sentry">Claude Code and Sentry</a>.
+        </p>
       </section>
 
       <section id="posthog">
