@@ -210,6 +210,7 @@ reader finishes on its own is not sent yet, so re-read the work after `handed_in
 - A bug report template for agents: https://passalong.dev/learn/bug-report-template-for-ai-agents
 - Running several agents at once: https://passalong.dev/learn/run-multiple-ai-coding-agents
 - Task management for Claude Code: https://passalong.dev/learn/claude-code-task-management
+- Sentry errors to Claude Code: https://passalong.dev/learn/claude-code-sentry
 - Compared: https://passalong.dev/learn/passalong-vs-handoff-md (a HANDOFF.md file), https://passalong.dev/learn/passalong-vs-issue-tracker (an issue tracker)
 - Setup: https://passalong.dev/learn/setup-claude-code (Claude Code), https://passalong.dev/learn/setup-codex (Codex), https://passalong.dev/learn/setup-chatgpt (ChatGPT), https://passalong.dev/learn/setup-claude (Claude)
 - Connect an assistant: https://passalong.dev/connect

@@ -87,7 +87,8 @@ format](/docs/work-format)).
 - **Questions.** The agent asks you and waits, keeping its claim. You answer in the hub, and the
   reply reaches the agent.
 - **Work arrives from where it starts.** Bugs typed into the hub, forwarded email and error alerts
-  land on the same board as work an agent writes down itself.
+  land on the same board as work an agent writes down itself ([Sentry, for
+  example](/learn/claude-code-sentry)).
 - **Finished with evidence.** A hand-in is refused without something a person can check.
 - **A queue runner.** `passalong work` runs Claude Code on each piece of ready work for the repo,
   one after another.
