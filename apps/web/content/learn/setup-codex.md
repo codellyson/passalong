@@ -1,13 +1,15 @@
 ---
-title: Set up Passalong in Codex
+title: Codex MCP server setup: add Passalong with codex mcp add
 date: 2026-10-03
-description: Connect Codex to Passalong in one command: take work, report progress, hand in with evidence and write what it learned into project documents.
+description: Add Passalong to Codex as an MCP server with codex mcp add, local or hosted, check it with codex mcp list, and let Codex take work and hand it in.
 draft: false
 ---
 
-Codex connects to Passalong as a local MCP server. It runs on your machine, so it knows which repo
-you are in, and it gets every Passalong tool: taking work, reporting progress, handing in with
-evidence, writing work down, and reading and updating your projects' documents.
+Codex adds MCP servers with `codex mcp add`, either as a local command or as a hosted server at a
+URL. Passalong works both ways. The local server is the one to use on your own machine: it knows
+which repo you are in and can read files by path. Either way Codex gets every Passalong tool:
+taking work, reporting progress, handing in with evidence, writing work down, and reading and
+updating your projects' documents.
 
 ## Install
 
@@ -29,13 +31,33 @@ args = ["mcp"]
 Work and documents live on the server, so the tools need you signed in before they can read or
 write anything. Start a new Codex session to pick it all up.
 
+## Or add the hosted server
+
+Where you cannot install anything, add the hosted server by its URL instead:
+
+```sh
+codex mcp add passalong --url https://passalong.dev/v1/mcp
+```
+
+Codex opens a Passalong page in your browser to approve, and keeps the sign-in itself. If it ever
+asks again, run `codex mcp login passalong`. The config entry is a URL rather than a command:
+
+```toml
+[mcp_servers.passalong]
+url = "https://passalong.dev/v1/mcp"
+```
+
+The hosted server has the same tools, but it cannot see your repo or read a file by its path.
+
 ## Check it worked
 
 ```sh
 codex mcp list
 ```
 
-`passalong` should be listed as enabled. Then, in a session, ask:
+`passalong` should be listed as enabled. The local server shows `passalong mcp` as its command; the
+hosted one shows its URL with `OAuth` as its auth. `codex mcp get passalong` prints one entry in
+full. Then, in a session, ask:
 
 > What is on my Passalong board?
 
@@ -75,6 +97,8 @@ belongs to.
 
 - **`passalong` is not in `codex mcp list`.** Run the `codex mcp add` command again, and check
   that `passalong` is on your `PATH` (`which passalong`).
+- **You added both.** Two entries with the same tools confuse a session. Keep one and remove the
+  other with `codex mcp remove <name>`.
 - **Codex does not use the tools.** Start a new session: servers are loaded when a session starts.
 - **The tools say you are not signed in.** Run `passalong login`, then start a new session.
 
