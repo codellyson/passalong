@@ -64,7 +64,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/learn/claude-code-task-management", draft: false, updated: "2026-11-30" },
   { path: "/learn/claude-code-sentry", draft: false, updated: "2026-11-30" },
   { path: "/learn/setup-claude-code", draft: false, updated: "2026-11-30" },
-  { path: "/learn/setup-codex", draft: false, updated: "2026-10-30" },
+  { path: "/learn/setup-codex", draft: false, updated: "2026-11-30" },
   { path: "/learn/setup-chatgpt", draft: false, updated: "2026-10-30" },
   { path: "/learn/setup-claude", draft: false, updated: "2026-10-30" },
   { path: "/learn/passalong-vs-handoff-md", draft: false, updated: "2026-10-30" },
