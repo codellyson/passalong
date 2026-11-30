@@ -259,7 +259,7 @@ const ending = computed(() => {
       name: `${t.name}'s Team plan`,
       end: endOf(t),
       given: endOf(t) === t.plan_until,
-      to: "/hub/settings/teams",
+      to: "/hub/settings/plan",
       after: `${t.name} can't take new work`,
     }));
   return [...mine, ...teams];

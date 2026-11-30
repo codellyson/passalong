@@ -2768,6 +2768,7 @@ app.get("/v1/teams/:slug", async (c) => {
     seats: team.seats,
     subscribed: !!team.subscription_id,
     plan_ends: team.plan_ends || "",
+    plan_until: team.plan_until || "",
     members_count: members.length,
   });
 });
