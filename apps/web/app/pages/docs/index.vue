@@ -124,6 +124,11 @@ const GUIDES = [
     href: "/learn/ai-agent-handoff",
   },
   {
+    h: "Task management for Claude Code",
+    p: "One board your agents work from: work claimed before it starts, progress you can read, evidence when it is done.",
+    href: "/learn/claude-code-task-management",
+  },
+  {
     h: "Running several agents",
     p: "A workspace each, one held piece of work per agent, and a board you can keep up with.",
     href: "/learn/run-multiple-ai-coding-agents",
@@ -333,7 +338,7 @@ const GUIDES = [
 }
 .guides {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--s-3);
   margin-bottom: var(--s-8);
 }

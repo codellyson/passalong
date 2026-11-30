@@ -78,6 +78,9 @@ passalong work --agent ./agent.sh
 
 Work that needs a command you did not allow ends up blocked, and the agent says so on the board.
 
+How to run Claude Code from a shared board, with more than one session at a time, is in
+[Claude Code task management](/learn/claude-code-task-management).
+
 ## Screenshots
 
 Give the agent the image's file path. It adds the picture with `add_file` to the work or the
