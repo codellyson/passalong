@@ -157,6 +157,8 @@ export interface TeamDetail extends Team {
   subscribed?: boolean;
   /** Set when the team's plan was cancelled: when it stops. It is paid until then. */
   plan_ends?: string;
+  /** Set when the team's plan was given: when it stops. */
+  plan_until?: string;
   members_count?: number;
   /** How many channels are connected. Never their URLs — those are credentials for rooms. */
   channels?: number;
