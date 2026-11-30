@@ -157,6 +157,7 @@ const summary = computed(() => {
 });
 
 const myTeams = computed(() => me.value?.teams ?? []);
+const ownedTeams = computed(() => myTeams.value.filter((t) => t.role === "owner"));
 /** What follows the i-th name in "Acme, Beta and Core". */
 const sep = (i: number) =>
   i < myTeams.value.length - 2 ? ", " : i === myTeams.value.length - 2 ? " and " : "";
@@ -248,7 +249,21 @@ const sep = (i: number) =>
       </div>
 
       <div v-else-if="tab === 'plan'" class="flex flex-col gap-10">
-        <HubSettingsSection id="plan" title="Your plan" blurb="Your own plan, separate from any team you're in. A team's plan is under Teams.">
+        <!-- A team's plan is what an owner pays for, so it leads; Solo is only their own work outside it. -->
+        <HubSettingsSection
+          v-for="t in ownedTeams"
+          :id="`plan-${t.slug}`"
+          :key="t.slug"
+          :title="`${t.name || t.slug}'s plan`"
+          blurb="Covers everyone in the team and all the work sent to it."
+        >
+          <HubPlan :slug="t.slug" />
+        </HubSettingsSection>
+        <HubSettingsSection
+          id="plan"
+          title="Your plan"
+          :blurb="ownedTeams.length ? 'Only for your own work outside your teams. You don\'t need it for work sent to a team on a plan.' : 'Your own plan, separate from any team you\'re in. A team\'s plan is under Teams.'"
+        >
           <HubSolo />
         </HubSettingsSection>
       </div>

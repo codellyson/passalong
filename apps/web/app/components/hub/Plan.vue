@@ -52,6 +52,8 @@ const TEAM_SEATS = 10;
 const owner = computed(() => team.value?.role === "owner");
 /** When a cancelled plan stops. Said, or a cancelled plan looks like it renews. */
 const ends = computed(() => day(team.value?.plan_ends));
+/** When a given plan stops: it never renews, so the owner has to subscribe before then. */
+const until = computed(() => day(team.value?.plan_until));
 const members = computed(() => team.value?.members.length ?? 0);
 /** Who to ask, by name, when you are not the one who can change the plan. */
 const ownerName = computed(() => {
@@ -116,7 +118,13 @@ async function go(path: string, body: Record<string, unknown> = {}) {
       </p>
     </HubSettingRow>
 
-    <HubSettingRow v-if="team.plan === 'team' && ends" label="Ends on">
+    <HubSettingRow v-if="team.plan === 'team' && until" label="Given until">
+      <p class="m-0 text-fg tabular-nums">{{ until }}</p>
+      <p class="m-0 max-w-[44rem] text-muted">
+        It was given, so it won't renew. After that the team is read-only until it subscribes.
+      </p>
+    </HubSettingRow>
+    <HubSettingRow v-else-if="team.plan === 'team' && ends" label="Ends on">
       <p class="m-0 text-fg tabular-nums">{{ ends }}</p>
       <p class="m-0 max-w-[44rem] text-muted">
         It was cancelled, so it won't renew. After that the team is read-only until it subscribes
