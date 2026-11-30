@@ -26,6 +26,10 @@ const { api, json, signedIn, data } = useHub();
 
 const params = computed(() => route.query as Record<string, string>);
 
+/** An app connecting one team (scope `connect`) rather than acting as you everywhere. */
+const connecting = computed(() => params.value.scope === "connect");
+const team = ref("");
+
 /** A protocol failure, in words, with what to do next. */
 const BROKEN =
   "This connection link is broken or out of date. Start connecting again from the app you came from.";
@@ -49,10 +53,16 @@ const {
     () => ["consent", params.value.client_id, params.value.redirect_uri || ""] as const,
   ),
   queryFn: () =>
-    api<{ name: string; host: string; registered: string }>(
+    api<{
+      name: string;
+      host: string;
+      registered: string;
+      teams?: { slug: string; name: string; people: number }[];
+    }>(
       `/v1/oauth/consent?${new URLSearchParams({
         client_id: params.value.client_id || "",
         redirect_uri: params.value.redirect_uri || "",
+        scope: params.value.scope || "",
       })}`,
     ),
   enabled: computed(() => signedIn.value && !linkProblem.value),
@@ -73,6 +83,9 @@ const {
         redirect_uri: params.value.redirect_uri,
         state: params.value.state,
         code_challenge: params.value.code_challenge,
+        ...(connecting.value
+          ? { scope: "connect", team: team.value, status_url: params.value.status_url }
+          : {}),
       }),
     ),
   onSuccess: (answer) => {
@@ -86,6 +99,7 @@ const trouble = computed(() => {
     return /redirect_uri/.test(lookupFailed.value.message) ? MISMATCH : BROKEN;
   if (approveFailed.value) {
     const message = approveFailed.value.message;
+    if (/owner|your teams|channels/.test(message)) return message;
     return /signed in|token cannot/.test(message)
       ? "Sign in to Passalong in this browser with your email and password, then press Allow again."
       : /unknown client|redirect_uri|PKCE/.test(message)
@@ -96,6 +110,11 @@ const trouble = computed(() => {
 });
 
 const app = computed(() => info.value?.name || info.value?.host || "This app");
+const teams = computed(() => info.value?.teams ?? []);
+// One team needs no choosing.
+watch(teams, (list) => {
+  if (list.length === 1 && list[0]) team.value = list[0].slug;
+});
 const you = computed(() => meName(data.value.me) || data.value.me?.email || "you");
 
 /** Refusing is an answer the app is entitled to, so it goes back the way approval would. */
@@ -118,6 +137,62 @@ function deny() {
       <p class="mt-2 mb-0 font-ui text-sm text-muted">{{ trouble }}</p>
       <p class="mt-4 mb-0 font-ui text-sm">
         <NuxtLink to="/connect">How connecting works</NuxtLink>
+      </p>
+    </section>
+
+    <section v-else-if="info && connecting" class="rounded-3 bg-raised shadow-edge p-6">
+      <h2 class="m-0 text-h2">Connect {{ app }} to a team</h2>
+      <p class="mt-1 mb-0 font-ui text-sm text-muted">{{ info.host }}</p>
+
+      <template v-if="teams.length">
+        <p class="mt-5 mb-2 font-ui text-sm text-muted">Which team?</p>
+        <div class="flex flex-col gap-2" role="radiogroup" aria-label="Team">
+          <label
+            v-for="t in teams"
+            :key="t.slug"
+            class="flex cursor-pointer items-center gap-3 rounded-2 px-3 py-2.5 shadow-edge"
+            :class="team === t.slug ? 'bg-raised' : 'bg-surface'"
+          >
+            <input v-model="team" type="radio" name="team" :value="t.slug" class="accent-accent" />
+            <span class="font-ui text-base">
+              {{ t.name }}
+              <span class="block text-xs text-muted">
+                {{ t.people === 1 ? "Just you" : `${t.people} people` }}
+              </span>
+            </span>
+          </label>
+        </div>
+
+        <p class="mt-5 mb-1 font-ui text-sm text-muted">It will be able to</p>
+        <ul class="m-0 list-none p-0 font-ui text-base">
+          <li>Send work to the team's inbox</li>
+          <li>Hear when that work moves or is done</li>
+        </ul>
+        <p class="mt-2 mb-0 font-ui text-sm text-muted">
+          Nothing else: not your other work, your account or your tokens. Remove it any time from
+          the team's channels.
+        </p>
+      </template>
+      <p v-else class="mt-5 mb-0 font-ui text-base">
+        You don't own a team yet, and only a team's owner can connect an app to it.
+        <NuxtLink to="/hub/start">Start a team</NuxtLink>, or ask the owner of yours to connect it.
+      </p>
+
+      <p v-if="trouble" class="mt-4 mb-0 font-ui text-sm text-danger" role="alert">{{ trouble }}</p>
+
+      <div class="mt-6 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class="btn primary"
+          :disabled="approving || !team"
+          @click="approve()"
+        >
+          {{ approving ? "Connecting…" : "Connect" }}
+        </button>
+        <button type="button" class="btn" :disabled="approving" @click="deny">Cancel</button>
+      </div>
+      <p class="mt-3 mb-0 font-ui text-xs text-muted">
+        Signed in as {{ you }}. You'll return to {{ info.host }}.
       </p>
     </section>
 
