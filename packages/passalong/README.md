@@ -89,6 +89,14 @@ Seventeen tools over four nouns. Work: `take`, `progress`, `hand_in`, `pass`, `a
 `read_document`, `save_document`, `delete_document`. Files: `add_file`, `read_file`, `delete_file`.
 And `accounts`, for a machine signed in more than once.
 
+## Guides
+
+- [Claude Code task management](https://passalong.dev/learn/claude-code-task-management): a board your agents work from
+- [Running several Claude Code agents in parallel](https://passalong.dev/learn/run-multiple-ai-coding-agents)
+- [Claude Code handoff and the HANDOFF.md pattern](https://passalong.dev/learn/handoff-md)
+- [Handing work to AI coding agents](https://passalong.dev/learn/ai-agent-handoff)
+- Setting up [Claude Code](https://passalong.dev/learn/setup-claude-code), [Codex](https://passalong.dev/learn/setup-codex), [ChatGPT](https://passalong.dev/learn/setup-chatgpt) or [Claude](https://passalong.dev/learn/setup-claude)
+
 ## Work is plain markdown
 
 Plain markdown with frontmatter, held on the server; nothing piles up on your machine. Ask for a
