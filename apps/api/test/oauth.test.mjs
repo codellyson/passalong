@@ -163,3 +163,22 @@ test("without a credential, /v1/mcp answers only what describes the server", asy
   const methods = [...set[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
   assert.deepEqual(methods, ["initialize", "notifications/initialized", "ping", "tools/list"]);
 });
+
+// A connecting app names where its team's channel will post. That address must be on the host its
+// codes go to, or a link could aim a team's events at anyone.
+test("a connect channel posts only to the app's own host", async () => {
+  const { connectTarget } = await import("../src/oauth.ts");
+  const back = "https://ticket.example.com/api/connect/back";
+  assert.equal(
+    connectTarget("https://ticket.example.com/api/adapters/x/status", back),
+    "https://ticket.example.com/api/adapters/x/status",
+  );
+  assert.equal(connectTarget("https://evil.example.net/hook", back), null);
+  assert.equal(connectTarget("http://ticket.example.com/hook", back), null);
+  assert.equal(connectTarget("https://user:pw@ticket.example.com/hook", back), null);
+  assert.equal(connectTarget(undefined, back), null);
+  assert.equal(
+    connectTarget("http://localhost:8787/api/adapters/x/status", "http://localhost:8787/back"),
+    "http://localhost:8787/api/adapters/x/status",
+  );
+});

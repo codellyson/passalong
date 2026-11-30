@@ -20,8 +20,35 @@
  * case — no secret, PKCE proving the redemption came from whoever started the flow — and it is the
  * better default: a secret pasted into someone else's configuration is a secret you have lent out.
  */
-/** The one scope. Reaches the MCP endpoint and nothing else. */
+/** The connector scope. Reaches the MCP endpoint and nothing else. */
 export const MCP_SCOPE = "mcp";
+
+/**
+ * The other scope: an app connecting one team, once. Its code is redeemed for that team's inbound
+ * key and a new app channel posting to the app — never for a token, so the app holds nothing that
+ * reaches the account.
+ */
+export const CONNECT_SCOPE = "connect";
+
+/**
+ * Where a connecting app's channel may post: https (or http on loopback), no credentials in it,
+ * and on the same host its codes go to, so a link cannot aim the team's events at someone else.
+ */
+export function connectTarget(statusUrl: string | undefined, redirect: string): string | null {
+  let target: URL;
+  let back: URL;
+  try {
+    target = new URL(statusUrl ?? "");
+    back = new URL(redirect);
+  } catch {
+    return null;
+  }
+  const secure =
+    target.protocol === "https:" || (target.protocol === "http:" && isLoopback(target.hostname));
+  if (!secure || target.username || target.password || target.hash) return null;
+  if (target.host !== back.host || target.href.length > 500) return null;
+  return target.href;
+}
 
 export interface OAuthClientRow {
   id: string;

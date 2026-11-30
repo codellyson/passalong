@@ -88,6 +88,7 @@ controls load exactly as without it.
   (kept, so Settings still lists them), connector tokens and unredeemed codes deleted, a CLI sign-in
   approved but not collected deleted, unused reset and upload links spent. Unsuspending restores
   none of it.
+- **Connecting an app to one team** (OAuth scope `connect`, docs/wiki/auth.md) hands the app the account's inbound key and a new app channel's secret, once, at code redemption, and no token. The channel may post only to the host the app's codes go to, and only a team's owner can approve it.
 - **A suspended account** (`account.suspended_*`, migration 0085) is refused with 403 "This
   account is suspended." by the middleware on every path that turns something into an account: a
   session, an API token, a connector grant (so `/v1/mcp` too), and the app's own dispatch, which is

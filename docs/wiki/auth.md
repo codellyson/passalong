@@ -111,6 +111,27 @@ different response is an account-existence oracle.
 
 There is no read-only credential. A share link is the closest thing, and it is per piece of work.
 
+## Connecting an app to one team (OAuth scope `connect`)
+
+An app such as a ticketing system can connect to a team with one click instead of asking its owner
+to paste a team slug, an inbound key and a channel secret. It uses the same authorization endpoint as
+connectors, with `scope=connect` and a `status_url`. That address must be https (or http on
+loopback) on the same host as the app's `redirect_uri` (`connectTarget()` in `apps/api/src/oauth.ts`).
+`/oauth/consent` then asks which team: only teams the person owns are offered, since only an owner may
+add a channel. Approving stores the choice on the code (`oauth_code.connect`, migration 0092) and makes
+nothing yet.
+
+Redeeming that code at `/v1/oauth/token` (PKCE as usual) returns no token. It returns
+`{ connect: { team, team_name, key, channel_secret } }`:
+
+- the account's inbound key, made if it has none and never replaced, because replacing it stops every
+  address already using it;
+- the secret of a new app channel on the team, posting to `status_url`.
+
+A code nobody redeems leaves nothing behind. The app ends up holding a key that files work and a
+secret that checks the team's events, and nothing that reaches the account. Removing the channel in
+the team's settings disconnects it.
+
 ## Email verification
 
 Every signup, and every change of address, sends a link to confirm the email (migration 0050). Only
