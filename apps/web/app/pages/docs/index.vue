@@ -119,11 +119,6 @@ const TOPICS = [
 
 const GUIDES = [
   {
-    h: "Handing work to agents",
-    p: "What a piece of work needs before an agent takes it, and how to check what comes back.",
-    href: "/learn/ai-agent-handoff",
-  },
-  {
     h: "Task management for Claude Code",
     p: "One board your agents work from: work claimed before it starts, progress you can read, evidence when it is done.",
     href: "/learn/claude-code-task-management",
@@ -132,6 +127,11 @@ const GUIDES = [
     h: "Running several agents",
     p: "A workspace each, one held piece of work per agent, and a board you can keep up with.",
     href: "/learn/run-multiple-ai-coding-agents",
+  },
+  {
+    h: "Errors from Sentry",
+    p: "Each Sentry issue becomes one piece of work an agent takes, with repeats folded in.",
+    href: "/learn/claude-code-sentry",
   },
 ];
 </script>
@@ -222,10 +222,10 @@ const GUIDES = [
 }
 .d-h {
   margin: 0 0 var(--s-4);
-  font: 600 0.75rem / 1 var(--font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font: 500 clamp(1.75rem, 1.4rem + 1.2vw, 2.25rem) / 1.15 var(--font-serif);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--fg);
 }
 .d-sub {
   margin: calc(var(--s-2) * -1) 0 var(--s-5);

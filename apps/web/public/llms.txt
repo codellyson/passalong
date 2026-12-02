@@ -204,14 +204,13 @@ reader finishes on its own is not sent yet, so re-read the work after `handed_in
 - CLI, every command: https://passalong.dev/docs/cli
 - Integrations (email, Sentry, PostHog, webhooks): https://passalong.dev/docs/integrations
 - FAQ: https://passalong.dev/faq
-- Handing work to AI coding agents: https://passalong.dev/learn/ai-agent-handoff
 - The HANDOFF.md pattern: https://passalong.dev/learn/handoff-md
-- Writing a task an agent can finish: https://passalong.dev/learn/write-tasks-for-ai-coding-agents
 - A bug report template for agents: https://passalong.dev/learn/bug-report-template-for-ai-agents
 - Running several agents at once: https://passalong.dev/learn/run-multiple-ai-coding-agents
 - Task management for Claude Code: https://passalong.dev/learn/claude-code-task-management
 - Sentry errors to Claude Code: https://passalong.dev/learn/claude-code-sentry
-- Compared: https://passalong.dev/learn/passalong-vs-handoff-md (a HANDOFF.md file), https://passalong.dev/learn/passalong-vs-issue-tracker (an issue tracker)
+- A Claude Code team workflow without the manual steps: https://passalong.dev/learn/claude-code-team-workflow
+- Compared with an issue tracker: https://passalong.dev/learn/passalong-vs-issue-tracker
 - Setup: https://passalong.dev/learn/setup-claude-code (Claude Code), https://passalong.dev/learn/setup-codex (Codex), https://passalong.dev/learn/setup-chatgpt (ChatGPT), https://passalong.dev/learn/setup-claude (Claude)
 - Connect an assistant: https://passalong.dev/connect
 - Privacy policy: https://passalong.dev/privacy

@@ -38,8 +38,8 @@ decides what to build. Passalong does none of that, and does not try to.
 **A ticket is written for a person.** "Login is broken for some users" makes sense to a teammate
 who was in the standup. An agent starting cold needs what is wanted, where to look, what must not
 change and how to check it is done. Without that, it guesses, and you review the guesses.
-[How to write a task an AI coding agent can finish](/learn/write-tasks-for-ai-coding-agents) covers
-the difference.
+[A bug report template for AI coding agents](/learn/bug-report-template-for-ai-agents) shows the
+difference.
 
 **Assignment is not a claim.** A tracker assigns work to a person. Run several agents and nothing
 stops two of them taking the same ticket, or tells you one has been stuck for an hour. Passalong

@@ -205,7 +205,9 @@ import {
 } from "./notify.js";
 import {
   authorizationServerMetadata,
+  CONNECT_SCOPE,
   clientRefusal,
+  connectTarget,
   DYNAMIC_TTL_MS,
   errorRedirect,
   invalidClient,
@@ -7567,6 +7569,16 @@ app.get("/oauth/authorize", async (c) => {
       errorRedirect(redirect, q.state, "invalid_request", "PKCE with S256 is required"),
     );
   }
+  if (q.scope === CONNECT_SCOPE && !connectTarget(q.status_url, redirect)) {
+    return c.redirect(
+      errorRedirect(
+        redirect,
+        q.state,
+        "invalid_request",
+        "status_url must be https on the same host as redirect_uri",
+      ),
+    );
+  }
   const url = new URL(`${origin(c)}/oauth/consent`);
   for (const [k, v] of Object.entries(q)) url.searchParams.set(k, v);
   url.searchParams.set("redirect_uri", redirect);
@@ -7661,10 +7673,24 @@ app.get("/v1/oauth/consent", async (c) => {
   if (!client) return err(c, 404, "unknown client_id");
   const redirect = pickRedirect(client.redirect_uris, q.redirect_uri);
   if (!redirect) return err(c, 400, "redirect_uri does not match one registered for this client");
+  // Connecting a team: the teams this person could connect, which are the ones they own, since
+  // only an owner may add a channel.
+  let teams: { slug: string; name: string; people: number }[] | undefined;
+  if (q.scope === CONNECT_SCOPE) {
+    const { results } = await c.env.DB.prepare(
+      `SELECT t.slug, t.name, (SELECT COUNT(*) FROM membership x WHERE x.team_id = t.id) AS people
+         FROM team t JOIN membership m ON m.team_id = t.id
+        WHERE m.account_id = ? AND m.role = 'owner' ORDER BY t.name`,
+    )
+      .bind(c.get("account"))
+      .all<{ slug: string; name: string; people: number }>();
+    teams = results;
+  }
   return c.json({
     name: client.name,
     host: redirectHost(redirect),
     registered: client.registered,
+    ...(teams ? { teams } : {}),
   });
 });
 
@@ -7688,6 +7714,9 @@ app.post("/v1/oauth/approve", async (c) => {
     redirect_uri?: string;
     state?: string;
     code_challenge?: string;
+    scope?: string;
+    team?: string;
+    status_url?: string;
   };
   const body = await c.req.json<Approval>().catch(() => ({}) as Approval);
   const client = await findClient(
@@ -7700,6 +7729,19 @@ app.post("/v1/oauth/approve", async (c) => {
   if (!redirect) return err(c, 400, "redirect_uri does not match the one registered");
   if (!body.code_challenge) return err(c, 400, "PKCE with S256 is required");
 
+  // Connecting a team: nothing is made yet. The key and the channel are made when the app redeems
+  // the code, so a code nobody redeems leaves nothing behind.
+  let connect = "";
+  if (body.scope === CONNECT_SCOPE) {
+    const target = connectTarget(body.status_url, redirect);
+    if (!target) return err(c, 400, "status_url must be https on the same host as redirect_uri");
+    const team = await teamBySlug(c, String(body.team || ""));
+    if (!team) return err(c, 404, "Pick one of your teams.");
+    if (team.role !== "owner")
+      return err(c, 403, "Only the team's owner can connect an app to it. Ask them to do it.");
+    connect = JSON.stringify({ team: team.slug, status_url: target });
+  }
+
   // The step that lets a client get a token at all. A self-registered client becomes a real one
   // here, owned by the person approving, and appears in their Settings → Connectors from now on.
   await recordApproval(c.env.DB, client, account, now());
@@ -7710,7 +7752,8 @@ app.post("/v1/oauth/approve", async (c) => {
     challenge: body.code_challenge,
     method: "S256",
     redirect_uri: redirect,
-    scope: MCP_SCOPE,
+    scope: connect ? CONNECT_SCOPE : MCP_SCOPE,
+    connect,
   });
   const url = new URL(redirect);
   url.searchParams.set("code", code);
@@ -7718,6 +7761,64 @@ app.post("/v1/oauth/approve", async (c) => {
   count(c, "oauth_granted", {});
   return c.json({ redirect: url.toString() });
 });
+
+/**
+ * A connect code, redeemed: the team's inbound key (made if the person has none, never replaced,
+ * because replacing it stops every address already using it) and a new app channel posting to the
+ * app, whose secret is shown here once. No token: the app holds these two and nothing else.
+ */
+async function connectTeam(
+  db: D1Database,
+  client: { name: string },
+  row: { account_id: string; connect: string },
+): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false; description: string }> {
+  const { team: slug, status_url } = JSON.parse(row.connect || "{}") as {
+    team?: string;
+    status_url?: string;
+  };
+  const team = await db
+    .prepare(
+      `SELECT t.id, t.slug, t.name FROM team t JOIN membership m ON m.team_id = t.id
+        WHERE t.slug = ? AND m.account_id = ? AND m.role = 'owner'`,
+    )
+    .bind(slug ?? "", row.account_id)
+    .first<{ id: string; slug: string; name: string }>();
+  if (!team || !status_url) return { ok: false, description: "You no longer own that team." };
+  const { n } = (await db
+    .prepare("SELECT COUNT(*) AS n FROM team_channel WHERE team_id = ?")
+    .bind(team.id)
+    .first<{ n: number }>()) ?? { n: 0 };
+  if (n >= 8) {
+    return {
+      ok: false,
+      description: "The team has 8 channels already. Remove one in Passalong to connect.",
+    };
+  }
+  let key = (
+    await db
+      .prepare("SELECT key FROM inbound WHERE account_id = ?")
+      .bind(row.account_id)
+      .first<{ key: string }>()
+  )?.key;
+  if (!key) {
+    key = rid(16);
+    await db
+      .prepare("INSERT INTO inbound (account_id, key, created) VALUES (?, ?, ?)")
+      .bind(row.account_id, key, now())
+      .run();
+  }
+  const secret = `whsec_${rand(40)}`;
+  await db
+    .prepare(
+      "INSERT INTO team_channel (id, team_id, name, url, created, created_by, kind, secret) VALUES (?, ?, ?, ?, ?, ?, 'app', ?)",
+    )
+    .bind(rid(12), team.id, client.name.slice(0, 60), status_url, now(), row.account_id, secret)
+    .run();
+  return {
+    ok: true,
+    body: { connect: { team: team.slug, team_name: team.name, key, channel_secret: secret } },
+  };
+}
 
 /**
  * Code for tokens, or refresh for tokens.
@@ -7812,6 +7913,7 @@ app.post("/v1/oauth/token", async (c) => {
       challenge: string;
       redirect_uri: string;
       scope: string;
+      connect: string;
       expires: string;
       redeemed: string;
     }>();
@@ -7825,9 +7927,19 @@ app.post("/v1/oauth/token", async (c) => {
   }
 
   // Spent before the tokens exist: a code that races itself redeems once.
-  await c.env.DB.prepare("UPDATE oauth_code SET redeemed = ? WHERE code = ? AND redeemed = ''")
+  const spent = await c.env.DB.prepare(
+    "UPDATE oauth_code SET redeemed = ? WHERE code = ? AND redeemed = ''",
+  )
     .bind(now(), row.code)
     .run();
+  if (row.scope === CONNECT_SCOPE) {
+    if (!spent.meta.changes) return c.json({ error: "invalid_grant" }, 400);
+    const made = await connectTeam(c.env.DB, client, row);
+    if (!made.ok)
+      return c.json({ error: "invalid_grant", error_description: made.description }, 400);
+    count(c, "oauth_team_connected", {});
+    return c.json(made.body, 200, { "cache-control": "no-store" });
+  }
   count(c, "oauth_token_issued", {});
   await clearRefusal(c.env.DB, client.id);
   return c.json(

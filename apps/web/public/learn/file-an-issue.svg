@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 739 230" width="739" height="230" role="img" aria-label="A terminal: passalong new &quot;Checkout button does nothing on Safari&quot; --to '#frontend' prints the new work's id, says it is Ready for the frontend group, and gives its link.">
+<style>
+text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px}
+.fg{fill:#ecebe7}.mut{fill:#8f8c85}.acc{fill:#ef6b4a}.ok{fill:#7fc99a}
+.cover{animation:type 10s steps(71) infinite}
+.cur{animation:cur 10s linear infinite}
+.o1{animation:o1 10s infinite}.o2{animation:o2 10s infinite}.o3{animation:o3 10s infinite}
+.all{animation:fade 10s infinite}
+@keyframes type{0%,6%{transform:translateX(0)}32%,100%{transform:translateX(639.0px)}}
+@keyframes cur{0%,6%{transform:translateX(0)}32%,100%{transform:translateX(639.0px)}}
+@keyframes o1{0%,35%{opacity:0}36%,100%{opacity:1}}
+@keyframes o2{0%,38%{opacity:0}39%,100%{opacity:1}}
+@keyframes o3{0%,41%{opacity:0}42%,100%{opacity:1}}
+@keyframes fade{0%,92%{opacity:1}97%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.cover,.cur{display:none}.o1,.o2,.o3,.all,.cover,.cur{animation:none;opacity:1}}
+</style>
+<rect width="739" height="230" rx="14" fill="#1c1b19"/>
+<rect width="739" height="36" rx="14" fill="#262522"/>
+<rect y="22" width="739" height="14" fill="#262522"/>
+<circle cx="22" cy="18" r="6" fill="#4a4843"/><circle cx="42" cy="18" r="6" fill="#4a4843"/><circle cx="62" cy="18" r="6" fill="#4a4843"/>
+<text x="369.5" y="23" text-anchor="middle" class="mut" style="font-size:12px">Terminal</text>
+<g class="all">
+<text x="40" y="82" class="acc">$</text>
+<text x="60" y="82" class="fg" textLength="639.0" lengthAdjust="spacing">passalong new &quot;Checkout button does nothing on Safari&quot; --to '#frontend'</text>
+<rect class="cover" x="60" y="64" width="659.0" height="26" fill="#1c1b19"/>
+<rect class="cur" x="60" y="67" width="9" height="19" fill="#ecebe7" opacity=".8"/>
+<text x="40" y="122" class="fg o1">k3mq2xa7</text>
+<text x="40" y="150" class="o2"><tspan class="fg">"Checkout button does nothing on Safari" is Ready for acme/#frontend</tspan></text>
+<text x="40" y="178" class="mut o3">link: https://passalong.dev/hub/w/k3mq2xa7</text>
+</g>
+</svg>

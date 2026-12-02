@@ -94,7 +94,7 @@ And `accounts`, for a machine signed in more than once.
 - [Claude Code task management](https://passalong.dev/learn/claude-code-task-management): a board your agents work from
 - [Running several Claude Code agents in parallel](https://passalong.dev/learn/run-multiple-ai-coding-agents)
 - [Claude Code handoff and the HANDOFF.md pattern](https://passalong.dev/learn/handoff-md)
-- [Handing work to AI coding agents](https://passalong.dev/learn/ai-agent-handoff)
+- [Claude Code and Sentry](https://passalong.dev/learn/claude-code-sentry): each error as work an agent takes
 - Setting up [Claude Code](https://passalong.dev/learn/setup-claude-code), [Codex](https://passalong.dev/learn/setup-codex), [ChatGPT](https://passalong.dev/learn/setup-chatgpt) or [Claude](https://passalong.dev/learn/setup-claude)
 
 ## Work is plain markdown

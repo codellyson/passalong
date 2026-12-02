@@ -98,9 +98,9 @@ export async function findClient(
 export async function tokenClient(db: D1Database, id: string) {
   if (!id) return null;
   return db
-    .prepare("SELECT id, secret_hash FROM oauth_client WHERE id = ? AND revoked = ''")
+    .prepare("SELECT id, name, secret_hash FROM oauth_client WHERE id = ? AND revoked = ''")
     .bind(id)
-    .first<{ id: string; secret_hash: string }>();
+    .first<{ id: string; name: string; secret_hash: string }>();
 }
 
 /** Store a registration. Nothing it holds is a credential; it waits for a person to approve it. */

@@ -98,13 +98,15 @@ export async function issueCode(
     method: string;
     redirect_uri: string;
     scope: string;
+    /** For CONNECT_SCOPE: the team and the channel's address, as JSON. */
+    connect?: string;
   },
 ): Promise<string> {
   const code = rand(48);
   await db
     .prepare(
-      `INSERT INTO oauth_code (code, client_id, account_id, challenge, method, redirect_uri, scope, expires, created)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO oauth_code (code, client_id, account_id, challenge, method, redirect_uri, scope, expires, created, connect)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       await sha256(code),
@@ -116,6 +118,7 @@ export async function issueCode(
       grant.scope,
       new Date(Date.now() + CODE_TTL_MS).toISOString(),
       now(),
+      grant.connect ?? "",
     )
     .run();
   return code;
