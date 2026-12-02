@@ -222,10 +222,10 @@ const GUIDES = [
 }
 .d-h {
   margin: 0 0 var(--s-4);
-  font: 600 0.75rem / 1 var(--font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font: 500 clamp(1.75rem, 1.4rem + 1.2vw, 2.25rem) / 1.15 var(--font-serif);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--fg);
 }
 .d-sub {
   margin: calc(var(--s-2) * -1) 0 var(--s-5);
