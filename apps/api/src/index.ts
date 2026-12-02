@@ -6787,10 +6787,13 @@ app.post("/v1/work/:id/ask", async (c) => {
     question,
     fence: fenceIn(who.fence),
     choices: who.choices,
+    context: who.context,
   });
   if ("error" in done)
     return done.status === 409 ? stopWith(c, done.error) : err(c, done.status, done.error);
   count(c, "work_asked", {});
+  // As claims.ask kept it, split from a long question when the agent sent no `context`.
+  const full = done.context ? `${done.question}\n\n${done.context}` : done.question;
   // The author is who is being waited on, and that includes the author whose own agent this is: the
   // commonest case, and the one the self-drop in notify() would silence, so `asked` is exempt.
   const row = found.row;
@@ -6835,7 +6838,7 @@ app.post("/v1/work/:id/ask", async (c) => {
     work_id: row.id,
     actor_id: who.account,
     team_id: row.team_id,
-    note: question.slice(0, claims.NOTE_MAX),
+    note: done.question.slice(0, claims.NOTE_MAX),
     mail: () =>
       sendAsked(c.env, {
         to: people.get(row.account_id)?.email || "",
@@ -6844,9 +6847,7 @@ app.post("/v1/work/:id/ask", async (c) => {
         url: workUrl(origin(c), row),
         // The question, and a button per option when it offered some; written out as text when
         // the links could not be made, so the mail still says them.
-        question: picks.length
-          ? question.slice(0, claims.MESSAGE_MAX)
-          : claims.withChoices(question.slice(0, claims.MESSAGE_MAX), options),
+        question: picks.length ? full : claims.withChoices(full, options),
         choices: picks,
       }),
   });

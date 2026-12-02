@@ -5,7 +5,15 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { ask, CHOICES_MAX, choicesOf, thread, withChoices } from "../src/claims.ts";
+import {
+  ask,
+  CHOICES_MAX,
+  choicesOf,
+  QUESTION_MAX,
+  splitQuestion,
+  thread,
+  withChoices,
+} from "../src/claims.ts";
 
 const T0 = "2026-11-06T10:00:00.000Z";
 const A = { account: "me", agent: "agent-a", repo: "o/r" };
@@ -95,4 +103,47 @@ test("a question without options is unchanged", async () => {
   const asked = (await thread(db, "w1", "me")).find((e) => e.kind === "asked");
   assert.equal(asked.body, "Settings or header?");
   assert.equal(asked.choices, undefined);
+});
+
+test("a question is one short line, and what led to it goes after it as context", async () => {
+  const db = d1();
+  const long = await ask(db, "w1", A, { at: T0, question: "x".repeat(QUESTION_MAX + 1) });
+  assert.equal(long.status, 400);
+  assert.match(long.error, /`context`/, "the refusal says where the rest goes");
+  const r = await ask(db, "w1", A, {
+    at: T0,
+    question: "Run the import on production?",
+    context: "- 19,172 would be imported\n- `--skip-phone-duplicates` drops 1,397",
+    choices: TWO,
+  });
+  assert.ok(r.claim);
+  const asked = (await thread(db, "w1", "me")).find((e) => e.kind === "asked");
+  assert.match(asked.body, /^Run the import on production\?\n\n- 19,172 would be imported\n/);
+  assert.match(asked.body, /The choices:/, "options still come last");
+  assert.equal(r.claim.note, "Run the import on production?", "the claim's note is the question");
+});
+
+test("an agent that sends its whole story as the question has it split, not refused", async () => {
+  const story =
+    "Dev rehearsal done (every write was rolled back). Result from the file's 24,876 rows: " +
+    "19,172 would be imported, 5,704 skipped, 0 failed. That's 11,842 subscribed to email. " +
+    "Do you approve the production run for business 3921 with --skip-phone-duplicates, as a dry " +
+    "run on prd first and then --execute? Or should I import those 423 without the phone instead?";
+  assert.ok(story.length > QUESTION_MAX);
+  const split = splitQuestion(story);
+  assert.equal(
+    split.question,
+    "Do you approve the production run for business 3921 with --skip-phone-duplicates, as a dry run on prd first and then --execute?",
+  );
+  assert.match(split.context, /^Dev rehearsal done \(every write was rolled back\)\./);
+  assert.match(split.context, /\n\nOr should I import those 423 without the phone instead\?$/);
+  assert.match(split.context, /24,876 rows/, "numbers with commas stay whole");
+
+  const db = d1();
+  const r = await ask(db, "w1", A, { at: T0, question: story });
+  assert.equal(r.question, split.question);
+  assert.equal(r.claim.note, split.question);
+  assert.equal(splitQuestion("x".repeat(QUESTION_MAX + 10)), null, "nothing asked: refused");
+  const sent = await ask(db, "w1", A, { at: T0, question: story, context: "already split" });
+  assert.equal(sent.status, 400, "with context given, a long question is the agent's to fix");
 });

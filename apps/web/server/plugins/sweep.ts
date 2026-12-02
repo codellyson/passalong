@@ -15,6 +15,7 @@ import { modeOf } from "#api/billing";
 import {
   DRAFT_NUDGE_MS,
   fileUnfiled,
+  NOTE_MAX,
   REQUEUE_AFTER_MS,
   requeueStalled,
   scrubNotes,
@@ -24,7 +25,8 @@ import {
   untaken,
 } from "#api/claims";
 import { halfSet } from "#api/config";
-import { notify, notifyAll } from "#api/notify";
+import { sendAsked } from "#api/email";
+import { displayName, notify, notifyAll } from "#api/notify";
 import { DYNAMIC_TTL_MS } from "#api/oauth";
 import { registrationCutoff, sweepRegistrations } from "#api/oauth-clients";
 import { plansEnding } from "#api/quota";
@@ -190,21 +192,36 @@ export default defineNitroPlugin((nitro) => {
         // its context is the agent's — so it is said again, by mail this time: nothing moves until
         // someone answers. Once per question: the window returns each lease in one run.
         const quiet = (await stalled(env.DB as D1Database, at, since)).filter((s) => s.asking);
-        for (const s of quiet)
-          await alertPeople(
-            env as Parameters<typeof alertPeople>[0],
-            [s.author],
-            {
-              kind: "asked",
-              work_id: s.work_id,
-              actor_id: s.holder,
-              team_id: s.team_id,
-              note: s.asking,
-            },
-            "Your agent has waited a day for an answer",
-            s.title,
-            { everyTime: true, more: "Nothing moves on it until someone answers." },
-          );
+        const db = env.DB as D1Database;
+        const origin = String(
+          (env as { PUBLIC_ORIGIN?: string }).PUBLIC_ORIGIN || "https://passalong.dev",
+        ).replace(/\/$/, "");
+        for (const s of quiet) {
+          await notify(env as Parameters<typeof notify>[0], {
+            to: s.author,
+            kind: "asked",
+            work_id: s.work_id,
+            actor_id: s.holder,
+            team_id: s.team_id,
+            note: s.asking.slice(0, NOTE_MAX),
+          });
+          // The first ask's mail again, not the feed sentence: the question needs its own lines.
+          const { results: people } = await db
+            .prepare("SELECT id, handle, name, email FROM account WHERE id IN (?, ?)")
+            .bind(s.author, s.holder)
+            .all<{ id: string; handle: string; name: string; email: string }>();
+          const author = people.find((a) => a.id === s.author);
+          const holder = people.find((a) => a.id === s.holder);
+          if (author?.email)
+            await sendAsked(env as Parameters<typeof sendAsked>[0], {
+              to: author.email,
+              byName: displayName({ id: s.holder, handle: holder?.handle, name: holder?.name }),
+              title: s.title,
+              url: `${origin}/hub/w/${s.work_id}`,
+              question: s.asking,
+              waited: true,
+            });
+        }
         if (quiet.length) console.log(`reminded about ${quiet.length} unanswered question(s)`);
       } catch (err) {
         console.error("stall notice failed", err);

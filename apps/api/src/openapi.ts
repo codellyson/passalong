@@ -545,13 +545,19 @@ export function openapi(origin: string) {
           description:
             "Not `pass` (which gives the work back) and not `progress` (which says carry on). The claim stays and nobody else can take the work; its lease is extended to a day. Stop after this, tell the user you are waiting, and call `take` with this id once they have answered: the answer comes back as `replies`.",
           parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
-          requestBody: agentBody({ question: { type: "string", maxLength: 1000 } }, ["question"]),
+          requestBody: agentBody(
+            {
+              question: { type: "string", maxLength: 240 },
+              context: { type: "string", maxLength: 1000 },
+            },
+            ["question"],
+          ),
           responses: {
             200: json200(
               "Sent. Stop and wait.",
               withNext({ id: { type: "string" }, lease_until: { type: "string" } }),
             ),
-            400: { description: "No question given." },
+            400: { description: "No question given, or one past 240 characters." },
             409: NOT_HELD,
           },
         },

@@ -188,7 +188,10 @@ const SAID: Partial<Record<NeedRow["reason"], string>> = {
         <p v-if="item.summary" class="m-0 max-w-[65ch] font-ui text-sm leading-relaxed break-words"><AppLinked :text="item.summary" /></p>
         <div v-if="item.said && SAID[item.reason]" class="flex max-w-[40rem] flex-col gap-1">
           <p class="m-0 font-ui text-xs font-medium text-muted">{{ SAID[item.reason] }}</p>
-          <p class="m-0 rounded-3 border border-line-strong bg-field px-4 py-3 font-ui text-sm leading-relaxed break-words whitespace-pre-wrap"><AppLinked :text="item.said" /></p>
+          <div class="m-0 rounded-3 border border-line-strong bg-field px-4 py-3 font-ui text-sm leading-relaxed break-words whitespace-pre-wrap">
+            <HubAgentText v-if="item.reason === 'asking'" :text="item.said" asked />
+            <AppLinked v-else :text="item.said" />
+          </div>
         </div>
         <NuxtLink :to="`/hub/w/${item.id}`" class="btn self-start" :class="done ? '' : 'primary'">{{ VERB[item.reason] }} on its page</NuxtLink>
         <section aria-label="Thread" class="flex max-w-[48rem] flex-col border-t border-line pt-4">
