@@ -1,7 +1,7 @@
 #!/bin/bash
 # Drives the Passalong terminal demo for asciinema, so every take is identical.
 #
-#   asciinema rec passalong-terminal.cast -c ./docs/marketing/demo-cast.sh
+#   asciinema rec apps/web/public/media/passalong-terminal.cast -c ./docs/marketing/demo-cast.sh
 #
 # It types each command at a readable speed, runs it for real against the server, and pauses long
 # enough to read the answer. Nothing is faked; the ids on screen are the ids the server gave.

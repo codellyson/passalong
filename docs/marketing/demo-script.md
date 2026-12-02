@@ -445,7 +445,13 @@ All three, every time. One frame of the Khaime board in a published video is not
 
 ## Recording it as a cast
 
-Two casts sit next to this file, both driven by a script so one take is identical to the next.
+The scripts that drive these recordings live next to this file. **The recordings themselves are
+written straight into `apps/web/public/media/`**, which is where the site serves them from — one
+copy, so a served cast can never drift from a source cast. That drift is not hypothetical: the
+first recording was committed in two places and the served copy sat a version behind for an
+afternoon.
+
+Four casts, each driven by a script so one take is identical to the next.
 
 - **`demo-cast.sh`** → `passalong-terminal.cast`, 1:49. The straight path: work written down, taken,
   progressed, handed in with proof, and the state change shown at the end.
@@ -485,13 +491,13 @@ that stop a take halfway. It writes a probe piece of work and deletes it again.
 Record:
 
 ```bash
-asciinema rec --window-size 104x30 --idle-time-limit 2 -c "$PWD/docs/marketing/demo-cast.sh" docs/marketing/passalong-terminal.cast
+asciinema rec --window-size 104x30 --idle-time-limit 2 -c "$PWD/docs/marketing/demo-cast.sh" apps/web/public/media/passalong-terminal.cast
 ```
 
 Watch it back:
 
 ```bash
-asciinema play docs/marketing/passalong-terminal.cast
+asciinema play apps/web/public/media/passalong-terminal.cast
 ```
 
 The current cast runs 1:49, at 104x30, with no errors in it. `CPS=0.02` types faster if you want

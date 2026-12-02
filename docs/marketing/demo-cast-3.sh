@@ -1,7 +1,7 @@
 #!/bin/bash
 # Drives the third Passalong cast: the runner, working the queue with nobody watching.
 #
-#   asciinema rec passalong-runner.cast -c ./docs/marketing/demo-cast-3.sh
+#   asciinema rec apps/web/public/media/passalong-runner.cast -c ./docs/marketing/demo-cast-3.sh
 #
 # This one really does start Claude on a real repo and let it edit and commit, so it runs in a
 # throwaway repo at /tmp/passalong-demo/shop with a failing test in it, and the agent is given a

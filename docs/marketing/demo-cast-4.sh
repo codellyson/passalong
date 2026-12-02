@@ -21,7 +21,7 @@
 #
 # Drives the fourth Passalong cast: a real Claude Code session in the terminal, using Passalong.
 #
-#   asciinema rec passalong-claude-code.cast -c ./docs/marketing/demo-cast-4.sh
+#   asciinema rec apps/web/public/media/passalong-claude-code.cast -c ./docs/marketing/demo-cast-4.sh
 #
 # Unlike the other three, this one records a TUI, so it needs tmux: the recording attaches to a
 # tmux session while a driver in the background types into it and watches the screen to

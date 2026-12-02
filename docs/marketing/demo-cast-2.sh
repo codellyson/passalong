@@ -1,7 +1,7 @@
 #!/bin/bash
 # Drives the second Passalong cast: what happens when work does not go straight through.
 #
-#   asciinema rec passalong-awkward.cast -c ./docs/marketing/demo-cast-2.sh
+#   asciinema rec apps/web/public/media/passalong-awkward.cast -c ./docs/marketing/demo-cast-2.sh
 #
 # The teammate's reply is sent by this same account from a backgrounded shell, five seconds after
 # the question goes out. The reply is real and so is the wait; what is staged is that one person
