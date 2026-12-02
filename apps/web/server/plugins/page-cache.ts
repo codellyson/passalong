@@ -25,7 +25,7 @@
 //
 // Route-rule headers (the strict CSP) are not stored: they are applied on every request, hit or
 // miss. A scripted page's nonce policy is re-made on each hit (restamp, below).
-import { hubHeaders, restamp } from "#shared/csp";
+import { scriptedHeaders, restamp } from "#shared/csp";
 import { isPublic } from "#shared/pages";
 import { hasSession } from "../../app/utils/session";
 
@@ -69,7 +69,13 @@ export default defineNitroPlugin((nitroApp) => {
     // The nonce policy is written per response in csp.ts, which a hit skips; without this a cached
     // scripted page went out with no CSP at all.
     const { body, nonce } = restamp(await hit.text());
-    if (nonce) Object.assign(headers, hubHeaders(nonce, import.meta.dev));
+    if (nonce) {
+      delete headers["content-security-policy"];
+      Object.assign(
+        headers,
+        scriptedHeaders(getRequestURL(ctx.event).pathname, nonce, import.meta.dev),
+      );
+    }
     ctx.response = { body, statusCode: 200, headers };
   });
 

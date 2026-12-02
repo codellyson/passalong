@@ -1,0 +1,500 @@
+# Passalong demo script
+
+Two recordings, same story told twice: once at a terminal, once inside Claude Code desktop. The
+story is the loop — work comes in, somebody takes it, says how it is going, and hands it in with
+proof — and every command below is a beat in that story rather than an item in a list.
+
+Each scene gives you three things: **Type** (exactly what to run), **Shows** (what lands on
+screen, so you know whether the take is good), and **Say** (one line of narration, in the product's
+own plain words).
+
+Written against passalong 1.7.0.
+
+---
+
+## Before you record
+
+### Use the right account
+
+Two accounts are signed in on this machine:
+
+| Name | Handle | Team | Safe to record? |
+|---|---|---|---|
+| `lukman` | @lukman | Khaime — 7 people, 1099 pieces of work | **No** |
+| `codellyson` | @codellyson | builders — 4 pieces of work | Yes |
+
+The `lukman` account is your real working board. Its Ready column names customers, live store
+domains, teammates by name, and open security holes in production. Any frame of it is a data
+leak you cannot take back once the video is published. Do not point a camera at it, including
+`passalong board`, `passalong list`, the hub, or the status line while that account is current.
+
+Record as `codellyson`. It is already the default at a terminal, so plain commands use it. Every
+command also takes `--as <name>` if you need to be certain, and `PASSALONG_ACCOUNT=codellyson`
+sets it for a whole shell.
+
+### Make a clean team to record in
+
+`builders` has four real pieces of work in it, including the two you just created while testing.
+A demo reads better on an empty board that fills up as you talk. Make one, and record inside it:
+
+```bash
+passalong team create "Demo Co" --as codellyson
+```
+
+You become its owner and it becomes the current team for that account. When you are done
+recording, switch back with `passalong team use builders`.
+
+For the two-person beats — a handoff, a question and its answer — invite your other account in,
+so there are genuinely two people in the room:
+
+```bash
+passalong team invite --as codellyson
+```
+
+That prints a link. Accept it as the other account:
+
+```bash
+passalong team join <link> --as lukman
+```
+
+Now `--as lukman` is a teammate in Demo Co and nothing of Khaime's is on screen. **Afterwards, put
+that account back**: `passalong team use khaime --as lukman`. If you would rather not touch the
+work account at all, record the one-person version of the script and narrate the second person's
+side instead; the scenes below mark which ones need two.
+
+### The editor will open
+
+`passalong new "…"` opens your editor on the draft before sending it, so whoever wrote the work can
+add detail. Your editor is now Neovim. That is either a nice beat or a wrecked take, so decide
+before you hit record:
+
+- **Show it** — type the sentence, let Neovim open, add a line of detail, `:wq`. This is the real
+  experience and it demonstrates that work is just markdown.
+- **Skip it** — add `--no-edit` and the sentence goes straight out. Faster, and better for the
+  scenes where the editor is not the point.
+
+The script marks which. Pick one and stay with it; switching mid-recording looks like a glitch.
+
+### Terminal hygiene
+
+- 100–110 columns, 30 rows. Wider wraps the board's lines; narrower hides the right-hand columns.
+- Font at 16pt or more. People watch these on phones.
+- A plain prompt. Your usual prompt is fine if it is short; a two-line prompt with git status eats
+  a third of the frame.
+- `clear` between acts, not between commands — the point is that the previous answer is still
+  visible when the next command builds on it.
+- Turn off notifications. Your own status line refreshes in the background and is safe to leave on,
+  but check it is not showing Khaime's counts before you start.
+
+---
+
+## Part 1 — The terminal
+
+Target length 6–8 minutes. If you need a short cut, Acts 2, 3 and 4 alone are a complete demo in
+about 2 minutes.
+
+### Act 1 — Who you are, and who you are with (~40s)
+
+**Type**
+```bash
+passalong accounts
+```
+**Shows** Both accounts with handles and emails, a `*` on the default.
+**Say** "A machine can be signed in to more than one account — work and personal. The starred one
+is what I get at a terminal."
+
+**Type**
+```bash
+passalong me --handle codellyson
+```
+**Shows** Your handle confirmed.
+**Say** "This is how teammates address me. One handle, used everywhere."
+
+**Type**
+```bash
+passalong team
+```
+**Shows** Demo Co, its members, the count of work.
+**Say** "A team is the unit of sharing. Everyone in it sees the same board and can move anything
+on it."
+
+### Act 2 — Work comes in (~90s)
+
+**Type**
+```bash
+passalong new "The checkout button is off-brand — wrong blue, and it sits too close to the total"
+```
+**Shows** Neovim opens on a markdown draft with `title` and `summary` already filled from your
+sentence. Add a line of detail. `:wq`. Then: the id, `"…" is Ready for demo-co`, and a link.
+**Say** "I write it down in a sentence. It opens as plain markdown so I can add what the next
+person needs — a path, a screenshot, what done looks like — and then it is on the board."
+
+**Type**
+```bash
+passalong new "Checkout totals are wrong for UK orders" --to "demo-co/@lukman" --no-edit
+```
+**Shows** `"Checkout totals…" is Ready for demo-co/lukman`.
+**Say** "Or I address it to one person. Team, slash, their handle."
+
+> Get the form right. `--to` is `team`, or `team/@handle`, or `"team/#group"` — quoted, because the
+> shell reads a bare `#` as a comment. A bare `--to codellyson` is read as a **team** named
+> codellyson, not a person; when no such team exists the work goes out with no team and no
+> recipient at all, which is what happened to the two pieces you made while testing. Check any
+> target with `passalong open <id> --print` before you record it.
+
+**Type**
+```bash
+passalong new ./docs/marketing/demo-script.md --draft --no-edit
+```
+**Shows** The file goes up as it is, `in Draft`.
+**Say** "A file that is already written goes up as it is. As a draft, it waits — nobody can take it
+until I say it is ready."
+
+**Type**
+```bash
+passalong attach ~/Desktop/checkout-button.png
+```
+**Shows** A markdown image line on stdout, and the uploaded size and link.
+**Say** "A screenshot is a file. It hands me back the line of markdown that points at it, which I
+paste into the work."
+*(Have a real screenshot on the Desktop before you record this one.)*
+
+### Act 3 — What is on the board (~60s)
+
+**Type**
+```bash
+passalong board
+```
+**Shows** Needs you, Being worked on, Ready, each with a count; the done count and the hub link.
+**Say** "Three questions answered in one screen: what needs me, who is on what, and what is ready
+for anyone to take."
+
+**Type**
+```bash
+passalong list checkout
+```
+**Shows** The matching rows, newest first, with id, state, age, title.
+**Say** "Or search it."
+
+**Type**
+```bash
+passalong open <id> --print
+```
+**Shows** The whole piece of work as markdown in the terminal, then its link.
+**Say** "Any piece of work is markdown — frontmatter and whatever the next reader needs. Drop the
+print flag and it opens in the browser instead."
+
+**Type**
+```bash
+passalong ready --all
+```
+**Shows** The draft's id, and `1 Ready`.
+**Say** "Everything I have read and I am happy with goes Ready in one command."
+
+### Act 4 — Doing it (~2 min, the heart of the demo)
+
+**Type**
+```bash
+passalong take
+```
+**Shows** The next piece of work waiting for this repo, printed in full, then `you hold <id> — hand
+it in when it is done, or pass it with the reason`.
+**Say** "No id needed — it gives me the next thing waiting here. Now nobody else can take it while
+I hold it, and whoever wrote it can see I am on it."
+
+**Type**
+```bash
+passalong progress <id> "Found it — the button uses the old token. Swapping it for the brand blue."
+```
+**Shows** `<id> — still yours`.
+**Say** "One line as I go. The board shows it, so nobody has to come and ask. Go quiet for thirty
+minutes and it is marked as gone quiet, which is the honest state."
+
+**Type**
+```bash
+passalong hand-in <id> "Button now uses the brand blue and has the right spacing above the total." \
+  --evidence "npm test — 48 passing. Screenshot: https://passalong.dev/f/checkout-after.png" \
+  --pr "https://github.com/demo/shop/pull/412"
+```
+**Shows** `<id> is Done`.
+**Say** "Handing in needs proof — what I ran and what came back, a link to the change, a
+screenshot. Not because anyone distrusts me, but because my word about my own work is not something
+a person can check, and proof is."
+
+**Type**
+```bash
+passalong board
+```
+**Shows** It has moved out of Being worked on; the done count is up.
+**Say** "And the loop closed."
+
+### Act 5 — When it is not straightforward (~2 min)
+
+These are the scenes that make it a product rather than a to-do list. **Needs two accounts.**
+
+**Ask, and get an answer.**
+```bash
+passalong take <id of the UK totals work> --as lukman
+passalong ask <id> "Is this VAT at 20% on the whole order, or on goods only?" --as lukman
+```
+**Shows** `asked. It is still yours; take it again once they have replied`.
+**Say** "Stuck on something only a person can answer — so it asks, keeps the work, and waits.
+It does not guess and it does not drop it."
+
+```bash
+passalong reply <id> "Goods only. Delivery is zero-rated." --as codellyson
+passalong take <id> --as lukman
+```
+**Shows** The reply is there when the work is taken again.
+**Say** "I answer; whoever is on it reads that the next time it checks in. That is the whole
+conversation, kept with the work."
+
+**Pass it back.**
+```bash
+passalong pass <id> "This is a tax question, not a front-end one — it needs whoever owns pricing." --as lukman
+```
+**Shows** `handed back with your reason`.
+**Say** "Not mine, or I am stuck. The reason is the point: 'not me' with no reason leaves the
+sender exactly where silence did."
+
+**Reopen what is not right.**
+```bash
+passalong reopen <the done id> "Blue is right, but it is still touching the total on mobile." --as codellyson
+```
+**Shows** `back in To do — whoever takes it next reads why`.
+**Say** "Finished work that is not right goes back with why, at the top, where the next person
+reads it before starting."
+
+**Hand it to someone, or take it back.**
+```bash
+passalong assign <id> @lukman
+passalong release <id>
+```
+**Shows** `is now for lukman`; then `back in Ready — whoever had it has been told`.
+**Say** "I can hand it to a person, a group, or the whole team — and take it back, and they are
+told either way."
+
+> `assign` takes `@handle` on its own, with no team prefix, unlike `--to` on `new`. Use the form
+> each command wants, and confirm on screen before the take counts.
+
+### Act 6 — It is your data (~30s)
+
+**Type**
+```bash
+passalong export /tmp/demo-export && ls /tmp/demo-export | head
+```
+**Shows** `exported N → /tmp/demo-export`, then a directory of `.md` files.
+**Say** "Every piece of work, as plain markdown, whenever you want it. No lock-in — there is
+nothing to be locked into."
+
+**Type**
+```bash
+passalong archive <id>
+```
+**Shows** `archived — off the board, and it no longer counts against your plan`.
+**Say** "Archive takes it off the board. `rm` deletes it outright."
+
+**Type**
+```bash
+passalong hub
+```
+**Shows** The browser opens on the board.
+**Say** "And the same thing in a browser, for everyone who does not live in a terminal."
+*(Check the hub is showing Demo Co, not Khaime, before this frame goes in.)*
+
+### Act 7 — The queue runs itself (~60s, optional)
+
+Strong material, but only record it if you have an agent script ready and a repo with real work in
+it. A failed agent run on camera is worse than no agent scene.
+
+**Type**
+```bash
+passalong work --once
+```
+**Shows** `→ <id> <title>`, the agent's output, then the finished id.
+**Say** "This runs an agent on the work waiting for this repo, one piece after another. It takes
+it, works, and hands it in with the commit — the same loop, nobody watching."
+
+**Type**
+```bash
+passalong work --watch
+```
+**Shows** `Runner: taking only work marked safe to run alone.`
+**Say** "Left on, it takes only work a person marked as safe to run alone. That mark is a person's
+decision, not the agent's."
+*(Ctrl-C out of this one on camera so viewers see it stops cleanly.)*
+
+### Skip in a public recording
+
+`passalong admin create|list|grant|revoke`, `gift`, `gifts`, `ungift`. These are for whoever runs
+the deployment, and `admin create` prints a token and a password link on screen. Record them
+separately if you need an operator walkthrough, never in the main demo.
+
+---
+
+## Part 2 — Claude Code desktop
+
+Same loop, from inside the editor, where most of the work actually happens. Target 4–5 minutes.
+Have a real repo open with two or three pieces of work waiting for it.
+
+### Scene 1 — Install it (~30s)
+
+**Type** (in the terminal panel)
+```bash
+passalong setup
+```
+**Shows** What it installed: the capture skill, the MCP server, two hooks, a status line.
+**Say** "One command teaches the editor about the team's work."
+
+### Scene 2 — It already knows (~40s)
+
+Start a fresh session in the repo.
+
+**Shows** The status line showing what this worktree holds and how much needs you. The session
+opens already knowing: *"4 pieces of work are ready for this repo."*
+**Say** "I have not asked it anything yet. It opens knowing what is waiting here, because the work
+lives with the team, not in my head."
+
+### Scene 3 — Take it and work (~90s)
+
+**Type** (in chat)
+> Take the next piece of work and start on it.
+
+**Shows** It calls `take`, prints the work, and begins. Then `progress` with a note as it goes.
+**Say** "It takes the work — which locks it to this session, so two agents cannot both do it — reads
+what the work says, and works out what done means. Nothing told it in advance; there are no
+templates."
+
+### Scene 4 — It stops to ask (~60s, the best scene you have)
+
+Line up a piece of work with a genuine open question in it, so this happens for real.
+
+**Shows** It calls `ask` and stops, holding the work.
+**Say** "It will not guess. It asks, keeps the work, and waits."
+
+**Type** (in the terminal panel, as the other account or from the hub)
+```bash
+passalong reply <id> "Goods only — delivery is zero-rated."
+```
+
+**Type** (in chat)
+> Check for an answer and carry on.
+
+**Shows** It takes the work again, reads the reply, continues.
+**Say** "A person answers from a terminal, a phone, or the hub. It picks the answer up and carries
+on. That is the handoff the name is about."
+
+### Scene 5 — Hand in with proof (~45s)
+
+**Type** (in chat)
+> Hand it in.
+
+**Shows** It calls `hand_in` with the note, the test output, and the commit. The status line and
+the board update.
+**Say** "Proof is not optional. What it ran, what came back, the commit. Something I can check
+without reading the whole session."
+
+### Scene 6 — What it learned, kept (~60s)
+
+**Type** (in chat)
+> /passalong-capture
+
+**Shows** It finds the project, reads the README and the relevant page, updates what is no longer
+true, adds a line to the Log, and reports which pages changed.
+**Say** "The last step is the one everybody skips. What this session learned goes into the
+project's pages — where the next person, or the next agent, reads it before they start. Work says
+what somebody must still do. Pages say what is true now."
+
+### Scene 7 — It will not let you walk away (~30s)
+
+End the session while still holding something.
+
+**Shows** The stop hook stopping you once, asking you to hand it in, pass it, or leave a note.
+**Say** "Holding work and closing the laptop is how things go quiet. It asks once."
+
+---
+
+## Between takes
+
+Reset the demo team without touching anything real:
+
+```bash
+passalong list --as codellyson                       # the ids in Demo Co
+passalong rm <id> --as codellyson                    # one at a time, on purpose
+passalong team use builders --as codellyson          # back to your own team
+passalong team use khaime --as lukman                # put the work account back
+```
+
+There is no bulk delete, which is the right call for real work and a small annoyance here. Make the
+demo team fresh for each full take rather than trying to rewind one.
+
+Check before every recorded session:
+
+- `passalong accounts` — is the star on `codellyson`?
+- `passalong team` — does it say Demo Co?
+- `passalong board` — is the board the small one?
+
+All three, every time. One frame of the Khaime board in a published video is not recoverable.
+
+---
+
+## Recording it as a cast
+
+`demo-cast.sh` next to this file drives the whole terminal demo: it types each command at a
+readable speed, runs it for real against the server, and pauses long enough to read the answer. One
+take is identical to the next, and the ids on screen are the ids the server gave.
+
+It records as the `codellyson` account and from a small throwaway repo at
+`/tmp/passalong-demo/shop`, so the work is stamped `shop@main` rather than with whatever branch of
+Passalong you happen to have checked out. It never touches the work account.
+
+Check it will survive before you record one:
+
+```bash
+CHECK=1 ./docs/marketing/demo-cast.sh
+```
+
+That prints the account, the team, and whether the plan has room for new work — the three things
+that stop a take halfway. It writes a probe piece of work and deletes it again.
+
+Record:
+
+```bash
+asciinema rec --window-size 104x30 --idle-time-limit 2 -c "$PWD/docs/marketing/demo-cast.sh" docs/marketing/passalong-terminal.cast
+```
+
+Watch it back:
+
+```bash
+asciinema play docs/marketing/passalong-terminal.cast
+```
+
+The current cast runs 1:49, at 104x30, with no errors in it. `CPS=0.02` types faster if you want
+it shorter; `--idle-time-limit` caps the dead air between commands at playback.
+
+### Putting it on the site
+
+The cast is a text file, a few kilobytes, and needs a player. Two ways:
+
+- **Self-hosted**, which keeps it on your own domain: `npm i asciinema-player`, serve the `.cast`
+  as a static file, and mount the player on the page. This is the one to use on passalong.dev.
+- **asciinema.org**, with `asciinema upload`. One command, but it publishes to a public page on
+  someone else's site, so read the cast first and decide if you want it there.
+
+Either way, read the cast once before it goes out. It is plain text, so what is in it is exactly
+what a viewer can copy out — including every id, link and account name on screen.
+
+---
+
+## The pitch, in case you need it on camera
+
+> A team's work, for people and their agents. Work comes in — a customer's email, a screenshot from
+> a phone, a line in the hub — and whoever does it takes it: one holder at a time, a note as it
+> goes, and a hand-in with proof. What gets learned goes into the project's pages, so the next
+> person or agent starts knowing it. It is plain markdown, and you can export all of it.
+
+Three sentences if you only get three:
+
+1. One holder at a time, so nothing is done twice and nothing is nobody's.
+2. Handing in needs proof, so "done" is something a person can check.
+3. Agents use exactly the same loop as people — same work, same board, same rules.

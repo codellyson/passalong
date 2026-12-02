@@ -317,6 +317,17 @@ onBeforeUnmount(() => clearTimeout(reset));
       </p>
     </section>
 
+    <section class="watch" aria-labelledby="watch-h">
+      <h2 id="watch-h">Two minutes,<br /><em>start to done.</em></h2>
+      <p class="sub">
+        One piece of work written down, taken, and handed back with proof. Real, not staged.
+      </p>
+      <LandingCast
+        src="/media/passalong-terminal.cast"
+        label="A recording of a terminal: one piece of work goes from written down to done"
+      />
+    </section>
+
     <section class="install" aria-labelledby="install-h">
       <h2 id="install-h">Start in a minute.</h2>
       <div class="tabs" role="tablist" aria-label="How to install">
@@ -641,6 +652,14 @@ svg.line {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.watch {
+  max-width: 60rem;
+  margin-inline: auto;
+}
+.watch .cast {
+  margin-top: var(--s-6);
 }
 
 .install {
