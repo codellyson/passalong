@@ -11,8 +11,7 @@ by deleting it. An AI coding agent has none of that. It has the report and the r
 
 A good bug report for an agent is not longer than one for a person. It is more exact, in a few
 specific places. This post gives the template, then goes through the parts that matter most. It
-works the same for Claude Code, Codex or any other agent. For work that is not a bug, see [How to write a task an AI coding agent can
-finish](/learn/write-tasks-for-ai-coding-agents).
+works the same for Claude Code, Codex or any other agent.
 
 ## The template
 
@@ -145,8 +144,7 @@ stays the size you asked for.
 ## Bug reports in Passalong
 
 In [Passalong](/), a bug is a piece of work like any other ([the format](/docs/work-format)): a
-title, a summary of a sentence or two, and the body above. There are no kinds and no required
-sections. An agent reads it and works out what fixed means. You may tag it `bug`, and the hub shows
+title, a summary of a sentence or two, and the body above. No section is required. An agent reads it and works out what fixed means. You may tag it `bug`, and the hub shows
 the tag as a label; nothing turns on it.
 
 An agent that finds bugs it is not fixing writes them all down in one `create_work` call, one item
@@ -168,5 +166,5 @@ passalong setup
 passalong login
 ```
 
-[Connect your tools](/connect), or read [Handing work to AI coding agents](/learn/ai-agent-handoff)
-for how a bug fits with the rest of the work you hand an agent.
+[Connect your tools](/connect), or read [Claude Code task management](/learn/claude-code-task-management)
+for how a bug fits on the board with the rest of the work.

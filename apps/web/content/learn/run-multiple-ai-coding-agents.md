@@ -13,8 +13,8 @@ are reading the other's output, and its work sits unreviewed for a day.
 None of this is a problem with the agents. It is coordination, the same problem a team of people
 has, arriving faster. This page covers how to set up for it: where each agent works, how work is
 divided and claimed, how you keep track, and how you keep up with review. It applies to Claude Code,
-Codex or any mix of agents. For a single handoff in detail, see [Handing work to AI coding
-agents](/learn/ai-agent-handoff).
+Codex or any mix of agents. For one session handing over to the next, see [Claude Code handoff:
+the HANDOFF.md pattern](/learn/handoff-md).
 
 ## What goes wrong
 
@@ -74,11 +74,10 @@ How you divide the work decides how much merging you do later.
   "Write the model" and "write the tests for the model" cannot.
 - **Say which pieces depend on which.** If the UI needs the API, the UI work waits until the API work is done,
   rather than starting now and guessing.
-- **Keep shared files out of parallel tasks.** If two tasks would both change the router, the
-  schema or a shared config, run them one after the other.
-- **Size each task to one sitting.** A small task conflicts with less and is easier to review.
-  [How to write a task an AI coding agent can finish](/learn/write-tasks-for-ai-coding-agents)
-  covers sizing in more detail.
+- **Keep shared files out of parallel work.** If two pieces of work would both change the router,
+  the schema or a shared config, run them one after the other.
+- **Size each piece to one sitting.** A small piece of work conflicts with less and is easier to
+  check.
 
 ## Know what every agent is doing
 
@@ -102,8 +101,8 @@ answer should reach the agent without you hunting for its terminal.
 Parallel agents move the bottleneck from writing code to reviewing it. If review does not keep up,
 the extra agents are only producing a backlog.
 
-- **Write acceptance before the work starts**, so review is checking lines off rather than
-  re-reading the whole change.
+- **Say what done looks like before the work starts**, so checking it is a few commands rather
+  than re-reading the whole change.
 - **Ask for evidence with every hand-in**: the test output, the command that shows the fix, a
   screenshot. You check evidence; you do not take the agent's word.
 - **Reopen only what is not met**, with the reason. The next attempt starts from your reason.
@@ -116,8 +115,8 @@ Some work is naturally a relay. One agent investigates and writes up what it fou
 from that. A chat assistant like ChatGPT or Claude helps you plan; a coding agent in the repo does
 the work. One agent finishes the API; the next builds the UI against it.
 
-Each pass is a handoff, and it needs what any handoff needs: what done looks like, what was decided
-and why, and what was tried and failed. Written down, the next agent starts where the last one
+Each pass needs the same three things: what done looks like, what was decided and why, and what
+was tried and failed. Written down, the next agent starts where the last one
 stopped. Not written down, it starts from zero.
 
 ## A setup that works
