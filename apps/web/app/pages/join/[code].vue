@@ -65,7 +65,9 @@ async function call<T>(
   { method = "GET", body, auth = true }: { method?: string; body?: unknown; auth?: boolean } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
-  if (auth) headers.authorization = `Bearer ${token.get()}`;
+  // Signed in on the web means the HttpOnly session cookie, which rides along on its own.
+  const held = auth && token.get();
+  if (held) headers.authorization = `Bearer ${held}`;
   if (body !== undefined) headers["content-type"] = "application/json";
   const res = await fetch(path, {
     method,
@@ -98,7 +100,6 @@ watch(name, (typed) => {
 
 // Someone already signed in gets their details filled in rather than an empty form.
 onMounted(() => {
-  if (!token.get()) return;
   call<Me>("/v1/me")
     .then((who) => {
       me.value = who;
@@ -116,12 +117,10 @@ onMounted(() => {
 // rather than leaving a trail of empty ones behind.
 async function account(): Promise<Me> {
   if (me.value) return me.value;
-  if (token.get()) {
-    try {
-      return await call<Me>("/v1/me");
-    } catch {
-      // Stale or foreign token: start fresh rather than dead-end the invite.
-    }
+  try {
+    return await call<Me>("/v1/me");
+  } catch {
+    // Signed out, or a stale token: start fresh rather than dead-end the invite.
   }
   const minted = await call<{ token: string }>("/v1/accounts", {
     method: "POST",
@@ -142,7 +141,8 @@ async function submit() {
     if (handle.value && handle.value !== who.handle) patch.handle = handle.value;
     if (name.value.trim() && name.value.trim() !== who.name) patch.name = name.value.trim();
     if (Object.keys(patch).length) {
-      me.value = await call<Me>("/v1/me", { method: "PATCH", body: patch });
+      // The PATCH reply leaves out has_password; replacing `me` with it would ask for one again.
+      me.value = { ...who, ...(await call<Me>("/v1/me", { method: "PATCH", body: patch })) };
     }
     // The email is set here rather than in the PATCH above, so that one refusal covers both it and
     // the password: an address another account already uses is the same problem either way, and
