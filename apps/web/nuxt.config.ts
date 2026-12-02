@@ -178,6 +178,10 @@ export default defineNuxtConfig({
     "/learn/write-tasks-for-ai-coding-agents": {
       redirect: { to: "/learn/bug-report-template-for-ai-agents", statusCode: 301 },
     },
+    // Renamed 2026-12-02: the page is about filing issues, not Claude Code.
+    "/learn/claude-code-team-workflow": {
+      redirect: { to: "/learn/file-issues-from-the-terminal", statusCode: 301 },
+    },
 
     // The hub, the invite page and the password reset run script, so their header is written per
     // response by server/plugins/csp.ts — it carries a nonce, which a route rule cannot.

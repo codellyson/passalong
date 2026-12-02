@@ -1,7 +1,7 @@
 ---
-title: Still reporting issues manually? A Claude Code team workflow without the manual steps
+title: Still reporting issues manually? File them with one command
 date: 2026-12-02
-description: Stop writing up bugs, pasting tickets into Claude Code and sending screenshots by hand. File an issue with one command, and let the agent take it and hand it back with proof.
+description: Stop writing up bugs, pasting tickets and sending screenshots by hand. File an issue with one command, and the next agent takes it and hands it back with proof.
 draft: false
 ---
 

@@ -61,7 +61,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
     updated: "2026-11-30",
   },
   { path: "/learn/claude-code-sentry", draft: false, updated: "2026-11-30" },
-  { path: "/learn/claude-code-team-workflow", draft: false, updated: "2026-12-02" },
+  { path: "/learn/file-issues-from-the-terminal", draft: false, updated: "2026-12-02" },
   { path: "/learn/setup-claude-code", draft: false, updated: "2026-11-30" },
   { path: "/learn/setup-codex", draft: false, updated: "2026-11-30" },
   { path: "/learn/setup-chatgpt", draft: false, updated: "2026-10-30" },

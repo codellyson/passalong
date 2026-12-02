@@ -104,5 +104,5 @@ passalong login
 ```
 
 [Set it up for Claude Code](/learn/setup-claude-code), read [running several Claude Code agents in
-parallel](/learn/run-multiple-ai-coding-agents), see [the manual work a Claude Code team
-workflow can drop](/learn/claude-code-team-workflow), or [connect your tools](/connect).
+parallel](/learn/run-multiple-ai-coding-agents), see [how to file issues from the
+terminal](/learn/file-issues-from-the-terminal), or [connect your tools](/connect).
