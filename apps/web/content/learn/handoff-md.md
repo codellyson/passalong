@@ -14,8 +14,8 @@ of the work in a file. At the start of the next one, it reads that file first. I
 saves the first twenty minutes of every session after it.
 
 This post covers what to put in the file, how to make it part of your routine, and the four places
-it stops working. For handoffs in general, between people and tools as well as sessions, see
-[Handing work to AI coding agents](/learn/ai-agent-handoff).
+it stops working. For several sessions at once, see [Running several Claude Code agents in
+parallel](/learn/run-multiple-ai-coding-agents).
 
 ## What goes in it
 
@@ -134,27 +134,21 @@ the copy is out of date the moment either side changes.
 
 If you run one agent at a time on your own work, keep using HANDOFF.md. It is the right size for
 that, and no tool beats a file you control.
-[Passalong or a HANDOFF.md file?](/learn/passalong-vs-handoff-md) sets the two side by side.
 
-If you recognise two or more of the failures above, the problem has changed. You are no longer
-handing work to your future self; you are handing it between agents, and sometimes people. A
-HANDOFF.md mixes two things that want different homes:
+If you recognise two or more of the failures above, the work is no longer only yours. It comes from
+more places than your last session: a bug a customer emailed, an alert from Sentry, a teammate
+asking for a change. And more than one agent is taking it. A file in one repo cannot hold that.
 
-- **What someone must still do**: the goal, what is in progress, the next step. That wants an owner
-  and a state, so two agents do not pick it up at once and nothing is left half done without anyone
-  knowing.
-- **What was learned**: the decisions, the dead ends, how the thing is built. That wants to outlast
-  the session, and to be found by whoever works on the same code next month, not overwritten
-  tomorrow.
+That is what [Passalong](/) is for. Bugs, emails and alerts land on one board, next to the work
+your agents write down themselves. Each is a piece of **work**: a title, a sentence a person can
+read, and whatever the agent needs. An agent takes it before starting, so no other agent does it
+twice, says how it is going, and hands it in with evidence: the command it ran and what came back,
+or a screenshot. If it is not right, anyone on the team reopens it with the reason.
 
-That is how [Passalong](/) splits it. What someone must still do is a piece of **work**: markdown
-with a title and a plain summary, stored outside the repo so any agent can reach it. An agent takes
-it before working on it, so nobody else picks up the same work, reports progress as it goes, and
-hands it in with evidence. What was learned goes into the **project's documents**: a README for the
-product, a page per area, and a Log of what changed. The capture skill for Claude Code writes them
-for you when you say "pass this along" at the end of a session, updating the page that already
-covers it rather than adding a new note each time. Every version of a document is kept, and you can
-export your work as plain markdown at any time.
+The part of HANDOFF.md worth keeping still has a home. Decisions and dead ends go into the
+**project's documents**, and the next agent to take work in that project is shown them first. In
+Claude Code, saying "pass this along" at the end of a session writes them for you, updating the
+page that already covers it rather than adding a new note each time.
 
 With Passalong connected to your tools, an agent can run the whole loop itself: write down the bugs
 it finds, take work that is waiting, report progress, hand it in with evidence, and write what it
@@ -168,4 +162,5 @@ passalong setup
 passalong login
 ```
 
-[Connect your tools](/connect), or read the [work format](/docs/work-format).
+[Claude Code task management](/learn/claude-code-task-management) covers the board in more detail,
+or [connect your tools](/connect).
