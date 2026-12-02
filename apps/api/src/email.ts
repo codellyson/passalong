@@ -17,6 +17,7 @@ import {
   sentToYouCopy,
 } from "./mail-copy.js";
 import {
+  asked,
   b,
   button,
   choice,
@@ -153,11 +154,11 @@ export function sendAsked(
       // With options, a button for each: one tap picks it, from wherever the mail is read.
       body: o.choices?.length
         ? [
-            quote(o.question),
+            asked(o.question),
             ...o.choices.map((c) => choice(c.label, c.url)),
             p(`Or ${link("answer it in the hub", hubUrl(env.PUBLIC_ORIGIN))}.`, MUTED),
           ]
-        : [quote(o.question), button("Answer it in the hub", hubUrl(env.PUBLIC_ORIGIN))],
+        : [asked(o.question), button("Answer it in the hub", hubUrl(env.PUBLIC_ORIGIN))],
       foot: [seeEverything(env)],
     }),
   );

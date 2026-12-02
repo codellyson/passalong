@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { ask, CHOICES_MAX, choicesOf, thread, withChoices } from "../src/claims.ts";
+import { ask, CHOICES_MAX, choicesOf, QUESTION_MAX, thread, withChoices } from "../src/claims.ts";
 
 const T0 = "2026-11-06T10:00:00.000Z";
 const A = { account: "me", agent: "agent-a", repo: "o/r" };
@@ -95,4 +95,22 @@ test("a question without options is unchanged", async () => {
   const asked = (await thread(db, "w1", "me")).find((e) => e.kind === "asked");
   assert.equal(asked.body, "Settings or header?");
   assert.equal(asked.choices, undefined);
+});
+
+test("a question is one short line, and what led to it goes after it as context", async () => {
+  const db = d1();
+  const long = await ask(db, "w1", A, { at: T0, question: "x".repeat(QUESTION_MAX + 1) });
+  assert.equal(long.status, 400);
+  assert.match(long.error, /`context`/, "the refusal says where the rest goes");
+  const r = await ask(db, "w1", A, {
+    at: T0,
+    question: "Run the import on production?",
+    context: "- 19,172 would be imported\n- `--skip-phone-duplicates` drops 1,397",
+    choices: TWO,
+  });
+  assert.ok(r.claim);
+  const asked = (await thread(db, "w1", "me")).find((e) => e.kind === "asked");
+  assert.match(asked.body, /^Run the import on production\?\n\n- 19,172 would be imported\n/);
+  assert.match(asked.body, /The choices:/, "options still come last");
+  assert.equal(r.claim.note, "Run the import on production?", "the claim's note is the question");
 });

@@ -99,12 +99,12 @@ export function askedCopy(o: {
     subject: o.waited
       ? `Still waiting: ${o.byName}'s agent has a question about "${o.title}"`
       : `${o.byName}'s agent has a question about "${o.title}"`,
-    preview: o.question,
+    preview: o.question.split(/\r?\n/)[0] ?? o.question,
     eyebrow: o.waited ? "An agent has waited a day for your answer" : "An agent is waiting on you",
     text: [
       `${o.byName}'s agent is working on "${o.title}" and needs an answer before it can go on.`,
       "",
-      `  "${o.question}"`,
+      plainMail(o.question),
       "",
       ...(picks.length
         ? ["Pick one:", ...picks.map((c, n) => `  ${n + 1}. ${c.label}: ${c.url}`), ""]

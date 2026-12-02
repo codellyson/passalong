@@ -34,6 +34,10 @@ export interface Message {
   read: boolean;
   /** A teammate talking to the team: the agent is never handed it, and the hub says so. */
   team: boolean;
+  /** An agent's own words, which it writes as markdown: drawn as it, lists and code included. */
+  markdown: boolean;
+  /** A question: its first line is the question itself, the rest what led to it. */
+  asked: boolean;
 }
 
 /** One of our own screenshots, which is the only kind of picture a message may carry. */
@@ -150,6 +154,8 @@ export function messageOf(i: ThreadItem): Message {
     tone,
     read: Boolean(i.read),
     team: i.kind === "said",
+    markdown: by.agent && !quiet,
+    asked: i.kind === "asked",
   };
 }
 

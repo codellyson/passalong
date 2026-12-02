@@ -51,6 +51,11 @@ export const NOTE_MAX = 280;
  * anything else.
  */
 export const MESSAGE_MAX = 1000;
+/**
+ * A question is the one sentence a person answers; what led to it goes in `context`. Read in an
+ * inbox subject, a push and a feed line, a question past this is a wall wherever it lands.
+ */
+export const QUESTION_MAX = 240;
 
 /**
  * How long a claim holds while its agent is waiting on a person. A person can take hours to answer,
@@ -1258,15 +1263,24 @@ export async function ask(
     question,
     fence,
     choices: offered,
-  }: { at: string; question: string; fence?: number; choices?: unknown },
+    context,
+  }: { at: string; question: string; fence?: number; choices?: unknown; context?: unknown },
 ): Promise<{ claim: ClaimRow } | { error: string; status: 400 | 409 }> {
-  const asked = String(question ?? "")
-    .trim()
-    .slice(0, MESSAGE_MAX);
+  const asked = String(question ?? "").trim();
   if (!asked) return { status: 400, error: "say what you need to know: send `question`" };
+  if (asked.length > QUESTION_MAX)
+    return {
+      status: 400,
+      error:
+        `\`question\` is ${asked.length} characters: keep it to the question itself, ` +
+        `${QUESTION_MAX} at most, and put what you did, the numbers and the risks in \`context\`, ` +
+        "as short lines or a list. Then ask again.",
+    };
+  const why = typeof context === "string" ? context.trim().slice(0, MESSAGE_MAX) : "";
   const choices = choicesOf(offered);
   if ("error" in choices) return { status: 400, error: choices.error };
-  const q = withChoices(asked, choices.list);
+  // The question is the first line, always: the claim's note, the feed and a push read only that.
+  const q = withChoices(why ? `${asked}\n\n${why}` : asked, choices.list);
   const res = await db
     .prepare(
       `UPDATE claim SET lease_until = ?, updated = ?, note = ?

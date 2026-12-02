@@ -26,7 +26,6 @@ import {
 } from "#api/claims";
 import { halfSet } from "#api/config";
 import { sendAsked } from "#api/email";
-import { plainMail } from "#api/mail-copy";
 import { displayName, notify, notifyAll } from "#api/notify";
 import { DYNAMIC_TTL_MS } from "#api/oauth";
 import { registrationCutoff, sweepRegistrations } from "#api/oauth-clients";
@@ -219,7 +218,7 @@ export default defineNitroPlugin((nitro) => {
               byName: displayName({ id: s.holder, handle: holder?.handle, name: holder?.name }),
               title: s.title,
               url: `${origin}/hub/w/${s.work_id}`,
-              question: plainMail(s.asking),
+              question: s.asking,
               waited: true,
             });
         }

@@ -1185,7 +1185,7 @@ export function buildServer(call: Call, vocabulary: Vocabulary, origin = "https:
       annotations: ADDS,
       outputSchema: askOut,
       description:
-        "You need the person's answer before you can go on. Ask one clear question, with the " +
+        "You need the person's answer before you can go on. Ask one short question, with the " +
         "context it needs to be answered without opening your conversation. You keep what you " +
         "hold and nobody else can take it. Then STOP and tell the user you are waiting: do not " +
         "carry on guessing. When they have replied, call take with this id and their reply comes " +
@@ -1197,9 +1197,18 @@ export function buildServer(call: Call, vocabulary: Vocabulary, origin = "https:
         question: z
           .string()
           .describe(
-            "one clear question in the first person, a few sentences at most, plain text: " +
-              '"Should the dark-mode toggle live in Settings or the header? The header is ' +
-              'crowded on mobile." What you were about to do, if they just say yes, helps',
+            "the question itself, one sentence in the first person, 240 characters at most: " +
+              '"Should the dark-mode toggle live in Settings or the header?" Everything that ' +
+              "led to it goes in `context`, and the options in `choices`, not here",
+          ),
+        context: z
+          .string()
+          .optional()
+          .describe(
+            "what the person needs to answer it without opening your conversation, as short " +
+              "markdown: a few lines or a list of what you did, the numbers, the risk, and what " +
+              "you will do if they just say yes. Wrap commands and flags in backticks. 1000 " +
+              "characters at most",
           ),
         choices: z
           .array(
@@ -1222,10 +1231,11 @@ export function buildServer(call: Call, vocabulary: Vocabulary, origin = "https:
           ),
       },
     },
-    async ({ id, agent, question, choices }) =>
+    async ({ id, agent, question, context, choices }) =>
       answer(call, "POST", `/v1/work/${encodeURIComponent(id)}/ask`, id, {
         agent,
         question,
+        ...(context ? { context } : {}),
         ...(choices ? { choices } : {}),
       }),
   );
