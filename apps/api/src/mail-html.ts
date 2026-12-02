@@ -83,7 +83,7 @@ export const command = (label: string, cmd: string) =>
 /** Somebody's own words — a question, a reply. Set apart in a grey well, never paraphrased. */
 export const quote = (text: string) =>
   `<div style="margin:0 0 16px;padding:12px 14px;border-radius:8px;background:${C.code};` +
-  `font:400 15px/1.6 ${SANS};color:${C.fg};">${esc(text)}</div>`;
+  `font:400 15px/1.6 ${SANS};color:${C.fg};white-space:pre-wrap;">${esc(text)}</div>`;
 
 /** One of several answers, each its own link: outlined, so none reads as the one to press. */
 export const choice = (label: string, href: string) =>

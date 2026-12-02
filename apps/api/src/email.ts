@@ -136,6 +136,7 @@ export function sendAsked(
     question: string;
     /** A button per option, each picking it (0074_choice_link.sql). */
     choices?: { label: string; url: string }[];
+    waited?: boolean;
   },
 ) {
   const copy = askedCopy({ ...o, hub: hubUrl(env.PUBLIC_ORIGIN) });

@@ -91,12 +91,16 @@ export function askedCopy(o: {
   hub: string;
   /** Its options, each with the link that picks it (0074_choice_link.sql); none for a plain question. */
   choices?: { label: string; url: string }[];
+  /** The day-later reminder (sweep.ts): the same question, said again. */
+  waited?: boolean;
 }): Copy {
   const picks = o.choices ?? [];
   return {
-    subject: `${o.byName}'s agent has a question about "${o.title}"`,
+    subject: o.waited
+      ? `Still waiting: ${o.byName}'s agent has a question about "${o.title}"`
+      : `${o.byName}'s agent has a question about "${o.title}"`,
     preview: o.question,
-    eyebrow: "An agent is waiting on you",
+    eyebrow: o.waited ? "An agent has waited a day for your answer" : "An agent is waiting on you",
     text: [
       `${o.byName}'s agent is working on "${o.title}" and needs an answer before it can go on.`,
       "",
