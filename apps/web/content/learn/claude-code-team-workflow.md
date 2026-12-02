@@ -11,6 +11,16 @@ into Claude Code, sends the screenshot, drags the card, asks if it is done, and 
 
 None of that needs a person. Here is each step and what replaces it.
 
+## Still reporting issues by hand?
+
+One command files it. It is Ready for the people who fix it, with a link, and the next agent can
+take it.
+
+![passalong new files an issue from the terminal and prints its id and link](/learn/file-an-issue.svg)
+
+Or say it to Claude Code: "file these bugs in Passalong". It writes each one down as its own piece
+of work, with the screenshot attached.
+
 ## Seven manual steps, and what replaces them
 
 | By hand | Instead |
