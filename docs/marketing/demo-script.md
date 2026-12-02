@@ -449,6 +449,11 @@ Two casts sit next to this file, both driven by a script so one take is identica
 
 - **`demo-cast.sh`** → `passalong-terminal.cast`, 1:49. The straight path: work written down, taken,
   progressed, handed in with proof, and the state change shown at the end.
+- **`demo-cast-4.sh`** → `passalong-claude-code.cast`, 1:23. A real Claude Code session in the
+  terminal: it reads the repo, takes a named piece of work, fixes it, runs the tests, hands in with
+  the evidence, and you watch the status line go from `passalong · 1 ready` to the work's id and
+  back. The only cast that records a TUI, so it needs tmux, and the only one with a guard that
+  refuses to record — see **The Claude Code cast** below.
 - **`demo-cast-3.sh`** → `passalong-runner.cast`. The runner: a repo with a failing test, work
   written down, and `passalong work --once` starting an agent that fixes it, commits under the
   work's id, and hands in. This one genuinely lets an agent edit and commit, so it runs in a
@@ -491,6 +496,82 @@ asciinema play docs/marketing/passalong-terminal.cast
 
 The current cast runs 1:49, at 104x30, with no errors in it. `CPS=0.02` types faster if you want
 it shorter; `--idle-time-limit` caps the dead air between commands at playback.
+
+### The Claude Code cast
+
+`demo-cast-4.sh` records this unattended, and it took eight takes to get there. Two rules carry
+most of that cost, and breaking either brings back a failure that looks like something else.
+
+**Ask nothing about the board.** `pickTodo` in the MCP server shows the Ready picker — "Take one of
+the team's Ready work for this agent?" — and then waits up to ten minutes for a person. Its comment
+says it is only asked on the `find_work` path, when the worktree holds nothing. So name the work in
+the prompt, and let the session read files rather than ask what is waiting. An opening question
+about the board killed five takes, and it was only ever there to scroll a welcome box away.
+
+**Never trust the screen to be clean.** Claude Code pins a welcome box carrying the signed-in
+account's email address. `/clear` redraws it, Ctrl-L does not move it, and it leaves the viewport
+only once roughly twenty lines of output have pushed it off. The script scrolls it away with a
+question about the repo, then **checks** for anything shaped like an email and refuses to record if
+one is there. Two takes captured the address before that guard existed. These casts are published as
+selectable text: the address would be copyable off the page.
+
+**Do not read the screen for words.** Whether Claude is working is read from the screen *changing*,
+not from what it says. Its working indicator is a random gerund with an optional counter —
+`· Boogieing… (2s · ↓ 72 tokens)`, `✶ Boogieing…` with no counter, `Kneading… (running stop hook ·
+53s)` — and it finishes in the past tense, `Worked for 4s`. Three takes were timed by matching "esc
+to interrupt", which this version of Claude Code never prints: the checks silently did nothing, and
+those takes only worked on the accident of a 25-second timeout. The driver now hashes the pane and
+treats five identical reads as stopped, since the spinner redraws about once a second while
+anything is happening, the stop hook included. An empty driver log means the detector worked; notes
+in it mean it fell back on a timeout.
+
+The one case where a still screen lies is the Ready picker, which is why that check stays explicit.
+
+Three smaller things, each learned by watching a take fail: tmux will not attach without a `TERM` it
+can find in terminfo; `tmux attach -r` makes the client read-only and silently refuses the driver's
+keystrokes; and everything the script prints lands in the recording, so its own notes go to a log
+file at `/tmp/passalong-cast-driver.log`.
+
+One blemish remains, and it is small: the opening frames carry an unrelated connector's "1 MCP
+server needs authentication" line, which is a connector on this machine rather than anything to do
+with Passalong.
+
+### Shooting it live instead
+
+The live version is still the better *demo*, because the picker is worth showing: the pause where a
+person accepts their agent's request to take team work says something a script pressing Accept
+cannot. Shoot it in kitty with OBS and answer the prompts yourself.
+
+**Before you hit record**
+
+- Claude Code's welcome box carries your account's email address. It survives `/clear` and Ctrl-L,
+  and only leaves the screen once about twenty lines of output have pushed it off. Open the session,
+  ask it something small, and let the answer scroll the box away **before** you start recording.
+- `passalong setup` must have run: the status line and the hooks are half of what this scene shows.
+- Work in the throwaway repo, not in anything real. An agent with edit rights is about to commit.
+- With two accounts signed in, set `PASSALONG_ACCOUNT` before launching, or the MCP server will
+  stop and ask which account it is acting as.
+
+**The shots, in order**
+
+1. **It already knows.** The status line reads `passalong · 1 ready` before you have typed
+   anything. *Say:* "I have not asked it anything yet. It knows what is waiting here, because the
+   work lives with the team rather than in my head."
+2. **Ask it to take the work.** Type: *Take the next piece of work and finish it.* The MCP prompt
+   appears. **Let it sit for a beat before you answer.** *Say:* "It will not take work out of the
+   team's queue without asking. I say yes." Then Accept.
+3. **The status line changes.** It now shows the work's id, `▸ zgp9rgsk`. *Say:* "That is what this
+   session is holding. Nobody else can take it while I have it."
+4. **The work itself.** The diff appears inline, then the tests run. Say nothing; let it work.
+5. **The hand-in.** It calls passalong with the note and the evidence. *Say:* "Handing in needs
+   proof — what it ran and what came back."
+6. **The stop hook.** End the session while still holding something and it stops you once, asking
+   you to hand in, pass it, or leave a note. *Say:* "Walking away still holding work is how things
+   go quiet. It asks once."
+
+**Recording settings:** kitty at 104 columns by 30 rows and 16pt or larger, OBS capturing that
+window only, nothing else on the desktop. Check the top of the frame for your email before you
+publish, every time.
 
 ### The sandbox the runner cast needs
 
