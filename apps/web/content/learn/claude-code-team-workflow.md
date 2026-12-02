@@ -1,5 +1,5 @@
 ---
-title: Claude Code team workflow: the manual work your agents could be doing
+title: Still reporting issues manually? A Claude Code team workflow without the manual steps
 date: 2026-12-02
 description: Teams with AI coding agents still assign tasks, paste tickets into Claude Code, send screenshots, drag cards and chase status by hand. The seven manual steps, and what replaces each one.
 draft: false
