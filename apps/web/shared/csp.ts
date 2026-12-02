@@ -78,6 +78,6 @@ export const hubHeaders = (nonce: string, dev = false) => ({
     "manifest-src 'self'; base-uri 'none'; form-action 'none'",
 });
 
-/** The landing page runs with no CSP: it holds nothing a stranger wrote, and its terminal player compiles WebAssembly. */
+/** The CLI docs run with no CSP: the page holds nothing a stranger wrote, and its terminal player compiles WebAssembly. */
 export const scriptedHeaders = (path: string, nonce: string, dev = false) =>
-  path === "/" ? BASE : hubHeaders(nonce, dev);
+  path === "/docs/cli" ? BASE : hubHeaders(nonce, dev);
