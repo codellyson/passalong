@@ -510,6 +510,11 @@ Four casts, each driven by a script so one take is identical to the next.
 
 - **`demo-cast.sh`** → `passalong-terminal.cast`, 1:49. The straight path: work written down, taken,
   progressed, handed in with proof, and the state change shown at the end.
+- **`demo-cast-5.sh`** → `passalong-documents.cast`, 2:13. The half the other four leave out: a
+  Claude Code session takes a piece of work, fixes it, hands it in with the test output, and then
+  writes what it learned into the project's documents — so the next person picking up work on that
+  product reads the rule before changing anything. See **The documents cast** below; it resets the
+  project as well as the repo, and it is the only cast that writes to a project.
 - **`demo-cast-4.sh`** → `passalong-claude-code.cast`, 1:23. A real Claude Code session in the
   terminal: it reads the repo, takes a named piece of work, fixes it, runs the tests, hands in with
   the evidence, and you watch the status line go from `passalong · 1 ready` to the work's id and
@@ -596,6 +601,39 @@ file at `/tmp/passalong-cast-driver.log`.
 One blemish remains, and it is small: the opening frames carry an unrelated connector's "1 MCP
 server needs authentication" line, which is a connector on this machine rather than anything to do
 with Passalong.
+
+### The documents cast
+
+Five takes, and four of the five failures were about the session being asked something or noticing
+something, not about the writing. Three rules.
+
+**Keep the work held into the capture.** The skill's first step is `find_work`, and the server
+shows the Ready picker on that path only when the session holds nothing —
+`now.held.length ? "" : pickTodo(...)`. Ask for the work and the write-up in one prompt and it
+stays held throughout, so the picker never appears. Splitting them means saying "do not hand it in
+yet" to keep the hold, and the session honours that to the end: one take wrote the documents,
+refused to hand in, and spent its last forty seconds explaining that the work would go back to the
+queue. The loop has to close on camera.
+
+**Spell the whole job out.** Anything left open gets a question rather than an answer. "Make the
+tests pass, then pass it along" produced a menu of five readings and the cast ended on it. Name the
+steps and their order. `wait_settled` now treats Claude Code's own question — `Enter to select` —
+the way it treats the picker: a still screen that has not finished, so the take aborts loudly
+instead of ending on a menu nobody chose from.
+
+**Reset the project, not just the repo.** This is the one that is easy to miss, because the take
+looks fine until you read the last twenty seconds. Documents survive a take, and the next take's
+session reads them: one correctly observed that the Log already described this exact bug being
+fixed earlier that day, that duplicate copies of the work were piling up, and that *something must
+keep reverting `total.js`* — which this script does. Right about the product, useless as a
+recording. `reset_project` deletes the project's documents and the finished copies of the demo's
+work before each take.
+
+Two notes on the API, since both cost a wrong parser: `find_projects` with a `query` returns
+`documents` as a **count**, and only `find_projects` with the project's **id** returns the list,
+in a different shape — `{project, readme, documents, files, work, children, breadcrumbs}`. And
+there is **no way to delete a project**, only its documents, which is why this cast uses the `shop`
+project that Passalong made itself and never creates one.
 
 ### Shooting it live instead
 

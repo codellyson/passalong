@@ -138,6 +138,29 @@ command -v tmux >/dev/null || { echo "tmux is not installed"; exit 1; }
 grep -q '"passalong now --statusline"' "$HOME/.claude/settings.json" 2>/dev/null \
   || { echo "passalong setup has not been run: no status line, so half this cast is missing"; exit 1; }
 
+# ---- preflight ---------------------------------------------------------------------------------
+# CHECK=1 runs these and stops, so a take never dies on something knowable in advance.
+preflight() {
+  local bad=0 probe pid
+  printf 'tmux      '; tmux -V 2>&1 || bad=1
+  printf 'sandbox   '; [ -f "$WORKDIR/test.js" ] && echo "$WORKDIR" || { echo MISSING; bad=1; }
+  printf 'setup     '
+  grep -q '"passalong now --statusline"' "$HOME/.claude/settings.json" 2>/dev/null \
+    && echo "status line and hooks installed" || { echo "passalong setup has not been run"; bad=1; }
+  printf 'team      '; (cd "$WORKDIR" && passalong team 2>&1 | head -1) || bad=1
+  printf 'room      '
+  probe=$(cd "$WORKDIR" && passalong new "preflight — delete me" --no-edit 2>&1)
+  pid=$(printf '%s' "$probe" | grep -xE '[a-z0-9]{8}' | head -1)
+  if [ -n "$pid" ]; then
+    (cd "$WORKDIR" && passalong rm "$pid" >/dev/null 2>&1)
+    echo "can write work, and the probe was deleted"
+  else
+    printf 'CANNOT write work:\n%s\n' "$probe"; bad=1
+  fi
+  return $bad
+}
+if [ "${CHECK:-0}" = "1" ]; then preflight; exit $?; fi
+
 # ---- the work, waiting -------------------------------------------------------------------------
 cd "$WORKDIR" || exit 1
 git reset -q --hard "$(git log --format=%H --grep='Order totals' -1)"
