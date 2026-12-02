@@ -15,8 +15,6 @@ File it with one command instead.
 
 It is Ready for the people who fix it, with a link. The next agent can take it.
 
-![The runner takes the issue, an agent fixes the failing test, commits under the work id and hands it in](/learn/agent-takes-it.svg)
-
 ## Three ways to file an issue
 
 - **From the terminal:** `passalong new "what is wrong"`. Add `--to '#frontend'` to send it to a
@@ -34,8 +32,8 @@ passalong setup
 passalong login
 ```
 
-Passalong never runs your agent for you. You start Claude Code, Codex, ChatGPT or Claude as you do
-now; Passalong is where the work comes from and where it goes back.
+You start Claude Code, Codex, ChatGPT or Claude as you do now; Passalong is where the work comes
+from and where it goes back. It only starts an agent when you ask it to, and then it is your own.
 
 [Set it up for Claude Code](/learn/setup-claude-code), or read [Claude Code task
 management](/learn/claude-code-task-management).
