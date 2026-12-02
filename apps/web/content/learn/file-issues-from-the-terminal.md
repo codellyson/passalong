@@ -15,6 +15,8 @@ File it with one command instead.
 
 It is Ready for the people who fix it, with a link. The next agent can take it.
 
+![The runner takes the issue, an agent fixes the failing test, commits under the work id and hands it in](/learn/agent-takes-it.svg)
+
 ## Three ways to file an issue
 
 - **From the terminal:** `passalong new "what is wrong"`. Add `--to '#frontend'` to send it to a
