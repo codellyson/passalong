@@ -23,7 +23,11 @@ export const CLIENT_HEADER = "x-passalong-version";
  * deploys on merge, and a floor above what npm hands out refuses every agent with nothing it can
  * install to get past it.
  *
- * 1.2.0, since it went `latest` on 2026-11-06. A 1.1.0 runner works in one repo per terminal, takes
+ * 1.8.0, since it went `latest` on 2026-12-02. Older CLIs and their stdio MCP send an agent's whole
+ * story as its question, with no `context` field; the server splits that, but only 1.8.0 tells the
+ * agent to keep the question to one sentence and put the rest in `context`.
+ *
+ * Before that, 1.2.0, since it went `latest` on 2026-11-06. A 1.1.0 runner works in one repo per terminal, takes
  * only work whose target is exactly its repo, says nothing of what its agent is doing, reports its
  * give-back as "stopped without finishing (exit 0)" with the last line it printed, and tells an agent
  * on a GitLab checkout to open a pull request with `gh`, which cannot work there. 1.2.0 serves a
@@ -74,7 +78,7 @@ export const CLIENT_HEADER = "x-passalong-version";
  * version, and the first whose follow-up note stopped telling agents to publish what they found as
  * a new work.
  */
-export const MIN_CLIENT = "1.2.0";
+export const MIN_CLIENT = "1.8.0";
 
 /**
  * What a CLI that sends no version is counted as: the last release that did not send one.
