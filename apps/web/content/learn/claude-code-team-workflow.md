@@ -26,10 +26,11 @@ It is Ready for the people who fix it, with a link. The next agent can take it.
 
 ## Same bug, twice
 
-![The same bug: 2 days, 7 hours by hand, 18 minutes with Passalong](/learn/same-bug-twice.svg)
+![Same bug: 2 days, 7 hours by hand; 18 minutes with Passalong](/learn/same-bug-twice.svg)
 
-Nobody pasted, dragged or chased anything. If the fix was wrong, Reopen sends it back with the
-reason.
+By hand, the agent's eleven minutes sit inside two days of rewriting, assigning, pasting and
+checking. With Passalong the bug is filed, taken, handed in with proof and shipped in eighteen. If
+the fix was wrong, Reopen sends it back with the reason.
 
 ## Start
 
