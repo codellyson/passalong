@@ -23,6 +23,10 @@ cd "$DEMO_DIR" || exit 1
 export PASSALONG_ACCOUNT=codellyson
 export CLICOLOR=1
 export TERM=${TERM:-xterm-256color}
+# No pagers. A recorded session is not interactive, so `git log` paging through less stops the whole
+# take at "Press RETURN to continue" and waits there forever.
+export GIT_PAGER=cat
+export PAGER=cat
 
 CPS=${CPS:-0.030}     # seconds per character typed
 PROMPT=$'\033[32m$\033[0m '
@@ -86,9 +90,6 @@ if [ -z "${ID:-}" ]; then
   exit 1
 fi
 
-say "It is markdown. Nothing else." 1.2
-run "passalong open $ID --print" 4.5
-
 # ---- 3. the board ------------------------------------------------------------------------------
 act
 say "What needs me, who is on what, what is ready." 1.4
@@ -97,6 +98,7 @@ run "passalong board" 4.5
 # ---- 4. doing it ------------------------------------------------------------------------------
 act
 say "Take it: one holder at a time, and the author can see I am on it." 1.6
+say "It arrives as markdown. Nothing else." 1.2
 run "passalong take $ID" 4.0
 
 say "One line as I go, so nobody has to come and ask." 1.4

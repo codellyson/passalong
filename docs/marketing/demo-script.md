@@ -8,7 +8,8 @@ Each scene gives you three things: **Type** (exactly what to run), **Shows** (wh
 screen, so you know whether the take is good), and **Say** (one line of narration, in the product's
 own plain words).
 
-Written against passalong 1.7.0.
+Written against passalong 1.8.0. If you update the CLI, re-read this: 1.8.0 added `wait`, dropped
+`work --watch`, and changed what `reopen` and `archive` say on screen.
 
 ---
 
@@ -243,11 +244,21 @@ It does not guess and it does not drop it."
 
 ```bash
 passalong reply <id> "Goods only. Delivery is zero-rated." --as codellyson
-passalong take <id> --as lukman
 ```
-**Shows** The reply is there when the work is taken again.
+**Shows** `sent. Whoever holds it reads it the next time it checks in`.
 **Say** "I answer; whoever is on it reads that the next time it checks in. That is the whole
 conversation, kept with the work."
+
+Then either take it again, or — new in 1.8.0 — sit on `wait`, which blocks until the answer lands
+and prints it:
+```bash
+passalong wait <id> --as lukman
+```
+**Shows** The reply, with who wrote it, and a line telling whoever is working to change course if
+it changes anything.
+**Say** "It does not poll and it does not forget. It waits."
+
+This is the strongest beat in the whole demo. Shoot it.
 
 **Pass it back.**
 ```bash
@@ -261,7 +272,7 @@ sender exactly where silence did."
 ```bash
 passalong reopen <the done id> "Blue is right, but it is still touching the total on mobile." --as codellyson
 ```
-**Shows** `back in To do — whoever takes it next reads why`.
+**Shows** `is Ready again — whoever takes it next reads why`.
 **Say** "Finished work that is not right goes back with why, at the top, where the next person
 reads it before starting."
 
@@ -315,14 +326,8 @@ passalong work --once
 **Say** "This runs an agent on the work waiting for this repo, one piece after another. It takes
 it, works, and hands it in with the commit — the same loop, nobody watching."
 
-**Type**
-```bash
-passalong work --watch
-```
-**Shows** `Runner: taking only work marked safe to run alone.`
-**Say** "Left on, it takes only work a person marked as safe to run alone. That mark is a person's
-decision, not the agent's."
-*(Ctrl-C out of this one on camera so viewers see it stops cleanly.)*
+There is no `work --watch` in 1.8.0 — the always-on runner and its `--every` flag are gone, so
+do not plan a scene around them.
 
 ### Skip in a public recording
 
@@ -440,7 +445,22 @@ All three, every time. One frame of the Khaime board in a published video is not
 
 ## Recording it as a cast
 
-`demo-cast.sh` next to this file drives the whole terminal demo: it types each command at a
+Two casts sit next to this file, both driven by a script so one take is identical to the next.
+
+- **`demo-cast.sh`** → `passalong-terminal.cast`, 1:49. The straight path: work written down, taken,
+  progressed, handed in with proof, and the state change shown at the end.
+- **`demo-cast-3.sh`** → `passalong-runner.cast`. The runner: a repo with a failing test, work
+  written down, and `passalong work --once` starting an agent that fixes it, commits under the
+  work's id, and hands in. This one genuinely lets an agent edit and commit, so it runs in a
+  throwaway repo at `/tmp/passalong-demo/shop` and nowhere else. See **The sandbox** below.
+- **`demo-cast-2.sh`** → `passalong-awkward.cast`, 1:53. What happens when it does not go straight
+  through: a question that stops the work, the answer arriving while `wait` blocks, a pass with its
+  reason, a hand-in reopened, and an archive. In this one the teammate's reply is sent by the same
+  account from a backgrounded shell five seconds after the question — the reply and the wait are
+  real, what is staged is one person playing both sides. Record it with two accounts if you want
+  two names on screen.
+
+`demo-cast.sh` drives the whole terminal demo: it types each command at a
 readable speed, runs it for real against the server, and pauses long enough to read the answer. One
 take is identical to the next, and the ids on screen are the ids the server gave.
 
@@ -471,6 +491,44 @@ asciinema play docs/marketing/passalong-terminal.cast
 
 The current cast runs 1:49, at 104x30, with no errors in it. `CPS=0.02` types faster if you want
 it shorter; `--idle-time-limit` caps the dead air between commands at playback.
+
+### The sandbox the runner cast needs
+
+`demo-cast-3.sh` will not run without `/tmp/passalong-demo/shop`, which holds four things:
+
+- `total.js` — works out a UK order total, and taxes delivery when it should not.
+- `test.js` — two `node:test` cases, one of which fails because of that.
+- `package.json` — `"test": "node --test"`.
+- `agent.sh` — the agent the runner starts, and the only thing deciding what it may touch.
+
+The repo needs a commit whose message contains "Order totals", because the cast resets to it so the
+test is failing again at the start of every take.
+
+`agent.sh` is the part worth reading before you record:
+
+```sh
+exec claude -p "$@" \
+  --permission-mode acceptEdits \
+  --strict-mcp-config \
+  --mcp-config '{"mcpServers":{"passalong":{"command":"passalong","args":["mcp"],"env":{"PASSALONG_ACCOUNT":"codellyson"}}}}' \
+  --allowedTools "mcp__passalong__*,Read,Edit,Write,Bash(npm test:*),Bash(node:*),Bash(git add:*),Bash(git commit:*),Bash(git log:*)"
+```
+
+Three things in there are load-bearing, each learned by watching a run fail without it:
+
+- **The prompt comes first.** `--allowedTools` takes any number of values and will swallow it.
+- **`--mcp-config` with `--strict-mcp-config`.** Without them the agent reaches for whatever MCP
+  servers the machine happens to have. On the first attempt it found Passalong as a hosted
+  connector, whose tools are named `mcp__claude_ai_Passalong__*`, so an allowlist of
+  `mcp__passalong__*` matched nothing: it fixed the code, committed, and then could not hand in or
+  even post a blocked note. Giving it its own stdio server fixes the names and shuts out
+  everything else.
+- **`PASSALONG_ACCOUNT` in the server's env.** With two accounts signed in and nothing saying
+  which, an unattended agent is refused and told to ask a person — correct behaviour, and a bad
+  thing to discover mid-take.
+
+Never point this cast at a repo you care about. It hands an agent edit and commit rights and walks
+away, which is the whole point of the scene.
 
 ### Putting it on the site
 
