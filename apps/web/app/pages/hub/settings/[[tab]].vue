@@ -36,9 +36,10 @@ const items = computed(() =>
   attention({
     hasPassword: !needsPassword.value,
     // A used-up free try is not something to fix for someone whose team's plan covers their work.
-    plan: me.value && !(me.value.sync === "free" && payingTeams(me.value).length)
-      ? { sync: me.value.sync, work: me.value.work, limit: me.value.limit }
-      : undefined,
+    plan:
+      me.value && !(me.value.sync === "free" && payingTeams(me.value).length)
+        ? { sync: me.value.sync, work: me.value.work, limit: me.value.limit }
+        : undefined,
     connectors: connectors.value,
     teams: extras.value,
   }),

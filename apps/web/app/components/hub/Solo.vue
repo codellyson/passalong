@@ -38,7 +38,9 @@ const covered = computed(() => coveredLine(payingTeams(data.value.me)));
 const LABEL: Record<string, string> = { free: "Free", solo: "Solo", lapsed: "Payment lapsed" };
 // A lapsed Solo is not a payment problem for someone whose work a paid team covers.
 const lapsedAlone = computed(() => plan.value === "lapsed" && !covered.value);
-const label = computed(() => (plan.value === "lapsed" && covered.value ? "Free" : (LABEL[plan.value] ?? "Free")));
+const label = computed(() =>
+  plan.value === "lapsed" && covered.value ? "Free" : (LABEL[plan.value] ?? "Free"),
+);
 const used = computed(() => data.value.me?.work ?? 0);
 const limit = computed(() => data.value.me?.limit ?? 0);
 /** Paid for by a subscription, rather than given: only then is there a billing page to open. */
