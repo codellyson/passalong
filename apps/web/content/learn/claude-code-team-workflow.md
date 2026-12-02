@@ -24,18 +24,26 @@ It is Ready for the people who fix it, with a link. The next agent can take it.
 - **From where the bug turns up:** forward the customer's email, share from your phone, or point
   [Sentry](/learn/claude-code-sentry) at it. Each arrives as a piece of work.
 
-## What happens next, without you
+## Same bug, twice
 
-| You used to | Now |
-|---|---|
-| Paste the issue into Claude Code | The agent takes the next work waiting for it |
-| Send the screenshot to Claude Code | It is attached to the work |
-| Drag the card to In progress, then Done | Taking it and handing it in move it |
-| Ask "is it done?" | A one-line note at each milestone |
-| Read the summary and hope | Proof on the hand-in, or it is refused |
+**By hand**
 
-One agent holds it at a time; a second one is told who has it. Not right? Reopen it with the
-reason. You still decide what matters. You stop being the courier.
+- **Mon 09:12** A customer emails a screenshot: the checkout button does nothing on Safari.
+- **Mon 11:40** Someone rewrites it as a ticket.
+- **Mon 15:05** Standup. Who takes it?
+- **Tue 10:20** Pasted into Claude Code. The screenshot is dug out of the email and dragged in.
+- **Tue 10:31** Fixed.
+- **Wed 16:00** Someone remembers to check. It ships.
+
+**With Passalong**
+
+- **09:12** The email arrives as work, screenshot attached, sent to `#frontend`.
+- **09:14** Claude Code takes it. "Reproduced it."
+- **09:26** Handed in with proof: `npm test -- checkout`, 14 passed.
+- **09:30** You look at the proof. It ships.
+
+Nobody pasted, dragged or chased anything. If the fix was wrong, Reopen sends it back with the
+reason.
 
 ## Start
 
