@@ -101,7 +101,7 @@ const plainWords = (t: string) =>
     .trim();
 /** The line under a title: what was said, or the summary unless it only restates the title. */
 function secondLine(r: NeedRow): string {
-  if (r.said) return r.said;
+  if (r.said) return r.reason === "asking" ? questionOf(r.said) : r.said;
   const s = plainWords(r.summary);
   const t = plainWords(r.title);
   return !s || s.includes(t) || t.includes(s) ? "" : r.summary;
@@ -394,7 +394,7 @@ const actCls =
             <NuxtLink :to="href(g.list[0]!)" class="font-ui text-sm font-medium break-words text-fg no-underline hover:underline">
               <AppLinked :text="g.list[0]!.title" inert />
             </NuxtLink>
-            <p v-if="g.list[0]!.said" class="m-0 font-ui text-xs break-words text-muted">“<AppLinked :text="g.list[0]!.said" />”</p>
+            <p v-if="g.list[0]!.said" class="m-0 font-ui text-xs break-words text-muted">“<AppLinked :text="secondLine(g.list[0]!)" />”</p>
             <p class="m-0 font-ui text-xs text-muted">
               <span class="tabular-nums">{{ age(g.list[0]!.since, now) }}</span> · {{ withWho(g.list[0]!) }}
             </p>

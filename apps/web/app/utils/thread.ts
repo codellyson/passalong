@@ -74,6 +74,9 @@ export function composeReply(text: string, attached: Attached[]): { body: string
   return { body, over: Math.max(0, body.length - REPLY_MAX) };
 }
 
+/** An agent's question without what led to it: its first paragraph (claims.ask). */
+export const questionOf = (text: string) => (text.trim().split(/\n\s*\n/)[0] ?? "").trim();
+
 const said = (lead: string, body: string) => (body ? `${lead}: ${body}` : lead);
 
 export function messageOf(i: ThreadItem): Message {

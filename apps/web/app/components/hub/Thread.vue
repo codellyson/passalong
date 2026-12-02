@@ -301,13 +301,7 @@ async function send() {
           <!-- Our own screenshots are drawn, through the one renderer that refuses to fetch from
                anywhere else; everything else in a message stays text. -->
           <HubEvidence v-if="m.pictures" :text="m.text" prose label="A message with pictures" class="!mt-0" />
-          <!-- Sanitised by renderProjectMarkdown before it reaches v-html. -->
-          <div
-            v-else-if="m.markdown"
-            class="thread-md whitespace-normal"
-            :class="m.asked ? 'thread-asked' : ''"
-            v-html="renderProjectMarkdown(m.text)"
-          />
+          <HubAgentText v-else-if="m.markdown" :text="m.text" :asked="m.asked" />
           <AppLinked v-else :text="m.text" />
           <!-- A file is something to save, never something opened here: a button that downloads it,
                not a link to a page, because it is private and only the credential can fetch it. -->
@@ -457,33 +451,3 @@ async function send() {
     </form>
   </section>
 </template>
-
-<style scoped>
-.thread-md :deep(:is(p, ul, ol, pre, blockquote)) {
-  margin: 0 0 0.5em;
-}
-.thread-md :deep(> :last-child) {
-  margin-bottom: 0;
-}
-.thread-md :deep(:is(ul, ol)) {
-  padding-left: 1.25em;
-}
-.thread-md :deep(li + li) {
-  margin-top: 0.15em;
-}
-.thread-md :deep(code) {
-  font-family: var(--font-code, ui-monospace, monospace);
-  font-size: 0.92em;
-  overflow-wrap: anywhere;
-}
-.thread-md :deep(pre) {
-  overflow-x: auto;
-  white-space: pre;
-}
-.thread-md :deep(a) {
-  text-decoration: underline;
-}
-.thread-asked :deep(> p:first-child) {
-  font-weight: 600;
-}
-</style>

@@ -6792,9 +6792,8 @@ app.post("/v1/work/:id/ask", async (c) => {
   if ("error" in done)
     return done.status === 409 ? stopWith(c, done.error) : err(c, done.status, done.error);
   count(c, "work_asked", {});
-  // The question and what led to it, as claims.ask keeps them: the mail shows both.
-  const context = typeof who.context === "string" ? who.context.trim() : "";
-  const full = context ? `${question}\n\n${context.slice(0, claims.MESSAGE_MAX)}` : question;
+  // As claims.ask kept it, split from a long question when the agent sent no `context`.
+  const full = done.context ? `${done.question}\n\n${done.context}` : done.question;
   // The author is who is being waited on, and that includes the author whose own agent this is: the
   // commonest case, and the one the self-drop in notify() would silence, so `asked` is exempt.
   const row = found.row;
@@ -6839,7 +6838,7 @@ app.post("/v1/work/:id/ask", async (c) => {
     work_id: row.id,
     actor_id: who.account,
     team_id: row.team_id,
-    note: question.slice(0, claims.NOTE_MAX),
+    note: done.question.slice(0, claims.NOTE_MAX),
     mail: () =>
       sendAsked(c.env, {
         to: people.get(row.account_id)?.email || "",

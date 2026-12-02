@@ -455,7 +455,7 @@ export function needsWhy(t) {
   if (!t.mine) return "";
   if (t.state === "draft") return "in Draft: read it and mark it Ready";
   if (t.state === "stalled") return "its agent went quiet";
-  if (t.claim?.asking) return `asking you: ${t.claim.asking}`;
+  if (t.claim?.asking) return `asking you: ${t.claim.asking.split(/\n\s*\n/)[0]}`;
   if (/^BLOCKED:/i.test(t.claim?.note || ""))
     return `stuck on you: ${t.claim.note.replace(/^BLOCKED:\s*/i, "")}`;
   return "";

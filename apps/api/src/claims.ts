@@ -1244,6 +1244,25 @@ export function withChoices(question: string, choices: Choice[]): string {
 }
 
 /**
+ * A question with its story in it, from an agent that predates `context`: the first sentence that
+ * asks something, short enough to be the question, and everything around it as the context. Null
+ * when no sentence fits, and the agent is told to split it itself.
+ */
+export function splitQuestion(text: string): { question: string; context: string } | null {
+  const sentence = /[^.?!\n]+(?:[.!](?=\S)[^.?!\n]*)*\?/g;
+  for (const m of text.matchAll(sentence)) {
+    const question = m[0].trim();
+    if (question.length > QUESTION_MAX) continue;
+    const at = (m.index ?? 0) + m[0].length;
+    const context = [text.slice(0, m.index).trim(), text.slice(at).trim()]
+      .filter(Boolean)
+      .join("\n\n");
+    return { question, context };
+  }
+  return null;
+}
+
+/**
  * The agent asks a person something and waits, keeping what it holds.
  *
  * It is not `pass`, which gives the work back, and not `progress`, which says "carry on" — an
@@ -1265,9 +1284,18 @@ export async function ask(
     choices: offered,
     context,
   }: { at: string; question: string; fence?: number; choices?: unknown; context?: unknown },
-): Promise<{ claim: ClaimRow } | { error: string; status: 400 | 409 }> {
-  const asked = String(question ?? "").trim();
+): Promise<
+  { claim: ClaimRow; question: string; context: string } | { error: string; status: 400 | 409 }
+> {
+  let asked = String(question ?? "").trim();
   if (!asked) return { status: 400, error: "say what you need to know: send `question`" };
+  let why = typeof context === "string" ? context.trim().slice(0, MESSAGE_MAX) : "";
+  // An agent that has not heard of `context` yet sends it all as the question: split it for them.
+  const split = asked.length > QUESTION_MAX && !why ? splitQuestion(asked) : null;
+  if (split) {
+    asked = split.question;
+    why = split.context.slice(0, MESSAGE_MAX);
+  }
   if (asked.length > QUESTION_MAX)
     return {
       status: 400,
@@ -1276,7 +1304,6 @@ export async function ask(
         `${QUESTION_MAX} at most, and put what you did, the numbers and the risks in \`context\`, ` +
         "as short lines or a list. Then ask again.",
     };
-  const why = typeof context === "string" ? context.trim().slice(0, MESSAGE_MAX) : "";
   const choices = choicesOf(offered);
   if ("error" in choices) return { status: 400, error: choices.error };
   // The question is the first line, always: the claim's note, the feed and a push read only that.
@@ -1315,7 +1342,9 @@ export async function ask(
     at,
   });
   const claim = await claimFor(db, id, who);
-  return claim ? { claim } : { status: 409, error: "the claim went away while asking" };
+  return claim
+    ? { claim, question: asked, context: why }
+    : { status: 409, error: "the claim went away while asking" };
 }
 
 /**
