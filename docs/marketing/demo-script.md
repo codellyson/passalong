@@ -1,6 +1,6 @@
 # Passalong demo script
 
-Two recordings, same story told twice: once at a terminal, once inside Claude Code desktop. The
+Four recordings exist and this script covers more than they do. The
 story is the loop — work comes in, somebody takes it, says how it is going, and hands it in with
 proof — and every command below is a beat in that story rather than an item in a list.
 
@@ -10,6 +10,61 @@ own plain words).
 
 Written against passalong 1.8.0. If you update the CLI, re-read this: 1.8.0 added `wait`, dropped
 `work --watch`, and changed what `reopen` and `archive` say on screen.
+
+---
+
+## What is covered, and what is not
+
+Four casts are recorded. Measured against the promise the landing page makes, they cover one
+clause of four. This is here so nobody has to watch all four to find that out.
+
+> Everything your team gets lands at once and some of it gets dropped; Passalong **catches all of
+> it**, **sends each request to the right person or their AI agent**, **follows it until it is done
+> with proof**, and **leaves what reaches customers to your people**.
+
+| The promise | Where it stands |
+|---|---|
+| Catches all of it | **Nothing.** Nothing arrives from outside a terminal in any cast: no email, no phone screenshot, no box in the hub, no alert, not even `attach`. |
+| Sends it to the right person or agent | **Nothing.** Every cast is one account talking to itself. No `--to team/@handle`, no `#group`, no `assign`, no `release`. |
+| Follows it until done with proof | **Covered well.** `take`, `progress`, `ask`, `wait`, `pass` with its reason, `hand-in` with evidence, `reopen`, `archive`, the runner, and a real Claude Code session. |
+| Leaves what reaches customers to your people | **Nothing.** No customer thread anywhere. |
+
+Against the five ideas in `docs/LOOP.md` §0 it is starker. Idea 5, work, is covered thoroughly.
+Ideas 1 to 4 — things coming in, the agent sorting them into a project and a group, projects, and
+documents — have no coverage at all. That is the half of the product that makes the next person or
+agent start already knowing the product, and the `passalong-capture` skill is the thing that does
+it.
+
+### What can still be a cast
+
+1. **Projects and documents.** The biggest hole and the most valuable. A Claude Code session
+   finishing a piece of work, then running `/passalong-capture`: finding the project, reading its
+   README and the page covering the area, changing what is no longer true, and adding a line to the
+   Log. It is `demo-cast-4.sh`'s machinery, which works. Two cautions: it writes to a real
+   project's documents, so make a throwaway project rather than touching anything real, and the
+   session has to do some work first for there to be anything worth capturing — so budget two to
+   three minutes, the longest cast yet.
+2. **Addressing.** `--to builders/@someone`, a `#group`, `assign`, `release`. Needs a second person
+   in the team, which means inviting the other account on this machine and putting its team back
+   afterwards.
+3. **A screenshot arriving.** `passalong attach` on a real image. It does not show intake from
+   email or a phone, but it is the nearest a terminal gets.
+
+### What cannot be a cast
+
+The hub, a customer's email landing in the box, a phone's share sheet, a customer thread, and the
+reminders for untaken and stalled work. Those are a browser and a phone, so they belong to the OBS
+video, not to asciinema. The same goes for anything that depends on two people being visibly
+different people: every cast so far is one account, and the handoff in `passalong-awkward.cast` is
+one person playing both sides.
+
+### Honest order of work
+
+The documents cast first: "it gets done, with proof" is a claim other trackers also make, while
+"the next person starts already knowing the product" is the one that is yours and the one nothing
+currently shows. Then the OBS video for intake and the hub, since that is the first thing the
+landing page claims and a terminal cannot show it. Addressing last — it is real, but it is the
+clause a viewer is least likely to doubt.
 
 ---
 
