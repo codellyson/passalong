@@ -77,3 +77,7 @@ export const hubHeaders = (nonce: string, dev = false) => ({
     "media-src 'self'; " +
     "manifest-src 'self'; base-uri 'none'; form-action 'none'",
 });
+
+/** The CLI docs run with no CSP: the page holds nothing a stranger wrote, and its terminal player compiles WebAssembly. */
+export const scriptedHeaders = (path: string, nonce: string, dev = false) =>
+  path === "/docs/cli" ? BASE : hubHeaders(nonce, dev);
