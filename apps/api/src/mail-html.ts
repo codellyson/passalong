@@ -83,7 +83,24 @@ export const command = (label: string, cmd: string) =>
 /** Somebody's own words — a question, a reply. Set apart in a grey well, never paraphrased. */
 export const quote = (text: string) =>
   `<div style="margin:0 0 16px;padding:12px 14px;border-radius:8px;background:${C.code};` +
-  `font:400 15px/1.6 ${SANS};color:${C.fg};">${esc(text)}</div>`;
+  `font:400 15px/1.6 ${SANS};color:${C.fg};white-space:pre-wrap;">${esc(text)}</div>`;
+
+/**
+ * An agent's question as it asked it: the first paragraph is the question, set bold, and the rest
+ * is what led to it, as the markdown the agent wrote (prose).
+ */
+export function asked(md: string): string {
+  const [head = "", ...rest] = md
+    .replace(/\r\n?/g, "\n")
+    .trim()
+    .split(/\n\s*\n/);
+  return (
+    `<div style="margin:0 0 16px;padding:14px 16px;border-radius:8px;background:${C.code};">` +
+    `<p style="margin:0 0 ${rest.length ? 12 : 0}px;font:600 16px/1.5 ${SANS};color:${C.fg};">${esc(head)}</p>` +
+    (rest.length ? prose(rest.join("\n\n")) : "") +
+    "</div>"
+  );
+}
 
 /** One of several answers, each its own link: outlined, so none reads as the one to press. */
 export const choice = (label: string, href: string) =>

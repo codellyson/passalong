@@ -301,6 +301,7 @@ async function send() {
           <!-- Our own screenshots are drawn, through the one renderer that refuses to fetch from
                anywhere else; everything else in a message stays text. -->
           <HubEvidence v-if="m.pictures" :text="m.text" prose label="A message with pictures" class="!mt-0" />
+          <HubAgentText v-else-if="m.markdown" :text="m.text" :asked="m.asked" />
           <AppLinked v-else :text="m.text" />
           <!-- A file is something to save, never something opened here: a button that downloads it,
                not a link to a page, because it is private and only the credential can fetch it. -->

@@ -435,7 +435,7 @@ export async function pass(id, why, { cwd = process.cwd() } = {}) {
  * and not `progress`, which says carry on: the answer to this one is "stop, and take it again when
  * they have replied", and the reply comes back with that `take`.
  */
-export async function ask(id, question, { cwd = process.cwd(), choices } = {}) {
+export async function ask(id, question, { cwd = process.cwd(), choices, context } = {}) {
   needsSync("asking");
   if (!String(question || "").trim())
     throw new PassalongError("say what you need to know, so the person can answer it");
@@ -443,6 +443,7 @@ export async function ask(id, question, { cwd = process.cwd(), choices } = {}) {
   return api.ask(id, {
     agent: agent(cwd).agent,
     question,
+    ...(context ? { context } : {}),
     ...(fence === undefined ? {} : { fence }),
     // Options the person picks from with a tap in the hub; the pick comes back as the reply.
     ...(Array.isArray(choices) && choices.length ? { choices } : {}),
@@ -454,7 +455,7 @@ export function needsWhy(t) {
   if (!t.mine) return "";
   if (t.state === "draft") return "in Draft: read it and mark it Ready";
   if (t.state === "stalled") return "its agent went quiet";
-  if (t.claim?.asking) return `asking you: ${t.claim.asking}`;
+  if (t.claim?.asking) return `asking you: ${t.claim.asking.split(/\n\s*\n/)[0]}`;
   if (/^BLOCKED:/i.test(t.claim?.note || ""))
     return `stuck on you: ${t.claim.note.replace(/^BLOCKED:\s*/i, "")}`;
   return "";
