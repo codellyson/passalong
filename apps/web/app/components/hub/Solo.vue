@@ -36,7 +36,9 @@ const sync = computed(() => data.value.me?.sync ?? "free");
 const covered = computed(() => coveredLine(payingTeams(data.value.me)));
 
 const LABEL: Record<string, string> = { free: "Free", solo: "Solo", lapsed: "Payment lapsed" };
-const label = computed(() => LABEL[plan.value] ?? "Free");
+// A lapsed Solo is not a payment problem for someone whose work a paid team covers.
+const lapsedAlone = computed(() => plan.value === "lapsed" && !covered.value);
+const label = computed(() => (plan.value === "lapsed" && covered.value ? "Free" : (LABEL[plan.value] ?? "Free")));
 const used = computed(() => data.value.me?.work ?? 0);
 const limit = computed(() => data.value.me?.limit ?? 0);
 /** Paid for by a subscription, rather than given: only then is there a billing page to open. */
@@ -70,6 +72,10 @@ async function go(path: string, body: Record<string, unknown> = {}) {
         You can keep as much work as you like, on every device you use, and connect your own
         assistants.
       </p>
+      <!-- On a paid team, Solo is for their own work outside it: the team's plan covers the rest. -->
+      <p v-else-if="covered" class="m-0 max-w-[44rem] text-muted">
+        {{ covered }} Get Solo if you want no limit on your own work too.
+      </p>
       <p v-else-if="plan === 'lapsed'" class="m-0 max-w-[44rem] text-muted">
         Nothing has been taken away: all your work is still here and still yours. New work past the
         free limit has to wait until you renew.
@@ -78,10 +84,6 @@ async function go(path: string, body: Record<string, unknown> = {}) {
            arriving without one, so it may well have work already synced. -->
       <p v-else-if="sync === 'none'" class="m-0 max-w-[44rem] text-muted">
         New work can't be sent until you're on a plan. Work you already have stays where it is.
-      </p>
-      <!-- On a paid team, Solo is for their own work outside it: the team's plan covers the rest. -->
-      <p v-else-if="covered" class="m-0 max-w-[44rem] text-muted">
-        {{ covered }} Get Solo if you want no limit on your own work too.
       </p>
       <p v-else class="m-0 text-muted">Solo removes the limit on work.</p>
     </HubSettingRow>
@@ -134,7 +136,7 @@ async function go(path: string, body: Record<string, unknown> = {}) {
            gift runs out rather than after it has. -->
       <div v-else class="flex flex-wrap items-center gap-3">
         <button class="btn primary sm" type="button" :disabled="busy" @click="go('/v1/subscribe')">
-          {{ plan === "lapsed" ? "Renew Solo" : "Subscribe to Solo" }}
+          {{ lapsedAlone ? "Renew Solo" : "Subscribe to Solo" }}
         </button>
         <span class="text-muted tabular-nums">$5 a month.</span>
         <template v-if="modesData?.yearly">

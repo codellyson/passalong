@@ -35,7 +35,8 @@ const needsPassword = computed(() => Boolean(me.value) && !me.value?.has_passwor
 const items = computed(() =>
   attention({
     hasPassword: !needsPassword.value,
-    plan: me.value
+    // A used-up free try is not something to fix for someone whose team's plan covers their work.
+    plan: me.value && !(me.value.sync === "free" && payingTeams(me.value).length)
       ? { sync: me.value.sync, work: me.value.work, limit: me.value.limit }
       : undefined,
     connectors: connectors.value,
@@ -134,13 +135,14 @@ const summary = computed(() => {
   switch (tab.value) {
     case "plan":
       if (m.plan === "solo") return "Solo, with no limit on work.";
+      // On a paid team, an ended Solo or a used-up free try only limits work outside the team.
+      if (payingTeams(m).length && m.sync === "free")
+        return `Your teams' plans cover their work · ${m.work} of ${m.limit} pieces of your own work used`;
       if (m.plan === "lapsed") return "Your Solo plan has lapsed. Nothing has been taken away.";
       if (m.sync === "free")
         return m.work >= m.limit
           ? "Free try used, so new work needs a plan."
-          : payingTeams(m).length
-            ? `Free try · ${m.work} of ${m.limit} pieces of your own work used`
-            : `Free try · ${m.work} of ${m.limit} pieces of work used`;
+          : `Free try · ${m.work} of ${m.limit} pieces of work used`;
       return "No plan yet, so new work can't be sent.";
     case "teams":
       // With teams, the template writes the line itself so each name links to its block.

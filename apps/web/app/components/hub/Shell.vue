@@ -280,12 +280,13 @@ const full = computed(() => {
   const me = data.value.me;
   return Boolean(me && me.sync === "free" && me.work >= me.limit);
 });
-const nearLimit = computed(() => {
-  const me = data.value.me;
-  return Boolean(me && me.sync === "free" && me.work >= me.limit * 0.8);
-});
 /** The limit is on your own work: what a paid team covers is said beside it (utils/covered.ts). */
 const covered = computed(() => coveredLine(payingTeams(data.value.me)));
+// On a paid team the hub is where the team's work happens; Settings → Plan still shows the count.
+const nearLimit = computed(() => {
+  const me = data.value.me;
+  return Boolean(me && me.sync === "free" && !covered.value && me.work >= me.limit * 0.8);
+});
 </script>
 
 <template>
