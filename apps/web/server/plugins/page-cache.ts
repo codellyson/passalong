@@ -25,7 +25,7 @@
 //
 // Route-rule headers (the strict CSP) are not stored: they are applied on every request, hit or
 // miss. A scripted page's nonce policy is re-made on each hit (restamp, below).
-import { scriptedHeaders, restamp } from "#shared/csp";
+import { restamp, scriptedHeaders } from "#shared/csp";
 import { isPublic } from "#shared/pages";
 import { hasSession } from "../../app/utils/session";
 

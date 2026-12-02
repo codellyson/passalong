@@ -10,7 +10,7 @@
 // has no use for. That also means this needs no list of routes to keep in step with nuxt.config:
 // whether a page runs script is decided by whether one is there.
 // A page served from the edge cache skips this hook; page-cache.ts re-stamps it with a fresh nonce.
-import { scriptedHeaders, makeNonce } from "../../shared/csp";
+import { makeNonce, scriptedHeaders } from "../../shared/csp";
 
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook("render:html", (html, { event }) => {
