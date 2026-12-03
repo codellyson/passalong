@@ -169,6 +169,19 @@ export default defineNuxtConfig({
     "/blog/**": { noScripts: true, headers: PUBLIC_HEADERS },
     // The /learn work are prose we wrote, like the blog.
     "/learn/**": { noScripts: true, headers: PUBLIC_HEADERS },
+    // Except the pages that play a terminal recording. The player is a real terminal emulator, so
+    // it needs script; the page holds only our own markdown, so the no-script rule that keeps a
+    // share page safe buys it nothing. Its header is written per response by server/plugins/csp.ts
+    // (castHeaders in shared/csp.ts), which a route rule cannot do, since it carries a nonce. Keep
+    // this list and PLAYS_A_CAST in step: a page that is scripted here and not listed there gets
+    // the hub's policy, which refuses the player's WebAssembly.
+    // `noScripts: false` explicitly: Nitro MERGES route rules rather than letting the more specific
+    // one win, so without it the "/learn/**" rule above still strips every script and the page
+    // renders the player's empty frame and nothing else.
+    "/learn/product-knowledge-base-for-ai-agents": {
+      noScripts: false,
+      headers: { vary: "Cookie" },
+    },
     // Guides written for the old handoff model, retired 2026-12-02; each goes to the page that
     // covers its search now.
     "/learn/ai-agent-handoff": {

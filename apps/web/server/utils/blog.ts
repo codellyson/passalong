@@ -18,6 +18,10 @@ export interface Post {
   description: string;
   author: string;
   draft: boolean;
+  /** A terminal recording to play above the body, as a path under /media. */
+  cast?: string;
+  /** What the recording shows, for whoever cannot see it. */
+  castLabel?: string;
   /** Minutes to read, from the words in the body at about 230 a minute. */
   minutes: number;
 }
@@ -47,6 +51,12 @@ function parse(slug: string, raw: string): { post: Post; body: string } | null {
       description: meta.description ?? "",
       author: meta.author ?? "",
       draft: meta.draft !== "false",
+      // A recording is opt-in per page, and only from our own /media. Anything else is ignored
+      // rather than rendered: this value reaches a player that runs script, and the page it runs on
+      // must be listed in PLAYS_A_CAST and given a scripted route rule to work at all.
+      ...(/^\/media\/[a-z0-9-]+\.cast$/.test(meta.cast ?? "")
+        ? { cast: meta.cast, castLabel: meta.castLabel ?? "" }
+        : {}),
       minutes: Math.max(1, Math.round(body.split(/\s+/).filter(Boolean).length / 230)),
     },
   };

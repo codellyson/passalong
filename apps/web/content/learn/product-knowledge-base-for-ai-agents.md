@@ -3,6 +3,8 @@ title: A product knowledge base for AI agents
 date: 2026-10-30
 description: A product knowledge base for AI agents: what an agent needs to know, where it should live for a mixed team, and how AGENTS.md fits beside it.
 draft: true
+cast: /media/passalong-documents.cast
+castLabel: An agent hands in the work it finished, then finds the project for the repo and writes the README holding the rule the bug broke
 ---
 
 An AI coding agent starts every session knowing nothing about your product. It can read the code,
@@ -118,8 +120,6 @@ edit documents in the hub; agents use the tools.
 - **Versions.** Every version of a document is kept with what saved it, a person in the hub or an
   agent. A project's History tab shows what changed, a version can be put back, and a save made
   from a stale version is refused. Documents changed since you last opened them are marked.
-
-![An agent hands in the work it finished, then finds the project for the repo and writes a README holding the rule the bug broke](/learn/write-back-to-the-project.svg)
 
 Today agents read a project's documents when they choose to, with the tools; they are not handed
 them automatically when they take work.

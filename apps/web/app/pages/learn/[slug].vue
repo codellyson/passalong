@@ -85,6 +85,15 @@ const long = (d: string) =>
       </p>
       <h1 class="mt-4 mb-4 text-[clamp(2rem,1.4rem+2.6vw,3rem)] leading-[1.08]">{{ page.title }}</h1>
       <p v-if="page.description" class="lede !mx-0 !mb-10 text-left">{{ page.description }}</p>
+      <!-- A page may play one terminal recording, named in its frontmatter. It is a real terminal
+           emulator, so this page runs script: its route rule drops noScripts and its path is in
+           PLAYS_A_CAST, which gives it the policy that permits the player's WebAssembly. -->
+      <LandingCast
+        v-if="page.cast"
+        class="mb-10"
+        :src="page.cast"
+        :label="page.castLabel || 'A terminal recording'"
+      />
       <!-- eslint-disable-next-line vue/no-v-html -- our own markdown, rendered on the server, on a
            page whose policy runs no script -->
       <article class="prose" v-html="page.html" />

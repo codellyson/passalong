@@ -78,6 +78,37 @@ export const hubHeaders = (nonce: string, dev = false) => ({
     "manifest-src 'self'; base-uri 'none'; form-action 'none'",
 });
 
-/** The CLI docs run with no CSP: the page holds nothing a stranger wrote, and its terminal player compiles WebAssembly. */
+/**
+ * A page that plays a terminal recording. The player is a real terminal emulator and compiles
+ * WebAssembly, which a strict `script-src` refuses — that is the whole reason this policy exists
+ * apart from the hub's.
+ *
+ * It is NOT "no CSP". An earlier version of this file returned BASE for /docs/cli, which left a
+ * public page with no policy at all because one feature needed one directive. `'wasm-unsafe-eval'`
+ * is that directive: it permits compiling WebAssembly and nothing else — it does not re-enable
+ * `eval` or inline script. Everything else here is narrower than the hub's: no Turnstile, no
+ * frames, no workers, no blob images.
+ *
+ * `connect-src 'self'` is load-bearing: the player fetches the .cast file over the network.
+ */
+export const castHeaders = (nonce: string, dev = false) => ({
+  ...BASE,
+  "content-security-policy":
+    `default-src 'none'; script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'; ` +
+    `script-src-elem 'self' 'nonce-${nonce}'; ` +
+    // Vite injects stylesheets inline in development; the build is what ships. Same reason as the hub.
+    `style-src 'self'${dev ? " 'unsafe-inline'" : ""}; ` +
+    `font-src 'self'; connect-src 'self'${dev ? " ws:" : ""}; ` +
+    "img-src 'self' data:; media-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'",
+});
+
+/** The pages that play a recording. Everything else that runs script gets the hub's policy. */
+const PLAYS_A_CAST = new Set<string>([
+  "/docs/cli",
+  "/learn/product-knowledge-base-for-ai-agents",
+]);
+
+export const playsACast = (path: string) => PLAYS_A_CAST.has(path);
+
 export const scriptedHeaders = (path: string, nonce: string, dev = false) =>
-  path === "/docs/cli" ? BASE : hubHeaders(nonce, dev);
+  playsACast(path) ? castHeaders(nonce, dev) : hubHeaders(nonce, dev);
