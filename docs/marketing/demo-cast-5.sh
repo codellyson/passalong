@@ -46,6 +46,14 @@ export GIT_PAGER=cat PAGER=cat
 # tmux refuses to attach without a TERM it can find in terminfo, and a recorder running without a
 # tty of its own does not set one: "open terminal failed: terminal does not support clear".
 export TERM=xterm-256color
+# tmux's attach client writes "_" in place of every multibyte character unless LC_CTYPE names a
+# UTF-8 locale, and this environment has LANG, LC_ALL and LC_CTYPE all empty. The server keeps the
+# glyph — `capture-pane` shows it — so nothing looks wrong while recording; it is the client's
+# drawing, which is exactly what gets recorded. It cost a cast of Claude Code in which every ⏺, …,
+# ✻ and ↓ was an underscore, including a dangling ")" where "(42s · ↓ 6.1k tokens)" had been.
+# LANG and LC_ALL alone do NOT fix it; LC_CTYPE does. `tmux -u` on the attach as well.
+export LC_CTYPE=${LC_CTYPE:-en_US.UTF-8}
+export LANG=${LANG:-en_US.UTF-8}
 
 pane() { tmux capture-pane -p -t "$SESSION" 2>/dev/null; }
 
@@ -236,7 +244,10 @@ ID=$(passalong new "Delivery is being taxed in the UK order total, and it should
 
 # ---- the session ------------------------------------------------------------------------------
 tmux kill-session -t "$SESSION" 2>/dev/null
-tmux new-session -d -s "$SESSION" -x 104 -y 30 -c "$WORKDIR" \
+# Eighty columns, not the 104 the other casts use. These SVGs sit in a 672px prose column
+# (max-w-[42rem]), and svg-term draws 14px monospace at 8.4px a column: 80 columns is 672px exactly,
+# while 104 would be scaled down to about 9px text and be unreadable.
+tmux new-session -d -s "$SESSION" -x 80 -y 24 -c "$WORKDIR" \
   "claude --permission-mode acceptEdits --allowedTools 'mcp__passalong__*,Read,Edit,Write,Skill,Bash(npm test:*),Bash(node:*)'"
 tmux set -t "$SESSION" status off
 tmux set -t "$SESSION" -g focus-events on 2>/dev/null
@@ -306,4 +317,4 @@ fi
 ) 2>>"$LOG" &
 
 # ---- the camera -------------------------------------------------------------------------------
-exec tmux attach -t "$SESSION"
+exec tmux -u attach -t "$SESSION"

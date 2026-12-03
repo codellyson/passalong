@@ -119,6 +119,8 @@ edit documents in the hub; agents use the tools.
   agent. A project's History tab shows what changed, a version can be put back, and a save made
   from a stale version is refused. Documents changed since you last opened them are marked.
 
+![An agent hands in the work it finished, then finds the project for the repo and writes a README holding the rule the bug broke](/learn/write-back-to-the-project.svg)
+
 Today agents read a project's documents when they choose to, with the tools; they are not handed
 them automatically when they take work.
 

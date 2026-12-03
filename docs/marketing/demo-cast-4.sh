@@ -40,6 +40,14 @@ export GIT_PAGER=cat PAGER=cat
 # tmux refuses to attach without a TERM it can find in terminfo, and a recorder running without a
 # tty of its own does not set one: "open terminal failed: terminal does not support clear".
 export TERM=xterm-256color
+# tmux's attach client writes "_" in place of every multibyte character unless LC_CTYPE names a
+# UTF-8 locale, and this environment has LANG, LC_ALL and LC_CTYPE all empty. The server keeps the
+# glyph — `capture-pane` shows it — so nothing looks wrong while recording; it is the client's
+# drawing, which is exactly what gets recorded. It cost a cast of Claude Code in which every ⏺, …,
+# ✻ and ↓ was an underscore, including a dangling ")" where "(42s · ↓ 6.1k tokens)" had been.
+# LANG and LC_ALL alone do NOT fix it; LC_CTYPE does. `tmux -u` on the attach as well.
+export LC_CTYPE=${LC_CTYPE:-en_US.UTF-8}
+export LANG=${LANG:-en_US.UTF-8}
 
 pane() { tmux capture-pane -p -t "$SESSION" 2>/dev/null; }
 
@@ -224,4 +232,4 @@ fi
 ) 2>>"$LOG" &
 
 # ---- the camera -------------------------------------------------------------------------------
-exec tmux attach -t "$SESSION"
+exec tmux -u attach -t "$SESSION"
