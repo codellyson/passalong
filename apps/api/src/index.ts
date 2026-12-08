@@ -254,7 +254,13 @@ import {
   seatsFull,
   takesMembers,
 } from "./quota.js";
-import { askReader, READER_IMAGES, type ReaderImage, readerReady } from "./reader.js";
+import {
+  askFinishNote,
+  askReader,
+  READER_IMAGES,
+  type ReaderImage,
+  readerReady,
+} from "./reader.js";
 import { sizeProblem } from "./sections.js";
 import { getSetup, type SetupChange, saveSetup, setupProblem } from "./setup.js";
 import {
@@ -6437,6 +6443,24 @@ app.get("/v1/work/:id/thread", async (c) => {
     summary: found.row.summary || "",
     thread: await claims.thread(c.env.DB, found.row.id, c.get("account")),
   });
+});
+
+/**
+ * A draft of what was done, for the Finish box: the reader writes it from the work and any progress
+ * agents reported. The person edits it before anything is kept, and nothing is stored here.
+ */
+app.post("/v1/work/:id/finish-draft", async (c) => {
+  if (!readerReady(c.env)) return c.json({ note: "" });
+  const found = await readableWork(c, c.req.param("id"));
+  if (!found) return err(c, 404, WORK_GONE);
+  const thread = await claims.thread(c.env.DB, found.row.id, c.get("account"));
+  const note = await askFinishNote(c.env, {
+    title: found.row.title || "",
+    summary: found.row.summary || "",
+    markdown: found.row.markdown || "",
+    notes: thread.filter((t) => t.kind === "progress" && t.by.agent).map((t) => t.body),
+  });
+  return c.json({ note: note ?? "" });
 });
 
 /**
