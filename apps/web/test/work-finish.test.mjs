@@ -28,7 +28,7 @@ test("Finish sits beside the lead whenever nobody is on the work; Archive and St
 });
 
 test("it asks what was done, never insists, and finishes through the server", () => {
-  assert.match(page, /<input id="finish-note" name="note" class="[^"]*" maxlength="1000"/);
+  assert.match(page, /<input id="finish-note" v-model="finishNote" name="note" class="[^"]*" maxlength="1000"/);
   assert.doesNotMatch(page, /<input id="finish-note"[^>]*required/);
   assert.match(
     hub,
