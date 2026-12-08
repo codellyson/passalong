@@ -13,8 +13,7 @@ are reading the other's output, and its work sits unreviewed for a day.
 None of this is a problem with the agents. It is coordination, the same problem a team of people
 has, arriving faster. This page covers how to set up for it: where each agent works, how work is
 divided and claimed, how you keep track, and how you keep up with review. It applies to Claude Code,
-Codex or any mix of agents. For one session handing over to the next, see [Claude Code handoff:
-the HANDOFF.md pattern](/learn/handoff-md).
+Codex or any mix of agents.
 
 ## What goes wrong
 

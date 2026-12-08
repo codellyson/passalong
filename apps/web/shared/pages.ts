@@ -46,13 +46,12 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/blog", draft: true, footer: "Blog", updated: "2026-09-27" },
   // The /learn work, one entry each: content/learn/<slug>.md renders at its address either way,
   // and this flag is what indexes it.
-  { path: "/learn/handoff-md", draft: false, updated: "2026-11-30" },
   { path: "/learn/bug-report-template-for-ai-agents", draft: false, updated: "2026-10-30" },
   {
     path: "/learn/run-multiple-ai-coding-agents",
     draft: false,
     footer: "Running several agents",
-    updated: "2026-11-30",
+    updated: "2026-12-08",
   },
   {
     path: "/learn/claude-code-task-management",
@@ -60,7 +59,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
     footer: "Claude Code task management",
     updated: "2026-11-30",
   },
-  { path: "/learn/claude-code-sentry", draft: false, updated: "2026-11-30" },
+  { path: "/learn/claude-code-sentry", draft: false, updated: "2026-12-08" },
   { path: "/learn/file-issues-from-the-terminal", draft: false, updated: "2026-12-02" },
   { path: "/learn/setup-claude-code", draft: false, updated: "2026-11-30" },
   { path: "/learn/setup-codex", draft: false, updated: "2026-11-30" },

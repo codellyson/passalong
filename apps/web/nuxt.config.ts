@@ -169,12 +169,17 @@ export default defineNuxtConfig({
     "/blog/**": { noScripts: true, headers: PUBLIC_HEADERS },
     // The /learn work are prose we wrote, like the blog.
     "/learn/**": { noScripts: true, headers: PUBLIC_HEADERS },
-    // Guides written for the old handoff model, retired 2026-12-02; each goes to the page that
-    // covers its search now.
+    // Guides written for the old handoff model, retired 2026-12-02 (handoff-md 2026-12-08: handoff
+    // is no longer a feature, work replaced it); each goes to the page that covers its search now.
     "/learn/ai-agent-handoff": {
       redirect: { to: "/learn/claude-code-task-management", statusCode: 301 },
     },
-    "/learn/passalong-vs-handoff-md": { redirect: { to: "/learn/handoff-md", statusCode: 301 } },
+    "/learn/handoff-md": {
+      redirect: { to: "/learn/claude-code-task-management", statusCode: 301 },
+    },
+    "/learn/passalong-vs-handoff-md": {
+      redirect: { to: "/learn/claude-code-task-management", statusCode: 301 },
+    },
     "/learn/write-tasks-for-ai-coding-agents": {
       redirect: { to: "/learn/bug-report-template-for-ai-agents", statusCode: 301 },
     },

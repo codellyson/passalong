@@ -1,7 +1,7 @@
 ---
 title: Claude Code and Sentry: turn each error into work your agent can take
 date: 2026-11-30
-description: How to get Sentry errors to Claude Code: the Sentry MCP server, Sentry's own handoff, or a queue where each issue becomes work an agent takes and hands in.
+description: How to get Sentry errors to Claude Code: the Sentry MCP server, Sentry's own agent, or a queue where each issue becomes work an agent takes and hands in.
 draft: false
 ---
 
@@ -20,7 +20,7 @@ events and stack traces while you work. You ask, it looks. This is the right too
 already looking at one error and want the agent to dig into it with you. Nothing happens until you
 ask.
 
-**Sentry's own agent handoff.** Sentry can hand an issue it has analysed to a Claude agent, which
+**Sentry's own agent.** Sentry can hand an issue it has analysed to a Claude agent, which
 writes a fix and opens a pull request. It runs from Sentry's side, needs admin rights in your
 Sentry organisation, and is the shortest path from one issue to one proposed change.
 
