@@ -226,7 +226,7 @@ const panel = ref<Panel>("");
 const panelEl = ref<HTMLElement | null>(null);
 /** Finish starts from a draft the reader writes from the work, so nobody retypes what it asked for. */
 const finishDraft = useQuery({
-  queryKey: computed(() => ["finish-draft", id.value] as const),
+  queryKey: computed(() => ["finish-draft", id.value, g.value?.updated ?? ""] as const),
   queryFn: async () =>
     (await api<{ note: string }>(`/v1/work/${id.value}/finish-draft`, { method: "POST" }))?.note ??
     "",
@@ -241,6 +241,11 @@ watch(
   },
   { immediate: true },
 );
+watch(id, () => {
+  finishNote.value = "";
+});
+/** Finish waits for the draft unless the person has already written their own. */
+const drafting = computed(() => finishDraft.isFetching.value && !finishNote.value.trim());
 async function show(p: Panel) {
   panel.value = panel.value === p ? "" : p;
   await nextTick();
@@ -265,6 +270,7 @@ function sendReopen(form: HTMLFormElement) {
 }
 /** What was done is asked, never required: "it's done" is often all there is to say. */
 function sendFinish(form: HTMLFormElement) {
+  if (drafting.value) return;
   return run("finish", async () => {
     const ok = await onFinish(id.value, field(form, "note").trim());
     if (ok) panel.value = "";
@@ -633,7 +639,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             <label class="font-ui text-sm" for="finish-note">What was done? Optional; it stays on the work.</label>
             <div class="flex flex-wrap items-center gap-2">
               <input id="finish-note" v-model="finishNote" name="note" class="min-w-0 flex-1" maxlength="1000" :placeholder="finishDraft.isFetching.value ? 'Drafting what was done…' : 'Fixed in today\'s release'" />
-              <button class="btn primary" type="submit" :disabled="Boolean(busy)">{{ busy === "finish" ? "Finishing…" : "Finish" }}</button>
+              <button class="btn primary" type="submit" :disabled="Boolean(busy) || drafting">{{ busy === "finish" ? "Finishing…" : drafting ? "Drafting…" : "Finish" }}</button>
               <button class="btn" type="button" @click="panel = ''">Cancel</button>
             </div>
           </form>
