@@ -90,6 +90,9 @@ const measure = computed(() =>
 const fill = computed(() => route.path === "/hub/work" && signedIn.value);
 
 useHead({
+  // No rubber-band past the page's edge: on a trackpad it pulled the light page out from under
+  // the dark rail and the board (2026-12-08).
+  htmlAttrs: { class: "overscroll-none" },
   bodyAttrs: { class: "hub-app" },
   // `viewport-fit=cover` is what makes `env(safe-area-inset-bottom)` real, so the dock clears a
   // phone's home indicator. Hub pages only: the landing and share pages keep the plain viewport.
