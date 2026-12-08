@@ -172,11 +172,13 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_8.5rem_8rem_3.5rem_6.5rem]";
 /** A row's act, in the last column; on a phone the whole row opens the work instead. */
 const actCls =
   "btn sm order-1 shrink-0 @max-md:hidden @2xl:order-none @2xl:col-start-5 @2xl:row-start-1 @2xl:justify-self-end";
+/** Reopen stays on a phone, above the row's link: a closed row's title does not reopen it. */
+const reopenCls = actCls.replace("@max-md:hidden", "relative z-10");
 </script>
 
 <template>
   <HubShell>
-    <div class="grid items-start gap-x-10 gap-y-12 xl:grid-cols-[minmax(0,1fr)_18rem]">
+    <div :class="groups.length && 'xl:grid-cols-[minmax(0,1fr)_18rem]'" class="grid items-start gap-x-10 gap-y-12">
       <section aria-labelledby="needs-h" class="@container min-w-0">
         <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pb-4">
           <div class="min-w-0">
@@ -375,10 +377,73 @@ const actCls =
             </button>
           </section>
         </template>
+
+        <!-- Closed work sits under what waits on you, on the same columns: in an 18rem rail beside
+             a short list it wrapped each title over five lines and left the page empty (2026-12-08). -->
+        <section v-if="needs" aria-labelledby="closed-h" class="mt-10">
+          <h2 id="closed-h" class="m-0 flex items-baseline gap-2 border-b border-line-strong pb-2 font-ui text-sm font-semibold tracking-normal">
+            Closed by the agent
+            <span class="font-normal text-muted tabular-nums">{{ needs.closed.length }}</span>
+          </h2>
+          <p v-if="!needs.closed.length" class="m-0 py-3 font-ui text-sm text-muted">Nothing was finished this week.</p>
+          <ol v-else class="m-0 list-none p-0">
+            <li
+              v-for="c in opened.has('closed') ? needs.closed : needs.closed.slice(0, SHOWN)"
+              :key="c.id"
+              class="relative flex flex-wrap items-start gap-x-3 gap-y-1 border-b border-line py-3 pl-4 @2xl:grid @2xl:items-baseline"
+              :class="cols"
+            >
+              <p class="m-0 min-w-0 grow basis-[calc(100%-6rem)] font-ui text-sm @2xl:basis-auto">
+                <span v-if="c.changed" class="mr-2 inline-block size-1.5 rounded-full bg-changed align-middle" role="img" aria-label="Changed since you last looked" />
+                <NuxtLink :to="`/hub/w/${c.id}`" class="font-medium text-fg no-underline hover:underline @max-md:after:absolute @max-md:after:inset-0"><AppLinked :text="c.title" inert /></NuxtLink>
+              </p>
+              <button
+                type="button"
+                :class="reopenCls"
+                :aria-expanded="reopening === c.id"
+                @click="reopening = reopening === c.id ? '' : c.id"
+              >
+                Reopen
+              </button>
+              <form
+                v-if="reopening === c.id"
+                class="relative z-10 order-3 flex basis-full gap-2 pt-2 @2xl:order-none @2xl:col-span-full"
+                @submit.prevent="sendReopen(c.id, $event.target as HTMLFormElement)"
+              >
+                <label class="sr-only" :for="`why-${c.id}`">Why reopen it?</label>
+                <input :id="`why-${c.id}`" name="why" class="h-8 min-w-0 grow text-sm" placeholder="What's still wrong" required />
+                <button class="btn primary sm" type="submit" :disabled="reopenBusy">
+                  {{ reopenBusy ? "Reopening…" : "Reopen" }}
+                </button>
+              </form>
+              <span class="order-2 flex min-w-0 items-baseline gap-2 font-ui text-xs @2xl:order-none @2xl:col-start-2 @2xl:row-start-1 @2xl:text-sm">
+                <template v-if="c.project">
+                  <span class="project-mark h-3.5 w-[3px] shrink-0 self-center rounded-[1px]" :data-tone="toneOf(c.project)" aria-hidden="true" />
+                  <span class="min-w-0 break-words">{{ c.project.title }}</span>
+                </template>
+              </span>
+              <span class="order-2 min-w-0 font-ui text-xs break-words text-muted @max-2xl:-ml-2 @2xl:order-none @2xl:col-start-3 @2xl:row-start-1 @2xl:text-sm @2xl:text-fg">
+                <span class="mr-1 @2xl:hidden" aria-hidden="true">·</span>{{ c.by || "Finished" }}
+              </span>
+              <span class="order-2 font-ui text-xs text-muted tabular-nums @max-2xl:-ml-2 @2xl:order-none @2xl:col-start-4 @2xl:row-start-1 @2xl:text-right @2xl:text-sm @2xl:text-fg">
+                <span class="mr-1 @2xl:hidden" aria-hidden="true">·</span>{{ age(c.at, now) }}
+              </span>
+            </li>
+          </ol>
+          <button
+            v-if="needs.closed.length > SHOWN"
+            type="button"
+            class="linkish mt-2 font-ui text-xs text-muted"
+            :aria-expanded="opened.has('closed')"
+            @click="toggle('closed')"
+          >
+            {{ opened.has('closed') ? "Show fewer" : `Show all ${needs.closed.length}` }}
+          </button>
+        </section>
       </section>
 
-      <aside class="flex min-w-0 flex-col gap-6" aria-label="Next steps and closed work">
-        <section v-if="groups.length" aria-labelledby="rail-h" class="hidden flex-col gap-3 xl:flex">
+      <aside v-if="groups.length" class="hidden min-w-0 flex-col gap-6 xl:flex" aria-label="Next steps">
+        <section aria-labelledby="rail-h" class="flex flex-col gap-3">
           <h2 id="rail-h" class="m-0 border-b border-line-strong pb-2 font-ui text-sm font-semibold tracking-normal">Next steps</h2>
           <article
             v-for="g in groups"
@@ -426,51 +491,6 @@ const actCls =
           </article>
         </section>
 
-        <section aria-labelledby="closed-h" class="flex flex-col rounded-3 border border-line bg-raised px-4 pt-3 pb-1">
-          <h2 id="closed-h" class="m-0 border-b border-line-strong pb-2 font-ui text-sm font-semibold tracking-normal">Closed by the agent</h2>
-          <HubSkeleton v-if="needsQ.isPending.value" variant="lines" :rows="3" label="Loading closed work" class="my-3" />
-          <p v-else-if="!needs?.closed.length" class="m-0 py-3 font-ui text-sm text-muted">Nothing was finished this week.</p>
-          <ul v-else class="m-0 flex list-none flex-col p-0">
-            <li v-for="c in needs.closed" :key="c.id" class="relative flex flex-col gap-1 border-b border-line py-3 pl-3 last:border-b-0">
-              <span class="flex items-baseline gap-3">
-                <span v-if="c.changed" class="size-1.5 shrink-0 self-center rounded-full bg-changed" role="img" aria-label="Changed since you last looked" />
-                <NuxtLink :to="`/hub/w/${c.id}`" class="min-w-0 grow font-ui text-sm font-medium break-words text-fg no-underline hover:underline"><AppLinked :text="c.title" inert /></NuxtLink>
-                <span class="shrink-0 font-ui text-xs text-muted tabular-nums">{{ age(c.at, now) }}</span>
-              </span>
-              <!-- One run of text beside the button, so it wraps between words: as separate flex items
-                   in the narrow column, a name squeezed beside the button broke a syllable per line
-                   (2026-11-14). -->
-              <span class="flex items-end gap-2 font-ui text-xs text-muted">
-                <span class="min-w-0 grow">
-                  <template v-if="c.project">
-                    <span class="project-mark mr-2 inline-block h-3 w-[3px] rounded-[1px] align-[-1px]" :data-tone="toneOf(c.project)" aria-hidden="true" />{{ c.project.title }}
-                    <span aria-hidden="true">·</span>
-                  </template>
-                  {{ c.by ? `by ${c.by}` : "Finished" }}
-                </span>
-                <button
-                  type="button"
-                  class="btn sm h-7 shrink-0 px-2 text-xs"
-                  :aria-expanded="reopening === c.id"
-                  @click="reopening = reopening === c.id ? '' : c.id"
-                >
-                  Reopen
-                </button>
-              </span>
-              <form
-                v-if="reopening === c.id"
-                class="mt-1 flex gap-2"
-                @submit.prevent="sendReopen(c.id, $event.target as HTMLFormElement)"
-              >
-                <label class="sr-only" :for="`why-${c.id}`">Why reopen it?</label>
-                <input :id="`why-${c.id}`" name="why" class="h-8 min-w-0 grow text-sm" placeholder="What's still wrong" required />
-                <button class="btn primary sm" type="submit" :disabled="reopenBusy">
-                  {{ reopenBusy ? "Reopening…" : "Reopen" }}
-                </button>
-              </form>
-            </li>
-          </ul>
-        </section>
       </aside>
     </div>
   </HubShell>
