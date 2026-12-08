@@ -224,17 +224,20 @@ const beside = computed<"give" | "finish" | "">(() => {
 type Panel = "" | "reopen" | "finish" | "pass" | "give" | "ask" | "move";
 const panel = ref<Panel>("");
 const panelEl = ref<HTMLElement | null>(null);
-/** Finish starts from what an agent last said it did, so a person finishing its work need not retype it. */
-const { data: finishThread } = useQuery({
-  queryKey: computed(() => hubKeys.thread(id.value)),
-  queryFn: () => reads.thread(id.value).queryFn(),
+/** Finish starts from a draft the reader writes from the work, so nobody retypes what it asked for. */
+const finishDraft = useQuery({
+  queryKey: computed(() => ["finish-draft", id.value] as const),
+  queryFn: async () =>
+    (await api<{ note: string }>(`/v1/work/${id.value}/finish-draft`, { method: "POST" }))?.note ??
+    "",
   enabled: computed(() => panel.value === "finish"),
+  staleTime: Number.POSITIVE_INFINITY,
 });
 const finishNote = ref("");
 watch(
-  () => finishThread.value?.thread.findLast((t) => t.kind === "progress" && t.by.agent)?.body ?? "",
-  (said) => {
-    if (said && !finishNote.value) finishNote.value = said.slice(0, 1000);
+  () => finishDraft.data.value ?? "",
+  (draft) => {
+    if (draft && !finishNote.value) finishNote.value = draft.slice(0, 1000);
   },
   { immediate: true },
 );
@@ -629,7 +632,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
           <form v-if="panel === 'finish'" class="flex flex-col gap-2" @submit.prevent="sendFinish($event.target as HTMLFormElement)">
             <label class="font-ui text-sm" for="finish-note">What was done? Optional; it stays on the work.</label>
             <div class="flex flex-wrap items-center gap-2">
-              <input id="finish-note" v-model="finishNote" name="note" class="min-w-0 flex-1" maxlength="1000" placeholder="Fixed in today's release" />
+              <input id="finish-note" v-model="finishNote" name="note" class="min-w-0 flex-1" maxlength="1000" :placeholder="finishDraft.isFetching.value ? 'Drafting what was done…' : 'Fixed in today\'s release'" />
               <button class="btn primary" type="submit" :disabled="Boolean(busy)">{{ busy === "finish" ? "Finishing…" : "Finish" }}</button>
               <button class="btn" type="button" @click="panel = ''">Cancel</button>
             </div>
