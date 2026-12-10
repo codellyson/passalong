@@ -911,6 +911,7 @@ export async function event(
     host = "",
     body = "",
     choices = "",
+    via = "",
     at,
   }: {
     account: string;
@@ -919,6 +920,8 @@ export async function event(
     body?: string;
     /** A question's options, as JSON (migration 0073); '' for everything else. */
     choices?: string;
+    /** "github" or "gitlab" when that integration wrote it (migration 0096); '' otherwise. */
+    via?: string;
     at: string;
   },
 ): Promise<void> {
@@ -928,8 +931,8 @@ export async function event(
   try {
     await db
       .prepare(
-        `INSERT INTO task_event (work_id, kind, account_id, agent_id, host, body, choices, at)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?
+        `INSERT INTO task_event (work_id, kind, account_id, agent_id, host, body, choices, at, via)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
           WHERE (SELECT COUNT(*) FROM task_event WHERE work_id = ?) < ?`,
       )
       .bind(
@@ -943,6 +946,7 @@ export async function event(
           .slice(0, EVIDENCE_MAX),
         choices,
         at,
+        via,
         id,
         cap,
       )
@@ -2124,14 +2128,31 @@ export async function handIn(
     fence?: number;
   },
 ): Promise<{ claim: ClaimRow } | { error: string; status: 400 | 409 }> {
+  // A change that closes the work, open or merged, is proof a person can look at: open, the
+  // hand-in waits In review for its merge; merged, it is done. Nothing else is asked for.
+  const change = checks.length
+    ? null
+    : await db
+        .prepare(
+          `SELECT url FROM code_link WHERE work_id = ? AND closes = 1 AND state IN ('open', 'merged')
+            ORDER BY state = 'open' DESC, updated DESC LIMIT 1`,
+        )
+        .bind(id)
+        .first<{ url: string }>();
   // Checks are evidence, so a hand-in that brings them has brought it: `evidence` is filled from
   // them rather than asked for twice.
-  const said = checks.length ? flatten(checks) : evidence;
-  const bad = person
-    ? proofProblem(evidence, checks)
-    : checks.length
-      ? checksProblem(checks)
-      : (evidenceProblem(evidence) ?? proofProblem(evidence, checks));
+  const said = checks.length
+    ? flatten(checks)
+    : change && !String(evidence ?? "").trim()
+      ? change.url
+      : evidence;
+  const bad = change
+    ? null
+    : person
+      ? proofProblem(evidence, checks)
+      : checks.length
+        ? checksProblem(checks)
+        : (evidenceProblem(evidence) ?? proofProblem(evidence, checks));
   if (bad) return { status: 400, error: bad };
   const res = await db
     .prepare(
@@ -2218,6 +2239,7 @@ export type StepEvent =
   | "progress"
   | "asked"
   | "handed_in"
+  | "in_review"
   | "passed"
   | "nothing"
   | "not_held";
@@ -2241,8 +2263,9 @@ export function steps(event: StepEvent, replies = 0): { next: Step[]; say?: stri
       tool: "hand_in",
       when: "what it asked for holds",
       why:
-        "it is finished: it goes to Done with what you showed, and nobody reviews it after you, " +
-        "so show it (a screenshot, or the command and its line of output)",
+        "it is finished: it goes to Done with what you showed, or In review until its pull request " +
+        "merges, so show it (a screenshot, or the command and its line of output; a pull or merge " +
+        "request that closes it is proof on its own)",
       // Said on every answer, not only once at take: by the time an agent finishes a long piece
       // of work, the rules it read at the start are the first thing gone. Keep evidence collected
       // as you go, or you are reconstructing it from memory at the end, which is the failure this
@@ -2288,6 +2311,11 @@ export function steps(event: StepEvent, replies = 0): { next: Step[]; say?: stri
     case "handed_in":
     case "passed":
       return { next: again };
+    case "in_review":
+      return {
+        next: again,
+        say: "Handed in. Its pull or merge request is still open, so it waits In review and goes to Done when it merges.",
+      };
     case "nothing":
       return {
         next: [],
@@ -2306,7 +2334,15 @@ export interface ThreadItem {
   at: string;
   /** One line, in the voice of whoever did it. Empty for acts that say everything by themselves. */
   body: string;
-  by: { name: string; handle: string; agent: boolean; host: string; you: boolean };
+  by: {
+    name: string;
+    handle: string;
+    agent: boolean;
+    host: string;
+    you: boolean;
+    /** "github" or "gitlab" when that integration wrote it; '' otherwise. */
+    via: string;
+  };
   /** A question's options, for the hub to draw as buttons; only on `asked` that offered some. */
   choices?: Choice[];
   /**
@@ -2329,7 +2365,7 @@ const TO_AGENT = new Set<EventKind>(["replied", "noted"]);
 export async function thread(db: D1Database, id: string, viewer: string): Promise<ThreadItem[]> {
   const { results } = await db
     .prepare(
-      `SELECT e.id, e.kind, e.at, e.body, e.choices, e.account_id, e.agent_id, e.host,
+      `SELECT e.id, e.kind, e.at, e.body, e.choices, e.account_id, e.agent_id, e.host, e.via,
               COALESCE(a.name, '') AS name, COALESCE(a.handle, '') AS handle
          FROM task_event e LEFT JOIN account a ON a.id = e.account_id
         WHERE e.work_id = ? ORDER BY e.at, e.id LIMIT 500`,
@@ -2344,6 +2380,7 @@ export async function thread(db: D1Database, id: string, viewer: string): Promis
       account_id: string;
       agent_id: string;
       host: string;
+      via: string;
       name: string;
       handle: string;
     }>();
@@ -2375,6 +2412,7 @@ export async function thread(db: D1Database, id: string, viewer: string): Promis
       agent: Boolean(e.agent_id) && !e.agent_id.startsWith("person-"),
       host: e.host,
       you: e.account_id === viewer,
+      via: e.via,
     },
   }));
 }
@@ -2672,4 +2710,370 @@ export async function dropOutside(
   if (g)
     await event(db, id, "released", { account: g.account_id, host: out[0]!.host, body: why, at });
   return [...new Set(out.map((c) => c.account_id))];
+}
+
+/** A pull or merge request as code.ts reads it; repeated here because this file imports no sibling. */
+export interface CodeChange {
+  provider: string;
+  url: string;
+  repo: string;
+  number: number;
+  title: string;
+  branch: string;
+  state: "open" | "merged" | "closed";
+  refs: { id: string; closes: boolean }[];
+  commit?: boolean;
+  /** Who opened it there (a login), and the Passalong account linked to them, '' when none. */
+  who?: string;
+  by?: string;
+  action?: "opened" | "ready" | "draft" | "";
+}
+
+/** What a change did to one piece of work, for the route to tell people about. */
+export interface CodeOutcome {
+  id: string;
+  title: string;
+  author: string;
+  team_id: string;
+  /** First time this change was seen on this work. */
+  linked: boolean;
+  /** The last closing change merged and the work went to Done. */
+  finished: boolean;
+  /** The only closing change was closed unmerged, so the hand-in went back to In progress. */
+  back: boolean;
+}
+
+/** Whether a hand-in must wait: a change that will finish the work is still open. */
+export async function inReview(db: D1Database, id: string): Promise<boolean> {
+  return Boolean(
+    await db
+      .prepare(
+        "SELECT 1 FROM code_link WHERE work_id = ? AND closes = 1 AND state = 'open' LIMIT 1",
+      )
+      .bind(id)
+      .first(),
+  );
+}
+
+/**
+ * Record a pull or merge request against the work it names, then settle that work: Done when every
+ * change that closes it has merged and at least one did, back to In progress when its hand-in was
+ * waiting on a change that was closed unmerged. Only work the account that owns the webhook may
+ * move, so a repo cannot reach into another team's board by naming an id.
+ */
+export async function linkChange(
+  db: D1Database,
+  account: string,
+  change: CodeChange,
+  at: string,
+): Promise<CodeOutcome[]> {
+  const out: CodeOutcome[] = [];
+  for (const ref of change.refs.slice(0, 10)) {
+    const g = await db
+      .prepare(
+        `SELECT id, title, status, account_id, team_id FROM work WHERE id = ?1 AND ${MAY_MOVE}`,
+      )
+      .bind(ref.id, account)
+      .first<{ id: string; title: string; status: string; account_id: string; team_id: string }>();
+    if (!g) continue;
+    const had = await db
+      .prepare("SELECT state FROM code_link WHERE work_id = ? AND url = ?")
+      .bind(g.id, change.url)
+      .first<{ state: string }>();
+    await db
+      .prepare(
+        `INSERT INTO code_link (work_id, url, provider, repo, number, title, branch, state, closes, at, updated, who)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(work_id, url) DO UPDATE SET title = excluded.title, branch = excluded.branch,
+           state = excluded.state, closes = excluded.closes, updated = excluded.updated,
+           who = CASE WHEN excluded.who <> '' THEN excluded.who ELSE code_link.who END`,
+      )
+      .bind(
+        g.id,
+        change.url,
+        change.provider,
+        change.repo,
+        change.number,
+        change.title,
+        change.branch,
+        change.state,
+        ref.closes ? 1 : 0,
+        at,
+        at,
+        change.who ?? "",
+      )
+      .run();
+    const result: CodeOutcome = {
+      id: g.id,
+      title: g.title,
+      author: g.account_id,
+      team_id: g.team_id,
+      linked: !had,
+      finished: false,
+      back: false,
+    };
+    out.push(result);
+    const said = (body: string) =>
+      event(db, g.id, "noted", { account, body, at, via: change.provider });
+    const name = change.commit
+      ? `Commit “${change.title}”`
+      : `${change.provider === "gitlab" ? "Merge request" : "Pull request"} ${change.title ? `“${change.title}”` : `#${change.number}`}`;
+    // A repeat (an edit, or the sender retrying after an error) writes no second line, but still
+    // settles below, so a finish that failed the first time happens on the retry.
+    const fresh = had?.state !== change.state;
+    if (change.state === "open") {
+      const whom = change.who
+        ? ` by ${change.who}${change.by ? "" : " (not linked to anyone here)"}`
+        : "";
+      if (fresh) await said(`${name} ${had ? "reopened" : "opened"}${whom}: ${change.url}`);
+      if (ref.closes && g.status !== "done") await moveForChange(db, g.id, g.status, change, at);
+      continue;
+    }
+    if (fresh)
+      await said(
+        `${name} ${change.commit ? `pushed to ${change.branch}` : change.state === "merged" ? "merged" : "closed without merging"}: ${change.url}`,
+      );
+    if (g.status === "done") continue;
+    const left = await db
+      .prepare(
+        `SELECT SUM(state = 'open') AS open, SUM(state = 'merged') AS merged
+           FROM code_link WHERE work_id = ? AND closes = 1`,
+      )
+      .bind(g.id)
+      .first<{ open: number | null; merged: number | null }>();
+    if (Number(left?.open) > 0) continue;
+    const waiting = await db
+      .prepare("SELECT account_id FROM claim WHERE work_id = ? AND state = 'review'")
+      .bind(g.id)
+      .first<{ account_id: string }>();
+    if (Number(left?.merged) > 0) {
+      // Taken when its author opened the change (item 2): the merge is their hand-in.
+      if (!waiting && change.by)
+        await db
+          .prepare(
+            "UPDATE claim SET state = 'review', updated = ? WHERE work_id = ? AND account_id = ? AND state = 'claimed'",
+          )
+          .bind(at, g.id, change.by)
+          .run();
+      const merged = await db
+        .prepare(
+          `UPDATE claim SET evidence = CASE WHEN evidence = '' THEN ? ELSE evidence END,
+             writeup = CASE WHEN writeup = '' THEN ? ELSE writeup END
+           WHERE work_id = ? AND state = 'review' RETURNING account_id`,
+        )
+        .bind(change.url, `${name} merged.`.slice(0, WRITEUP_CAP), g.id)
+        .first<{ account_id: string }>();
+      if (merged)
+        result.finished = (await complete(db, g.id, { account: merged.account_id, at })).done;
+      else if (waiting)
+        result.finished = (await complete(db, g.id, { account: waiting.account_id, at })).done;
+      // Nobody holds it: the merge is the proof, under the webhook's account. Somebody still on it
+      // finishes it with their hand-in, which no longer waits.
+      else
+        result.finished =
+          "done" in
+          (await finish(db, g.id, {
+            account,
+            at,
+            note: `${name} ${change.commit ? `pushed to ${change.branch}` : "merged"}: ${change.url}`,
+          }));
+    } else if (waiting && change.state === "closed") {
+      await db
+        .prepare(
+          "UPDATE claim SET state = 'claimed', lease_until = ?, updated = ? WHERE work_id = ? AND state = 'review'",
+        )
+        .bind(new Date(Date.parse(at) + LEASE_MS).toISOString(), at, g.id)
+        .run();
+      result.back = true;
+    }
+  }
+  return out;
+}
+
+/**
+ * A change that closes the work moves it, as Linear does (CODE-NEXT.md item 2): opened (a draft
+ * too) by someone linked, it is taken for them when nobody holds it; marked ready for review, it
+ * goes In review with no hand-in; turned back into a draft, back to In progress. Merging is
+ * linkChange's, as before.
+ */
+async function moveForChange(
+  db: D1Database,
+  id: string,
+  status: string,
+  change: CodeChange,
+  at: string,
+): Promise<void> {
+  if (!change.action) return;
+  const held = await db
+    .prepare("SELECT account_id, state FROM claim WHERE work_id = ?")
+    .bind(id)
+    .first<{ account_id: string; state: string }>();
+  if (!held && change.by && status === "ready") {
+    const got = await take(
+      db,
+      id,
+      { account: change.by, agent: personAgent(change.by), repo: "", any: true },
+      { at, leaseMs: PERSON_LEASE_MS },
+    );
+    if ("error" in got) return;
+  }
+  if (change.action === "ready")
+    await db
+      .prepare(
+        "UPDATE claim SET state = 'review', updated = ? WHERE work_id = ? AND state = 'claimed'",
+      )
+      .bind(at, id)
+      .run();
+  if (change.action === "draft")
+    await db
+      .prepare(
+        "UPDATE claim SET state = 'claimed', lease_until = ?, updated = ? WHERE work_id = ? AND state = 'review'",
+      )
+      .bind(new Date(Date.parse(at) + LEASE_MS).toISOString(), at, id)
+      .run();
+}
+
+/**
+ * A review on a change linked to work (CODE-NEXT.md item 4): its words go on each piece of work's
+ * thread, where the agent holding it reads them on its next step, and changes asked for send work
+ * waiting In review back to In progress. An approval is one line and moves nothing.
+ */
+export async function reviewChange(
+  db: D1Database,
+  account: string,
+  r: { url: string; changes: boolean; text: string; provider: string },
+  at: string,
+): Promise<{ id: string; back: boolean }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, status FROM work WHERE id IN (SELECT work_id FROM code_link WHERE url = ?1)
+         AND ${MAY_MOVE}`,
+    )
+    .bind(r.url, account)
+    .all<{ id: string; status: string }>();
+  const out: { id: string; back: boolean }[] = [];
+  for (const g of results) {
+    // Two connections watching one project deliver the same review twice, back to back.
+    const last = await db
+      .prepare("SELECT body FROM task_event WHERE work_id = ? ORDER BY at DESC, rowid DESC LIMIT 1")
+      .bind(g.id)
+      .first<{ body: string }>();
+    if (last?.body !== r.text)
+      await event(db, g.id, "noted", { account, body: r.text, at, via: r.provider });
+    let back = false;
+    if (r.changes && g.status !== "done")
+      back =
+        Number(
+          (
+            await db
+              .prepare(
+                "UPDATE claim SET state = 'claimed', lease_until = ?, updated = ? WHERE work_id = ? AND state = 'review'",
+              )
+              .bind(new Date(Date.parse(at) + LEASE_MS).toISOString(), at, g.id)
+              .run()
+          ).meta.changes,
+        ) > 0;
+    out.push({ id: g.id, back });
+  }
+  return out;
+}
+
+/**
+ * A workflow or pipeline's state on linked changes (CODE-NEXT.md item 8), kept per workflow so one
+ * passing does not hide another failing. When a change held by somebody turns failing, its thread
+ * hears it once, so the agent on it reads it on its next step.
+ */
+export async function setChecks(
+  db: D1Database,
+  account: string,
+  c: {
+    urls: string[];
+    repo?: string;
+    branch?: string;
+    name: string;
+    state: string;
+    link: string;
+    run?: number;
+  },
+  at: string,
+): Promise<string[]> {
+  const touched: string[] = [];
+  const urls = c.branch
+    ? (
+        await db
+          .prepare(
+            "SELECT DISTINCT url FROM code_link WHERE provider = 'gitlab' AND repo = ? AND branch = ? AND state = 'open'",
+          )
+          .bind(c.repo ?? "", c.branch)
+          .all<{ url: string }>()
+      ).results.map((r) => r.url)
+    : c.urls;
+  for (const url of urls.slice(0, 10)) {
+    const { results } = await db
+      .prepare(
+        `SELECT l.work_id, l.checks, l.title, l.provider, l.number FROM code_link l
+          WHERE l.url = ?1 AND l.work_id IN (SELECT id FROM work WHERE ${MAY_MOVE})`,
+      )
+      .bind(url, account)
+      .all<{ work_id: string; checks: string; title: string; provider: string; number: number }>();
+    for (const l of results) {
+      let map: Record<string, string> = {};
+      try {
+        map = JSON.parse(l.checks || "{}");
+      } catch {}
+      const name = c.name.slice(0, 60);
+      if (c.run && Number(map[`#${name}`] || 0) > c.run) continue;
+      map[name] = c.state;
+      if (c.run) map[`#${name}`] = String(c.run);
+      // "!" marks a failure already told on the thread: a rerun or a second workflow failing in
+      // between says nothing more, and only every check passing clears it.
+      const told = map["!"] === "1";
+      const failing = c.state === "failing";
+      if (failing) map["!"] = "1";
+      else if (!Object.entries(map).some(([k, v]) => !/^[#!]/.test(k) && v !== "passing"))
+        delete map["!"];
+      await db
+        .prepare("UPDATE code_link SET checks = ? WHERE work_id = ? AND url = ?")
+        .bind(JSON.stringify(map), l.work_id, url)
+        .run();
+      touched.push(l.work_id);
+      if (!failing || told) continue;
+      const held = await db
+        .prepare("SELECT 1 FROM claim WHERE work_id = ?")
+        .bind(l.work_id)
+        .first();
+      if (held)
+        await event(db, l.work_id, "noted", {
+          account,
+          body: `${c.name} failed on ${l.provider === "gitlab" ? "merge request" : "pull request"} #${l.number}: ${c.link || url}`,
+          at,
+          via: l.provider,
+        });
+    }
+  }
+  return touched;
+}
+
+/** How long a hand-in may wait on an open change before whoever sent the work is told. */
+export const REVIEW_NUDGE_MS = 3 * DAY_MS;
+
+/** Hand-ins whose change has been open REVIEW_NUDGE_MS, each found once: in the run whose window crosses it. */
+export async function reviewsWaiting(
+  db: D1Database,
+  at: string,
+  window: number,
+): Promise<{ id: string; account_id: string; team_id: string; url: string }[]> {
+  const to = new Date(Date.parse(at) - REVIEW_NUDGE_MS).toISOString();
+  const from = new Date(Date.parse(at) - REVIEW_NUDGE_MS - window).toISOString();
+  const { results } = await db
+    .prepare(
+      `SELECT g.id, g.account_id, g.team_id, MIN(l.url) AS url
+         FROM claim c JOIN work g ON g.id = c.work_id
+         JOIN code_link l ON l.work_id = g.id AND l.closes = 1 AND l.state = 'open'
+        WHERE c.state = 'review' AND c.updated > ? AND c.updated <= ? AND g.status <> 'done'
+        GROUP BY g.id`,
+    )
+    .bind(from, to)
+    .all<{ id: string; account_id: string; team_id: string; url: string }>();
+  return results;
 }

@@ -18,6 +18,7 @@ import {
   NOTE_MAX,
   REQUEUE_AFTER_MS,
   requeueStalled,
+  reviewsWaiting,
   scrubNotes,
   staleDrafts,
   stalled,
@@ -26,6 +27,7 @@ import {
 } from "#api/claims";
 import { halfSet } from "#api/config";
 import { sendAsked } from "#api/email";
+import { updateGitlabHooks } from "#api/index";
 import { displayName, notify, notifyAll } from "#api/notify";
 import { DYNAMIC_TTL_MS } from "#api/oauth";
 import { registrationCutoff, sweepRegistrations } from "#api/oauth-clients";
@@ -119,6 +121,12 @@ export default defineNitroPlugin((nitro) => {
           actor_id: "",
           note: half.join(", "),
         });
+      try {
+        const n = await updateGitlabHooks(env as Parameters<typeof updateGitlabHooks>[0]);
+        if (n) console.log(`gave ${n} GitLab webhook(s) today's events`);
+      } catch (err) {
+        console.error("GitLab webhook update failed", err);
+      }
       try {
         const { swept } = await sweepOrphans(env as Parameters<typeof sweepOrphans>[0]);
         // One line, and only when it did something. A cron that logs every night it found nothing
@@ -274,6 +282,27 @@ export default defineNitroPlugin((nitro) => {
         if (left.length) console.log(`told about ${left.length} work(s) nobody took`);
       } catch (err) {
         console.error("untaken notice failed", err);
+      }
+
+      /** A hand-in still waiting on its pull request after three days: whoever sent the work is told once. */
+      try {
+        const waiting = await reviewsWaiting(
+          env.DB as D1Database,
+          new Date().toISOString(),
+          60 * 60 * 1000,
+        );
+        for (const g of waiting)
+          await notify(env as Parameters<typeof notify>[0], {
+            to: g.account_id,
+            kind: "review_waiting",
+            work_id: g.id,
+            actor_id: "",
+            team_id: g.team_id,
+            note: g.url,
+          });
+        if (waiting.length) console.log(`told about ${waiting.length} work(s) waiting on review`);
+      } catch (err) {
+        console.error("review nudge failed", err);
       }
 
       // Once a day, after this run's notices are written so a piece found this hour is in today's mail:

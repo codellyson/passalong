@@ -97,7 +97,7 @@ export interface Work {
    */
   for_me?: boolean;
   /** Its column on the team board, worked out by the server the same for everyone. */
-  stage?: "draft" | "todo" | "working" | "done";
+  stage?: "draft" | "todo" | "working" | "review" | "done";
   /** Who it is for, as Ready groups it: holders, else who it was sent to (account ids, `#group`). Empty is Anyone. */
   lanes?: string[];
   /** The project it is linked into, or null. */
@@ -272,7 +272,15 @@ export interface ThreadItem {
     | "said";
   at: string;
   body: string;
-  by: { name: string; handle: string; agent: boolean; host: string; you: boolean };
+  by: {
+    name: string;
+    handle: string;
+    agent: boolean;
+    host: string;
+    you: boolean;
+    /** "github" or "gitlab" when that integration wrote it; absent or '' otherwise. */
+    via?: string;
+  };
   /** A question's options (claims.ask `choices`): drawn as cards to pick from with a tap. */
   choices?: { label: string; detail: string; picture: string }[];
   /** The agent holding the work has been handed this message. Only while it holds the work. */
@@ -281,7 +289,7 @@ export interface ThreadItem {
 
 /** Whoever holds a piece of work. See GET /v1/work/:id/context. */
 export interface ContextClaim {
-  state: "claimed" | "stalled";
+  state: "claimed" | "stalled" | "review";
   by: { handle: string; name: string };
   /** Held by the account looking at the page. */
   mine?: boolean;
@@ -312,6 +320,21 @@ export interface WorkContext {
   /** The owner of its team, and not its author: may act on it as if they were. */
   admin?: boolean;
   claims: ContextClaim[];
+  /** Pull and merge requests that named it, newest first (code.ts). Absent from an older server. */
+  code?: {
+    url: string;
+    provider: "github" | "gitlab";
+    repo: string;
+    number: number;
+    title: string;
+    state: "open" | "merged" | "closed";
+    /** Its merge finishes the work; false when it only refers to it. */
+    closes: boolean;
+    /** All its workflows or pipelines as one: '' before any reported. */
+    checks?: "" | "running" | "passing" | "failing";
+  }[];
+  /** The branch name that links a change to it: `pl-<id>-…`. */
+  branch?: string;
   /** What it was finished with, newest first: each hand-in is kept as one (`complete()` in claims.ts). */
   proofs: {
     ok: boolean;
@@ -371,4 +394,24 @@ export interface Needs {
     changed: string;
   }[];
   unread: number;
+}
+
+/** A linked pull or merge request as its hover card shows it (`GET /v1/code/change`). */
+export interface CodeChangeCard {
+  change: {
+    url: string;
+    provider: "github" | "gitlab";
+    repo: string;
+    number: number;
+    title: string;
+    state: "open" | "merged" | "closed";
+    draft: boolean;
+    who: string;
+    opened: string;
+    updated: string;
+    checks: "" | "running" | "passing" | "failing";
+    size?: { additions: number; deletions: number; files: number };
+  };
+  /** Work it is linked to that this reader may open. */
+  work: { id: string; title: string; status: string; closes: boolean }[];
 }

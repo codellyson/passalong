@@ -11,11 +11,13 @@ import {
   emailBody,
   fingerprint,
   fromGithub,
+  fromGitlab,
   fromPosthog,
   hookPrint,
   machineMade,
   originalSender,
   parseEmail,
+  passedRun,
   quotedBody,
   readHook,
   throughList,
@@ -361,6 +363,53 @@ test("GitHub Actions: a red default branch is work, nothing else is", () => {
   );
 });
 
+test("a green default branch finds the failure it fixed, by the same print", () => {
+  const github = (conclusion, runOver = {}) => ({
+    action: "completed",
+    repository: { full_name: "acme/shop", default_branch: "master" },
+    workflow_run: {
+      name: "ci",
+      workflow_id: 42,
+      conclusion,
+      head_branch: "master",
+      html_url: "https://github.com/acme/shop/actions/runs/11",
+      head_repository: { full_name: "acme/shop" },
+      ...runOver,
+    },
+  });
+  const gh = headers({ "x-github-event": "workflow_run" });
+  const red = readHook(gh, github("failure"));
+  const green = passedRun(gh, github("success"));
+  assert.equal(hookPrint(green), hookPrint(red));
+  assert.equal(green.title, "ci passed on master");
+  assert.equal(green.url, "https://github.com/acme/shop/actions/runs/11");
+  assert.equal(passedRun(gh, github("failure")), null);
+  assert.equal(passedRun(gh, github("success", { head_branch: "feature" })), null);
+  assert.equal(
+    passedRun(gh, github("success", { head_repository: { full_name: "stranger/shop" } })),
+    null,
+  );
+
+  const gitlab = (status, tag = false) => ({
+    object_attributes: {
+      status,
+      ref: "main",
+      tag,
+      id: 5,
+      url: "https://gitlab.com/g/p/-/pipelines/5",
+    },
+    project: { path_with_namespace: "g/p", default_branch: "main" },
+  });
+  const gl = headers({ "x-gitlab-event": "Pipeline Hook" });
+  assert.equal(
+    hookPrint(passedRun(gl, gitlab("success"))),
+    hookPrint(readHook(gl, gitlab("failed"))),
+  );
+  assert.equal(passedRun(gl, gitlab("success", true)), null);
+  assert.equal(passedRun(gl, gitlab("running")), null);
+  assert.equal(passedRun(headers({ "x-github-event": "push" }), {}), null);
+});
+
 test("anything else posts { title, text, url, id }, and needs a title", () => {
   const h = readHook(headers(), {
     title: "Disk 91% full on web-3",
@@ -463,4 +512,36 @@ test("writing is titled by its first line when nothing reads it", () => {
     "a paragraph on one line is titled by its first sentence",
   );
   assert.equal(titleFromWriting("   "), "");
+});
+
+test("GitLab: a failed pipeline on the default branch is work, nothing else is", () => {
+  const hook = (run = {}) => ({
+    object_attributes: {
+      id: 9,
+      status: "failed",
+      ref: "main",
+      sha: "abc1234def",
+      source: "push",
+      url: "https://gitlab.com/g/p/-/pipelines/9",
+      ...run,
+    },
+    project: {
+      path_with_namespace: "g/p",
+      default_branch: "main",
+      web_url: "https://gitlab.com/g/p",
+    },
+    commit: { title: "Break it" },
+  });
+  const h = fromGitlab("Pipeline Hook", hook());
+  assert.equal(h.title, "Pipeline failed on main in g/p");
+  assert.equal(h.id, "pipeline:g/p|main");
+  assert.equal(h.repo, "g/p");
+  assert.match(h.text, /abc1234 Break it/);
+  assert.equal(fromGitlab("Pipeline Hook", hook({ status: "success" })), null);
+  assert.equal(fromGitlab("Pipeline Hook", hook({ ref: "feature" })), null);
+  assert.equal(fromGitlab("Merge Request Hook", hook()), null);
+  assert.equal(
+    readHook({ get: (k) => (k === "x-gitlab-event" ? "Pipeline Hook" : null) }, hook()).source,
+    "gitlab",
+  );
 });

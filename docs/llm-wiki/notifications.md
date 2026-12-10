@@ -73,7 +73,13 @@ repo comes from the payload, so its URL needs no `?repo=`), and anything else as
 `{title, text, url, id}`. Repeats merge on the sender's own id when it has one (a Sentry issue, a
 PostHog issue or fingerprint, a GitHub workflow and branch), else on the title. URLs in the quoted
 body are links on the work page (`linked()` in work-html.ts), though the fence keeps them text in
-the markdown. Work from a webhook notifies as `hooked`.
+the markdown. Work from a webhook notifies as `hooked`. The same workflow passing again on the
+default branch (`passedRun()`) finishes that work when nobody holds it, with the run's link as
+proof; someone holding it is told on the thread instead (2026-12-10). Pull and merge requests, and
+commits pushed to the default branch, never make work: they link to the work they name and can
+finish it (`code.ts`, AGENTS.md "In review waits on code"). Through a connection, failure work also
+carries the end of the failed job's log as a file, and each linked change gets one Passalong
+comment saying where the work stands (2026-12-10).
 Settings shows it on its own page, **Integrations**: one Anything address and one
 webhook URL.
 

@@ -66,7 +66,7 @@ export interface ProjectWork {
   title: string;
   summary: string;
   tags: string[];
-  stage: "draft" | "todo" | "working" | "done";
+  stage: "draft" | "todo" | "working" | "review" | "done";
   health: "" | "asking" | "quiet" | "working";
   with: string;
   since: string;
@@ -113,4 +113,16 @@ export interface ProjectViewData {
   history: ProjectHistoryItem[];
   /** Ready work here that `take` with this project would hand the reader's agent. */
   takeable?: number;
+  /** Merged changes linked to work here, newest first. */
+  shipped?: {
+    title: string;
+    url: string;
+    repo: string;
+    number: number;
+    provider: string;
+    who: string;
+    at: string;
+    work_id: string;
+    work_title: string;
+  }[];
 }

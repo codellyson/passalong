@@ -62,6 +62,8 @@ names only, and the hourly sweep tells admins once (`half_set`). The groups:
 | `turnstile` | `TURNSTILE_SECRET` (secret), `NUXT_PUBLIC_TURNSTILE_SITE_KEY` (var) | both |
 | `push` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | both keys; the subject has a default |
 | `billing` | `BACHS_SECRET`, `BACHS_WEBHOOK_SECRET`, `BACHS_TEAM_PRODUCT`, `BACHS_SOLO_PRODUCT`, `BACHS_TEAM_YEARLY_PRODUCT`, `BACHS_SOLO_YEARLY_PRODUCT` | the first four; yearly checkout shows once both yearly ids are set |
+| `github` | `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET` | all four |
+| `gitlab` | `CODE_KEY`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` | `CODE_KEY` alone (self-managed only), or with both client settings (gitlab.com sign-in too) |
 | `reader` | `READER_PROVIDER`, `READER_KEY`, `READER_MODEL`, `READER_URL` | a known provider, key and model; the URL too for `openai-compatible` |
 
 `pnpm -C apps/web deploy:check` runs the same rule first (`apps/web/scripts/config-check.mjs`):
@@ -102,6 +104,41 @@ always-pass test keys for `apps/web/.dev.vars`; the API accepts a test-key answe
 counted as work ever made (`account.work_made`, migration 0089): archiving or deleting it gives
 nothing back. Only a team on a paid plan may invite people. Setting `FREE_SIGNUP` to `"0"` removes
 the try for everyone not carrying `grandfathered` (migration 0016).
+
+**GitHub and GitLab (Settings → Integrations → Code).** Both off until their secrets are set; the
+buttons say "isn't set up on this server yet". `apps/api/src/connect.ts` explains the design.
+
+GitHub: register one GitHub App at github.com/settings/apps/new (or under the org that owns it):
+
+- Name: Passalong. Homepage URL: `https://passalong.dev`.
+- Callback URL: `https://passalong.dev/v1/code/github/back`. Tick **Request user authorization
+  (OAuth) during installation**: that is what proves the person connecting can see the org.
+- Setup URL: the same address, with **Redirect on update** ticked.
+- Webhook URL: `https://passalong.dev/v1/code/github/hook`, with a long random Webhook secret.
+- Repository permissions: **Pull requests: Read and write** (Passalong's one comment on each
+  linked pull request), **Actions: Read-only** (a failed run's log), **Contents: Read-only**,
+  Metadata: Read-only.
+- Subscribe to events: **Pull request**, **Pull request review**, **Workflow run** and **Push**. Push links a commit on the
+  default branch that says `Fixes <id>`; Contents is the permission it needs. Adding a permission
+  to an app already installed asks each installer to accept it on GitHub, and until they do it
+  sends them no pushes. Pull request review sends "changes requested" and approvals back to the
+  work's thread.
+- Where it can be installed: **Any account**.
+
+Then, in `apps/web`: `wrangler secret put GITHUB_APP_SLUG` (the app's URL name), `GITHUB_CLIENT_ID`,
+`GITHUB_CLIENT_SECRET` (generate one on the app's page), `GITHUB_WEBHOOK_SECRET`, and
+`GITHUB_PRIVATE_KEY`: generate a private key on the app's page and pipe the downloaded `.pem` in as
+it is (`wrangler secret put GITHUB_PRIVATE_KEY < passalong.pem`); the PKCS#1 form GitHub gives is
+read directly. Without the key everything else works, but Passalong cannot act as the app: no run
+logs and no comments on GitHub.
+
+GitLab: `wrangler secret put CODE_KEY` with a long random string; it encrypts stored GitLab tokens,
+so changing it disconnects every GitLab. That alone turns on self-managed GitLab (address and access
+token). For **Connect GitLab** on gitlab.com, add an application at gitlab.com/-/user_settings/applications
+(or under the group that owns it): redirect URI `https://passalong.dev/v1/code/gitlab/back`,
+**Confidential**, scopes **api** and **read_user** (read_user is all a person's Link gitlab.com in
+Settings → Account asks for). Then `GITLAB_CLIENT_ID` and `GITLAB_CLIENT_SECRET`. The GitHub App's
+existing callback URL also serves Link GitHub; nothing more is needed there.
 
 **Billing.** Payments go through [Bachs](https://docs.bachs.io), a merchant of record. Four Worker
 secrets, all optional: without them the paid tier is simply unavailable and every webhook is
