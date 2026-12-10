@@ -293,7 +293,7 @@ export async function gitlabAddHook(
         token: secret,
         merge_requests_events: true,
         pipeline_events: true,
-        push_events: false,
+        push_events: true,
         enable_ssl_verification: true,
       }),
     }),

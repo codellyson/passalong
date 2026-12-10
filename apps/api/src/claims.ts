@@ -2124,14 +2124,31 @@ export async function handIn(
     fence?: number;
   },
 ): Promise<{ claim: ClaimRow } | { error: string; status: 400 | 409 }> {
+  // A change that closes the work, open or merged, is proof a person can look at: open, the
+  // hand-in waits In review for its merge; merged, it is done. Nothing else is asked for.
+  const change = checks.length
+    ? null
+    : await db
+        .prepare(
+          `SELECT url FROM code_link WHERE work_id = ? AND closes = 1 AND state IN ('open', 'merged')
+            ORDER BY state = 'open' DESC, updated DESC LIMIT 1`,
+        )
+        .bind(id)
+        .first<{ url: string }>();
   // Checks are evidence, so a hand-in that brings them has brought it: `evidence` is filled from
   // them rather than asked for twice.
-  const said = checks.length ? flatten(checks) : evidence;
-  const bad = person
-    ? proofProblem(evidence, checks)
-    : checks.length
-      ? checksProblem(checks)
-      : (evidenceProblem(evidence) ?? proofProblem(evidence, checks));
+  const said = checks.length
+    ? flatten(checks)
+    : change && !String(evidence ?? "").trim()
+      ? change.url
+      : evidence;
+  const bad = change
+    ? null
+    : person
+      ? proofProblem(evidence, checks)
+      : checks.length
+        ? checksProblem(checks)
+        : (evidenceProblem(evidence) ?? proofProblem(evidence, checks));
   if (bad) return { status: 400, error: bad };
   const res = await db
     .prepare(
@@ -2243,7 +2260,8 @@ export function steps(event: StepEvent, replies = 0): { next: Step[]; say?: stri
       when: "what it asked for holds",
       why:
         "it is finished: it goes to Done with what you showed, or In review until its pull request " +
-        "merges, so show it (a screenshot, or the command and its line of output)",
+        "merges, so show it (a screenshot, or the command and its line of output; a pull or merge " +
+        "request that closes it is proof on its own)",
       // Said on every answer, not only once at take: by the time an agent finishes a long piece
       // of work, the rules it read at the start are the first thing gone. Keep evidence collected
       // as you go, or you are reconstructing it from memory at the end, which is the failure this
@@ -2690,6 +2708,7 @@ export interface CodeChange {
   branch: string;
   state: "open" | "merged" | "closed";
   refs: { id: string; closes: boolean }[];
+  commit?: boolean;
 }
 
 /** What a change did to one piece of work, for the route to tell people about. */
@@ -2775,7 +2794,9 @@ export async function linkChange(
     };
     out.push(result);
     const said = (body: string) => event(db, g.id, "noted", { account, body, at });
-    const name = `${change.provider === "gitlab" ? "Merge request" : "Pull request"} ${change.title ? `“${change.title}”` : `#${change.number}`}`;
+    const name = change.commit
+      ? `Commit “${change.title}”`
+      : `${change.provider === "gitlab" ? "Merge request" : "Pull request"} ${change.title ? `“${change.title}”` : `#${change.number}`}`;
     // A repeat (an edit, or the sender retrying after an error) writes no second line, but still
     // settles below, so a finish that failed the first time happens on the retry.
     const fresh = had?.state !== change.state;
@@ -2785,7 +2806,7 @@ export async function linkChange(
     }
     if (fresh)
       await said(
-        `${name} ${change.state === "merged" ? "merged" : "closed without merging"}: ${change.url}`,
+        `${name} ${change.commit ? `pushed to ${change.branch}` : change.state === "merged" ? "merged" : "closed without merging"}: ${change.url}`,
       );
     if (g.status === "done") continue;
     const left = await db
@@ -2808,7 +2829,11 @@ export async function linkChange(
       else
         result.finished =
           "done" in
-          (await finish(db, g.id, { account, at, note: `${name} merged: ${change.url}` }));
+          (await finish(db, g.id, {
+            account,
+            at,
+            note: `${name} ${change.commit ? `pushed to ${change.branch}` : "merged"}: ${change.url}`,
+          }));
     } else if (waiting && change.state === "closed") {
       await db
         .prepare(

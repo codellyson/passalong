@@ -471,6 +471,60 @@ export function fromGitlab(event: string, raw: unknown): Hooked | null {
   };
 }
 
+/** A run or pipeline that passed on the default branch: it fixes the failure filed under `id`. */
+export interface Passed {
+  source: "github" | "gitlab";
+  /** The same id the failure was filed under (fromGithub, fromGitlab), so its work is found. */
+  id: string;
+  title: string;
+  url: string;
+}
+
+/**
+ * The green counterpart of fromGithub and fromGitlab: the same rules (default branch, the repo's
+ * own run, no tags), the same id, and success instead of failure. Null for anything else.
+ */
+export function passedRun(
+  headers: { get(name: string): string | null },
+  raw: unknown,
+): Passed | null {
+  const body = obj(raw);
+  if (headers.get("x-github-event") === "workflow_run") {
+    const run = obj(body.workflow_run);
+    const repo = obj(body.repository);
+    const name = str(repo.full_name);
+    const branch = str(run.head_branch);
+    if (str(body.action) !== "completed" || str(run.conclusion) !== "success") return null;
+    if (!name || !branch || branch !== str(repo.default_branch)) return null;
+    if (str(obj(run.head_repository).full_name) !== name) return null;
+    const workflow = str(run.name) || str(obj(body.workflow).name);
+    if (!workflow) return null;
+    return {
+      source: "github",
+      id: `run:${name}|${str(run.workflow_id) || workflow}|${branch}`,
+      title: `${workflow} passed on ${branch}`,
+      url: str(run.html_url),
+    };
+  }
+  if (headers.get("x-gitlab-event") === "Pipeline Hook") {
+    const run = obj(body.object_attributes);
+    const project = obj(body.project);
+    const name = str(project.path_with_namespace);
+    const branch = str(run.ref);
+    if (str(run.status) !== "success" || run.tag === true) return null;
+    if (!name || !branch || branch !== str(project.default_branch)) return null;
+    return {
+      source: "gitlab",
+      id: `pipeline:${name}|${branch}`,
+      title: `Pipeline passed on ${branch}`,
+      url:
+        str(run.url) ||
+        (str(project.web_url) && `${str(project.web_url)}/-/pipelines/${str(run.id)}`),
+    };
+  }
+  return null;
+}
+
 /**
  * Anything else that can POST JSON: `{ "title": "...", "text": "...", "url": "...", "id": "..." }`.
  * `title` is the one field it needs; `id` is what makes a repeat merge.
@@ -507,7 +561,7 @@ export function readHook(
 }
 
 /** The same problem, however often it is sent: by the sender's own id, else by its title. */
-export function hookPrint(h: Hooked): string {
+export function hookPrint(h: Pick<Hooked, "source" | "id" | "title">): string {
   return h.id ? `${h.source}|id:${h.id}` : fingerprint(h.source, h.title);
 }
 

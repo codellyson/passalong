@@ -17,6 +17,7 @@ import {
   machineMade,
   originalSender,
   parseEmail,
+  passedRun,
   quotedBody,
   readHook,
   throughList,
@@ -360,6 +361,53 @@ test("GitHub Actions: a red default branch is work, nothing else is", () => {
     fromGithub("workflow_run", run({}, { head_repository: { full_name: "stranger/shop" } })),
     null,
   );
+});
+
+test("a green default branch finds the failure it fixed, by the same print", () => {
+  const github = (conclusion, runOver = {}) => ({
+    action: "completed",
+    repository: { full_name: "acme/shop", default_branch: "master" },
+    workflow_run: {
+      name: "ci",
+      workflow_id: 42,
+      conclusion,
+      head_branch: "master",
+      html_url: "https://github.com/acme/shop/actions/runs/11",
+      head_repository: { full_name: "acme/shop" },
+      ...runOver,
+    },
+  });
+  const gh = headers({ "x-github-event": "workflow_run" });
+  const red = readHook(gh, github("failure"));
+  const green = passedRun(gh, github("success"));
+  assert.equal(hookPrint(green), hookPrint(red));
+  assert.equal(green.title, "ci passed on master");
+  assert.equal(green.url, "https://github.com/acme/shop/actions/runs/11");
+  assert.equal(passedRun(gh, github("failure")), null);
+  assert.equal(passedRun(gh, github("success", { head_branch: "feature" })), null);
+  assert.equal(
+    passedRun(gh, github("success", { head_repository: { full_name: "stranger/shop" } })),
+    null,
+  );
+
+  const gitlab = (status, tag = false) => ({
+    object_attributes: {
+      status,
+      ref: "main",
+      tag,
+      id: 5,
+      url: "https://gitlab.com/g/p/-/pipelines/5",
+    },
+    project: { path_with_namespace: "g/p", default_branch: "main" },
+  });
+  const gl = headers({ "x-gitlab-event": "Pipeline Hook" });
+  assert.equal(
+    hookPrint(passedRun(gl, gitlab("success"))),
+    hookPrint(readHook(gl, gitlab("failed"))),
+  );
+  assert.equal(passedRun(gl, gitlab("success", true)), null);
+  assert.equal(passedRun(gl, gitlab("running")), null);
+  assert.equal(passedRun(headers({ "x-github-event": "push" }), {}), null);
 });
 
 test("anything else posts { title, text, url, id }, and needs a title", () => {

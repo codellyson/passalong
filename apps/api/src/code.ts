@@ -8,8 +8,9 @@
  *   Resolves) does the same.
  * - A referring word (Part of, Refs, Related to) only links it.
  *
- * Any merge counts, whatever branch it went into, as Linear's default does. Imports no sibling, so
- * its tests can import it; claims.ts writes the links.
+ * Any merge counts, whatever branch it went into, as Linear's default does. A commit pushed straight
+ * to the default branch counts as a merged change, read by its message alone (Linear's commit
+ * linking). Imports no sibling, so its tests can import it; claims.ts writes the links.
  */
 
 export interface Change {
@@ -22,6 +23,8 @@ export interface Change {
   state: "open" | "merged" | "closed";
   /** The work it names, each once: `closes` when a merge should finish it. */
   refs: { id: string; closes: boolean }[];
+  /** A commit pushed to the default branch, not a pull or merge request. */
+  commit?: boolean;
 }
 
 type Json = Record<string, unknown>;
@@ -90,6 +93,50 @@ export function readChange(
     };
   }
   return null;
+}
+
+/**
+ * A merge or squash of a pull or merge request repeats its words. The request itself already linked
+ * the work, so its commit on the default branch would only say it twice.
+ */
+const FROM_REQUEST_RE = /^Merge (pull request|branch)\b|\(#\d+\)\s*$|See merge request /m;
+
+/** Whether this is a push, to any branch: read by readPush, never filed as work. */
+export const isPush = (headers: { get(name: string): string | null }) =>
+  headers.get("x-github-event") === "push" || headers.get("x-gitlab-event") === "Push Hook";
+
+/**
+ * A GitHub `push` or GitLab `Push Hook` to the default branch: one change per commit that names
+ * work, already merged. Empty for any other branch, a deleted branch, or commits naming nothing.
+ */
+export function readPush(headers: { get(name: string): string | null }, raw: unknown): Change[] {
+  const body = obj(raw);
+  if (!isPush(headers)) return [];
+  const github = headers.get("x-github-event") === "push";
+  const repo = github ? obj(body.repository) : obj(body.project);
+  const branch = str(body.ref).replace(/^refs\/heads\//, "");
+  if (!branch || branch !== str(repo.default_branch) || body.deleted === true) return [];
+  const out: Change[] = [];
+  for (const c of (Array.isArray(body.commits) ? body.commits : []).slice(0, 50)) {
+    const commit = obj(c);
+    const message = str(commit.message);
+    const url = str(commit.url);
+    if (!url || FROM_REQUEST_RE.test(message)) continue;
+    const refs = refsOf("", message);
+    if (!refs.length) continue;
+    out.push({
+      provider: github ? "github" : "gitlab",
+      url,
+      repo: str(github ? repo.full_name : repo.path_with_namespace),
+      number: 0,
+      title: (message.split("\n")[0] ?? "").slice(0, 200),
+      branch: branch.slice(0, 200),
+      state: "merged",
+      refs,
+      commit: true,
+    });
+  }
+  return out;
 }
 
 /** The branch name the work page offers: `pl-<id>-` and a few words of the title. */
