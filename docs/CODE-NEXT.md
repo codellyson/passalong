@@ -229,13 +229,30 @@ Change the staging app first, then production, and record both in docs/DEPLOY.md
 - There is no "Link your GitHub" prompt on the work page yet; linking is in Settings → Account.
 - A review sending work back writes the thread line; it sends no separate notification.
 
+## Fixed and added after staging tests (2026-12-10)
+
+- **#315:** a GitLab pipeline on a branch (no `merge_request` in the hook) counts as the checks of
+  every open merge request from that branch.
+- **#316:** a run's id is kept per check (`#name` in `code_link.checks`), so an older run that
+  finishes late never replaces a newer run's state.
+- **#317:** a failing check is told on the thread once (`!` in `code_link.checks`) until every
+  check passes again; a workflow on both push and pull_request no longer says it twice.
+- **#318:** hovering a linked pull or merge request shows a card like GitHub's: repo and number,
+  title, author, checks, lines added and removed, files, the work it closes, and its state.
+  GitHub's event carries the size; GitLab's is read from the merge request's diffs (first 100
+  files). Changes linked before #318 show no size until their next event.
+- **Two connections watching one project** (two people who each connected GitLab and picked it):
+  tested locally. Opened, failed pipeline and merge lines were written once; review lines were
+  written twice. `reviewChange` now skips a line identical to the work's last one (#319).
+- **3-day review nudge** (`reviewsWaiting`): tested on staging. A real pull request marked ready
+  put the work In review; its claim's `updated` was set back three days, and the next hourly run
+  (19:17 UTC) wrote one `review_waiting` notice to the work's author, naming the pull request.
+
 ## Left over from testing (2026-12-10)
 
-- **3-day review nudge** (`reviewsWaiting`): only unit-tested. Test it on staging with an old
-  `code_link`, or wait three days.
-- **Two connections watching one project** deliver every event twice. `code_link` upserts by URL,
-  but each double delivery also writes one note on the thread. Check that the notes are not doubled,
-  or stop one project being watched twice.
+- **Reviews on GitHub** are untested on staging: one account cannot review its own pull request.
+  A second GitHub account is needed.
+- **Passalong's comment and run logs on GitHub** need `GITHUB_PRIVATE_KEY` on staging.
 - **Disconnect on GitHub** leaves the app installed by design. The page links to the uninstall
   page; consider saying this before the click, not after.
 - **Production:**
