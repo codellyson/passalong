@@ -6491,19 +6491,19 @@ app.get("/v1/code/github/back", async (c) => {
       )
         .bind(st.account_id, ...ids)
         .all<{ name: string; team_id: string; account_id: string; team: string }>();
-      const where = at
-        .map(
-          (k) =>
-            `${k.name} is connected to ${
-              k.team_id
-                ? k.team || "another team"
-                : k.account_id === st.account_id
-                  ? "your own space"
-                  : "another person's own space"
-            }`,
-        )
-        .join("; ");
-      return page(`taken=github&where=${encodeURIComponent(where)}`);
+      const where = new URLSearchParams({ taken: "github" });
+      for (const k of at)
+        where.append(
+          "at",
+          `${k.name}|${
+            k.team_id
+              ? k.team || "another team"
+              : k.account_id === st.account_id
+                ? "your own space"
+                : "another person's own space"
+          }`,
+        );
+      return page(where.toString());
     }
     if (!picked.length)
       return c.redirect(

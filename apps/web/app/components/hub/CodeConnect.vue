@@ -72,14 +72,11 @@ onMounted(async () => {
       ok: false,
       text: "GitHub didn't confirm the connection. Try Connect GitHub again.",
     };
-  if (q.taken === "github") {
-    const where = typeof q.where === "string" ? q.where : "";
-    back.value = {
-      ok: false,
-      text: `${where ? `${where}.` : "Your GitHub accounts are connected elsewhere."} Each GitHub account connects to one place: disconnect it there first, or install on another account.`,
-    };
-    taken.value = true;
-  }
+  if (q.taken === "github")
+    taken.value = [q.at ?? []].flat().map((v) => {
+      const [name = "", place = ""] = String(v).split("|");
+      return { name, place };
+    });
   if (q.problem === "gitlab")
     back.value = {
       ok: false,
@@ -94,7 +91,7 @@ onMounted(async () => {
         problem: undefined,
         pick: undefined,
         taken: undefined,
-        where: undefined,
+        at: undefined,
       },
     });
   retry();
@@ -114,8 +111,8 @@ async function run(what: string, fn: () => Promise<unknown>) {
   }
 }
 
-/** Every GitHub account the person can see is already connected somewhere. */
-const taken = ref(false);
+/** Back from GitHub with every account the person can see already connected somewhere: where. */
+const taken = ref<{ name: string; place: string }[] | null>(null);
 
 /** Off to GitHub or GitLab; the server says where, with the team in its one-time state. */
 const connect = (provider: "github" | "gitlab", install = false) =>
@@ -263,12 +260,20 @@ const disconnect = (k: Connection) =>
           <p v-if="uninstall" class="m-0 text-muted">
             Disconnected. The app is still installed on GitHub: <a :href="uninstall" target="_blank" rel="noopener">uninstall it there</a> to stop GitHub sending events.
           </p>
+          <!-- Each GitHub account connects to one place: shown like a connection, where it is. -->
+          <div v-for="k in taken ?? []" :key="k.name" class="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <AppMark name="github" :size="16" />
+            <span class="min-w-0"><b class="font-medium">{{ k.name }}</b> <span class="text-muted">· connected to {{ k.place }}</span></span>
+          </div>
+          <p v-if="taken" class="m-0 text-muted">
+            A GitHub account connects to one place. Disconnect it {{ taken.length === 1 ? `in ${taken[0]!.place}` : "where it is" }} to move it here, or install on another account.
+          </p>
           <div>
-            <button class="btn sm" :class="github.length ? '' : 'primary'" type="button" :disabled="!state.github || Boolean(busy)" @click="connect('github')">
-              <AppMark name="github" :size="14" />{{ busy === "github" ? "Opening GitHub…" : github.length ? "Connect another GitHub org" : "Connect GitHub" }}
+            <button v-if="taken" class="btn sm primary" type="button" :disabled="Boolean(busy)" @click="connect('github', true)">
+              <AppMark name="github" :size="14" />{{ busy === "install" ? "Opening GitHub…" : "Install on another account" }}
             </button>
-            <button v-if="taken" class="btn sm ml-2" type="button" :disabled="Boolean(busy)" @click="connect('github', true)">
-              {{ busy === "install" ? "Opening GitHub…" : "Install on another account" }}
+            <button v-else class="btn sm" :class="github.length ? '' : 'primary'" type="button" :disabled="!state.github || Boolean(busy)" @click="connect('github')">
+              <AppMark name="github" :size="14" />{{ busy === "github" ? "Opening GitHub…" : github.length ? "Connect another GitHub org" : "Connect GitHub" }}
             </button>
             <p v-if="!state.github" class="m-0 mt-2 text-muted">GitHub isn't set up on this server yet.</p>
           </div>
