@@ -4,8 +4,9 @@ import { createHmac } from "node:crypto";
 import { test } from "node:test";
 import {
   cleanHost,
-  githubInstallation,
+  githubInstallations,
   githubSigned,
+  githubSignInUrl,
   gitlabToken,
   sameToken,
   seal,
@@ -48,7 +49,7 @@ const env = {
 };
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
-test("an installation counts only when the person coming back can see it", async () => {
+test("the installations listed are only the ones the person signing in can see", async () => {
   const fake = async (url) =>
     String(url).includes("access_token")
       ? answer({ access_token: "u" })
@@ -62,14 +63,23 @@ test("an installation counts only when the person coming back can see it", async
             },
           ],
         });
-  assert.deepEqual(await githubInstallation(env, "code", "7", fake), {
-    name: "acme",
-    selection: "selected",
-    manage_url: "https://github.com/organizations/acme/settings/installations/7",
-  });
-  assert.equal(await githubInstallation(env, "code", "8", fake), null, "someone else's id");
+  assert.deepEqual(await githubInstallations(env, "code", fake), [
+    {
+      id: "7",
+      name: "acme",
+      selection: "selected",
+      manage_url: "https://github.com/organizations/acme/settings/installations/7",
+    },
+  ]);
   const refused = async () => answer({ error: "bad_verification_code" });
-  assert.equal(await githubInstallation(env, "code", "7", refused), null);
+  assert.equal(await githubInstallations(env, "code", refused), null);
+});
+
+test("Connect GitHub signs in with the app's client id and carries the state", () => {
+  const u = new URL(githubSignInUrl(env, "s1"));
+  assert.equal(u.origin + u.pathname, "https://github.com/login/oauth/authorize");
+  assert.equal(u.searchParams.get("client_id"), env.GITHUB_CLIENT_ID);
+  assert.equal(u.searchParams.get("state"), "s1");
 });
 
 test("gitlab.com's tokens say when they run out", async () => {
