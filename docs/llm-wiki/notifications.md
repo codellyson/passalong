@@ -77,7 +77,9 @@ the markdown. Work from a webhook notifies as `hooked`. The same workflow passin
 default branch (`passedRun()`) finishes that work when nobody holds it, with the run's link as
 proof; someone holding it is told on the thread instead (2026-12-10). Pull and merge requests, and
 commits pushed to the default branch, never make work: they link to the work they name and can
-finish it (`code.ts`, AGENTS.md "In review waits on code").
+finish it (`code.ts`, AGENTS.md "In review waits on code"). Through a connection, failure work also
+carries the end of the failed job's log as a file, and each linked change gets one Passalong
+comment saying where the work stands (2026-12-10).
 Settings shows it on its own page, **Integrations**: one Anything address and one
 webhook URL.
 

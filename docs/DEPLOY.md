@@ -115,8 +115,9 @@ GitHub: register one GitHub App at github.com/settings/apps/new (or under the or
   (OAuth) during installation**: that is what proves the person connecting can see the org.
 - Setup URL: the same address, with **Redirect on update** ticked.
 - Webhook URL: `https://passalong.dev/v1/code/github/hook`, with a long random Webhook secret.
-- Repository permissions: **Pull requests: Read-only**, **Actions: Read-only**, **Contents:
-  Read-only**, Metadata: Read-only.
+- Repository permissions: **Pull requests: Read and write** (Passalong's one comment on each
+  linked pull request), **Actions: Read-only** (a failed run's log), **Contents: Read-only**,
+  Metadata: Read-only.
 - Subscribe to events: **Pull request**, **Workflow run** and **Push**. Push links a commit on the
   default branch that says `Fixes <id>`; Contents is the permission it needs. Adding a permission
   to an app already installed asks each installer to accept it on GitHub, and until they do it
@@ -124,7 +125,11 @@ GitHub: register one GitHub App at github.com/settings/apps/new (or under the or
 - Where it can be installed: **Any account**.
 
 Then, in `apps/web`: `wrangler secret put GITHUB_APP_SLUG` (the app's URL name), `GITHUB_CLIENT_ID`,
-`GITHUB_CLIENT_SECRET` (generate one on the app's page), `GITHUB_WEBHOOK_SECRET`.
+`GITHUB_CLIENT_SECRET` (generate one on the app's page), `GITHUB_WEBHOOK_SECRET`, and
+`GITHUB_PRIVATE_KEY`: generate a private key on the app's page and pipe the downloaded `.pem` in as
+it is (`wrangler secret put GITHUB_PRIVATE_KEY < passalong.pem`); the PKCS#1 form GitHub gives is
+read directly. Without the key everything else works, but Passalong cannot act as the app: no run
+logs and no comments on GitHub.
 
 GitLab: `wrangler secret put CODE_KEY` with a long random string; it encrypts stored GitLab tokens,
 so changing it disconnects every GitLab. That alone turns on self-managed GitLab (address and access

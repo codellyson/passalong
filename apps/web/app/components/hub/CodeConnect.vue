@@ -20,6 +20,7 @@ interface Connection {
   selection: string;
   manage_url: string;
   repos: number;
+  comments: boolean;
 }
 interface Project {
   id: string;
@@ -185,6 +186,12 @@ const saveProjects = () =>
 /** Asked in place first: it stops work moving from that code. */
 const confirming = ref("");
 const uninstall = ref("");
+/** Passalong's one comment on each linked pull or merge request, per connection. */
+const setComments = (k: Connection, on: boolean) =>
+  run(`comments:${k.id}`, async () => {
+    await api(`/v1/code/${k.id}`, json("PATCH", { comments: on }));
+    k.comments = on;
+  });
 const disconnect = (k: Connection) =>
   run(`off:${k.id}`, async () => {
     const r = await api<{ uninstall: string }>(`/v1/code/${k.id}`, { method: "DELETE" });
@@ -216,7 +223,8 @@ const disconnect = (k: Connection) =>
 
       <HubSettingRow label="GitHub" hint="Pull requests and failed Actions runs.">
         <div class="flex flex-col gap-3 font-ui text-sm">
-          <div v-for="k in github" :key="k.id" class="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div v-for="k in github" :key="k.id" class="flex flex-col gap-2">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
             <AppMark name="github" :size="16" />
             <span class="min-w-0"><b class="font-medium">{{ k.name }}</b> <span class="text-muted">· {{ k.selection === "all" ? "all repositories" : "selected repositories" }}</span></span>
             <span class="ml-auto flex flex-wrap gap-2">
@@ -229,6 +237,14 @@ const disconnect = (k: Connection) =>
                 </template>
               </template>
             </span>
+          </div>
+          <label v-if="k.manage" class="flex items-start gap-2">
+            <input type="checkbox" class="mt-1" :checked="k.comments" :disabled="Boolean(busy)" @change="setComments(k, ($event.target as HTMLInputElement).checked)" />
+            <span>
+              Comment on pull requests
+              <span class="block text-xs text-muted">One comment on each pull request linked to work, saying where the work stands.</span>
+            </span>
+          </label>
           </div>
           <p v-if="uninstall" class="m-0 text-muted">
             Disconnected. The app is still installed on GitHub: <a :href="uninstall" target="_blank" rel="noopener">uninstall it there</a> to stop GitHub sending events.
@@ -257,6 +273,13 @@ const disconnect = (k: Connection) =>
                 </template>
               </span>
             </div>
+            <label v-if="k.manage" class="flex items-start gap-2">
+              <input type="checkbox" class="mt-1" :checked="k.comments" :disabled="Boolean(busy)" @change="setComments(k, ($event.target as HTMLInputElement).checked)" />
+              <span>
+                Comment on merge requests
+                <span class="block text-xs text-muted">One comment on each merge request linked to work, written as {{ k.name }}, saying where the work stands.</span>
+              </span>
+            </label>
 
             <!-- The projects to watch: a webhook goes on each one ticked, and comes off each one unticked. -->
             <div v-if="picking === k.id" class="flex flex-col gap-3 rounded-2 bg-field p-4">
@@ -309,7 +332,7 @@ const disconnect = (k: Connection) =>
       </HubSettingRow>
 
       <p class="m-0 mt-3 max-w-[44rem] font-ui text-sm text-muted">
-        Can't install apps on your org? Paste the webhook URL from <b class="font-medium text-fg">Your own code</b> below into the repo's webhooks instead, with pull or merge request and pipeline events ticked.
+        Can't install apps on your org? Paste the webhook URL from <b class="font-medium text-fg">Your own code</b> below into the repo's webhooks instead, with pull or merge request, pipeline and push events ticked.
       </p>
     </template>
   </HubSettingsSection>

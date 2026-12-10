@@ -404,6 +404,13 @@ change. Its README says how.
   A run or pipeline that passes on the default branch (`inbound.ts passedRun()`, the same id as the
   failure it fixes) finishes that failure's work when nobody holds it; whoever holds it gets a line on
   the thread instead, and finishes it themselves.
+  Through a connection (not a pasted URL), a failed run or pipeline's work carries the end of its
+  failed job's log as a file (`githubRunLog`/`gitlabPipelineLog`, the last 150 lines), and each
+  linked pull or merge request gets one Passalong comment saying where the work stands, edited when
+  its stage changes (`codeComments()` in index.ts, from `received()` and `tellApps()`; off per
+  connection in Settings). GitHub does both as the app (`githubAppToken()`: a JWT from
+  `GITHUB_PRIVATE_KEY`, PKCS#1 read as it is), GitLab with the stored token. New GitLab events reach
+  existing hooks in place: raise `GITLAB_HOOK_VERSION` and the hourly sweep updates them.
 - **GitHub and GitLab connect with a button (2026-12-09, connect.ts).** Settings → Integrations →
   Code. GitHub is a GitHub App (install page, then `/v1/code/github/back` checks with the person's
   own token that they can see the installation; events arrive signed at `/v1/code/github/hook`).
