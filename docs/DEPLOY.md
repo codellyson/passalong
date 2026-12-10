@@ -110,7 +110,7 @@ buttons say "isn't set up on this server yet". `apps/api/src/connect.ts` explain
 
 GitHub: register one GitHub App at github.com/settings/apps/new (or under the org that owns it):
 
-- Name: Passalong. Homepage URL: `https://passalong.dev`.
+- Name: Passalong.dev (slug `passalong-dev`; "Passalong" is reserved by another GitHub account). Homepage URL: `https://passalong.dev`.
 - Callback URL: `https://passalong.dev/v1/code/github/back`. Tick **Request user authorization
   (OAuth) during installation**: that is what proves the person connecting can see the org.
 - Setup URL: the same address, with **Redirect on update** ticked.

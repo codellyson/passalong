@@ -5,8 +5,9 @@
 
   GitHub is one button: GitHub's install page picks the org and repos, and "Change repos" goes back
   there. GitLab is one button for gitlab.com (sign in, then pick projects here) and, beside it, a
-  self-managed server by its address and an access token. Only a team's owners connect or
-  disconnect; the server refuses anyone else, and says so here.
+  self-managed server by its address and an access token. With a team in view, only its owners
+  connect or disconnect; with none, the connection is the person's own space's. A GitHub account
+  connects to one place; connecting it again says where it is.
 -->
 <script setup lang="ts">
 interface Connection {
@@ -43,14 +44,9 @@ const busy = ref("");
 /** What came back from GitHub or GitLab, said once and then cleared from the address. */
 const back = ref<{ ok: boolean; text: string } | null>(null);
 
-/** The team in view, or the only one: a connection belongs to a team and files onto its board. */
-const team = computed(
-  () =>
-    data.value.team?.slug ||
-    (data.value.me?.teams?.length === 1 ? data.value.me.teams[0]!.slug : ""),
-);
-/** In no team: the connection is the person's own, and its work stays theirs. */
-const solo = computed(() => !team.value && !data.value.me?.teams?.length);
+/** The team in view; none is the person's own space, whose work stays theirs. */
+const team = computed(() => data.value.team?.slug || "");
+const place = computed(() => data.value.team?.name || "your own space");
 const mine = computed(() => (state.value?.connections ?? []).filter((k) => k.team === team.value));
 const github = computed(() => mine.value.filter((k) => k.provider === "github"));
 const gitlab = computed(() => mine.value.filter((k) => k.provider === "gitlab"));
@@ -76,15 +72,30 @@ onMounted(async () => {
       ok: false,
       text: "GitHub didn't confirm the connection. Try Connect GitHub again.",
     };
+  if (q.taken === "github") {
+    const where = typeof q.where === "string" ? q.where : "";
+    back.value = {
+      ok: false,
+      text: `${where ? `${where}.` : "Your GitHub accounts are connected elsewhere."} Each GitHub account connects to one place: disconnect it there first, or install on another account.`,
+    };
+    taken.value = true;
+  }
   if (q.problem === "gitlab")
     back.value = {
       ok: false,
       text: "GitLab didn't confirm the connection. Try Connect GitLab again.",
     };
   const pick = typeof q.pick === "string" ? q.pick : "";
-  if (q.connected || q.problem || q.pick)
+  if (q.connected || q.problem || q.pick || q.taken)
     void router.replace({
-      query: { ...q, connected: undefined, problem: undefined, pick: undefined },
+      query: {
+        ...q,
+        connected: undefined,
+        problem: undefined,
+        pick: undefined,
+        taken: undefined,
+        where: undefined,
+      },
     });
   retry();
   if (pick) void openProjects(pick);
@@ -103,12 +114,15 @@ async function run(what: string, fn: () => Promise<unknown>) {
   }
 }
 
+/** Every GitHub account the person can see is already connected somewhere. */
+const taken = ref(false);
+
 /** Off to GitHub or GitLab; the server says where, with the team in its one-time state. */
-const connect = (provider: "github" | "gitlab") =>
-  run(provider, async () => {
+const connect = (provider: "github" | "gitlab", install = false) =>
+  run(install ? "install" : provider, async () => {
     const r = await api<{ url: string }>(
       `/v1/code/${provider}/start`,
-      json("POST", { team: team.value }),
+      json("POST", { team: team.value, install }),
     );
     if (r?.url) window.location.href = r.url;
   });
@@ -213,11 +227,11 @@ const disconnect = (k: Connection) =>
       <button class="btn outline danger sm" type="button" @click="retry">Try again</button>
     </div>
     <HubSkeleton v-else-if="!state" variant="lines" :rows="2" label="Loading code connections" />
-    <p v-else-if="!team && !solo" class="m-0 border-b border-line py-3 font-ui text-sm text-muted">
-      Pick a team at the top. A connection belongs to a team, and its work goes on that team's board.
-    </p>
-
     <template v-else>
+      <p class="m-0 mt-3 font-ui text-sm text-muted">
+        Connecting for <b class="font-medium text-fg">{{ place }}</b>.
+        {{ team ? "Its work goes on the team's board." : "Its work stays yours. Pick a team at the top to connect for it." }}
+      </p>
       <p v-if="back" class="m-0 mt-3 font-ui text-sm" :class="back.ok ? 'text-ok' : 'text-danger'" role="status">{{ back.text }}</p>
       <p v-if="problem && !own" class="m-0 mt-3 font-ui text-sm text-danger" role="alert">{{ problem }}</p>
 
@@ -252,6 +266,9 @@ const disconnect = (k: Connection) =>
           <div>
             <button class="btn sm" :class="github.length ? '' : 'primary'" type="button" :disabled="!state.github || Boolean(busy)" @click="connect('github')">
               <AppMark name="github" :size="14" />{{ busy === "github" ? "Opening GitHub…" : github.length ? "Connect another GitHub org" : "Connect GitHub" }}
+            </button>
+            <button v-if="taken" class="btn sm ml-2" type="button" :disabled="Boolean(busy)" @click="connect('github', true)">
+              {{ busy === "install" ? "Opening GitHub…" : "Install on another account" }}
             </button>
             <p v-if="!state.github" class="m-0 mt-2 text-muted">GitHub isn't set up on this server yet.</p>
           </div>
