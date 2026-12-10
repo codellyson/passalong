@@ -2980,7 +2980,15 @@ export async function reviewChange(
 export async function setChecks(
   db: D1Database,
   account: string,
-  c: { urls: string[]; repo?: string; branch?: string; name: string; state: string; link: string },
+  c: {
+    urls: string[];
+    repo?: string;
+    branch?: string;
+    name: string;
+    state: string;
+    link: string;
+    run?: number;
+  },
   at: string,
 ): Promise<string[]> {
   const touched: string[] = [];
@@ -3007,8 +3015,11 @@ export async function setChecks(
       try {
         map = JSON.parse(l.checks || "{}");
       } catch {}
-      const was = Object.values(map).includes("failing");
-      map[c.name.slice(0, 60)] = c.state;
+      const name = c.name.slice(0, 60);
+      if (c.run && Number(map[`#${name}`] || 0) > c.run) continue;
+      const was = Object.entries(map).some(([k, v]) => !k.startsWith("#") && v === "failing");
+      map[name] = c.state;
+      if (c.run) map[`#${name}`] = String(c.run);
       await db
         .prepare("UPDATE code_link SET checks = ? WHERE work_id = ? AND url = ?")
         .bind(JSON.stringify(map), l.work_id, url)

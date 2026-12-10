@@ -202,13 +202,20 @@ test("a run for a pull request is its checks; a run for a push is not", () => {
     readRunChecks(new Headers({ "x-github-event": "workflow_run" }), {
       action,
       repository: { full_name: "o/r" },
-      workflow_run: { name: "ci", conclusion, pull_requests: prs, html_url: "https://x/run" },
+      workflow_run: {
+        id: 7,
+        name: "ci",
+        conclusion,
+        pull_requests: prs,
+        html_url: "https://x/run",
+      },
     });
   assert.deepEqual(run("completed", "failure"), {
     urls: ["https://github.com/o/r/pull/4"],
     name: "ci",
     state: "failing",
     link: "https://x/run",
+    run: 7,
   });
   assert.equal(run("in_progress", null).state, "running");
   assert.equal(run("completed", "success").state, "passing");
@@ -217,12 +224,14 @@ test("a run for a pull request is its checks; a run for a push is not", () => {
   assert.equal(checksSay('{"ci":"passing","lint":"failing"}'), "failing");
   assert.equal(checksSay('{"ci":"passing","lint":"running"}'), "running");
   assert.equal(checksSay(""), "");
+  assert.equal(checksSay('{"ci":"passing","#ci":"9"}'), "passing", "run ids are not states");
 });
 
 test("a GitLab branch pipeline is the checks of the merge request from that branch", () => {
   const hook = (ref, mr = null, tag = false) =>
     readRunChecks(new Headers({ "x-gitlab-event": "Pipeline Hook" }), {
       object_attributes: {
+        id: 1,
         status: "failed",
         ref,
         tag,
@@ -238,6 +247,7 @@ test("a GitLab branch pipeline is the checks of the merge request from that bran
     name: "pipeline",
     state: "failing",
     link: "https://gitlab.com/a/b/-/pipelines/1",
+    run: 1,
   });
   assert.equal(hook("main"), null, "the default branch stays a failed run");
   assert.equal(hook("v1.0", null, true), null);
