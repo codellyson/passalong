@@ -2813,6 +2813,31 @@ test("checks are kept per workflow, and a held change's first failure goes on it
   );
   const row = db.raw.prepare("SELECT checks FROM code_link WHERE work_id = 't5'").get();
   assert.deepEqual(JSON.parse(row.checks), { ci: "passing", lint: "failing" });
+  // A GitLab branch pipeline finds the open change by its branch.
+  await linkChange(
+    db,
+    "me",
+    {
+      provider: "gitlab",
+      url: "https://gitlab.com/o/r/-/merge_requests/2",
+      repo: "o/r",
+      number: 2,
+      title: "Fix t5 on GitLab",
+      branch: "pl-t5-gl",
+      state: "open",
+      refs: [{ id: "t5", closes: true }],
+    },
+    T0,
+  );
+  assert.deepEqual(
+    await setChecks(
+      db,
+      "me",
+      { urls: [], repo: "o/r", branch: "pl-t5-gl", name: "pipeline", state: "running", link: "" },
+      T0,
+    ),
+    ["t5"],
+  );
   const failed = db.raw
     .prepare(
       "SELECT body FROM task_event WHERE work_id = 't5' AND kind = 'noted' AND body LIKE 'lint failed%'",
