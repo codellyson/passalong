@@ -229,6 +229,8 @@ const sep = (i: number) =>
           <HubIdentity />
         </HubSettingsSection>
 
+        <HubLinkedAccounts />
+
         <HubSettingsSection
           id="notifications"
           title="Notifications"

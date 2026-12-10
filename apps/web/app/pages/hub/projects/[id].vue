@@ -127,6 +127,8 @@ async function load(fresh = 0) {
 // ---- work and history ---------------------------------------------------------------------------
 const open = ref<ProjectWork[]>([]);
 const done = ref<ProjectWork[]>([]);
+const shipped = ref<NonNullable<ProjectViewData["shipped"]>>([]);
+const showShipped = ref(false);
 const history = ref<ProjectHistoryItem[]>([]);
 const takeable = ref(0);
 const viewLoading = ref(true);
@@ -134,6 +136,7 @@ const viewError = ref("");
 function showView(got: ProjectViewData | null | undefined) {
   open.value = got?.open ?? [];
   done.value = got?.done ?? [];
+  shipped.value = got?.shipped ?? [];
   history.value = got?.history ?? [];
   takeable.value = got?.takeable ?? 0;
 }
@@ -858,6 +861,32 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
                 </ol>
               </template>
             </div>
+          </section>
+
+          <!-- Shipped: merged pull and merge requests that closed work here, newest first. -->
+          <section v-if="shipped.length" aria-labelledby="shipped-h">
+            <h2 id="shipped-h" class="m-0">
+              <button type="button" class="flex w-full cursor-pointer items-baseline justify-between gap-3 border-0 border-b border-line bg-transparent px-0 pb-2 text-left font-ui text-sm font-semibold text-fg" :aria-expanded="showShipped" aria-controls="shipped-list" @click="showShipped = !showShipped">
+                <span class="flex items-center gap-2">
+                  Shipped
+                  <AppIcon name="reveal" class="shrink-0 text-muted transition-transform" :class="showShipped ? 'rotate-180' : ''" />
+                </span>
+                <span class="font-normal text-muted tabular-nums">{{ plural(shipped.length, "change merged", "changes merged") }}</span>
+              </button>
+            </h2>
+            <ol v-if="showShipped" id="shipped-list" class="m-0 list-none p-0">
+              <li v-for="s in shipped" :key="`${s.url}|${s.work_id}`" class="flex items-start gap-3 border-b border-line py-3">
+                <AppMark :name="s.provider === 'gitlab' ? 'gitlab' : 'github'" :size="16" class="mt-0.5 shrink-0" />
+                <div class="min-w-0 grow">
+                  <p class="m-0 font-ui text-sm"><a :href="s.url" target="_blank" rel="noopener" class="font-medium text-fg no-underline hover:underline">{{ s.title || `#${s.number}` }}</a></p>
+                  <p class="m-0 mt-1 font-ui text-xs text-muted">
+                    {{ s.repo }}<template v-if="s.who"> · {{ s.who }}</template> · closed
+                    <NuxtLink :to="`/hub/w/${s.work_id}`" class="text-muted"><AppLinked :text="s.work_title || 'Untitled'" inert /></NuxtLink>
+                  </p>
+                </div>
+                <span class="shrink-0 font-ui text-sm text-muted tabular-nums">{{ age(s.at, now) }}</span>
+              </li>
+            </ol>
           </section>
         </template>
       </section>

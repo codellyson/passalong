@@ -112,6 +112,12 @@ const CODE_STATE = {
   merged: { label: "merged", tone: "bg-ok-soft text-ok" },
   closed: { label: "closed", tone: "bg-surface text-muted" },
 } as const;
+/** Its checks, said only while it is open: a merged change's checks are history. */
+const CHECKS = {
+  passing: { label: "checks pass", tone: "text-ok" },
+  failing: { label: "checks fail", tone: "text-danger" },
+  running: { label: "checks running", tone: "text-muted" },
+} as const;
 
 const addressed = computed(() => {
   const x = g.value;
@@ -826,6 +832,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             >
               <span class="min-w-0 flex-1 truncate">{{ k.title || `${k.repo} #${k.number}` }}</span>
               <span v-if="!k.closes" class="shrink-0 text-xs text-muted">refers to it</span>
+              <span v-if="k.state === 'open' && k.checks" class="shrink-0 text-xs font-medium" :class="CHECKS[k.checks].tone">{{ CHECKS[k.checks].label }}</span>
               <span class="shrink-0 rounded-pill px-2 py-0.5 text-xs font-semibold" :class="CODE_STATE[k.state].tone">{{ CODE_STATE[k.state].label }}</span>
             </a>
           </section>

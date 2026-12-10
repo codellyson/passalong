@@ -2709,6 +2709,10 @@ export interface CodeChange {
   state: "open" | "merged" | "closed";
   refs: { id: string; closes: boolean }[];
   commit?: boolean;
+  /** Who opened it there (a login), and the Passalong account linked to them, '' when none. */
+  who?: string;
+  by?: string;
+  action?: "opened" | "ready" | "draft" | "";
 }
 
 /** What a change did to one piece of work, for the route to tell people about. */
@@ -2764,10 +2768,11 @@ export async function linkChange(
       .first<{ state: string }>();
     await db
       .prepare(
-        `INSERT INTO code_link (work_id, url, provider, repo, number, title, branch, state, closes, at, updated)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO code_link (work_id, url, provider, repo, number, title, branch, state, closes, at, updated, who)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(work_id, url) DO UPDATE SET title = excluded.title, branch = excluded.branch,
-           state = excluded.state, closes = excluded.closes, updated = excluded.updated`,
+           state = excluded.state, closes = excluded.closes, updated = excluded.updated,
+           who = CASE WHEN excluded.who <> '' THEN excluded.who ELSE code_link.who END`,
       )
       .bind(
         g.id,
@@ -2781,6 +2786,7 @@ export async function linkChange(
         ref.closes ? 1 : 0,
         at,
         at,
+        change.who ?? "",
       )
       .run();
     const result: CodeOutcome = {
@@ -2801,7 +2807,11 @@ export async function linkChange(
     // settles below, so a finish that failed the first time happens on the retry.
     const fresh = had?.state !== change.state;
     if (change.state === "open") {
-      if (fresh) await said(`${name} ${had ? "reopened" : "opened"}: ${change.url}`);
+      const whom = change.who
+        ? ` by ${change.who}${change.by ? "" : " (not linked to anyone here)"}`
+        : "";
+      if (fresh) await said(`${name} ${had ? "reopened" : "opened"}${whom}: ${change.url}`);
+      if (ref.closes && g.status !== "done") await moveForChange(db, g.id, g.status, change, at);
       continue;
     }
     if (fresh)
@@ -2822,7 +2832,25 @@ export async function linkChange(
       .bind(g.id)
       .first<{ account_id: string }>();
     if (Number(left?.merged) > 0) {
-      if (waiting)
+      // Taken when its author opened the change (item 2): the merge is their hand-in.
+      if (!waiting && change.by)
+        await db
+          .prepare(
+            "UPDATE claim SET state = 'review', updated = ? WHERE work_id = ? AND account_id = ? AND state = 'claimed'",
+          )
+          .bind(at, g.id, change.by)
+          .run();
+      const merged = await db
+        .prepare(
+          `UPDATE claim SET evidence = CASE WHEN evidence = '' THEN ? ELSE evidence END,
+             writeup = CASE WHEN writeup = '' THEN ? ELSE writeup END
+           WHERE work_id = ? AND state = 'review' RETURNING account_id`,
+        )
+        .bind(change.url, `${name} merged.`.slice(0, WRITEUP_CAP), g.id)
+        .first<{ account_id: string }>();
+      if (merged)
+        result.finished = (await complete(db, g.id, { account: merged.account_id, at })).done;
+      else if (waiting)
         result.finished = (await complete(db, g.id, { account: waiting.account_id, at })).done;
       // Nobody holds it: the merge is the proof, under the webhook's account. Somebody still on it
       // finishes it with their hand-in, which no longer waits.
@@ -2845,6 +2873,136 @@ export async function linkChange(
     }
   }
   return out;
+}
+
+/**
+ * A change that closes the work moves it, as Linear does (CODE-NEXT.md item 2): opened (a draft
+ * too) by someone linked, it is taken for them when nobody holds it; marked ready for review, it
+ * goes In review with no hand-in; turned back into a draft, back to In progress. Merging is
+ * linkChange's, as before.
+ */
+async function moveForChange(
+  db: D1Database,
+  id: string,
+  status: string,
+  change: CodeChange,
+  at: string,
+): Promise<void> {
+  if (!change.action) return;
+  const held = await db
+    .prepare("SELECT account_id, state FROM claim WHERE work_id = ?")
+    .bind(id)
+    .first<{ account_id: string; state: string }>();
+  if (!held && change.by && status === "ready") {
+    const got = await take(
+      db,
+      id,
+      { account: change.by, agent: personAgent(change.by), repo: "", any: true },
+      { at, leaseMs: PERSON_LEASE_MS },
+    );
+    if ("error" in got) return;
+  }
+  if (change.action === "ready")
+    await db
+      .prepare(
+        "UPDATE claim SET state = 'review', updated = ? WHERE work_id = ? AND state = 'claimed'",
+      )
+      .bind(at, id)
+      .run();
+  if (change.action === "draft")
+    await db
+      .prepare(
+        "UPDATE claim SET state = 'claimed', lease_until = ?, updated = ? WHERE work_id = ? AND state = 'review'",
+      )
+      .bind(new Date(Date.parse(at) + LEASE_MS).toISOString(), at, id)
+      .run();
+}
+
+/**
+ * A review on a change linked to work (CODE-NEXT.md item 4): its words go on each piece of work's
+ * thread, where the agent holding it reads them on its next step, and changes asked for send work
+ * waiting In review back to In progress. An approval is one line and moves nothing.
+ */
+export async function reviewChange(
+  db: D1Database,
+  account: string,
+  r: { url: string; changes: boolean; text: string },
+  at: string,
+): Promise<{ id: string; back: boolean }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, status FROM work WHERE id IN (SELECT work_id FROM code_link WHERE url = ?1)
+         AND ${MAY_MOVE}`,
+    )
+    .bind(r.url, account)
+    .all<{ id: string; status: string }>();
+  const out: { id: string; back: boolean }[] = [];
+  for (const g of results) {
+    await event(db, g.id, "noted", { account, body: r.text, at });
+    let back = false;
+    if (r.changes && g.status !== "done")
+      back =
+        Number(
+          (
+            await db
+              .prepare(
+                "UPDATE claim SET state = 'claimed', lease_until = ?, updated = ? WHERE work_id = ? AND state = 'review'",
+              )
+              .bind(new Date(Date.parse(at) + LEASE_MS).toISOString(), at, g.id)
+              .run()
+          ).meta.changes,
+        ) > 0;
+    out.push({ id: g.id, back });
+  }
+  return out;
+}
+
+/**
+ * A workflow or pipeline's state on linked changes (CODE-NEXT.md item 8), kept per workflow so one
+ * passing does not hide another failing. When a change held by somebody turns failing, its thread
+ * hears it once, so the agent on it reads it on its next step.
+ */
+export async function setChecks(
+  db: D1Database,
+  account: string,
+  c: { urls: string[]; name: string; state: string; link: string },
+  at: string,
+): Promise<string[]> {
+  const touched: string[] = [];
+  for (const url of c.urls.slice(0, 10)) {
+    const { results } = await db
+      .prepare(
+        `SELECT l.work_id, l.checks, l.title, l.provider, l.number FROM code_link l
+          WHERE l.url = ?1 AND l.work_id IN (SELECT id FROM work WHERE ${MAY_MOVE})`,
+      )
+      .bind(url, account)
+      .all<{ work_id: string; checks: string; title: string; provider: string; number: number }>();
+    for (const l of results) {
+      let map: Record<string, string> = {};
+      try {
+        map = JSON.parse(l.checks || "{}");
+      } catch {}
+      const was = Object.values(map).includes("failing");
+      map[c.name.slice(0, 60)] = c.state;
+      await db
+        .prepare("UPDATE code_link SET checks = ? WHERE work_id = ? AND url = ?")
+        .bind(JSON.stringify(map), l.work_id, url)
+        .run();
+      touched.push(l.work_id);
+      if (c.state !== "failing" || was) continue;
+      const held = await db
+        .prepare("SELECT 1 FROM claim WHERE work_id = ?")
+        .bind(l.work_id)
+        .first();
+      if (held)
+        await event(db, l.work_id, "noted", {
+          account,
+          body: `${c.name} failed on ${l.provider === "gitlab" ? "merge request" : "pull request"} #${l.number}: ${c.link || url}`,
+          at,
+        });
+    }
+  }
+  return touched;
 }
 
 /** How long a hand-in may wait on an open change before whoever sent the work is told. */

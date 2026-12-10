@@ -411,6 +411,19 @@ change. Its README says how.
   connection in Settings). GitHub does both as the app (`githubAppToken()`: a JWT from
   `GITHUB_PRIVATE_KEY`, PKCS#1 read as it is), GitLab with the stored token. New GitLab events reach
   existing hooks in place: raise `GITLAB_HOOK_VERSION` and the hourly sweep updates them.
+  Who opened a change is a **linked account** (`account_identity`, Settings → Account → Linked
+  accounts, `whoIs()`): GitHub and gitlab.com by signing in there, a self-managed GitLab by a typed
+  username checked through a team connection. A proven identity moves from whoever claimed it
+  before; a typed one never takes a proven one. As Linear does (`claims.moveForChange()`): a
+  change opened by a linked author on Ready, unheld work takes it for them; ready for review moves
+  their claim to In review and back to draft returns it; a merge finishes their claim with the
+  change as proof. It is never a hand-in. "Changes requested" and line comments
+  (`code.ts readReview()`, `claims.reviewChange()`) go on the thread and send In review back to In
+  progress; approvals go on the thread; plain comments are ignored. A merge that finishes work no
+  agent handed in adds one line to each of its projects' Log pages (`logShipped()`, only a page
+  already named Log). The project page lists merged changes (`projectView().shipped`), and the
+  work page shows a change's checks, kept per workflow from `workflow_run` / Pipeline Hook
+  (`readRunChecks()`, `claims.setChecks()`); a held change's first failure goes on its thread.
 - **GitHub and GitLab connect with a button (2026-12-09, connect.ts).** Settings → Integrations →
   Code. GitHub is a GitHub App (install page, then `/v1/code/github/back` checks with the person's
   own token that they can see the installation; events arrive signed at `/v1/code/github/hook`).

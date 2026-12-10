@@ -108,12 +108,31 @@ const actor = (agent: string, name: string, handle: string, account: string, vie
       ? "Your agent"
       : `${person(name, handle, account) || "Someone"}'s agent`;
 
+/** A merged change linked to work in the project: what it was, where, who opened it, what it closed. */
+export interface Shipped {
+  title: string;
+  url: string;
+  repo: string;
+  number: number;
+  provider: string;
+  who: string;
+  at: string;
+  work_id: string;
+  work_title: string;
+}
+
 export async function projectView(
   db: D1Database,
   account: string,
   project: string,
   at: string,
-): Promise<{ open: WorkRow[]; done: WorkRow[]; history: HistoryItem[]; takeable: number }> {
+): Promise<{
+  open: WorkRow[];
+  done: WorkRow[];
+  history: HistoryItem[];
+  takeable: number;
+  shipped: Shipped[];
+}> {
   const q = <T>(sql: string, ...binds: (string | number)[]) =>
     db
       .prepare(sql)
@@ -360,5 +379,18 @@ export async function projectView(
     const h = handedIn.get(w.id);
     return h ? { ...w, note: h.note, shots: h.shots, checks: h.checks } : w;
   });
-  return { open, done, history, takeable: work.filter((r) => r.takeable).length };
+  // What shipped (CODE-NEXT.md item 7): merged changes linked to work here, newest first.
+  const shipped = await q<Shipped>(
+    `${SUBTREE}
+     SELECT l.title, l.url, l.repo, l.number, l.provider, l.who, l.updated AS at,
+            g.id AS work_id, g.title AS work_title
+       FROM code_link l JOIN work g ON g.id = l.work_id
+      WHERE l.state = 'merged' AND l.closes = 1
+        AND g.id IN (SELECT work_id FROM project_work WHERE project_id IN (SELECT id FROM subtree))
+        AND ?1 <> ''
+      ORDER BY l.updated DESC LIMIT 20`,
+    account,
+    project,
+  );
+  return { open, done, history, takeable: work.filter((r) => r.takeable).length, shipped };
 }

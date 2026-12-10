@@ -250,6 +250,7 @@ test("an existing GitLab webhook is given today's events at the address it alrea
       merge_requests_events: true,
       pipeline_events: true,
       push_events: true,
+      note_events: true,
       enable_ssl_verification: true,
     },
   ]);

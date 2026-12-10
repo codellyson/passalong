@@ -322,6 +322,8 @@ export interface WorkContext {
     state: "open" | "merged" | "closed";
     /** Its merge finishes the work; false when it only refers to it. */
     closes: boolean;
+    /** All its workflows or pipelines as one: '' before any reported. */
+    checks?: "" | "running" | "passing" | "failing";
   }[];
   /** The branch name that links a change to it: `pl-<id>-…`. */
   branch?: string;

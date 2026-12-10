@@ -1,7 +1,16 @@
 // Runs on Node 22.18+ with built-in type stripping (`node --test`).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { branchFor, readChange, readPush, refsOf } from "../src/code.ts";
+import {
+  branchFor,
+  checksSay,
+  isReviewNoise,
+  readChange,
+  readPush,
+  readReview,
+  readRunChecks,
+  refsOf,
+} from "../src/code.ts";
 
 const headers = (h) => ({ get: (k) => h[k.toLowerCase()] ?? null });
 
@@ -108,4 +117,104 @@ test("a push to the default branch links each commit that names work, and nothin
     [["gitlab", "g/p", [{ id: "abc123", closes: false }]]],
   );
   assert.deepEqual(readPush(headers({ "x-github-event": "pull_request" }), {}), []);
+});
+
+test("a change says who opened it and what just happened to it", () => {
+  const gh = (action, draft = false) =>
+    readChange(new Headers({ "x-github-event": "pull_request" }), {
+      action,
+      pull_request: {
+        html_url: "https://github.com/o/r/pull/1",
+        number: 1,
+        title: "x",
+        state: "open",
+        draft,
+        head: { ref: "pl-abc123-x" },
+        user: { id: 42, login: "octo" },
+      },
+      repository: { full_name: "o/r" },
+    });
+  assert.deepEqual(gh("opened").author, { id: "42", login: "octo" });
+  assert.equal(gh("opened").action, "opened");
+  assert.equal(gh("ready_for_review").action, "ready");
+  assert.equal(gh("converted_to_draft").action, "draft");
+  assert.equal(gh("synchronize").action, "");
+  const gl = (attrs, changes = {}) =>
+    readChange(new Headers({ "x-gitlab-event": "Merge Request Hook" }), {
+      user: { id: 7, username: "ann" },
+      project: { path_with_namespace: "g/p" },
+      object_attributes: {
+        iid: 3,
+        url: "https://gitlab.com/g/p/-/merge_requests/3",
+        title: "y",
+        state: "opened",
+        source_branch: "pl-abc123-y",
+        author_id: 7,
+        ...attrs,
+      },
+      changes,
+    });
+  assert.deepEqual(gl({ action: "open" }).author, { id: "7", login: "ann" });
+  assert.equal(gl({ action: "open" }).action, "opened");
+  assert.equal(
+    gl({ action: "update" }, { draft: { previous: true, current: false } }).action,
+    "ready",
+  );
+  assert.equal(
+    gl({ action: "update" }, { draft: { previous: false, current: true } }).action,
+    "draft",
+  );
+  assert.deepEqual(gl({ action: "update", author_id: 9 }).author, { id: "9", login: "" });
+});
+
+test("only changes asked for and approvals are reviews; plain comments are not", () => {
+  const gh = (state, action = "submitted") =>
+    readReview(new Headers({ "x-github-event": "pull_request_review" }), {
+      action,
+      review: { id: 5, state, body: "Rename it", user: { id: 1, login: "ann" } },
+      pull_request: { html_url: "https://github.com/o/r/pull/2", number: 2 },
+      repository: { full_name: "o/r" },
+    });
+  assert.equal(gh("changes_requested").kind, "changes");
+  assert.equal(gh("changes_requested").review, "5");
+  assert.equal(gh("approved").kind, "approved");
+  assert.equal(gh("commented"), null);
+  assert.equal(gh("approved", "dismissed"), null);
+  const note = (type) =>
+    readReview(new Headers({ "x-gitlab-event": "Note Hook" }), {
+      user: { id: 3, username: "bo" },
+      project: { path_with_namespace: "g/p" },
+      object_attributes: {
+        noteable_type: "MergeRequest",
+        type,
+        note: "Use a const",
+        position: { new_path: "a.ts", new_line: 9 },
+      },
+      merge_request: { url: "https://gitlab.com/g/p/-/merge_requests/4", iid: 4 },
+    });
+  assert.deepEqual(note("DiffNote").comments, [{ path: "a.ts", line: "9", text: "Use a const" }]);
+  assert.equal(note(null), null);
+  assert.equal(isReviewNoise(new Headers({ "x-gitlab-event": "Note Hook" })), true);
+});
+
+test("a run for a pull request is its checks; a run for a push is not", () => {
+  const run = (action, conclusion, prs = [{ number: 4 }]) =>
+    readRunChecks(new Headers({ "x-github-event": "workflow_run" }), {
+      action,
+      repository: { full_name: "o/r" },
+      workflow_run: { name: "ci", conclusion, pull_requests: prs, html_url: "https://x/run" },
+    });
+  assert.deepEqual(run("completed", "failure"), {
+    urls: ["https://github.com/o/r/pull/4"],
+    name: "ci",
+    state: "failing",
+    link: "https://x/run",
+  });
+  assert.equal(run("in_progress", null).state, "running");
+  assert.equal(run("completed", "success").state, "passing");
+  assert.equal(run("completed", "cancelled"), null);
+  assert.equal(run("completed", "failure", []), null);
+  assert.equal(checksSay('{"ci":"passing","lint":"failing"}'), "failing");
+  assert.equal(checksSay('{"ci":"passing","lint":"running"}'), "running");
+  assert.equal(checksSay(""), "");
 });
