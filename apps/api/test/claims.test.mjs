@@ -2814,9 +2814,24 @@ test("checks are kept per workflow, and a held change's first failure goes on it
   const row = db.raw.prepare("SELECT checks FROM code_link WHERE work_id = 't5'").get();
   assert.deepEqual(JSON.parse(row.checks), { ci: "passing", lint: "failing" });
   // An older run finishing after a newer one changes nothing.
-  await setChecks(db, "me", { urls: [url], name: "build", state: "passing", link: "", run: 50 }, T0);
-  await setChecks(db, "me", { urls: [url], name: "build", state: "failing", link: "", run: 52 }, T0);
-  await setChecks(db, "me", { urls: [url], name: "build", state: "passing", link: "", run: 51 }, T0);
+  await setChecks(
+    db,
+    "me",
+    { urls: [url], name: "build", state: "passing", link: "", run: 50 },
+    T0,
+  );
+  await setChecks(
+    db,
+    "me",
+    { urls: [url], name: "build", state: "failing", link: "", run: 52 },
+    T0,
+  );
+  await setChecks(
+    db,
+    "me",
+    { urls: [url], name: "build", state: "passing", link: "", run: 51 },
+    T0,
+  );
   assert.equal(
     JSON.parse(
       db.raw.prepare("SELECT checks FROM code_link WHERE work_id = 't5' AND url = ?").get(url)
