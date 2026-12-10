@@ -582,7 +582,11 @@ function build(queryClient: QueryClient) {
         return patchOne(
           id,
           (g) => ({ ...g, stage: "review" }),
-          (c) => ({ ...c, claims: c.claims.map((k) => ({ ...k, state: "review" as const })) }),
+          (c) => ({
+            ...c,
+            work: { ...c.work, stage: "review" },
+            claims: c.claims.map((k) => ({ ...k, state: "review" as const })),
+          }),
         );
       const me = viewer();
       const said = (body as { note?: unknown })?.note;

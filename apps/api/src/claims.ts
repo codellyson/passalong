@@ -2292,7 +2292,7 @@ export function steps(event: StepEvent, replies = 0): { next: Step[]; say?: stri
     case "in_review":
       return {
         next: again,
-        say: "Handed in. Its pull request is still open, so it waits In review and goes to Done when it merges.",
+        say: "Handed in. Its pull or merge request is still open, so it waits In review and goes to Done when it merges.",
       };
     case "nothing":
       return {
