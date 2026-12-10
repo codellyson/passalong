@@ -1,0 +1,104 @@
+/**
+ * Pull requests and merge requests, read from the webhook GitHub or GitLab sent, reduced to what
+ * links them to work (docs/LOOP.md). Linear's rules, because that is what people arrive knowing:
+ *
+ * - The work's branch name (`pl-<id>-…`, the work page's "Copy branch name") links the change and
+ *   finishes the work when it merges.
+ * - A closing word before the work's id or link in the title or description (Fixes, Closes,
+ *   Resolves) does the same.
+ * - A referring word (Part of, Refs, Related to) only links it.
+ *
+ * Any merge counts, whatever branch it went into, as Linear's default does. Imports no sibling, so
+ * its tests can import it; claims.ts writes the links.
+ */
+
+export interface Change {
+  provider: "github" | "gitlab";
+  url: string;
+  repo: string;
+  number: number;
+  title: string;
+  branch: string;
+  state: "open" | "merged" | "closed";
+  /** The work it names, each once: `closes` when a merge should finish it. */
+  refs: { id: string; closes: boolean }[];
+}
+
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {};
+const str = (v: unknown): string =>
+  typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "";
+
+const ID = "([a-z0-9]{6,12})";
+const BRANCH_RE = new RegExp(`(?:^|[/_-])pl-${ID}(?=-|$)`, "i");
+const WORD_RE = new RegExp(
+  `\\b(fix(?:es|ed)?|close[sd]?|resolve[sd]?|part of|refs?|related to)\\b[\\s:]*(?:https?://\\S*?/w/)?${ID}\\b`,
+  "gi",
+);
+
+/** The work a change names, by its branch and its words; a closing mention wins over a referring one. */
+export function refsOf(branch: string, text: string): Change["refs"] {
+  const found = new Map<string, boolean>();
+  const b = BRANCH_RE.exec(branch);
+  if (b?.[1]) found.set(b[1].toLowerCase(), true);
+  for (const m of text.matchAll(WORD_RE)) {
+    const id = (m[2] ?? "").toLowerCase();
+    const closes = /^(fix|close|resolve)/i.test(m[1] ?? "");
+    found.set(id, found.get(id) || closes);
+  }
+  return [...found].map(([id, closes]) => ({ id, closes }));
+}
+
+/** A GitHub `pull_request` event or a GitLab `Merge Request Hook`. Null for anything else. */
+export function readChange(
+  headers: { get(name: string): string | null },
+  raw: unknown,
+): Change | null {
+  const body = obj(raw);
+  if (headers.get("x-github-event") === "pull_request") {
+    const pr = obj(body.pull_request);
+    const url = str(pr.html_url);
+    if (!url) return null;
+    const branch = str(obj(pr.head).ref);
+    return {
+      provider: "github",
+      url,
+      repo: str(obj(body.repository).full_name),
+      number: Number(pr.number) || 0,
+      title: str(pr.title).slice(0, 200),
+      branch: branch.slice(0, 200),
+      state: str(pr.state) === "closed" ? (pr.merged === true ? "merged" : "closed") : "open",
+      refs: refsOf(branch, `${str(pr.title)}\n${str(pr.body)}`),
+    };
+  }
+  if (headers.get("x-gitlab-event") === "Merge Request Hook") {
+    const mr = obj(body.object_attributes);
+    const url = str(mr.url);
+    if (!url) return null;
+    const branch = str(mr.source_branch);
+    const state = str(mr.state);
+    return {
+      provider: "gitlab",
+      url,
+      repo: str(obj(body.project).path_with_namespace),
+      number: Number(mr.iid) || 0,
+      title: str(mr.title).slice(0, 200),
+      branch: branch.slice(0, 200),
+      state: state === "merged" ? "merged" : state === "closed" ? "closed" : "open",
+      refs: refsOf(branch, `${str(mr.title)}\n${str(mr.description)}`),
+    };
+  }
+  return null;
+}
+
+/** The branch name the work page offers: `pl-<id>-` and a few words of the title. */
+export function branchFor(id: string, title: string): string {
+  const words = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/, "");
+  return words ? `pl-${id}-${words}` : `pl-${id}`;
+}

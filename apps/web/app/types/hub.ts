@@ -97,7 +97,7 @@ export interface Work {
    */
   for_me?: boolean;
   /** Its column on the team board, worked out by the server the same for everyone. */
-  stage?: "draft" | "todo" | "working" | "done";
+  stage?: "draft" | "todo" | "working" | "review" | "done";
   /** Who it is for, as Ready groups it: holders, else who it was sent to (account ids, `#group`). Empty is Anyone. */
   lanes?: string[];
   /** The project it is linked into, or null. */
@@ -281,7 +281,7 @@ export interface ThreadItem {
 
 /** Whoever holds a piece of work. See GET /v1/work/:id/context. */
 export interface ContextClaim {
-  state: "claimed" | "stalled";
+  state: "claimed" | "stalled" | "review";
   by: { handle: string; name: string };
   /** Held by the account looking at the page. */
   mine?: boolean;
@@ -312,6 +312,19 @@ export interface WorkContext {
   /** The owner of its team, and not its author: may act on it as if they were. */
   admin?: boolean;
   claims: ContextClaim[];
+  /** Pull and merge requests that named it, newest first (code.ts). Absent from an older server. */
+  code?: {
+    url: string;
+    provider: "github" | "gitlab";
+    repo: string;
+    number: number;
+    title: string;
+    state: "open" | "merged" | "closed";
+    /** Its merge finishes the work; false when it only refers to it. */
+    closes: boolean;
+  }[];
+  /** The branch name that links a change to it: `pl-<id>-…`. */
+  branch?: string;
   /** What it was finished with, newest first: each hand-in is kept as one (`complete()` in claims.ts). */
   proofs: {
     ok: boolean;

@@ -55,6 +55,30 @@ const GROUPS: { name: string; settings: string[]; complete: (env: Env) => boolea
     complete: (env) => has(env, "META_PIXEL_ID") && has(env, "META_CAPI_TOKEN"),
   },
   {
+    // githubReady() in connect.ts: the app's name, its OAuth pair and its webhook secret.
+    name: "github",
+    settings: [
+      "GITHUB_APP_SLUG",
+      "GITHUB_CLIENT_ID",
+      "GITHUB_CLIENT_SECRET",
+      "GITHUB_WEBHOOK_SECRET",
+    ],
+    complete: (env) =>
+      [
+        "GITHUB_APP_SLUG",
+        "GITHUB_CLIENT_ID",
+        "GITHUB_CLIENT_SECRET",
+        "GITHUB_WEBHOOK_SECRET",
+      ].every((s) => has(env, s)),
+  },
+  {
+    // gitlabComReady() in connect.ts. CODE_KEY alone is whole: self-managed GitLab needs only it.
+    name: "gitlab",
+    settings: ["GITLAB_CLIENT_ID", "GITLAB_CLIENT_SECRET", "CODE_KEY"],
+    complete: (env) =>
+      has(env, "CODE_KEY") && has(env, "GITLAB_CLIENT_ID") === has(env, "GITLAB_CLIENT_SECRET"),
+  },
+  {
     // readerOn() in reader.ts, written out again because this file imports no sibling.
     name: "reader",
     settings: ["READER_PROVIDER", "READER_KEY", "READER_MODEL", "READER_URL"],

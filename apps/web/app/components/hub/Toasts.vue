@@ -25,6 +25,9 @@ const MARK: Record<string, Mark> = {
   task_claimed: { icon: "take", tone: "text-changed" },
   task_finished: { icon: "check", tone: "text-ok" },
   child_done: { icon: "check", tone: "text-ok" },
+  code_merged: { icon: "check", tone: "text-ok" },
+  review_closed: { icon: "reopen", tone: "text-warn" },
+  review_waiting: { icon: "quiet", tone: "text-warn" },
 };
 const NEWS: Mark = { icon: "bell", tone: "text-changed" };
 </script>

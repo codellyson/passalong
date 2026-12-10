@@ -153,9 +153,15 @@ export function idParts(text: string): { text: string; id?: string }[] {
 }
 
 /** A piece of work's place, in the board's own words. */
-export function workStage(w: { status: string; outcome?: string; held_by?: unknown[] }): string {
+export function workStage(w: {
+  status: string;
+  outcome?: string;
+  held_by?: unknown[];
+  stage?: string;
+}): string {
   if (w.status === "draft") return "Draft";
   if (w.status === "done") return w.outcome === "archived" ? "Archived" : "Done";
+  if (w.stage === "review") return "In review";
   return w.held_by?.length ? "In progress" : "Ready";
 }
 

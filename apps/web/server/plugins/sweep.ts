@@ -18,6 +18,7 @@ import {
   NOTE_MAX,
   REQUEUE_AFTER_MS,
   requeueStalled,
+  reviewsWaiting,
   scrubNotes,
   staleDrafts,
   stalled,
@@ -274,6 +275,27 @@ export default defineNitroPlugin((nitro) => {
         if (left.length) console.log(`told about ${left.length} work(s) nobody took`);
       } catch (err) {
         console.error("untaken notice failed", err);
+      }
+
+      /** A hand-in still waiting on its pull request after three days: whoever sent the work is told once. */
+      try {
+        const waiting = await reviewsWaiting(
+          env.DB as D1Database,
+          new Date().toISOString(),
+          60 * 60 * 1000,
+        );
+        for (const g of waiting)
+          await notify(env as Parameters<typeof notify>[0], {
+            to: g.account_id,
+            kind: "review_waiting",
+            work_id: g.id,
+            actor_id: "",
+            team_id: g.team_id,
+            note: g.url,
+          });
+        if (waiting.length) console.log(`told about ${waiting.length} work(s) waiting on review`);
+      } catch (err) {
+        console.error("review nudge failed", err);
       }
 
       // Once a day, after this run's notices are written so a piece found this hour is in today's mail:

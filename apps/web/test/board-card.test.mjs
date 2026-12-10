@@ -8,7 +8,9 @@ const card = readFileSync(new URL("../app/components/hub/BoardCard.vue", import.
 
 test("the title is three lines at most, the In progress line one, the project name one", () => {
   assert.match(card, /class="line-clamp-3 [^"]*"/, "the title, as before");
-  const working = card.slice(card.indexOf("v-if=\"g.stage === 'working' && lead\""));
+  const working = card.slice(
+    card.indexOf("v-if=\"(g.stage === 'working' || g.stage === 'review') && lead\""),
+  );
   assert.match(
     working.slice(0, 300),
     /class="m-0 flex min-w-0 items-center /,

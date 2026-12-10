@@ -168,7 +168,9 @@ const SHOOT_THE_REAL_THING =
 const KEEP_EVIDENCE =
   "KEEP YOUR EVIDENCE AS YOU GO. hand_in needs it: the commands you ran and what came back, the " +
   "test summary, the link to the change. Copy each one when it happens: at the end you will be " +
-  "writing from memory, which is the thing evidence is here to replace.\n\n";
+  "writing from memory, which is the thing evidence is here to replace. A pull or merge request " +
+  "for it goes on a branch named `pl-<its id>-<a few words>`, or says `Fixes <its id>` in its " +
+  "description: then it shows on the work, and the work goes to Done when it merges.\n\n";
 
 /**
  * The failure this stops: an agent lists one directory, or opens the one file it expected, and

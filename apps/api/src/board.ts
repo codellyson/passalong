@@ -88,16 +88,18 @@ export function lanesOf(
 }
 
 /** Where work sits on its team's board, the same for everyone who opens it: its status, then
- * whether anybody holds it. */
+ * whether anybody holds it, and In review while a hand-in waits on its pull request to merge. */
 export function boardPlace(r: Placed, claimRows: BoardClaim[], me: string, at: string) {
   const stage =
     r.status === "done"
       ? "done"
       : r.status === "draft"
         ? "draft"
-        : claimRows.length
-          ? "working"
-          : "todo";
+        : claimRows.some((k) => k.state === "review")
+          ? "review"
+          : claimRows.length
+            ? "working"
+            : "todo";
   return {
     stage,
     // How the hold is doing, derived like `stalled` and never stored: waiting on a person's answer,
