@@ -272,7 +272,15 @@ export interface ThreadItem {
     | "said";
   at: string;
   body: string;
-  by: { name: string; handle: string; agent: boolean; host: string; you: boolean };
+  by: {
+    name: string;
+    handle: string;
+    agent: boolean;
+    host: string;
+    you: boolean;
+    /** "github" or "gitlab" when that integration wrote it; absent or '' otherwise. */
+    via?: string;
+  };
   /** A question's options (claims.ask `choices`): drawn as cards to pick from with a tap. */
   choices?: { label: string; detail: string; picture: string }[];
   /** The agent holding the work has been handed this message. Only while it holds the work. */
@@ -322,6 +330,8 @@ export interface WorkContext {
     state: "open" | "merged" | "closed";
     /** Its merge finishes the work; false when it only refers to it. */
     closes: boolean;
+    /** All its workflows or pipelines as one: '' before any reported. */
+    checks?: "" | "running" | "passing" | "failing";
   }[];
   /** The branch name that links a change to it: `pl-<id>-…`. */
   branch?: string;

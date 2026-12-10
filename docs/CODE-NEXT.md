@@ -1,7 +1,7 @@
 # Code connection: what comes next
 
 **Status:** Scope, written 2026-12-10, after GitHub and GitLab connections were tested end to end on
-staging. Items marked Built are done; the rest are not. Each item says what exists today, what changes, what GitHub and
+staging. Every item is now Built; see the section on what was built differently. Each item says what exists today, what changes, what GitHub and
 GitLab need, the decisions still open, and when it is done. Linear's behaviour is the reference
 (docs/LOOP.md), unless an item says why Passalong goes further.
 
@@ -32,7 +32,7 @@ Steps:
 - Generate a key for the production app.
 - Cache installation tokens for under an hour.
 
-**B. Who did it: linked accounts (decided 2026-12-10).** A GitHub login or GitLab username is not a
+**B. Who did it: linked accounts (decided 2026-12-10).** *Built 2026-12-10.* A GitHub login or GitLab username is not a
 Passalong account. People link their own GitHub and GitLab identities in Settings → Account, as in
 Linear. An event is credited to the Passalong account linked to its author.
 
@@ -96,6 +96,9 @@ Change the staging app first, then production, and record both in docs/DEPLOY.md
 - **Size:** small. Nothing needed from GitHub or GitLab.
 
 ### 2. Opening a change moves the work, as Linear does
+
+**Built 2026-12-10.** What follows is the scope it was built from.
+
 - **Today:** opening a PR only adds a line to the thread. The work stays Ready until someone takes
   it.
 - **Change:**
@@ -132,6 +135,9 @@ Change the staging app first, then production, and record both in docs/DEPLOY.md
 - **Size:** medium, half of it A.
 
 ### 4. Review feedback goes back to whoever has the work
+
+**Built 2026-12-10.** What follows is the scope it was built from.
+
 - **Today:** reviews are not received.
 - **Change:**
   - **Changes requested** (GitHub), or an unresolved review thread on GitLab, while the work is In
@@ -176,6 +182,9 @@ Change the staging app first, then production, and record both in docs/DEPLOY.md
 - **Size:** small.
 
 ### 7. What shipped, on the project
+
+**Built 2026-12-10.** What follows is the scope it was built from.
+
 - **Today:** merged changes are only on each piece of work.
 - **Change:**
   - The project page lists merged changes, newest first: title, repo, who, and the work each closed.
@@ -188,11 +197,16 @@ Change the staging app first, then production, and record both in docs/DEPLOY.md
 - **Size:** small to medium.
 
 ### 8. The change's checks on the work page
+
+**Built 2026-12-10.** What follows is the scope it was built from.
+
 - **Today:** the Code panel shows open, merged or closed only.
 - **Change:** show a PR's checks as passing, failing or running beside its state, as Linear does.
   Failing checks on a PR the agent holds go on the thread once.
 - **Needs:** GitHub: the `check_suite` event (`checks: read`, a new permission, so D). GitLab:
   pipeline events already arrive; match them to the MR by `merge_request.iid`.
+- **Built as:** GitHub reads the `workflow_run` events the app already gets (its `pull_requests`),
+  so no new permission. Checks from other CI apps (`check_suite`) are not shown yet.
 - **Done when:** the work page says whether its change is green without opening the PR.
 - **Size:** medium.
 
@@ -206,6 +220,14 @@ Change the staging app first, then production, and record both in docs/DEPLOY.md
   (`push_events: true`, which is false today).
 - **Done when:** `git commit -m "Fixes abc123"` pushed to main moves the work to Done.
 - **Size:** small once events arrive. Code.ts already reads the words.
+
+## Built differently from the scope (2026-12-10)
+
+- A proven identity (signed in on GitHub or gitlab.com) moves from another Passalong account
+  without a confirm page; the Settings page says it moved. A typed self-managed username never
+  takes one already linked.
+- There is no "Link your GitHub" prompt on the work page yet; linking is in Settings → Account.
+- A review sending work back writes the thread line; it sends no separate notification.
 
 ## Left over from testing (2026-12-10)
 

@@ -194,6 +194,30 @@ export async function githubInstallations(
   }));
 }
 
+/** Who signed in through the app's sign-in: GitHub's numeric id and login. Null when refused. */
+export async function githubUser(
+  env: CodeEnv,
+  code: string,
+  doFetch: Fetch = fetch,
+): Promise<{ id: string; login: string } | null> {
+  const token = await json<{ access_token?: string }>(
+    await doFetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({
+        client_id: env.GITHUB_CLIENT_ID,
+        client_secret: env.GITHUB_CLIENT_SECRET,
+        code,
+      }),
+    }),
+  );
+  if (!token?.access_token) return null;
+  const u = await json<{ id?: number; login?: string }>(
+    await github(token.access_token, "/user", doFetch),
+  );
+  return u?.id && u.login ? { id: String(u.id), login: u.login } : null;
+}
+
 // ---- Acting as the GitHub App ----------------------------------------------------------------
 
 const b64url = (b: Uint8Array | string) =>
@@ -377,6 +401,28 @@ export async function gitlabPipelineLog(
   };
 }
 
+/** A GitHub review's line comments, read as the app. [] when there are none or it can't. */
+export async function githubReviewComments(
+  token: string,
+  repo: string,
+  number: number,
+  review: string,
+  doFetch: Fetch = fetch,
+): Promise<{ path: string; line: string; text: string }[]> {
+  const list = await json<{ path?: string; line?: number | null; body?: string }[]>(
+    await github(
+      token,
+      `/repos/${repo}/pulls/${number}/reviews/${review}/comments?per_page=50`,
+      doFetch,
+    ),
+  );
+  return (list ?? []).map((x) => ({
+    path: x.path ?? "",
+    line: x.line ? String(x.line) : "",
+    text: (x.body ?? "").slice(0, 2000),
+  }));
+}
+
 // ---- One comment on each linked change ---------------------------------------------------------
 
 /**
@@ -435,12 +481,13 @@ export async function gitlabComment(
 
 // ---- GitLab ------------------------------------------------------------------------------------
 
-export const gitlabAuthorizeUrl = (env: CodeEnv, redirect: string, state: string) =>
+/** gitlab.com's sign-in. `api` to connect; `read_user` only to link who someone is there. */
+export const gitlabAuthorizeUrl = (env: CodeEnv, redirect: string, state: string, scope = "api") =>
   `${GITLAB_COM}/oauth/authorize?${new URLSearchParams({
     client_id: env.GITLAB_CLIENT_ID ?? "",
     redirect_uri: redirect,
     response_type: "code",
-    scope: "api",
+    scope,
     state,
   })}`;
 
@@ -494,8 +541,24 @@ const gitlab = (
 
 /** Who the token is, or null when GitLab refuses it. */
 export async function gitlabUser(host: string, token: string, doFetch: Fetch = fetch) {
-  const u = await json<{ username?: string }>(await gitlab(host, token, "/user", doFetch));
-  return u?.username ? { name: u.username } : null;
+  const u = await json<{ id?: number; username?: string }>(
+    await gitlab(host, token, "/user", doFetch),
+  );
+  return u?.username ? { name: u.username, id: String(u.id ?? "") } : null;
+}
+
+/** A GitLab user by username, through a token that can see them; null when there is none. */
+export async function gitlabUserNamed(
+  host: string,
+  token: string,
+  username: string,
+  doFetch: Fetch = fetch,
+): Promise<{ id: string; login: string } | null> {
+  const list = await json<{ id: number; username: string }[]>(
+    await gitlab(host, token, `/users?${new URLSearchParams({ username })}`, doFetch),
+  );
+  const u = list?.find((x) => x.username.toLowerCase() === username.toLowerCase());
+  return u ? { id: String(u.id), login: u.username } : null;
 }
 
 /** Projects this person can add a webhook to (Maintainer or above), matching `search`. */
@@ -527,8 +590,10 @@ export const GITLAB_HOOK_EVENTS = {
   merge_requests_events: true,
   pipeline_events: true,
   push_events: true,
+  // Line comments on merge requests, for review feedback (CODE-NEXT.md item 4).
+  note_events: true,
 };
-export const GITLAB_HOOK_VERSION = 1;
+export const GITLAB_HOOK_VERSION = 2;
 
 /** A webhook for merge requests, pipelines and pushes on one project; its id, or '' when refused. */
 export async function gitlabAddHook(

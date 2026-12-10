@@ -118,10 +118,11 @@ GitHub: register one GitHub App at github.com/settings/apps/new (or under the or
 - Repository permissions: **Pull requests: Read and write** (Passalong's one comment on each
   linked pull request), **Actions: Read-only** (a failed run's log), **Contents: Read-only**,
   Metadata: Read-only.
-- Subscribe to events: **Pull request**, **Workflow run** and **Push**. Push links a commit on the
+- Subscribe to events: **Pull request**, **Pull request review**, **Workflow run** and **Push**. Push links a commit on the
   default branch that says `Fixes <id>`; Contents is the permission it needs. Adding a permission
   to an app already installed asks each installer to accept it on GitHub, and until they do it
-  sends them no pushes.
+  sends them no pushes. Pull request review sends "changes requested" and approvals back to the
+  work's thread.
 - Where it can be installed: **Any account**.
 
 Then, in `apps/web`: `wrangler secret put GITHUB_APP_SLUG` (the app's URL name), `GITHUB_CLIENT_ID`,
@@ -135,7 +136,9 @@ GitLab: `wrangler secret put CODE_KEY` with a long random string; it encrypts st
 so changing it disconnects every GitLab. That alone turns on self-managed GitLab (address and access
 token). For **Connect GitLab** on gitlab.com, add an application at gitlab.com/-/user_settings/applications
 (or under the group that owns it): redirect URI `https://passalong.dev/v1/code/gitlab/back`,
-**Confidential**, scope **api**. Then `GITLAB_CLIENT_ID` and `GITLAB_CLIENT_SECRET`.
+**Confidential**, scopes **api** and **read_user** (read_user is all a person's Link gitlab.com in
+Settings → Account asks for). Then `GITLAB_CLIENT_ID` and `GITLAB_CLIENT_SECRET`. The GitHub App's
+existing callback URL also serves Link GitHub; nothing more is needed there.
 
 **Billing.** Payments go through [Bachs](https://docs.bachs.io), a merchant of record. Four Worker
 secrets, all optional: without them the paid tier is simply unavailable and every webhook is

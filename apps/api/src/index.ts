@@ -131,7 +131,16 @@ import {
 import { type BoardClaim, boardPlace, lanesOf, type WorkListScope, workList } from "./board.js";
 import * as claims from "./claims.js";
 import { CLIENT_HEADER, tooOld, writtenBy } from "./clients.js";
-import { branchFor, isPush, readChange, readPush } from "./code.js";
+import {
+  branchFor,
+  checksSay,
+  isPush,
+  isReviewNoise,
+  readChange,
+  readPush,
+  readReview,
+  readRunChecks,
+} from "./code.js";
 import { halfSet } from "./config.js";
 import {
   type CodeEnv,
@@ -143,9 +152,11 @@ import {
   githubInstallations,
   githubInstallUrl,
   githubReady,
+  githubReviewComments,
   githubRunLog,
   githubSigned,
   githubSignInUrl,
+  githubUser,
   gitlabAddHook,
   gitlabAuthorizeUrl,
   gitlabComment,
@@ -157,6 +168,7 @@ import {
   gitlabRemoveHook,
   gitlabToken,
   gitlabUser,
+  gitlabUserNamed,
   randomToken,
   sameToken,
   seal,
@@ -5369,7 +5381,7 @@ app.get("/v1/work/:id/context", async (c) => {
     found.owner ? Promise.resolve(false) : ownsTeam(c, row),
     // Pull and merge requests that named it (code.ts), newest first.
     c.env.DB.prepare(
-      "SELECT url, provider, repo, number, title, state, closes FROM code_link WHERE work_id = ? ORDER BY at DESC LIMIT 20",
+      "SELECT url, provider, repo, number, title, state, closes, checks FROM code_link WHERE work_id = ? ORDER BY at DESC LIMIT 20",
     )
       .bind(row.id)
       .all<{
@@ -5380,6 +5392,7 @@ app.get("/v1/work/:id/context", async (c) => {
         title: string;
         state: string;
         closes: number;
+        checks: string;
       }>(),
   ]);
   const claimRows = held.results;
@@ -5395,7 +5408,11 @@ app.get("/v1/work/:id/context", async (c) => {
     reply,
     owner: found.owner,
     admin,
-    code: codeRows.results.map((k) => ({ ...k, closes: Boolean(k.closes) })),
+    code: codeRows.results.map((k) => ({
+      ...k,
+      closes: Boolean(k.closes),
+      checks: checksSay(k.checks),
+    })),
     branch: branchFor(row.id, row.title || ""),
     claims: claimRows.map((k) => ({
       state: k.state === "review" ? "review" : k.lease_until > at ? "claimed" : "stalled",
@@ -5857,6 +5874,48 @@ async function received(
   body: unknown,
   where: { team?: string; to?: string; repo?: string; conn?: CodeConnection },
 ) {
+  // A review on a linked change goes back to whoever has the work (CODE-NEXT.md item 4).
+  const review = readReview(c.req.raw.headers, body);
+  if (review) {
+    const name = `${review.provider === "gitlab" ? "merge request" : "pull request"} #${review.number}`;
+    const who = review.who.login || "Someone";
+    let comments = review.comments;
+    if (review.review && where.conn?.provider === "github") {
+      const token = await githubAppToken(c.env, where.conn.external_id).catch(() => "");
+      if (token)
+        comments = await githubReviewComments(
+          token,
+          review.repo,
+          review.number,
+          review.review,
+        ).catch(() => []);
+    }
+    const text =
+      review.kind === "approved"
+        ? `${who} approved ${name}: ${review.url}`
+        : [
+            `${who} asked for changes on ${name}: ${review.url}`,
+            review.body,
+            ...comments.map((x) => `- ${[x.path, x.line].filter(Boolean).join(":")}: ${x.text}`),
+          ]
+            .filter(Boolean)
+            .join("\n")
+            .slice(0, 4000);
+    const moved = await claims.reviewChange(
+      c.env.DB,
+      account,
+      { url: review.url, changes: review.kind === "changes", text, provider: review.provider },
+      now(),
+    );
+    const after = later(c);
+    for (const m of moved.filter((m) => m.back)) {
+      const job = codeComments(c.env, m.id, origin(c));
+      if (after) after(job);
+      else await job;
+    }
+    return c.json({ ok: true, reviewed: moved.map((m) => m.id) });
+  }
+  if (isReviewNoise(c.req.raw.headers)) return c.json({ ok: true, reviewed: [] });
   // A pull or merge request, or a commit pushed to the default branch, links to the work it names
   // and can finish it; it never makes work.
   const one = readChange(c.req.raw.headers, body);
@@ -5864,7 +5923,14 @@ async function received(
   if (one || isPush(c.req.raw.headers)) {
     const at = now();
     const linked: string[] = [];
-    for (const change of changes) {
+    for (const one of changes) {
+      // Who opened it, credited to whoever linked that GitHub or GitLab user here (CODE-NEXT.md B).
+      const host = one.provider === "gitlab" ? new URL(one.url).origin : "";
+      const change = {
+        ...one,
+        who: one.author?.login ?? "",
+        by: await whoIs(c.env.DB, one.provider, host, one.author?.id ?? ""),
+      };
       const moved = change.refs.length
         ? await claims.linkChange(c.env.DB, account, change, at)
         : [];
@@ -5875,6 +5941,14 @@ async function received(
         )
           .bind(where.conn.id, change.url)
           .run();
+      for (const m of moved.filter((m) => m.finished))
+        await logShipped(
+          c.env,
+          account,
+          m.id,
+          `${m.title}: ${change.commit ? "commit" : change.provider === "gitlab" ? "merge request" : "pull request"} “${change.title}” merged, ${change.url}`,
+          at,
+        );
       for (const m of moved.filter((m) => m.finished || m.back))
         await notify(c.env, {
           to: m.author,
@@ -5893,6 +5967,10 @@ async function received(
     }
     return c.json({ ok: true, linked });
   }
+  // A run or pipeline for a linked change: its checks, on the work page (CODE-NEXT.md item 8).
+  const ran = readRunChecks(c.req.raw.headers, body);
+  if (ran)
+    return c.json({ ok: true, checked: await claims.setChecks(c.env.DB, account, ran, now()) });
   // A run that passed on the default branch finishes the failure it was filed as, when nobody is on
   // it. Somebody holding it hears it on the thread and finishes it themselves.
   const green = passedRun(c.req.raw.headers, body);
@@ -5912,6 +5990,11 @@ async function received(
         account,
         body: `${said}. If that was the fix, finish it.`,
         at,
+        via: c.req.header("x-github-event")
+          ? "github"
+          : c.req.header("x-gitlab-event")
+            ? "gitlab"
+            : "",
       });
     return c.json({ ok: true, fixed: "done" in done ? open.work_id : null });
   }
@@ -6093,6 +6176,39 @@ async function failedLog(env: Env, k: CodeConnection, body: unknown) {
   return null;
 }
 
+/**
+ * A line on the Log page of each project the work is in, when code finished it and no agent handed
+ * it in (CODE-NEXT.md item 7, decided 2026-12-10): agents write the Log themselves at hand-in. Only
+ * a page already named Log; none is made. Saved as a new version, as any edit is.
+ */
+async function logShipped(env: Env, account: string, id: string, line: string, at: string) {
+  try {
+    if (
+      await env.DB.prepare("SELECT 1 FROM proof WHERE work_id = ? AND agent = 1").bind(id).first()
+    )
+      return;
+    const { results } = await env.DB.prepare(
+      `SELECT id, body, version FROM document WHERE lower(name) IN ('log', 'log.md')
+         AND project_id IN (SELECT project_id FROM project_work WHERE work_id = ?)`,
+    )
+      .bind(id)
+      .all<{ id: string; body: string; version: number }>();
+    for (const d of results) {
+      const body = `${d.body.trimEnd()}\n- ${at.slice(0, 10)}: ${line}\n`;
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE document SET body = ?, version = version + 1, updated_by = ?, updated = ? WHERE id = ? AND version = ?",
+        ).bind(body, account, at, d.id, d.version),
+        env.DB.prepare(
+          "INSERT OR IGNORE INTO document_revision (document_id, version, body, saved_by, saved_at, client) SELECT id, version, body, updated_by, updated, 'code' FROM document WHERE id = ? AND version = ?",
+        ).bind(d.id, d.version + 1),
+      ]);
+    }
+  } catch (e) {
+    console.error("log shipped", (e as Error).message);
+  }
+}
+
 const COMMENT_STAGE: Record<string, string> = {
   draft: "Draft",
   todo: "To do",
@@ -6229,6 +6345,7 @@ app.post("/v1/code/github/start", async (c) => {
  * connecting an org by id.
  */
 app.get("/v1/code/github/back", async (c) => {
+  if (await linking(c.env, c.req.query("state") || "", "github-link")) return githubLinked(c);
   const page = (q: string) => c.redirect(`${origin(c)}${CODE_PAGE}?${q}`, 302);
   const install = c.req.query("installation_id") || "";
   const known = install
@@ -6341,8 +6458,200 @@ app.post("/v1/code/gitlab/start", async (c) => {
   return c.json({ url: gitlabAuthorizeUrl(c.env, `${origin(c)}/v1/code/gitlab/back`, state) });
 });
 
+// ---- Linked accounts (CODE-NEXT.md B, 0096_account_identity.sql) -----------------------------
+
+const ACCOUNT_PAGE = "/hub/settings";
+
+type Identity = {
+  id: string;
+  account_id: string;
+  provider: "github" | "gitlab";
+  host: string;
+  external_id: string;
+  login: string;
+  verified: number;
+  linked: string;
+};
+
+/** The Passalong account a GitHub or GitLab user linked, or '' for somebody not linked here. */
+export async function whoIs(
+  db: D1Database,
+  provider: string,
+  host: string,
+  externalId: string,
+): Promise<string> {
+  if (!externalId) return "";
+  const row = await db
+    .prepare(
+      "SELECT account_id FROM account_identity WHERE provider = ? AND host = ? AND external_id = ?",
+    )
+    .bind(provider, provider === "github" ? "" : host, externalId)
+    .first<{ account_id: string }>();
+  return row?.account_id ?? "";
+}
+
+/**
+ * Link one identity to an account. One identity is one account's: a sign-in proves it, so a proven
+ * identity linked elsewhere moves here ("moved"); a typed username never takes one ("taken").
+ */
+async function linkIdentity(
+  db: D1Database,
+  account: string,
+  i: Pick<Identity, "provider" | "host" | "external_id" | "login" | "verified">,
+): Promise<"linked" | "moved" | "taken"> {
+  const had = await db
+    .prepare(
+      "SELECT account_id FROM account_identity WHERE provider = ? AND host = ? AND external_id = ?",
+    )
+    .bind(i.provider, i.host, i.external_id)
+    .first<{ account_id: string }>();
+  if (had && had.account_id !== account && !i.verified) return "taken";
+  await db
+    .prepare(
+      `INSERT INTO account_identity (id, account_id, provider, host, external_id, login, verified, linked)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(provider, host, external_id) DO UPDATE SET account_id = excluded.account_id,
+         login = excluded.login, verified = excluded.verified, linked = excluded.linked`,
+    )
+    .bind(rid(10), account, i.provider, i.host, i.external_id, i.login, i.verified, now())
+    .run();
+  return had && had.account_id !== account ? "moved" : "linked";
+}
+
+/** Whether a callback's state was a Link (not a Connect): peeked, so a Connect's is not used up. */
+async function linking(env: Env, state: string, provider: string): Promise<boolean> {
+  if (!state) return false;
+  const row = await env.DB.prepare("SELECT provider FROM code_state WHERE state = ?")
+    .bind(state)
+    .first<{ provider: string }>();
+  return row?.provider === provider;
+}
+
+async function githubLinked(c: Context<{ Bindings: Env; Variables: Vars }>) {
+  const page = (q: string) => c.redirect(`${origin(c)}${ACCOUNT_PAGE}?${q}`, 302);
+  const st = await takeState(c.env, c.req.query("state") || "", "github-link");
+  const u = st && githubReady(c.env) ? await githubUser(c.env, c.req.query("code") || "") : null;
+  if (!st || !u) return page("problem=github");
+  const r = await linkIdentity(c.env.DB, st.account_id, {
+    provider: "github",
+    host: "",
+    external_id: u.id,
+    login: u.login,
+    verified: 1,
+  });
+  return page(`linked=github${r === "moved" ? "&moved=1" : ""}`);
+}
+
+async function gitlabLinked(c: Context<{ Bindings: Env; Variables: Vars }>) {
+  const page = (q: string) => c.redirect(`${origin(c)}${ACCOUNT_PAGE}?${q}`, 302);
+  const st = await takeState(c.env, c.req.query("state") || "", "gitlab-link");
+  if (!st || !gitlabComReady(c.env)) return page("problem=gitlab");
+  const got = await gitlabToken(
+    c.env,
+    { code: c.req.query("code") || "", redirect: `${origin(c)}/v1/code/gitlab/back` },
+    now(),
+  );
+  const u = got ? await gitlabUser(GITLAB_COM, got.token) : null;
+  if (!u?.id) return page("problem=gitlab");
+  const r = await linkIdentity(c.env.DB, st.account_id, {
+    provider: "gitlab",
+    host: GITLAB_COM,
+    external_id: u.id,
+    login: u.name,
+    verified: 1,
+  });
+  return page(`linked=gitlab${r === "moved" ? "&moved=1" : ""}`);
+}
+
+/** The caller's linked identities, and which ways of linking this server and their teams offer. */
+app.get("/v1/me/identities", async (c) => {
+  const account = c.get("account");
+  const { results } = await c.env.DB.prepare(
+    "SELECT * FROM account_identity WHERE account_id = ? ORDER BY linked",
+  )
+    .bind(account)
+    .all<Identity>();
+  const ids = (await myTeams(c)).map((t) => t.id);
+  const hosts = await c.env.DB.prepare(
+    `SELECT DISTINCT host FROM code_connection WHERE provider = 'gitlab' AND host <> ?
+       AND (team_id IN (${ids.map(() => "?").join(",") || "''"}) OR (team_id = '' AND account_id = ?))`,
+  )
+    .bind(GITLAB_COM, ...ids, account)
+    .all<{ host: string }>();
+  return c.json({
+    github: githubReady(c.env),
+    gitlab_com: gitlabComReady(c.env),
+    hosts: hosts.results.map((h) => h.host),
+    identities: results.map((i) => ({
+      id: i.id,
+      provider: i.provider,
+      host: i.host,
+      login: i.login,
+      verified: i.verified === 1,
+    })),
+  });
+});
+
+app.post("/v1/me/identities/github/start", async (c) => {
+  if (!githubReady(c.env)) return err(c, 503, "GitHub isn't set up on this server yet.");
+  return c.json({ url: githubSignInUrl(c.env, await codeState(c, "", "github-link")) });
+});
+
+app.post("/v1/me/identities/gitlab/start", async (c) => {
+  if (!gitlabComReady(c.env)) return err(c, 503, "GitLab sign-in isn't set up on this server yet.");
+  const state = await codeState(c, "", "gitlab-link");
+  return c.json({
+    url: gitlabAuthorizeUrl(c.env, `${origin(c)}/v1/code/gitlab/back`, state, "read_user"),
+  });
+});
+
+/**
+ * A self-managed GitLab username, typed: there is no sign-in to prove it, so it is checked to exist
+ * through a team's connection to that server and linked at once (decided 2026-12-10).
+ */
+app.post("/v1/me/identities", async (c) => {
+  const account = c.get("account");
+  const body = (await c.req.json().catch(() => ({}))) as { host?: unknown; username?: unknown };
+  const host = cleanHost(String(body.host ?? ""));
+  const username = String(body.username ?? "")
+    .trim()
+    .replace(/^@/, "");
+  if (!host || !/^[\w.-]{1,255}$/.test(username))
+    return err(c, 400, "Send your GitLab server's address and your username there.");
+  const ids = (await myTeams(c)).map((t) => t.id);
+  const k = await c.env.DB.prepare(
+    `SELECT * FROM code_connection WHERE provider = 'gitlab' AND host = ?
+       AND (team_id IN (${ids.map(() => "?").join(",") || "''"}) OR (team_id = '' AND account_id = ?))
+     LIMIT 1`,
+  )
+    .bind(host, ...ids, account)
+    .first<CodeConnection>();
+  if (!k) return err(c, 404, "None of your teams has connected that GitLab server.");
+  const token = await gitlabAccess(c.env, k).catch(() => "");
+  const u = token ? await gitlabUserNamed(host, token, username).catch(() => null) : null;
+  if (!u) return err(c, 404, `${host.replace(/^https:\/\//, "")} has no user called ${username}.`);
+  const r = await linkIdentity(c.env.DB, account, {
+    provider: "gitlab",
+    host,
+    external_id: u.id,
+    login: u.login,
+    verified: 0,
+  });
+  if (r === "taken")
+    return err(c, 409, `${u.login} is linked to another Passalong account. They can unlink it.`);
+  return c.json({ ok: true, login: u.login });
+});
+
+app.delete("/v1/me/identities/:id", async (c) => {
+  await c.env.DB.prepare("DELETE FROM account_identity WHERE id = ? AND account_id = ?")
+    .bind(c.req.param("id"), c.get("account"))
+    .run();
+  return c.json({ ok: true });
+});
+
 /** Back from signing in to gitlab.com: keep the tokens, then the person picks projects. */
 app.get("/v1/code/gitlab/back", async (c) => {
+  if (await linking(c.env, c.req.query("state") || "", "gitlab-link")) return gitlabLinked(c);
   const page = (q: string) => c.redirect(`${origin(c)}${CODE_PAGE}?${q}`, 302);
   const st = await takeState(c.env, c.req.query("state") || "", "gitlab");
   if (!st || !gitlabComReady(c.env)) return page("problem=gitlab");
