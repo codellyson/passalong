@@ -255,3 +255,36 @@ test("a GitLab branch pipeline is the checks of the merge request from that bran
     "https://gitlab.com/a/b/-/merge_requests/3",
   ]);
 });
+
+test("a pull request event carries its size and whether it is a draft", () => {
+  const pr = readChange(new Headers({ "x-github-event": "pull_request" }), {
+    action: "opened",
+    repository: { full_name: "o/r" },
+    pull_request: {
+      number: 1,
+      html_url: "https://github.com/o/r/pull/1",
+      title: "t",
+      state: "open",
+      draft: true,
+      additions: 86,
+      deletions: 7,
+      changed_files: 4,
+      head: { ref: "x" },
+      user: { id: 1, login: "a" },
+    },
+  });
+  assert.equal(pr.draft, true);
+  assert.deepEqual(pr.stats, { additions: 86, deletions: 7, files: 4 });
+  const mr = readChange(new Headers({ "x-gitlab-event": "Merge Request Hook" }), {
+    project: { path_with_namespace: "a/b" },
+    user: { id: 1, username: "a" },
+    object_attributes: {
+      iid: 2,
+      url: "https://gitlab.com/a/b/-/merge_requests/2",
+      state: "opened",
+      draft: true,
+    },
+  });
+  assert.equal(mr.draft, true);
+  assert.equal(mr.stats, undefined, "GitLab's hook says nothing of size");
+});

@@ -5,9 +5,15 @@
   points at the link, once per link per hour. A page that says nothing gets no card — except a
   GitHub reference, which says what the URL itself says (`what`), since a private repo's page
   answers GitHub's sign-in and nothing else.
+
+  A pull or merge request linked to work says what Passalong last heard of it instead, as GitHub's
+  own hover does: title, repo and number, who opened it and when, its checks, its size, its state,
+  and the work it closes other than the one being read (`GET /v1/code/change`, nothing asked of
+  GitHub or GitLab on hover). One nobody linked falls back to the page's preview.
 -->
 <script setup lang="ts">
 import { useQueryClient } from "@tanstack/vue-query";
+import type { CodeChangeCard } from "~/types/hub";
 
 // The link is not the only root (the card is teleported), so class and aria pass to it by hand.
 defineOptions({ inheritAttrs: false });
@@ -31,6 +37,27 @@ const open = computed({
   },
 });
 const preview = ref<{ title: string; description: string; site: string } | null>(null);
+const change = ref<CodeChangeCard | null>(null);
+const isChange = /\/pull\/\d+|\/merge_requests\/\d+/.test(props.href);
+const route = useRoute();
+const closes = computed(() =>
+  (change.value?.work ?? []).filter((w) => w.closes && w.id !== route.params.id),
+);
+const STATE = {
+  open: { label: "Open", tone: "bg-accent-soft text-fg" },
+  draft: { label: "Draft", tone: "bg-surface text-muted" },
+  merged: { label: "Merged", tone: "bg-ok-soft text-ok" },
+  closed: { label: "Closed", tone: "bg-surface text-muted" },
+} as const;
+const CHECKS = {
+  passing: { label: "checks pass", tone: "text-ok" },
+  failing: { label: "checks fail", tone: "text-danger" },
+  running: { label: "checks running", tone: "text-muted" },
+} as const;
+const pill = computed(() => {
+  const k = change.value?.change;
+  return k ? STATE[k.state === "open" && k.draft ? "draft" : k.state] : null;
+});
 const at = ref({ top: 0, left: 0, arrow: 14 });
 const cardId = `url-card-${useId()}`;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -62,11 +89,22 @@ function show() {
     );
     at.value = { top: box.bottom + 8, left, arrow };
     open.value = true;
-    if (preview.value) return;
+    if (preview.value || change.value) return;
     loading.value = true;
-    queryClient
-      .fetchQuery({ ...reads.unfurl(props.href), staleTime: 3_600_000 })
-      .then((p) => (preview.value = p))
+    const page = async () => {
+      preview.value = await queryClient.fetchQuery({
+        ...reads.unfurl(props.href),
+        staleTime: 3_600_000,
+      });
+    };
+    const linked = async () => {
+      const k = await queryClient
+        .fetchQuery({ ...reads.change(props.href), staleTime: 30_000 })
+        .catch(() => null);
+      if (k) change.value = k;
+      else await page();
+    };
+    (isChange ? linked() : page())
       .catch(() => (preview.value = { title: "", description: "", site: "" }))
       .finally(() => (loading.value = false));
   }, 350);
@@ -102,11 +140,31 @@ onBeforeUnmount(() => clearTimeout(timer));
       @mouseenter="show"
       @mouseleave="hide"
     >
+      <template v-if="change">
+        <p class="m-0 flex items-center gap-1.5 text-xs text-muted">
+          <AppMark :name="change.change.provider" :size="12" />{{ change.change.repo }} {{ change.change.provider === "gitlab" ? "!" : "#" }}{{ change.change.number }}
+        </p>
+        <b class="font-medium leading-snug break-words">{{ change.change.title || what }}</b>
+        <p class="m-0 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+          <span v-if="change.change.who">{{ change.change.who }} ·</span>
+          <span>{{ rel(change.change.opened) }}</span>
+          <template v-if="change.change.state === 'open' && change.change.checks">
+            · <span class="font-medium" :class="CHECKS[change.change.checks].tone">{{ CHECKS[change.change.checks].label }}</span>
+          </template>
+          <template v-if="change.change.size">
+            · <span class="whitespace-nowrap tabular-nums"><span class="font-medium text-ok">+{{ change.change.size.additions }}</span> <span class="font-medium text-danger">−{{ change.change.size.deletions }}</span> · {{ change.change.size.files }} {{ change.change.size.files === 1 ? "file" : "files" }}</span>
+          </template>
+        </p>
+        <p v-for="w in closes" :key="w.id" class="m-0 text-xs text-muted">Closes <span class="text-fg">{{ w.title || "Untitled" }}</span></p>
+        <span v-if="pill" class="mt-1 w-fit rounded-pill px-2 py-0.5 text-xs font-semibold" :class="pill.tone">{{ pill.label }}</span>
+      </template>
+      <template v-else>
       <p class="m-0 text-xs text-muted">{{ preview?.site || host }}</p>
       <b v-if="preview?.title || what" class="font-medium leading-snug break-words">{{ preview?.title || what }}</b>
       <p v-if="preview?.description" class="m-0 line-clamp-3 leading-snug text-muted">{{ preview.description }}</p>
       <p v-else-if="loading" class="m-0 text-xs text-muted" aria-live="polite">Reading the page…</p>
       <p v-else-if="!preview?.title" class="m-0 font-code text-xs break-all text-muted">{{ shorten(href, 80).text }}</p>
+      </template>
     </div>
   </Teleport>
 </template>

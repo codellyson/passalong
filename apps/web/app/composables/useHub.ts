@@ -13,6 +13,7 @@ import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import type {
   ApiToken,
   Board,
+  CodeChangeCard,
   HubData,
   Me,
   Needs,
@@ -244,6 +245,12 @@ function build(queryClient: QueryClient) {
         (await api<{ title: string; description: string; site: string }>(
           `/v1/unfurl?url=${encodeURIComponent(url)}`,
         )) ?? null,
+    }),
+    /** A linked pull or merge request as its hover card shows it (`GET /v1/code/change`). */
+    change: (url: string) => ({
+      queryKey: ["code-change", url] as const,
+      queryFn: async () =>
+        (await api<CodeChangeCard>(`/v1/code/change?url=${encodeURIComponent(url)}`)) ?? null,
     }),
     context: (id: string) => ({
       queryKey: hubKeys.context(id),

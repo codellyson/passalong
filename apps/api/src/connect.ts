@@ -456,6 +456,37 @@ export async function githubComment(
   return made?.id ? String(made.id) : "";
 }
 
+/**
+ * A merge request's size, for its hover card: GitLab's hook does not say, so its diffs are read and
+ * their lines counted. shortcut: lines are counted on the first 100 files only; a larger merge
+ * request shows those, which is enough to say it is large.
+ */
+export async function gitlabStats(
+  host: string,
+  token: string,
+  project: string,
+  iid: number,
+  doFetch: Fetch = fetch,
+): Promise<{ additions: number; deletions: number; files: number } | null> {
+  const r = await gitlab(
+    host,
+    token,
+    `/projects/${encodeURIComponent(project)}/merge_requests/${iid}/diffs?per_page=100`,
+    doFetch,
+  );
+  if (!r.ok) return null;
+  const diffs = await json<{ diff?: string }[]>(r);
+  if (!Array.isArray(diffs)) return null;
+  let additions = 0;
+  let deletions = 0;
+  for (const d of diffs)
+    for (const line of (d.diff ?? "").split("\n")) {
+      if (line.startsWith("+") && !line.startsWith("+++")) additions++;
+      else if (line.startsWith("-") && !line.startsWith("---")) deletions++;
+    }
+  return { additions, deletions, files: Number(r.headers.get("x-total")) || diffs.length };
+}
+
 /** The same on a GitLab merge request, as a note written by whoever connected. */
 export async function gitlabComment(
   host: string,

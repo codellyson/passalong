@@ -822,19 +822,17 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
           <!-- Pull and merge requests that named it, from the GitHub or GitLab webhook (code.ts). -->
           <section v-if="ctx.code?.length" :class="card" class="flex flex-col gap-3 font-ui text-sm" aria-labelledby="code-h">
             <h2 id="code-h" :class="label">Code</h2>
-            <a
+            <HubUrlCard
               v-for="k in ctx.code"
               :key="k.url"
               :href="k.url"
-              target="_blank"
-              rel="noopener"
               class="flex items-center gap-2 rounded-2 bg-field px-3 py-2 text-fg no-underline hover:shadow-edge"
             >
               <span class="min-w-0 flex-1 truncate">{{ k.title || `${k.repo} #${k.number}` }}</span>
               <span v-if="!k.closes" class="shrink-0 text-xs text-muted">refers to it</span>
               <span v-if="k.state === 'open' && k.checks" class="shrink-0 text-xs font-medium" :class="CHECKS[k.checks].tone">{{ CHECKS[k.checks].label }}</span>
               <span class="shrink-0 rounded-pill px-2 py-0.5 text-xs font-semibold" :class="CODE_STATE[k.state].tone">{{ CODE_STATE[k.state].label }}</span>
-            </a>
+            </HubUrlCard>
           </section>
 
           <!-- The work it is tied to. Each opens here, so the chain is walked without leaving. -->
