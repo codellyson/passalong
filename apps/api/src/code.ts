@@ -303,9 +303,9 @@ export function checksSay(json: string): "" | "running" | "passing" | "failing" 
   try {
     map = JSON.parse(json || "{}");
   } catch {}
-  // "#name" keys hold each check's latest run id, not a state.
+  // "#name" keys hold each check's latest run id and "!" a failure already told: not states.
   const all = Object.entries(map)
-    .filter(([k]) => !k.startsWith("#"))
+    .filter(([k]) => !/^[#!]/.test(k))
     .map(([, v]) => v);
   if (!all.length) return "";
   return all.includes("failing") ? "failing" : all.includes("running") ? "running" : "passing";

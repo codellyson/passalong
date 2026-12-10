@@ -2812,7 +2812,7 @@ test("checks are kept per workflow, and a held change's first failure goes on it
     T0,
   );
   const row = db.raw.prepare("SELECT checks FROM code_link WHERE work_id = 't5'").get();
-  assert.deepEqual(JSON.parse(row.checks), { ci: "passing", lint: "failing" });
+  assert.deepEqual(JSON.parse(row.checks), { ci: "passing", lint: "failing", "!": "1" });
   // An older run finishing after a newer one changes nothing.
   await setChecks(
     db,
@@ -2839,6 +2839,25 @@ test("checks are kept per workflow, and a held change's first failure goes on it
     ).build,
     "failing",
   );
+  // A rerun failing after running between says nothing more; all passing then failing says it again.
+  const told = () =>
+    db.raw
+      .prepare(
+        "SELECT COUNT(*) AS n FROM task_event WHERE work_id = 't5' AND body LIKE 'ci failed%'",
+      )
+      .get().n;
+  const all = async (state, run) => {
+    for (const name of ["ci", "lint", "build"])
+      await setChecks(db, "me", { urls: [url], name, state, link: "", run }, T0);
+  };
+  await all("passing", 60);
+  await setChecks(db, "me", { urls: [url], name: "ci", state: "failing", link: "", run: 61 }, T0);
+  await setChecks(db, "me", { urls: [url], name: "ci", state: "running", link: "", run: 62 }, T0);
+  await setChecks(db, "me", { urls: [url], name: "ci", state: "failing", link: "", run: 62 }, T0);
+  assert.equal(told(), 1);
+  await all("passing", 70);
+  await setChecks(db, "me", { urls: [url], name: "ci", state: "failing", link: "", run: 71 }, T0);
+  assert.equal(told(), 2);
   // A GitLab branch pipeline finds the open change by its branch.
   await linkChange(
     db,

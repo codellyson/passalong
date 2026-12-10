@@ -3017,15 +3017,21 @@ export async function setChecks(
       } catch {}
       const name = c.name.slice(0, 60);
       if (c.run && Number(map[`#${name}`] || 0) > c.run) continue;
-      const was = Object.entries(map).some(([k, v]) => !k.startsWith("#") && v === "failing");
       map[name] = c.state;
       if (c.run) map[`#${name}`] = String(c.run);
+      // "!" marks a failure already told on the thread: a rerun or a second workflow failing in
+      // between says nothing more, and only every check passing clears it.
+      const told = map["!"] === "1";
+      const failing = c.state === "failing";
+      if (failing) map["!"] = "1";
+      else if (!Object.entries(map).some(([k, v]) => !/^[#!]/.test(k) && v !== "passing"))
+        delete map["!"];
       await db
         .prepare("UPDATE code_link SET checks = ? WHERE work_id = ? AND url = ?")
         .bind(JSON.stringify(map), l.work_id, url)
         .run();
       touched.push(l.work_id);
-      if (c.state !== "failing" || was) continue;
+      if (!failing || told) continue;
       const held = await db
         .prepare("SELECT 1 FROM claim WHERE work_id = ?")
         .bind(l.work_id)
