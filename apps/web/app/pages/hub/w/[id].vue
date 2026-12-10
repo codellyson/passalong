@@ -137,8 +137,10 @@ const standing = computed(() => {
   if (g.value.status === "done")
     return g.value.outcome === "archived" || !g.value.outcome ? "Archived." : "Finished.";
   if (g.value.status === "draft") return "A draft. Nobody can take it until it is ready.";
-  if (c.claims.some((k) => k.state === "review"))
-    return "In review. It goes to Done when its pull request merges.";
+  if (c.claims.some((k) => k.state === "review")) {
+    const gitlab = c.code?.some((k) => k.closes && k.state === "open" && k.provider === "gitlab");
+    return `In review. It goes to Done when its ${gitlab ? "merge" : "pull"} request merges.`;
+  }
   if (c.claims.length) return "Being worked on.";
   if (c.blocked_by.some((b) => b.status !== "done")) return "Waiting on the work it is blocked by.";
   return c.target
