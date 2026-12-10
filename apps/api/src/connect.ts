@@ -6,7 +6,8 @@
  * GitHub is a GitHub App. Connect opens its install page; GitHub sends the person back with the
  * installation's id and a code, and the code proves this person can see that installation (so
  * nobody connects somebody else's org by typing its id). GitHub then sends every event, signed with
- * GITHUB_WEBHOOK_SECRET. Passalong never calls GitHub after that.
+ * GITHUB_WEBHOOK_SECRET. With GITHUB_PRIVATE_KEY set, Passalong can also act as the app on that
+ * installation: read a failed run's log, and keep one comment on each linked pull request.
  *
  * GitLab has no app to install, so Passalong adds a webhook to each project picked, with a secret
  * GitLab sends back on every event. gitlab.com connects by signing in (OAuth); a self-managed
@@ -27,6 +28,9 @@ export type CodeEnv = {
   GITLAB_CLIENT_SECRET?: string;
   /** Encrypts stored GitLab tokens. Without it GitLab cannot be connected. */
   CODE_KEY?: string;
+  /** The GitHub App's private key, as GitHub downloads it (PEM). Without it Passalong cannot act as
+      the app: no run logs and no comments on GitHub, and everything else as before. */
+  GITHUB_PRIVATE_KEY?: string;
 };
 
 type Fetch = typeof fetch;
@@ -190,6 +194,245 @@ export async function githubInstallations(
   }));
 }
 
+// ---- Acting as the GitHub App ----------------------------------------------------------------
+
+const b64url = (b: Uint8Array | string) =>
+  btoa(typeof b === "string" ? b : String.fromCharCode(...b))
+    .replace(/=+$/, "")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+
+/** The key's DER as PKCS#8, which WebCrypto reads. GitHub hands out PKCS#1 ("RSA PRIVATE KEY"). */
+export function pkcs8(pem: string): Uint8Array<ArrayBuffer> {
+  const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----|\s/g, "")), (ch) =>
+    ch.charCodeAt(0),
+  );
+  if (!pem.includes("RSA PRIVATE KEY")) return der;
+  const len = (n: number) => (n < 128 ? [n] : n < 256 ? [0x81, n] : [0x82, n >> 8, n & 255]);
+  const head = [0x02, 0x01, 0x00]; // version 0
+  const algo = [
+    0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00,
+  ];
+  const octets = [0x04, ...len(der.length)];
+  const inner = head.length + algo.length + octets.length + der.length;
+  const out = new Uint8Array([
+    0x30,
+    ...len(inner),
+    ...head,
+    ...algo,
+    ...octets,
+    ...new Array(der.length),
+  ]);
+  out.set(der, out.length - der.length);
+  return out;
+}
+
+/** A ten-minute token that says "I am the app", signed with its private key (RS256). */
+export async function githubAppJwt(clientId: string, pem: string, at = Date.now()) {
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    pkcs8(pem),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const s = Math.floor(at / 1000);
+  // A minute back, for a clock a little ahead of GitHub's.
+  const data = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64url(
+    JSON.stringify({ iat: s - 60, exp: s + 540, iss: clientId }),
+  )}`;
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(data));
+  return `${data}.${b64url(new Uint8Array(sig))}`;
+}
+
+// shortcut: kept per Worker isolate, so a cold isolate asks GitHub again; fine at a few events a
+// minute, move to D1 or KV if GitHub's rate limit on token creation is ever reached.
+const appTokens = new Map<string, { token: string; until: number }>();
+
+/** A token for one installation, good for an hour; '' when the app can't act (no key, or refused). */
+export async function githubAppToken(
+  env: CodeEnv,
+  installation: string,
+  doFetch: Fetch = fetch,
+): Promise<string> {
+  const hit = appTokens.get(installation);
+  if (hit && hit.until - Date.now() > 5 * 60_000) return hit.token;
+  if (!env.GITHUB_PRIVATE_KEY || !env.GITHUB_CLIENT_ID || !installation) return "";
+  const jwt = await githubAppJwt(env.GITHUB_CLIENT_ID, env.GITHUB_PRIVATE_KEY);
+  const r = await json<{ token?: string; expires_at?: string }>(
+    await github(
+      jwt,
+      `/app/installations/${encodeURIComponent(installation)}/access_tokens`,
+      doFetch,
+      {
+        method: "POST",
+      },
+    ),
+  );
+  if (!r?.token) return "";
+  appTokens.set(installation, {
+    token: r.token,
+    until: Date.parse(r.expires_at ?? "") || Date.now() + 3_600_000,
+  });
+  return r.token;
+}
+
+const github = (token: string, path: string, doFetch: Fetch, init: RequestInit = {}) =>
+  doFetch(`https://api.github.com${path}`, {
+    ...init,
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/vnd.github+json",
+      "content-type": "application/json",
+      "user-agent": "Passalong",
+    },
+  });
+
+// ---- What a failed run printed -----------------------------------------------------------------
+
+export interface RunLog {
+  job: string;
+  /** The step that failed (GitHub); '' when it does not say, and always on GitLab. */
+  step: string;
+  /** The last LOG_LINES lines, colour codes taken out. */
+  text: string;
+  url: string;
+}
+
+const LOG_LINES = 150;
+const tail = (s: string) =>
+  s
+    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, "")
+    .replace(/\r/g, "")
+    .trimEnd()
+    .split("\n")
+    .slice(-LOG_LINES)
+    .join("\n");
+
+/** The first failed job of a GitHub run, and the end of its log. Null when there is none to read. */
+export async function githubRunLog(
+  token: string,
+  repo: string,
+  run: string,
+  doFetch: Fetch = fetch,
+): Promise<RunLog | null> {
+  const list = await json<{
+    jobs?: {
+      id: number;
+      name: string;
+      conclusion: string | null;
+      html_url?: string;
+      steps?: { name: string; conclusion: string | null }[];
+    }[];
+  }>(
+    await github(
+      token,
+      `/repos/${repo}/actions/runs/${run}/jobs?filter=latest&per_page=100`,
+      doFetch,
+    ),
+  );
+  const job = list?.jobs?.find((j) => j.conclusion === "failure" || j.conclusion === "timed_out");
+  if (!job) return null;
+  // GitHub answers with a redirect to a short-lived download, which must not get the token.
+  const r = await github(token, `/repos/${repo}/actions/jobs/${job.id}/logs`, doFetch, {
+    redirect: "manual",
+  });
+  const where = r.headers.get("location");
+  const log = where ? await doFetch(where) : r;
+  if (!log.ok) return null;
+  return {
+    job: job.name,
+    step: job.steps?.find((x) => x.conclusion === "failure")?.name ?? "",
+    text: tail(await log.text()),
+    url: job.html_url ?? "",
+  };
+}
+
+/** The first failed job of a GitLab pipeline, and the end of its trace. */
+export async function gitlabPipelineLog(
+  host: string,
+  token: string,
+  project: string,
+  pipeline: string,
+  doFetch: Fetch = fetch,
+): Promise<RunLog | null> {
+  const p = encodeURIComponent(project);
+  const jobs = await json<{ id: number; name: string; stage?: string; web_url?: string }[]>(
+    await gitlab(
+      host,
+      token,
+      `/projects/${p}/pipelines/${pipeline}/jobs?scope[]=failed&per_page=100`,
+      doFetch,
+    ),
+  );
+  const job = jobs?.[0];
+  if (!job) return null;
+  const r = await gitlab(host, token, `/projects/${p}/jobs/${job.id}/trace`, doFetch);
+  if (!r.ok) return null;
+  return {
+    job: job.name,
+    step: "",
+    text: tail(await r.text()),
+    url: job.web_url ?? "",
+  };
+}
+
+// ---- One comment on each linked change ---------------------------------------------------------
+
+/**
+ * Write Passalong's comment on a pull request, or edit it when `comment` is its id. Returns the
+ * comment's id, or '' when GitHub refused (often: the installer has not granted pull_requests:
+ * write yet). A comment somebody deleted is written again.
+ */
+export async function githubComment(
+  token: string,
+  repo: string,
+  number: number,
+  body: string,
+  comment: string,
+  doFetch: Fetch = fetch,
+): Promise<string> {
+  const send = JSON.stringify({ body });
+  if (comment) {
+    const r = await github(token, `/repos/${repo}/issues/comments/${comment}`, doFetch, {
+      method: "PATCH",
+      body: send,
+    });
+    if (r.ok) return comment;
+    if (r.status !== 404) return "";
+  }
+  const made = await json<{ id?: number }>(
+    await github(token, `/repos/${repo}/issues/${number}/comments`, doFetch, {
+      method: "POST",
+      body: send,
+    }),
+  );
+  return made?.id ? String(made.id) : "";
+}
+
+/** The same on a GitLab merge request, as a note written by whoever connected. */
+export async function gitlabComment(
+  host: string,
+  token: string,
+  project: string,
+  iid: number,
+  body: string,
+  note: string,
+  doFetch: Fetch = fetch,
+): Promise<string> {
+  const base = `/projects/${encodeURIComponent(project)}/merge_requests/${iid}/notes`;
+  const send = JSON.stringify({ body });
+  if (note) {
+    const r = await gitlab(host, token, `${base}/${note}`, doFetch, { method: "PUT", body: send });
+    if (r.ok) return note;
+    if (r.status !== 404) return "";
+  }
+  const made = await json<{ id?: number }>(
+    await gitlab(host, token, base, doFetch, { method: "POST", body: send }),
+  );
+  return made?.id ? String(made.id) : "";
+}
+
 // ---- GitLab ------------------------------------------------------------------------------------
 
 export const gitlabAuthorizeUrl = (env: CodeEnv, redirect: string, state: string) =>
@@ -276,7 +519,18 @@ export async function gitlabProjects(
   return list ? list.map((p) => ({ id: String(p.id), path: p.path_with_namespace })) : null;
 }
 
-/** A webhook for merge requests and pipelines on one project; its id, or '' when refused. */
+/**
+ * The events every Passalong webhook on GitLab asks for. Raise GITLAB_HOOK_VERSION with any change:
+ * hooks made under an older one are updated in place (`gitlabEditHook`) by the hourly sweep.
+ */
+export const GITLAB_HOOK_EVENTS = {
+  merge_requests_events: true,
+  pipeline_events: true,
+  push_events: true,
+};
+export const GITLAB_HOOK_VERSION = 1;
+
+/** A webhook for merge requests, pipelines and pushes on one project; its id, or '' when refused. */
 export async function gitlabAddHook(
   host: string,
   token: string,
@@ -291,14 +545,36 @@ export async function gitlabAddHook(
       body: JSON.stringify({
         url,
         token: secret,
-        merge_requests_events: true,
-        pipeline_events: true,
-        push_events: true,
+        ...GITLAB_HOOK_EVENTS,
         enable_ssl_verification: true,
       }),
     }),
   );
   return hook?.id ? String(hook.id) : "";
+}
+
+/** Give an existing webhook today's events, keeping the address GitLab has for it, and its secret. */
+export async function gitlabEditHook(
+  host: string,
+  token: string,
+  project: string,
+  hook: string,
+  secret: string,
+  doFetch: Fetch = fetch,
+): Promise<boolean> {
+  const path = `/projects/${encodeURIComponent(project)}/hooks/${encodeURIComponent(hook)}`;
+  const now = await json<{ url?: string }>(await gitlab(host, token, path, doFetch));
+  if (!now?.url) return false;
+  const r = await gitlab(host, token, path, doFetch, {
+    method: "PUT",
+    body: JSON.stringify({
+      url: now.url,
+      token: secret,
+      ...GITLAB_HOOK_EVENTS,
+      enable_ssl_verification: true,
+    }),
+  });
+  return r.ok;
 }
 
 export async function gitlabRemoveHook(

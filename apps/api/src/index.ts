@@ -137,14 +137,21 @@ import {
   type CodeEnv,
   cleanHost,
   GITLAB_COM,
+  GITLAB_HOOK_VERSION,
+  githubAppToken,
+  githubComment,
   githubInstallations,
   githubInstallUrl,
   githubReady,
+  githubRunLog,
   githubSigned,
   githubSignInUrl,
   gitlabAddHook,
   gitlabAuthorizeUrl,
+  gitlabComment,
   gitlabComReady,
+  gitlabEditHook,
+  gitlabPipelineLog,
   gitlabProjects,
   gitlabReady,
   gitlabRemoveHook,
@@ -1267,6 +1274,7 @@ function tellApps(
   const event = eventFor(c.req.method, c.req.path);
   if (!id || !event) return;
   c.executionCtx.waitUntil(sendWorkEvent(c.env, id, event, origin(c)));
+  c.executionCtx.waitUntil(codeComments(c.env, id, origin(c)));
 }
 
 async function sendWorkEvent(env: Env, id: string, event: WorkEvent, base: string): Promise<void> {
@@ -2382,6 +2390,36 @@ app.post("/v1/admin/announcements/:id/send", async (c) => {
   if (sent) count(c, "news_sent", { n: sent });
   return c.json({ sent, failed, left: await left(c.env.DB, id) });
 });
+
+/**
+ * GitLab webhooks made before today's events (GITLAB_HOOK_VERSION), given them in place. Hourly,
+ * from the sweep; a hook GitLab refuses to change (a token since revoked) is tried again next hour.
+ * Returns how many were brought up to date.
+ */
+export async function updateGitlabHooks(env: Env): Promise<number> {
+  if (!env.CODE_KEY) return 0;
+  const { results } = await env.DB.prepare(
+    `SELECT r.project_id, r.hook_id, k.* FROM code_repo r JOIN code_connection k ON k.id = r.connection_id
+      WHERE r.events < ? LIMIT 50`,
+  )
+    .bind(GITLAB_HOOK_VERSION)
+    .all<CodeConnection & { project_id: string; hook_id: string }>();
+  let done = 0;
+  for (const r of results) {
+    const token = await gitlabAccess(env, r).catch(() => "");
+    const ok =
+      token &&
+      (await gitlabEditHook(r.host, token, r.project_id, r.hook_id, r.secret).catch(() => false));
+    if (!ok) continue;
+    await env.DB.prepare(
+      "UPDATE code_repo SET events = ? WHERE connection_id = ? AND project_id = ?",
+    )
+      .bind(GITLAB_HOOK_VERSION, r.id, r.project_id)
+      .run();
+    done++;
+  }
+  return done;
+}
 
 /**
  * A batch of the hub's campaigns from the queue, the same claim, mail and mark as a batch above.
@@ -5817,7 +5855,7 @@ async function received(
   c: Context<{ Bindings: Env; Variables: Vars }>,
   account: string,
   body: unknown,
-  where: { team?: string; to?: string; repo?: string },
+  where: { team?: string; to?: string; repo?: string; conn?: CodeConnection },
 ) {
   // A pull or merge request, or a commit pushed to the default branch, links to the work it names
   // and can finish it; it never makes work.
@@ -5831,6 +5869,12 @@ async function received(
         ? await claims.linkChange(c.env.DB, account, change, at)
         : [];
       linked.push(...moved.map((m) => m.id));
+      if (where.conn && moved.length)
+        await c.env.DB.prepare(
+          "UPDATE code_link SET connection_id = ? WHERE url = ? AND connection_id = ''",
+        )
+          .bind(where.conn.id, change.url)
+          .run();
       for (const m of moved.filter((m) => m.finished || m.back))
         await notify(c.env, {
           to: m.author,
@@ -5840,6 +5884,12 @@ async function received(
           team_id: m.team_id,
           note: change.url,
         });
+    }
+    const after = later(c);
+    for (const id of new Set(linked)) {
+      const job = codeComments(c.env, id, origin(c));
+      if (after) after(job);
+      else await job;
     }
     return c.json({ ok: true, linked });
   }
@@ -5878,6 +5928,18 @@ async function received(
   // The answer waits up to HOOK_ANSWER_MS for it, so a quick filing still says what it made; past
   // that the sender is told it was accepted, and the Worker finishes the filing on its own.
   const job = (async () => {
+    const log = where.conn ? await failedLog(c.env, where.conn, body).catch(() => null) : null;
+    const file =
+      log && c.env.SHOTS
+        ? await storeAttachment(
+            c,
+            c.env.SHOTS,
+            account,
+            "text/plain",
+            new TextEncoder().encode(log.text).buffer as ArrayBuffer,
+            `${log.job || "job"} log.txt`,
+          )
+        : null;
     const made = await intake(c.env, ctx, {
       account: account,
       // `?repo=owner/repo` on the URL: one Sentry or PostHog project per repo, so its work arrives
@@ -5891,7 +5953,11 @@ async function received(
       print: hookPrint(hook),
       title: hook.title,
       summary: `Sent in by ${from}: ${hook.title}`,
-      body: emailBody({ from, at: now(), text: hook.text, via: `from ${from}` }),
+      body:
+        emailBody({ from, at: now(), text: hook.text, via: `from ${from}` }) +
+        (log && file
+          ? `\n\nThe end of the failed ${log.step ? `step “${log.step}” in ` : ""}job “${log.job}”: [${file.name}](${file.url})${log.url ? ` ([the job](${log.url}))` : ""}\n`
+          : ""),
       again: `${from} sent this again`,
     });
     if (made.created) {
@@ -5935,6 +6001,7 @@ type CodeConnection = {
   refresh: string;
   expires: string;
   secret: string;
+  comments: number;
 };
 const CODE_STATE_MS = 15 * 60 * 1000;
 const CODE_PAGE = "/hub/settings/integrations";
@@ -6003,6 +6070,97 @@ async function gitlabAccess(env: Env, k: CodeConnection): Promise<string> {
   return fresh.token;
 }
 
+/** The end of the log of a run or pipeline that failed, read through its connection. */
+async function failedLog(env: Env, k: CodeConnection, body: unknown) {
+  const b = (body ?? {}) as {
+    workflow_run?: { id?: number };
+    repository?: { full_name?: string };
+    object_kind?: string;
+    object_attributes?: { id?: number };
+    project?: { path_with_namespace?: string };
+  };
+  if (k.provider === "github" && b.workflow_run?.id && b.repository?.full_name) {
+    const token = await githubAppToken(env, k.external_id);
+    return token ? githubRunLog(token, b.repository.full_name, String(b.workflow_run.id)) : null;
+  }
+  if (k.provider === "gitlab" && b.object_kind === "pipeline" && b.object_attributes?.id)
+    return gitlabPipelineLog(
+      k.host,
+      await gitlabAccess(env, k),
+      b.project?.path_with_namespace ?? "",
+      String(b.object_attributes.id),
+    );
+  return null;
+}
+
+const COMMENT_STAGE: Record<string, string> = {
+  draft: "Draft",
+  todo: "To do",
+  working: "In progress",
+  review: "In review",
+  done: "Done",
+};
+
+/**
+ * Keep Passalong's one comment on each pull or merge request linked to this work saying where the
+ * work stands (CODE-NEXT.md item 5). Only changes that came through a connection with comments on,
+ * and only when the stage changed since the last edit. A failure is logged and left: the next move
+ * tries again.
+ */
+async function codeComments(env: Env, id: string, base: string): Promise<void> {
+  try {
+    const w = await env.DB.prepare(
+      `SELECT id, title, status, (SELECT GROUP_CONCAT(state) FROM claim WHERE work_id = work.id) AS held
+         FROM work WHERE id = ?`,
+    )
+      .bind(id)
+      .first<{ id: string; title: string; status: string; held: string | null }>();
+    if (!w) return;
+    const stage =
+      w.status === "done"
+        ? "done"
+        : w.status === "draft"
+          ? "draft"
+          : (w.held ?? "").includes("review")
+            ? "review"
+            : w.held
+              ? "working"
+              : "todo";
+    const { results } = await env.DB.prepare(
+      `SELECT l.url AS link, l.repo AS repo, l.number AS number, l.comment AS comment, k.*
+         FROM code_link l JOIN code_connection k ON k.id = l.connection_id
+        WHERE l.work_id = ? AND l.number > 0 AND k.comments = 1 AND l.said <> ?`,
+    )
+      .bind(id, stage)
+      .all<CodeConnection & { link: string; repo: string; number: number; comment: string }>();
+    const title = w.title.replace(/[[\]]/g, "");
+    const body = `**Passalong:** [${title}](${workUrl(base, w)}) is ${COMMENT_STAGE[stage]}.`;
+    for (const k of results) {
+      const made =
+        k.provider === "github"
+          ? await githubAppToken(env, k.external_id).then((t) =>
+              t ? githubComment(t, k.repo, k.number, body, k.comment) : "",
+            )
+          : await gitlabComment(
+              k.host,
+              await gitlabAccess(env, k),
+              k.repo,
+              k.number,
+              body,
+              k.comment,
+            );
+      if (made)
+        await env.DB.prepare(
+          "UPDATE code_link SET comment = ?, said = ? WHERE work_id = ? AND url = ?",
+        )
+          .bind(made, stage, id, k.link)
+          .run();
+    }
+  } catch (e) {
+    console.error("code comment", (e as Error).message);
+  }
+}
+
 /** What is connected, for each team the caller is in, and which kinds can be connected here. */
 app.get("/v1/code", async (c) => {
   const teams = await myTeams(c);
@@ -6035,8 +6193,21 @@ app.get("/v1/code", async (c) => {
       selection: k.selection,
       manage_url: k.manage_url,
       repos: k.repos,
+      comments: k.comments !== 0,
     })),
   });
+});
+
+/** Turn a connection's comments on pull and merge requests on or off. */
+app.patch("/v1/code/:id", async (c) => {
+  const k = await ownedConnection(c, c.req.param("id"));
+  if (!k) return err(c, 404, "No such connection.");
+  const body = (await c.req.json().catch(() => ({}))) as { comments?: unknown };
+  if (typeof body.comments !== "boolean") return err(c, 400, 'Send {"comments": true} or false.');
+  await c.env.DB.prepare("UPDATE code_connection SET comments = ? WHERE id = ?")
+    .bind(body.comments ? 1 : 0, k.id)
+    .run();
+  return c.json({ ok: true, comments: body.comments });
 });
 
 /**
@@ -6157,7 +6328,7 @@ app.post("/v1/code/github/hook", async (c) => {
         .run();
     return c.json({ ok: true });
   }
-  return received(c, k.account_id, body, { team: k.slug });
+  return received(c, k.account_id, body, { team: k.slug, conn: k });
 });
 
 /** Connect gitlab.com: where to send the browser, GitLab's sign-in. */
@@ -6299,9 +6470,9 @@ app.put("/v1/code/:id/projects", async (c) => {
       continue;
     }
     await c.env.DB.prepare(
-      "INSERT INTO code_repo (connection_id, project_id, path, hook_id) VALUES (?, ?, ?, ?)",
+      "INSERT INTO code_repo (connection_id, project_id, path, hook_id, events) VALUES (?, ?, ?, ?, ?)",
     )
-      .bind(k.id, id, path, hook)
+      .bind(k.id, id, path, hook, GITLAB_HOOK_VERSION)
       .run();
   }
   return c.json({ ok: failed.length === 0, failed });
@@ -6325,7 +6496,7 @@ app.post("/v1/code/gitlab/hook/:id", async (c) => {
   } catch {
     return err(c, 400, "Send JSON.");
   }
-  return received(c, k.account_id, body, { team: k.slug });
+  return received(c, k.account_id, body, { team: k.slug, conn: k });
 });
 
 /**

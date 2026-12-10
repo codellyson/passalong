@@ -27,6 +27,7 @@ import {
 } from "#api/claims";
 import { halfSet } from "#api/config";
 import { sendAsked } from "#api/email";
+import { updateGitlabHooks } from "#api/index";
 import { displayName, notify, notifyAll } from "#api/notify";
 import { DYNAMIC_TTL_MS } from "#api/oauth";
 import { registrationCutoff, sweepRegistrations } from "#api/oauth-clients";
@@ -120,6 +121,12 @@ export default defineNitroPlugin((nitro) => {
           actor_id: "",
           note: half.join(", "),
         });
+      try {
+        const n = await updateGitlabHooks(env as Parameters<typeof updateGitlabHooks>[0]);
+        if (n) console.log(`gave ${n} GitLab webhook(s) today's events`);
+      } catch (err) {
+        console.error("GitLab webhook update failed", err);
+      }
       try {
         const { swept } = await sweepOrphans(env as Parameters<typeof sweepOrphans>[0]);
         // One line, and only when it did something. A cron that logs every night it found nothing

@@ -1,7 +1,7 @@
 # Code connection: what comes next
 
 **Status:** Scope, written 2026-12-10, after GitHub and GitLab connections were tested end to end on
-staging. Nothing here is built. Each item says what exists today, what changes, what GitHub and
+staging. Items marked Built are done; the rest are not. Each item says what exists today, what changes, what GitHub and
 GitLab need, the decisions still open, and when it is done. Linear's behaviour is the reference
 (docs/LOOP.md), unless an item says why Passalong goes further.
 
@@ -24,7 +24,7 @@ GitLab need, the decisions still open, and when it is done. Linear's behaviour i
 
 ## Shared work several items depend on
 
-**A. Acting as the GitHub App.** Items 3 and 5 need an installation token from GitHub. Getting one
+**A. Acting as the GitHub App.** *Built 2026-12-10.* Items 3 and 5 need an installation token from GitHub. Getting one
 means signing a JWT with the app's private key: RS256 with WebCrypto in the Worker. GitHub issues
 PKCS#1 PEM keys, and WebCrypto wants PKCS#8, so the key must be converted once before it is stored.
 Steps:
@@ -64,7 +64,7 @@ Linear. An event is credited to the Passalong account linked to its author.
   thread, and the same PR from an unlinked author says so plainly.
 - **Size:** medium. It blocks items 2 and 4 only.
 
-**C. Updating existing GitLab webhooks.** New events (items 4 and 9) must be switched on for hooks
+**C. Updating existing GitLab webhooks.** *Built 2026-12-10.* New events (items 4 and 9) must be switched on for hooks
 that already exist. Update them in place with `PUT /projects/:id/hooks/:hook_id`, on the next save or
 in a one-off pass. Do not wait for people to re-pick their projects.
 
@@ -103,8 +103,8 @@ Change the staging app first, then production, and record both in docs/DEPLOY.md
   - A draft PR, or a GitLab MR marked Draft, means In progress.
   - Marking it ready for review means In review, even with no hand-in.
   - Merging means Done, as today.
-- **Open decision:** whether a PR becoming ready for review also counts as a hand-in, so the reader
-  judges it, or only moves the column.
+- **Decided 2026-12-10:** ready for review only moves the column, as Linear does. The hand-in stays
+  the person's or agent's own act.
 - **Needs:** B. GitHub: the `ready_for_review` and `converted_to_draft` actions, which are already in
   `pull_request`. GitLab: `draft` and `work_in_progress` in the merge request hook.
 - **Done when:** branch, PR, ready and merge move Ready to In progress to In review to Done with no
@@ -112,6 +112,8 @@ Change the staging app first, then production, and record both in docs/DEPLOY.md
 - **Size:** medium, mostly B.
 
 ### 3. A failed run carries its log
+
+**Built 2026-12-10.** What follows is the scope it was built from.
 - **Today:** the work has the workflow, commit and link, and nothing about what failed.
 - **Change:**
   - Attach the failing job's name, the failing step, and the last ~150 lines of its log, as a file
@@ -137,8 +139,8 @@ Change the staging app first, then production, and record both in docs/DEPLOY.md
     each line comment (file:line and text) are posted on the thread. The agent that holds the work
     reads them on its next step.
   - An approval adds one line to the thread and moves nothing.
-- **Open decision:** whether a plain comment, with no "changes requested", also goes on the thread.
-  Linear does not. Suggest: no, to keep the thread readable.
+- **Decided 2026-12-10:** plain comments do not go on the thread, as in Linear. Only changes
+  requested, with its line comments, and one line per approval.
 - **Needs:** D (subscribe to `pull_request_review` and `pull_request_review_comment`) and C (GitLab
   `note_events`; merge request hook actions `approved` and `unapproved`). B, to name the reviewer.
 - **Done when:** a reviewer's "changes requested" reaches the agent holding the work within a
@@ -146,6 +148,8 @@ Change the staging app first, then production, and record both in docs/DEPLOY.md
 - **Size:** medium.
 
 ### 5. Passalong comments on the change
+
+**Built 2026-12-10.** What follows is the scope it was built from.
 - **Today:** the change does not know about the work.
 - **Change:** on the first link, one comment on the PR or MR: the work's title and link, edited in
   place as the work moves. Never more than one comment per change.
@@ -153,8 +157,7 @@ Change the staging app first, then production, and record both in docs/DEPLOY.md
   - GitHub: A and D (`pull_requests: write`, which every installer must approve).
   - GitLab: the token already allows it. The comment appears as the person who connected, not a bot.
     A group or project access token would read as a bot; say so in the self-managed form.
-- **Open decision:** on or off by default. Linear is on, with a setting per team. Suggest on, with a
-  per-connection switch.
+- **Decided 2026-12-10:** on by default, with an off switch per connection, as Linear does.
 - **Done when:** a reviewer can see from the PR which piece of work it is and where it stands.
 - **Size:** small once A is in place.
 
@@ -178,9 +181,8 @@ Change the staging app first, then production, and record both in docs/DEPLOY.md
   - The project page lists merged changes, newest first: title, repo, who, and the work each closed.
   - Each merge also adds one line to the project's Log document, so agents reading the project see
     it (LOOP.md §0, Documents).
-- **Open decision:** whether the Log line is written automatically or only by the agent at hand-in.
-  Agents already write the Log, so the risk is duplicate lines. Suggest automatic only when no agent
-  handed the work in.
+- **Decided 2026-12-10:** written automatically only when no agent handed the work in, since agents
+  already write the Log at hand-in.
 - **Needs:** nothing from GitHub or GitLab. A `code_link` to work to project query.
 - **Done when:** a person can see what a project shipped this week without opening GitHub.
 - **Size:** small to medium.
