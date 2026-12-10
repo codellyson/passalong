@@ -2980,11 +2980,21 @@ export async function reviewChange(
 export async function setChecks(
   db: D1Database,
   account: string,
-  c: { urls: string[]; name: string; state: string; link: string },
+  c: { urls: string[]; repo?: string; branch?: string; name: string; state: string; link: string },
   at: string,
 ): Promise<string[]> {
   const touched: string[] = [];
-  for (const url of c.urls.slice(0, 10)) {
+  const urls = c.branch
+    ? (
+        await db
+          .prepare(
+            "SELECT DISTINCT url FROM code_link WHERE provider = 'gitlab' AND repo = ? AND branch = ? AND state = 'open'",
+          )
+          .bind(c.repo ?? "", c.branch)
+          .all<{ url: string }>()
+      ).results.map((r) => r.url)
+    : c.urls;
+  for (const url of urls.slice(0, 10)) {
     const { results } = await db
       .prepare(
         `SELECT l.work_id, l.checks, l.title, l.provider, l.number FROM code_link l

@@ -227,6 +227,9 @@ export const isReviewNoise = (headers: { get(name: string): string | null }) =>
 /** A workflow or pipeline's state on the changes it ran for (CODE-NEXT.md item 8). */
 export interface Checks {
   urls: string[];
+  /** A GitLab branch pipeline names no merge request: the open one from this branch is meant. */
+  repo?: string;
+  branch?: string;
   name: string;
   state: "running" | "passing" | "failing";
   link: string;
@@ -263,7 +266,13 @@ export function readRunChecks(
     const mr = obj(body.merge_request);
     const run = obj(body.object_attributes);
     const status = str(run.status);
-    if (!str(mr.url)) return null;
+    const project = obj(body.project);
+    const ref = str(run.ref);
+    // A branch pipeline (GitLab's default) carries no merge request; a default-branch or tag one
+    // is not a change's, and stays with the failed-run handling.
+    const branch =
+      str(mr.url) || run.tag === true || !ref || ref === str(project.default_branch) ? "" : ref;
+    if (!str(mr.url) && !branch) return null;
     const state =
       status === "success"
         ? "passing"
@@ -273,7 +282,13 @@ export function readRunChecks(
             ? "running"
             : null;
     if (!state) return null;
-    return { urls: [str(mr.url)], name: "pipeline", state, link: str(run.url) };
+    return {
+      urls: str(mr.url) ? [str(mr.url)] : [],
+      ...(branch ? { repo: str(project.path_with_namespace), branch } : {}),
+      name: "pipeline",
+      state,
+      link: str(run.url),
+    };
   }
   return null;
 }

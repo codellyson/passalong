@@ -218,3 +218,30 @@ test("a run for a pull request is its checks; a run for a push is not", () => {
   assert.equal(checksSay('{"ci":"passing","lint":"running"}'), "running");
   assert.equal(checksSay(""), "");
 });
+
+test("a GitLab branch pipeline is the checks of the merge request from that branch", () => {
+  const hook = (ref, mr = null, tag = false) =>
+    readRunChecks(new Headers({ "x-gitlab-event": "Pipeline Hook" }), {
+      object_attributes: {
+        status: "failed",
+        ref,
+        tag,
+        url: "https://gitlab.com/a/b/-/pipelines/1",
+      },
+      merge_request: mr,
+      project: { path_with_namespace: "a/b", default_branch: "main" },
+    });
+  assert.deepEqual(hook("pl-x-fix"), {
+    urls: [],
+    repo: "a/b",
+    branch: "pl-x-fix",
+    name: "pipeline",
+    state: "failing",
+    link: "https://gitlab.com/a/b/-/pipelines/1",
+  });
+  assert.equal(hook("main"), null, "the default branch stays a failed run");
+  assert.equal(hook("v1.0", null, true), null);
+  assert.deepEqual(hook("pl-x-fix", { url: "https://gitlab.com/a/b/-/merge_requests/3" }).urls, [
+    "https://gitlab.com/a/b/-/merge_requests/3",
+  ]);
+});
