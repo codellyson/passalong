@@ -141,11 +141,12 @@ const unlink = (i: Identity) =>
             <button class="btn sm ml-auto" type="button" :disabled="Boolean(busy)" @click="unlink(i)">{{ busy === `off:${i.id}` ? "Unlinking…" : "Unlink" }}</button>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button v-if="!gitlab.some((i) => i.host === 'https://gitlab.com')" class="btn sm" type="button" :disabled="!state.gitlab_com || Boolean(busy)" @click="start('gitlab')">
+            <button v-if="state.gitlab_com && !gitlab.some((i) => i.host === 'https://gitlab.com')" class="btn sm" type="button" :disabled="Boolean(busy)" @click="start('gitlab')">
               <AppMark name="gitlab" :size="14" />{{ busy === "gitlab" ? "Opening GitLab…" : "Link gitlab.com" }}
             </button>
             <button v-if="state.hosts.length && !typing" class="btn sm" type="button" :disabled="Boolean(busy)" @click="typing = true">Link your own GitLab…</button>
           </div>
+          <p v-if="!state.gitlab_com && !state.hosts.length && !gitlab.length" class="m-0 text-muted">No GitLab is set up here yet: connect one in Settings → Integrations first.</p>
           <form v-if="typing" class="flex flex-col gap-3 rounded-2 bg-field p-4" @submit.prevent="typed">
             <label class="flex flex-col gap-2">
               Server
