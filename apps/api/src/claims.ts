@@ -911,6 +911,7 @@ export async function event(
     host = "",
     body = "",
     choices = "",
+    via = "",
     at,
   }: {
     account: string;
@@ -919,6 +920,8 @@ export async function event(
     body?: string;
     /** A question's options, as JSON (migration 0073); '' for everything else. */
     choices?: string;
+    /** "github" or "gitlab" when that integration wrote it (migration 0096); '' otherwise. */
+    via?: string;
     at: string;
   },
 ): Promise<void> {
@@ -928,8 +931,8 @@ export async function event(
   try {
     await db
       .prepare(
-        `INSERT INTO task_event (work_id, kind, account_id, agent_id, host, body, choices, at)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?
+        `INSERT INTO task_event (work_id, kind, account_id, agent_id, host, body, choices, at, via)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
           WHERE (SELECT COUNT(*) FROM task_event WHERE work_id = ?) < ?`,
       )
       .bind(
@@ -943,6 +946,7 @@ export async function event(
           .slice(0, EVIDENCE_MAX),
         choices,
         at,
+        via,
         id,
         cap,
       )
@@ -2330,7 +2334,15 @@ export interface ThreadItem {
   at: string;
   /** One line, in the voice of whoever did it. Empty for acts that say everything by themselves. */
   body: string;
-  by: { name: string; handle: string; agent: boolean; host: string; you: boolean };
+  by: {
+    name: string;
+    handle: string;
+    agent: boolean;
+    host: string;
+    you: boolean;
+    /** "github" or "gitlab" when that integration wrote it; '' otherwise. */
+    via: string;
+  };
   /** A question's options, for the hub to draw as buttons; only on `asked` that offered some. */
   choices?: Choice[];
   /**
@@ -2353,7 +2365,7 @@ const TO_AGENT = new Set<EventKind>(["replied", "noted"]);
 export async function thread(db: D1Database, id: string, viewer: string): Promise<ThreadItem[]> {
   const { results } = await db
     .prepare(
-      `SELECT e.id, e.kind, e.at, e.body, e.choices, e.account_id, e.agent_id, e.host,
+      `SELECT e.id, e.kind, e.at, e.body, e.choices, e.account_id, e.agent_id, e.host, e.via,
               COALESCE(a.name, '') AS name, COALESCE(a.handle, '') AS handle
          FROM task_event e LEFT JOIN account a ON a.id = e.account_id
         WHERE e.work_id = ? ORDER BY e.at, e.id LIMIT 500`,
@@ -2368,6 +2380,7 @@ export async function thread(db: D1Database, id: string, viewer: string): Promis
       account_id: string;
       agent_id: string;
       host: string;
+      via: string;
       name: string;
       handle: string;
     }>();
@@ -2399,6 +2412,7 @@ export async function thread(db: D1Database, id: string, viewer: string): Promis
       agent: Boolean(e.agent_id) && !e.agent_id.startsWith("person-"),
       host: e.host,
       you: e.account_id === viewer,
+      via: e.via,
     },
   }));
 }
@@ -2799,7 +2813,8 @@ export async function linkChange(
       back: false,
     };
     out.push(result);
-    const said = (body: string) => event(db, g.id, "noted", { account, body, at });
+    const said = (body: string) =>
+      event(db, g.id, "noted", { account, body, at, via: change.provider });
     const name = change.commit
       ? `Commit “${change.title}”`
       : `${change.provider === "gitlab" ? "Merge request" : "Pull request"} ${change.title ? `“${change.title}”` : `#${change.number}`}`;
@@ -2926,7 +2941,7 @@ async function moveForChange(
 export async function reviewChange(
   db: D1Database,
   account: string,
-  r: { url: string; changes: boolean; text: string },
+  r: { url: string; changes: boolean; text: string; provider: string },
   at: string,
 ): Promise<{ id: string; back: boolean }[]> {
   const { results } = await db
@@ -2938,7 +2953,7 @@ export async function reviewChange(
     .all<{ id: string; status: string }>();
   const out: { id: string; back: boolean }[] = [];
   for (const g of results) {
-    await event(db, g.id, "noted", { account, body: r.text, at });
+    await event(db, g.id, "noted", { account, body: r.text, at, via: r.provider });
     let back = false;
     if (r.changes && g.status !== "done")
       back =
@@ -2999,6 +3014,7 @@ export async function setChecks(
           account,
           body: `${c.name} failed on ${l.provider === "gitlab" ? "merge request" : "pull request"} #${l.number}: ${c.link || url}`,
           at,
+          via: l.provider,
         });
     }
   }

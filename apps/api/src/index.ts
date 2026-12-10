@@ -5904,7 +5904,7 @@ async function received(
     const moved = await claims.reviewChange(
       c.env.DB,
       account,
-      { url: review.url, changes: review.kind === "changes", text },
+      { url: review.url, changes: review.kind === "changes", text, provider: review.provider },
       now(),
     );
     const after = later(c);
@@ -5990,6 +5990,11 @@ async function received(
         account,
         body: `${said}. If that was the fix, finish it.`,
         at,
+        via: c.req.header("x-github-event")
+          ? "github"
+          : c.req.header("x-gitlab-event")
+            ? "gitlab"
+            : "",
       });
     return c.json({ ok: true, fixed: "done" in done ? open.work_id : null });
   }

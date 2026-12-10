@@ -24,3 +24,7 @@ ALTER TABLE code_link ADD COLUMN who TEXT NOT NULL DEFAULT '';
 -- A linked change's checks (CODE-NEXT.md item 8): JSON of each workflow or pipeline's latest state
 -- on it, {"ci": "passing", "lint": "running"}; '' before any arrived.
 ALTER TABLE code_link ADD COLUMN checks TEXT NOT NULL DEFAULT '';
+
+-- A thread line GitHub or GitLab wrote (opened, merged, a review, a failed check), shown as from
+-- that integration, as Linear does; '' for everything a person or agent did.
+ALTER TABLE task_event ADD COLUMN via TEXT NOT NULL DEFAULT '';

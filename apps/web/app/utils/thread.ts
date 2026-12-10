@@ -14,8 +14,10 @@ import type { ThreadItem } from "~/types/hub";
 export interface Message {
   id: string;
   at: string;
-  /** Who is speaking: an agent, you, or somebody else. */
+  /** Who is speaking: an agent, you, somebody else, or GitHub or GitLab. */
   who: string;
+  /** "github" or "gitlab" when that integration said it, as Linear shows it; '' otherwise. */
+  via: "github" | "gitlab" | "";
   /** Where the agent is, for the line under its name. Empty for a person. */
   where: string;
   /** Your own words sit on the right. An agent's never do, even when it is yours. */
@@ -81,14 +83,19 @@ const said = (lead: string, body: string) => (body ? `${lead}: ${body}` : lead);
 
 export function messageOf(i: ThreadItem): Message {
   const { by } = i;
-  const who = by.agent
-    ? // An agent works as its person's account: yours, or someone else's by their name.
-      by.you
-      ? "Your agent"
-      : `${by.name.trim() || (by.handle ? `@${by.handle}` : "Someone")}'s agent`
-    : by.you
-      ? "You"
-      : by.name.trim() || (by.handle ? `@${by.handle}` : "Someone");
+  const via = by.via === "github" || by.via === "gitlab" ? by.via : "";
+  const who = via
+    ? via === "github"
+      ? "GitHub"
+      : "GitLab"
+    : by.agent
+      ? // An agent works as its person's account: yours, or someone else's by their name.
+        by.you
+        ? "Your agent"
+        : `${by.name.trim() || (by.handle ? `@${by.handle}` : "Someone")}'s agent`
+      : by.you
+        ? "You"
+        : by.name.trim() || (by.handle ? `@${by.handle}` : "Someone");
   let text = i.body;
   let quiet = false;
   let tone: Message["tone"] = "neutral";
@@ -147,9 +154,10 @@ export function messageOf(i: ThreadItem): Message {
     id: i.id,
     at: i.at,
     who,
+    via,
     // Which machine an agent is on is its business, not the reader's (2026-11-07).
     where: "",
-    mine: by.you && !by.agent,
+    mine: by.you && !by.agent && !via,
     text,
     files,
     pictures: SHOT.test(text),

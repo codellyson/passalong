@@ -2741,7 +2741,7 @@ test("changes asked for on a linked change send the work back to In progress, wi
   const approved = await reviewChange(
     db,
     "me",
-    { url: pr.url, changes: false, text: "ann approved pull request #11" },
+    { url: pr.url, changes: false, text: "ann approved pull request #11", provider: "github" },
     T0,
   );
   assert.deepEqual(approved, [{ id: "t4", back: false }]);
@@ -2749,7 +2749,12 @@ test("changes asked for on a linked change send the work back to In progress, wi
   const back = await reviewChange(
     db,
     "me",
-    { url: pr.url, changes: true, text: "ann asked for changes\n- a.ts:3: rename this" },
+    {
+      url: pr.url,
+      changes: true,
+      text: "ann asked for changes\n- a.ts:3: rename this",
+      provider: "github",
+    },
     T0,
   );
   assert.deepEqual(back, [{ id: "t4", back: true }]);
@@ -2759,6 +2764,11 @@ test("changes asked for on a linked change send the work back to In progress, wi
     .all()
     .map((r) => r.body);
   assert.ok(lines.at(-1).includes("a.ts:3: rename this"));
+  const via = db.raw
+    .prepare("SELECT DISTINCT via FROM task_event WHERE work_id = 't4' AND kind = 'noted'")
+    .all()
+    .map((r) => r.via);
+  assert.deepEqual(via, ["github"], "every line the pull request wrote is GitHub's");
   // Someone who may not move the work changes nothing.
   assert.deepEqual(
     await reviewChange(db, "other", { url: pr.url, changes: true, text: "x" }, T0),

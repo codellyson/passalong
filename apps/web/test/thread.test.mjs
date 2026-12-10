@@ -166,3 +166,14 @@ test("only our own attachment path is a file, anything else stays text", () => {
     "see this\n[a 1.pdf](https://p.dev/v1/attachments/abc123xyz)",
   );
 });
+
+test("a line GitHub or GitLab wrote is theirs, not the account the connection belongs to", () => {
+  const m = messageOf(
+    item("noted", { body: "rev-bo approved", by: by({ you: true, via: "github" }) }),
+  );
+  assert.equal(m.who, "GitHub");
+  assert.equal(m.via, "github");
+  assert.equal(m.mine, false, "it sits on the other side, not yours");
+  assert.equal(messageOf(item("noted", { by: by({ via: "gitlab" }) })).who, "GitLab");
+  assert.equal(messageOf(item("noted", { by: by({ you: true }) })).who, "You");
+});
