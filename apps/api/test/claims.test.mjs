@@ -2574,3 +2574,81 @@ test("a merge finishes work nobody holds; a change that only refers to it does n
   assert.equal((await linkChange(db, "me", pr("t2", false), T0))[0].finished, false);
   assert.equal(db.raw.prepare("SELECT status FROM work WHERE id = 't2'").get().status, "ready");
 });
+
+test("a change that closes the work is proof: a hand-in needs nothing else", async () => {
+  const db = d1();
+  const work = seed(db);
+  work("t1");
+  work("t2");
+  await next(db, A, { at: T0 });
+  // Nothing linked: the gate stands.
+  const refused = await handIn(db, "t1", A, { at: T0, note: "done", evidence: "" });
+  assert.equal(refused.status, 400);
+  const url = "https://github.com/o/r/pull/9";
+  await linkChange(
+    db,
+    "me",
+    {
+      provider: "github",
+      url,
+      repo: "o/r",
+      number: 9,
+      title: "Fix",
+      branch: "pl-t1",
+      state: "open",
+      refs: [{ id: "t1", closes: true }],
+    },
+    T0,
+  );
+  const ok = await handIn(db, "t1", A, { at: T0, note: "done", evidence: "" });
+  assert.equal(ok.claim.state, "review");
+  assert.equal(
+    db.raw.prepare("SELECT evidence FROM claim WHERE work_id = 't1'").get().evidence,
+    url,
+    "the change stands in for the evidence nobody typed",
+  );
+  // A change that only refers to the work proves nothing.
+  await next(db, A, { at: T0 });
+  await linkChange(
+    db,
+    "me",
+    {
+      provider: "github",
+      url: "https://github.com/o/r/pull/10",
+      repo: "o/r",
+      number: 10,
+      title: "",
+      branch: "",
+      state: "open",
+      refs: [{ id: "t2", closes: false }],
+    },
+    T0,
+  );
+  assert.equal((await handIn(db, "t2", A, { at: T0, note: "done", evidence: "" })).status, 400);
+});
+
+test("a commit pushed to the default branch finishes the work it fixes, and says it was pushed", async () => {
+  const db = d1();
+  seed(db)("t1");
+  const moved = await linkChange(
+    db,
+    "me",
+    {
+      provider: "gitlab",
+      url: "https://gitlab.com/g/p/-/commit/abc",
+      repo: "g/p",
+      number: 0,
+      title: "Fixes t1",
+      branch: "main",
+      state: "merged",
+      refs: [{ id: "t1", closes: true }],
+      commit: true,
+    },
+    T0,
+  );
+  assert.equal(moved[0].finished, true);
+  const line = db.raw
+    .prepare("SELECT body FROM task_event WHERE work_id = 't1' AND kind = 'noted'")
+    .get().body;
+  assert.match(line, /^Commit “Fixes t1” pushed to main: /);
+});

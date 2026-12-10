@@ -382,7 +382,9 @@ change. Its README says how.
   hand-in carries its `writeup` (capped at 500 characters, `WRITEUP_CAP`) and its evidence or
   checks; it is never a separate piece of work. It is refused without
   proof a person can look at (`proofProblem()`): a screenshot, or a command and its line of
-  output; checks answer for themselves, each run or shown. LOOP.md step 2 replaces that gate with
+  output; checks answer for themselves, each run or shown. A pull or merge request (or commit) that
+  closes the work is proof on its own (2026-12-10): `handIn()` asks for nothing else when a closing
+  `code_link` is open or merged, and stores its URL as the evidence when none was typed. LOOP.md step 2 replaces that gate with
   the agent's judgement; it is unchanged until then. What could go wrong after is **Reopen**
   (`POST /v1/work/:id/reopen`, for anyone in the team): back to Ready with the reason at the
   top, a `reopened` thread line, and whoever finished it is told. Wanting another person's eyes is
@@ -393,10 +395,15 @@ change. Its README says how.
   (`code_link`, `claims.inReview()`) keeps its claim in `review` and sits in the board's In review
   column. GitHub and GitLab report changes to the inbound webhook (`code.ts readChange()`), linked
   Linear's way: a branch `pl-<id>-…` (the work page's Copy branch name) or `Fixes/Closes/Resolves
-  <id>` closes, `Part of/Refs <id>` only links. `claims.linkChange()` finishes the work when every
+  <id>` closes, `Part of/Refs <id>` only links. A commit pushed to the default branch is read by its
+  message the same way (`code.ts readPush()`, Linear's commit linking), already merged; a merge or
+  squash commit of a request is skipped, since the request linked it. `claims.linkChange()` finishes the work when every
   closing change has merged (any target branch, as Linear does), sends a hand-in back to In
   progress when its change is closed unmerged, and the hourly sweep tells the sender once after
   three days in review (`reviewsWaiting()`). Only work the webhook's account may move is touched.
+  A run or pipeline that passes on the default branch (`inbound.ts passedRun()`, the same id as the
+  failure it fixes) finishes that failure's work when nobody holds it; whoever holds it gets a line on
+  the thread instead, and finishes it themselves.
 - **GitHub and GitLab connect with a button (2026-12-09, connect.ts).** Settings → Integrations →
   Code. GitHub is a GitHub App (install page, then `/v1/code/github/back` checks with the person's
   own token that they can see the installation; events arrive signed at `/v1/code/github/hook`).

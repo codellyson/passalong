@@ -1,7 +1,7 @@
 // Runs on Node 22.18+ with built-in type stripping (`node --test`).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { branchFor, readChange, refsOf } from "../src/code.ts";
+import { branchFor, readChange, readPush, refsOf } from "../src/code.ts";
 
 const headers = (h) => ({ get: (k) => h[k.toLowerCase()] ?? null });
 
@@ -61,4 +61,51 @@ test("the branch the work page offers links back to it", () => {
   assert.equal(b, "pl-ab3kq7mz-fix-the-checkout-button-s-blue");
   assert.deepEqual(refsOf(b, ""), [{ id: "ab3kq7mz", closes: true }]);
   assert.equal(branchFor("ab3kq7mz", ""), "pl-ab3kq7mz");
+});
+
+test("a push to the default branch links each commit that names work, and nothing else", () => {
+  const github = (ref, commits, extra = {}) =>
+    readPush(headers({ "x-github-event": "push" }), {
+      ref,
+      repository: { full_name: "o/r", default_branch: "main" },
+      commits,
+      ...extra,
+    });
+  const c = (message, url = "https://github.com/o/r/commit/1") => ({ message, url });
+  const [one, ...rest] = github("refs/heads/main", [
+    c("Fixes abc123: the date picker\n\nlonger text"),
+    c("Tidy the readme"),
+    c("Fix the picker (#12)\n\nFixes abc123"),
+    c("Merge pull request #3 from o/pl-abc123-x\n\nFixes abc123"),
+  ]);
+  assert.equal(rest.length, 0, "only the commit naming work, not a merged request repeating it");
+  assert.deepEqual(one, {
+    provider: "github",
+    url: "https://github.com/o/r/commit/1",
+    repo: "o/r",
+    number: 0,
+    title: "Fixes abc123: the date picker",
+    branch: "main",
+    state: "merged",
+    refs: [{ id: "abc123", closes: true }],
+    commit: true,
+  });
+  assert.deepEqual(github("refs/heads/feature", [c("Fixes abc123")]), [], "another branch");
+  assert.deepEqual(github("refs/heads/main", [c("Fixes abc123")], { deleted: true }), []);
+  const gitlab = readPush(headers({ "x-gitlab-event": "Push Hook" }), {
+    ref: "refs/heads/main",
+    project: { path_with_namespace: "g/p", default_branch: "main" },
+    commits: [
+      c("Refs abc123", "https://gitlab.com/g/p/-/commit/2"),
+      c(
+        "Merge branch 'x' into 'main'\n\nSee merge request g/p!4",
+        "https://gitlab.com/g/p/-/commit/3",
+      ),
+    ],
+  });
+  assert.deepEqual(
+    gitlab.map((x) => [x.provider, x.repo, x.refs]),
+    [["gitlab", "g/p", [{ id: "abc123", closes: false }]]],
+  );
+  assert.deepEqual(readPush(headers({ "x-github-event": "pull_request" }), {}), []);
 });

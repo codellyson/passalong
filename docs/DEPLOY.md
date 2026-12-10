@@ -115,8 +115,12 @@ GitHub: register one GitHub App at github.com/settings/apps/new (or under the or
   (OAuth) during installation**: that is what proves the person connecting can see the org.
 - Setup URL: the same address, with **Redirect on update** ticked.
 - Webhook URL: `https://passalong.dev/v1/code/github/hook`, with a long random Webhook secret.
-- Repository permissions: **Pull requests: Read-only**, **Actions: Read-only**, Metadata: Read-only.
-- Subscribe to events: **Pull request** and **Workflow run**.
+- Repository permissions: **Pull requests: Read-only**, **Actions: Read-only**, **Contents:
+  Read-only**, Metadata: Read-only.
+- Subscribe to events: **Pull request**, **Workflow run** and **Push**. Push links a commit on the
+  default branch that says `Fixes <id>`; Contents is the permission it needs. Adding a permission
+  to an app already installed asks each installer to accept it on GitHub, and until they do it
+  sends them no pushes.
 - Where it can be installed: **Any account**.
 
 Then, in `apps/web`: `wrangler secret put GITHUB_APP_SLUG` (the app's URL name), `GITHUB_CLIENT_ID`,

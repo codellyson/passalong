@@ -131,7 +131,7 @@ import {
 import { type BoardClaim, boardPlace, lanesOf, type WorkListScope, workList } from "./board.js";
 import * as claims from "./claims.js";
 import { CLIENT_HEADER, tooOld, writtenBy } from "./clients.js";
-import { branchFor, readChange } from "./code.js";
+import { branchFor, isPush, readChange, readPush } from "./code.js";
 import { halfSet } from "./config.js";
 import {
   type CodeEnv,
@@ -195,6 +195,7 @@ import {
   hookPrint,
   NOTE_EVERY_MS,
   parseEmail,
+  passedRun,
   quotedBody,
   readHook,
   SOURCE_NAMES,
@@ -5818,21 +5819,51 @@ async function received(
   body: unknown,
   where: { team?: string; to?: string; repo?: string },
 ) {
-  // A pull or merge request links to the work it names and can finish it; it never makes work.
-  const change = readChange(c.req.raw.headers, body);
-  if (change) {
+  // A pull or merge request, or a commit pushed to the default branch, links to the work it names
+  // and can finish it; it never makes work.
+  const one = readChange(c.req.raw.headers, body);
+  const changes = one ? [one] : readPush(c.req.raw.headers, body);
+  if (one || isPush(c.req.raw.headers)) {
     const at = now();
-    const moved = change.refs.length ? await claims.linkChange(c.env.DB, account, change, at) : [];
-    for (const m of moved.filter((m) => m.finished || m.back))
-      await notify(c.env, {
-        to: m.author,
-        kind: m.finished ? "code_merged" : "review_closed",
-        work_id: m.id,
-        actor_id: "",
-        team_id: m.team_id,
-        note: change.url,
+    const linked: string[] = [];
+    for (const change of changes) {
+      const moved = change.refs.length
+        ? await claims.linkChange(c.env.DB, account, change, at)
+        : [];
+      linked.push(...moved.map((m) => m.id));
+      for (const m of moved.filter((m) => m.finished || m.back))
+        await notify(c.env, {
+          to: m.author,
+          kind: m.finished ? "code_merged" : "review_closed",
+          work_id: m.id,
+          actor_id: "",
+          team_id: m.team_id,
+          note: change.url,
+        });
+    }
+    return c.json({ ok: true, linked });
+  }
+  // A run that passed on the default branch finishes the failure it was filed as, when nobody is on
+  // it. Somebody holding it hears it on the thread and finishes it themselves.
+  const green = passedRun(c.req.raw.headers, body);
+  if (green) {
+    const open = await c.env.DB.prepare(
+      `SELECT a.work_id FROM inbound_work a JOIN work g ON g.id = a.work_id
+        WHERE a.account_id = ? AND a.fingerprint = ? AND g.status <> 'done'`,
+    )
+      .bind(account, hookPrint(green))
+      .first<{ work_id: string }>();
+    if (!open) return c.json({ ok: true, fixed: null });
+    const at = now();
+    const said = [green.title, green.url].filter(Boolean).join(": ");
+    const done = await claims.finish(c.env.DB, open.work_id, { account, at, note: said });
+    if (!("done" in done))
+      await claims.event(c.env.DB, open.work_id, "noted", {
+        account,
+        body: `${said}. If that was the fix, finish it.`,
+        at,
       });
-    return c.json({ ok: true, linked: moved.map((m) => m.id) });
+    return c.json({ ok: true, fixed: "done" in done ? open.work_id : null });
   }
   const hook = readHook(c.req.raw.headers, body);
   if (!hook) return c.json({ ok: true, made: null });
