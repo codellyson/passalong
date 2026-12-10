@@ -13,6 +13,7 @@ interface Connection {
   id: string;
   provider: "github" | "gitlab";
   host: string;
+  token: boolean;
   name: string;
   team: string;
   manage: boolean;
@@ -53,7 +54,8 @@ const mine = computed(() => (state.value?.connections ?? []).filter((k) => k.tea
 const github = computed(() => mine.value.filter((k) => k.provider === "github"));
 const gitlab = computed(() => mine.value.filter((k) => k.provider === "gitlab"));
 const where = (k: Connection) =>
-  k.host && k.host !== "https://gitlab.com" ? ` on ${k.host.replace(/^https:\/\//, "")}` : "";
+  (k.host && k.host !== "https://gitlab.com" ? ` on ${k.host.replace(/^https:\/\//, "")}` : "") +
+  (k.token ? " · with an access token" : "");
 
 async function load() {
   state.value = await api("/v1/code");
@@ -285,7 +287,7 @@ const disconnect = (k: Connection) =>
             <button class="btn sm" :class="gitlab.length ? '' : 'primary'" type="button" :disabled="!state.gitlab_com || Boolean(busy)" @click="connect('gitlab')">
               <AppMark name="gitlab" :size="14" />{{ busy === "gitlab" ? "Opening GitLab…" : gitlab.length ? "Connect another GitLab" : "Connect GitLab" }}
             </button>
-            <button class="btn sm" type="button" :disabled="!state.gitlab || Boolean(busy)" :aria-expanded="own" @click="own = !own">Self-managed GitLab…</button>
+            <button class="btn sm" type="button" :disabled="!state.gitlab || Boolean(busy)" :aria-expanded="own" @click="own = !own; problem = ''">Self-managed GitLab…</button>
           </div>
           <p v-if="!state.gitlab" class="m-0 text-muted">GitLab isn't set up on this server yet.</p>
           <p v-else-if="!state.gitlab_com" class="m-0 text-muted">Signing in to gitlab.com isn't set up on this server yet. A self-managed GitLab connects with a token.</p>
@@ -300,7 +302,7 @@ const disconnect = (k: Connection) =>
             <p v-if="problem" class="m-0 text-danger" role="alert">{{ problem }}</p>
             <div class="flex gap-2">
               <button class="btn primary sm" type="submit" :disabled="Boolean(busy)">{{ busy === "own" ? "Checking…" : "Connect" }}</button>
-              <button class="btn sm" type="button" :disabled="Boolean(busy)" @click="own = false">Cancel</button>
+              <button class="btn sm" type="button" :disabled="Boolean(busy)" @click="own = false; problem = ''">Cancel</button>
             </div>
           </form>
         </div>

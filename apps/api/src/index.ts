@@ -137,10 +137,11 @@ import {
   type CodeEnv,
   cleanHost,
   GITLAB_COM,
-  githubInstallation,
+  githubInstallations,
   githubInstallUrl,
   githubReady,
   githubSigned,
+  githubSignInUrl,
   gitlabAddHook,
   gitlabAuthorizeUrl,
   gitlabComReady,
@@ -5731,7 +5732,8 @@ async function intake(
         me,
         "POST",
         `/v1/work/${open.work_id}/reply`,
-        JSON.stringify({ body: `${g.again}: ${times} times in all, latest at ${at}.` }),
+        // The note's own time on the thread is the latest one.
+        JSON.stringify({ body: `${g.again}: ${times} times in all.` }),
         "application/json",
       );
     return { id: open.work_id, created: false };
@@ -5931,12 +5933,12 @@ async function ownedConnection(c: Ctx, id: string) {
 }
 
 /** A Connect that is going out: remembered for the callback, which has no session. */
-async function codeState(c: Ctx, team: string, provider: string) {
+async function codeState(c: Ctx, team: string, provider: string, account = c.get("account")) {
   const state = randomToken();
   await c.env.DB.prepare(
     "INSERT INTO code_state (state, team_id, account_id, provider, created) VALUES (?, ?, ?, ?, ?)",
   )
-    .bind(state, team, c.get("account"), provider, now())
+    .bind(state, team, account, provider, now())
     .run();
   return state;
 }
@@ -5994,6 +5996,8 @@ app.get("/v1/code", async (c) => {
       id: k.id,
       provider: k.provider,
       host: k.host,
+      // A GitLab connected with a pasted token, not the gitlab.com sign-in (which can refresh).
+      token: k.provider === "gitlab" && !k.refresh,
       name: k.name,
       team: team.get(k.team_id)?.slug ?? "",
       manage: k.team_id ? team.get(k.team_id)?.role === "owner" : true,
@@ -6004,18 +6008,23 @@ app.get("/v1/code", async (c) => {
   });
 });
 
-/** Connect GitHub: where to send the browser, GitHub's install page for the Passalong app. */
+/**
+ * Connect GitHub: where to send the browser. GitHub's sign-in first, so an app that is already
+ * installed (left there after a Disconnect, or by another team) connects without the install page,
+ * which for an installed app only offers its settings and never comes back.
+ */
 app.post("/v1/code/github/start", async (c) => {
   if (!githubReady(c.env)) return err(c, 503, "GitHub isn't set up on this server yet.");
   const body = (await c.req.json().catch(() => ({}))) as { team?: string };
   const team = await ownedTeam(c, String(body.team ?? ""));
   if (!team) return err(c, 403, "Only an owner of the team can connect GitHub.");
-  return c.json({ url: githubInstallUrl(c.env, await codeState(c, team.id, "github")) });
+  return c.json({ url: githubSignInUrl(c.env, await codeState(c, team.id, "github")) });
 });
 
 /**
- * GitHub sends the browser back here after the install, and after repos are changed there. The
- * code proves the person can see the installation, which is what stops connecting an org by id.
+ * GitHub sends the browser back here after its sign-in, after an install, and after repos are
+ * changed there. The code proves the person can see the installation, which is what stops
+ * connecting an org by id.
  */
 app.get("/v1/code/github/back", async (c) => {
   const page = (q: string) => c.redirect(`${origin(c)}${CODE_PAGE}?${q}`, 302);
@@ -6030,29 +6039,51 @@ app.get("/v1/code/github/back", async (c) => {
   const st = await takeState(c.env, c.req.query("state") || "", "github");
   // Repos changed on GitHub's side of a connection that already exists: nothing to record.
   if (!st) return page(known ? "connected=github" : "problem=github");
-  const found =
-    install && githubReady(c.env)
-      ? await githubInstallation(c.env, c.req.query("code") || "", install)
-      : null;
-  if (!found) return page("problem=github");
-  await c.env.DB.prepare(
-    `INSERT INTO code_connection (id, team_id, account_id, provider, external_id, name, selection, manage_url, created)
-     VALUES (?, ?, ?, 'github', ?, ?, ?, ?, ?)
-     ON CONFLICT(provider, external_id) WHERE external_id <> '' DO UPDATE SET team_id = excluded.team_id,
-       account_id = excluded.account_id, name = excluded.name, selection = excluded.selection,
-       manage_url = excluded.manage_url`,
-  )
-    .bind(
-      randomToken(8),
-      st.team_id,
-      st.account_id,
-      install,
-      found.name,
-      found.selection,
-      found.manage_url,
-      now(),
-    )
-    .run();
+  const seen = githubReady(c.env)
+    ? await githubInstallations(c.env, c.req.query("code") || "")
+    : null;
+  if (!seen) return page("problem=github");
+  let picked = seen.filter((i) => i.id === install);
+  if (install && !picked.length) return page("problem=github");
+  if (!install) {
+    // Back from the sign-in: the installations nobody has connected yet. None means installing.
+    const ids = seen.map((i) => i.id);
+    const { results } = ids.length
+      ? await c.env.DB.prepare(
+          `SELECT external_id FROM code_connection WHERE provider = 'github'
+              AND external_id IN (${ids.map(() => "?").join(",")})`,
+        )
+          .bind(...ids)
+          .all<{ external_id: string }>()
+      : { results: [] };
+    const taken = new Set(results.map((r) => r.external_id));
+    picked = seen.filter((i) => !taken.has(i.id));
+    if (!picked.length)
+      return c.redirect(
+        githubInstallUrl(c.env, await codeState(c, st.team_id, "github", st.account_id)),
+        302,
+      );
+  }
+  await c.env.DB.batch(
+    picked.map((found) =>
+      c.env.DB.prepare(
+        `INSERT INTO code_connection (id, team_id, account_id, provider, external_id, name, selection, manage_url, created)
+         VALUES (?, ?, ?, 'github', ?, ?, ?, ?, ?)
+         ON CONFLICT(provider, external_id) WHERE external_id <> '' DO UPDATE SET team_id = excluded.team_id,
+           account_id = excluded.account_id, name = excluded.name, selection = excluded.selection,
+           manage_url = excluded.manage_url`,
+      ).bind(
+        randomToken(8),
+        st.team_id,
+        st.account_id,
+        found.id,
+        found.name,
+        found.selection,
+        found.manage_url,
+        now(),
+      ),
+    ),
+  );
   return page("connected=github");
 });
 

@@ -128,15 +128,31 @@ export const githubInstallUrl = (env: CodeEnv, state: string) =>
   `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new?state=${encodeURIComponent(state)}`;
 
 /**
- * The installation GitHub sent the person back with, if this person can see it: the code from
- * the redirect becomes their token, and their own list of installations must include it.
+ * GitHub's sign-in for the Passalong app. It comes back to the app's callback URL with a code; a
+ * person who has signed in before is sent straight back.
  */
-export async function githubInstallation(
+export const githubSignInUrl = (env: CodeEnv, state: string) =>
+  `https://github.com/login/oauth/authorize?${new URLSearchParams({
+    client_id: env.GITHUB_CLIENT_ID ?? "",
+    state,
+  })}`;
+
+export interface GithubInstallation {
+  id: string;
+  name: string;
+  selection: string;
+  manage_url: string;
+}
+
+/**
+ * The Passalong app's installations the person coming back can see: the code from the redirect
+ * becomes their token, and GitHub lists only what they have access to. Null when GitHub refuses.
+ */
+export async function githubInstallations(
   env: CodeEnv,
   code: string,
-  installationId: string,
   doFetch: Fetch = fetch,
-): Promise<{ name: string; selection: string; manage_url: string } | null> {
+): Promise<GithubInstallation[] | null> {
   const token = await json<{ access_token?: string }>(
     await doFetch("https://github.com/login/oauth/access_token", {
       method: "POST",
@@ -165,13 +181,13 @@ export async function githubInstallation(
       },
     }),
   );
-  const found = list?.installations?.find((i) => String(i.id) === installationId);
-  if (!found) return null;
-  return {
-    name: found.account?.login ?? "",
-    selection: found.repository_selection ?? "",
-    manage_url: found.html_url ?? "",
-  };
+  if (!list?.installations) return null;
+  return list.installations.map((i) => ({
+    id: String(i.id),
+    name: i.account?.login ?? "",
+    selection: i.repository_selection ?? "",
+    manage_url: i.html_url ?? "",
+  }));
 }
 
 // ---- GitLab ------------------------------------------------------------------------------------
