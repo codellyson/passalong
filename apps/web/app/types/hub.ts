@@ -395,3 +395,23 @@ export interface Needs {
   }[];
   unread: number;
 }
+
+/** A linked pull or merge request as its hover card shows it (`GET /v1/code/change`). */
+export interface CodeChangeCard {
+  change: {
+    url: string;
+    provider: "github" | "gitlab";
+    repo: string;
+    number: number;
+    title: string;
+    state: "open" | "merged" | "closed";
+    draft: boolean;
+    who: string;
+    opened: string;
+    updated: string;
+    checks: "" | "running" | "passing" | "failing";
+    size?: { additions: number; deletions: number; files: number };
+  };
+  /** Work it is linked to that this reader may open. */
+  work: { id: string; title: string; status: string; closes: boolean }[];
+}

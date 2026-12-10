@@ -14,6 +14,7 @@ import {
   gitlabComment,
   gitlabEditHook,
   gitlabPipelineLog,
+  gitlabStats,
   gitlabToken,
   sameToken,
   seal,
@@ -256,4 +257,34 @@ test("an existing GitLab webhook is given today's events at the address it alrea
   ]);
   const gone = async () => new Response("", { status: 404 });
   assert.equal(await gitlabEditHook("https://gitlab.com", "glpat", "12", "4", "s3", gone), false);
+});
+
+test("a merge request's size is counted from its diffs", async () => {
+  let asked = "";
+  const gl = async (url) => {
+    asked = url;
+    return new Response(
+      JSON.stringify([
+        { diff: "@@ -1,2 +1,3 @@\n-old\n+new\n+more\n same\n" },
+        { diff: "@@ -0,0 +1 @@\n+--- a line that starts with dashes\n" },
+      ]),
+      { headers: { "x-total": "2" } },
+    );
+  };
+  assert.deepEqual(await gitlabStats("https://gitlab.com", "glpat", "acme/shop", 3, gl), {
+    additions: 3,
+    deletions: 1,
+    files: 2,
+  });
+  assert.ok(asked.endsWith("/api/v4/projects/acme%2Fshop/merge_requests/3/diffs?per_page=100"));
+  assert.equal(
+    await gitlabStats(
+      "https://gitlab.com",
+      "glpat",
+      "a/b",
+      1,
+      async () => new Response("", { status: 404 }),
+    ),
+    null,
+  );
 });

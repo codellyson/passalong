@@ -30,7 +30,13 @@ export interface Change {
   /** What just happened to it, where that moves work (CODE-NEXT.md item 2): opened (or reopened),
       marked ready for review, or turned back into a draft. '' for anything else. */
   action?: "opened" | "ready" | "draft" | "";
+  /** Still a draft, for its hover card. */
+  draft?: boolean;
+  /** Its size, when the event says (GitHub's does; GitLab's is read from its diffs). */
+  stats?: { additions: number; deletions: number; files: number };
 }
+
+const count = (v: unknown) => (typeof v === "number" && v >= 0 ? v : -1);
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json =>
@@ -88,6 +94,16 @@ export function readChange(
             converted_to_draft: "draft",
           } as const
         )[str(body.action) as "opened"] ?? "",
+      draft: pr.draft === true,
+      ...(count(pr.additions) >= 0
+        ? {
+            stats: {
+              additions: count(pr.additions),
+              deletions: count(pr.deletions),
+              files: count(pr.changed_files),
+            },
+          }
+        : {}),
     };
   }
   if (headers.get("x-gitlab-event") === "Merge Request Hook") {
@@ -121,6 +137,7 @@ export function readChange(
             : draft.previous === false && draft.current === true
               ? "draft"
               : "",
+      draft: mr.draft === true || mr.work_in_progress === true,
     };
   }
   return null;

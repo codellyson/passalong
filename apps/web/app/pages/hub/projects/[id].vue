@@ -878,7 +878,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
               <li v-for="s in shipped" :key="`${s.url}|${s.work_id}`" class="flex items-start gap-3 border-b border-line py-3">
                 <AppMark :name="s.provider === 'gitlab' ? 'gitlab' : 'github'" :size="16" class="mt-0.5 shrink-0" />
                 <div class="min-w-0 grow">
-                  <p class="m-0 font-ui text-sm"><a :href="s.url" target="_blank" rel="noopener" class="font-medium text-fg no-underline hover:underline">{{ s.title || `#${s.number}` }}</a></p>
+                  <p class="m-0 font-ui text-sm"><HubUrlCard :href="s.url" class="font-medium text-fg no-underline hover:underline">{{ s.title || `#${s.number}` }}</HubUrlCard></p>
                   <p class="m-0 mt-1 font-ui text-xs text-muted">
                     {{ s.repo }}<template v-if="s.who"> · {{ s.who }}</template> · closed
                     <NuxtLink :to="`/hub/w/${s.work_id}`" class="text-muted"><AppLinked :text="s.work_title || 'Untitled'" inert /></NuxtLink>

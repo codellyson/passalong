@@ -166,6 +166,7 @@ import {
   gitlabProjects,
   gitlabReady,
   gitlabRemoveHook,
+  gitlabStats,
   gitlabToken,
   gitlabUser,
   gitlabUserNamed,
@@ -5941,6 +5942,42 @@ async function received(
         )
           .bind(where.conn.id, change.url)
           .run();
+      if (moved.length && !change.commit) {
+        // What its hover card says beyond title and state: a draft, and its size.
+        const stats = change.stats;
+        await c.env.DB.prepare(
+          `UPDATE code_link SET draft = ?, additions = COALESCE(?, additions),
+             deletions = COALESCE(?, deletions), files = COALESCE(?, files) WHERE url = ?`,
+        )
+          .bind(
+            change.draft ? 1 : 0,
+            stats?.additions ?? null,
+            stats?.deletions ?? null,
+            stats?.files ?? null,
+            change.url,
+          )
+          .run();
+        const conn = where.conn;
+        if (!stats && conn?.provider === "gitlab" && change.state !== "closed") {
+          const sized = (async () => {
+            const got = await gitlabStats(
+              conn.host,
+              await gitlabAccess(c.env, conn),
+              change.repo,
+              change.number,
+            ).catch(() => null);
+            if (got)
+              await c.env.DB.prepare(
+                "UPDATE code_link SET additions = ?, deletions = ?, files = ? WHERE url = ?",
+              )
+                .bind(got.additions, got.deletions, got.files, change.url)
+                .run();
+          })();
+          const after = later(c);
+          if (after) after(sized);
+          else await sized;
+        }
+      }
       for (const m of moved.filter((m) => m.finished))
         await logShipped(
           c.env,
@@ -6278,6 +6315,68 @@ async function codeComments(env: Env, id: string, base: string): Promise<void> {
 }
 
 /** What is connected, for each team the caller is in, and which kinds can be connected here. */
+/**
+ * A linked pull or merge request as its hover card shows it: what GitHub or GitLab last said about
+ * it, and the work it closes that this reader may open. Nothing is fetched from them on hover.
+ */
+app.get("/v1/code/change", async (c) => {
+  const url = (c.req.query("url") || "").slice(0, 400);
+  const { results } = await c.env.DB.prepare(
+    `SELECT l.work_id, l.provider, l.repo, l.number, l.title, l.state, l.closes, l.who, l.at,
+            l.updated, l.checks, l.draft, l.additions, l.deletions, l.files, g.title AS work_title,
+            g.status AS work_status
+       FROM code_link l JOIN work g ON g.id = l.work_id WHERE l.url = ? LIMIT 10`,
+  )
+    .bind(url)
+    .all<{
+      work_id: string;
+      provider: string;
+      repo: string;
+      number: number;
+      title: string;
+      state: string;
+      closes: number;
+      who: string;
+      at: string;
+      updated: string;
+      checks: string;
+      draft: number;
+      additions: number;
+      deletions: number;
+      files: number;
+      work_title: string;
+      work_status: string;
+    }>();
+  const seen = [];
+  for (const r of results) if (await readableWork(c, r.work_id)) seen.push(r);
+  const k = seen[0];
+  if (!k) return err(c, 404, "That change isn't linked to work you can see.");
+  return c.json({
+    change: {
+      url,
+      provider: k.provider,
+      repo: k.repo,
+      number: k.number,
+      title: k.title,
+      state: k.state,
+      draft: Boolean(k.draft),
+      who: k.who,
+      opened: k.at,
+      updated: k.updated,
+      checks: checksSay(k.checks),
+      ...(k.additions >= 0
+        ? { size: { additions: k.additions, deletions: k.deletions, files: k.files } }
+        : {}),
+    },
+    work: seen.map((r) => ({
+      id: r.work_id,
+      title: r.work_title,
+      status: r.work_status,
+      closes: Boolean(r.closes),
+    })),
+  });
+});
+
 app.get("/v1/code", async (c) => {
   const teams = await myTeams(c);
   const ids = teams.map((t) => t.id);
