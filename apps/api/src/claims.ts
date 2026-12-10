@@ -2953,7 +2953,13 @@ export async function reviewChange(
     .all<{ id: string; status: string }>();
   const out: { id: string; back: boolean }[] = [];
   for (const g of results) {
-    await event(db, g.id, "noted", { account, body: r.text, at, via: r.provider });
+    // Two connections watching one project deliver the same review twice, back to back.
+    const last = await db
+      .prepare("SELECT body FROM task_event WHERE work_id = ? ORDER BY at DESC, rowid DESC LIMIT 1")
+      .bind(g.id)
+      .first<{ body: string }>();
+    if (last?.body !== r.text)
+      await event(db, g.id, "noted", { account, body: r.text, at, via: r.provider });
     let back = false;
     if (r.changes && g.status !== "done")
       back =

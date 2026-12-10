@@ -2759,11 +2759,24 @@ test("changes asked for on a linked change send the work back to In progress, wi
   );
   assert.deepEqual(back, [{ id: "t4", back: true }]);
   assert.equal(state(), "claimed");
+  // The same review delivered again (two connections on one project) is not written twice.
+  await reviewChange(
+    db,
+    "me",
+    {
+      url: pr.url,
+      changes: true,
+      text: "ann asked for changes\n- a.ts:3: rename this",
+      provider: "github",
+    },
+    T0,
+  );
   const lines = db.raw
     .prepare("SELECT body FROM task_event WHERE work_id = 't4' AND kind = 'noted' ORDER BY rowid")
     .all()
     .map((r) => r.body);
   assert.ok(lines.at(-1).includes("a.ts:3: rename this"));
+  assert.equal(lines.filter((l) => l.includes("rename this")).length, 1);
   const via = db.raw
     .prepare("SELECT DISTINCT via FROM task_event WHERE work_id = 't4' AND kind = 'noted'")
     .all()
