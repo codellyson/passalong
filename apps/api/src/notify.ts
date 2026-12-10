@@ -72,6 +72,12 @@ export const KINDS = [
   // A piece of work made from yours reached Done, so yours can move (docs/LOOP.md step 3). Actorless,
   // because the one who finished it is most often your own agent. The note names the child.
   "child_done",
+  // Pull and merge requests (code.ts), actorless because a webhook did it: the last change that
+  // closes your work merged, so it is Done; the one it was waiting on was closed unmerged, so it is
+  // back In progress; or it has waited In review three days. The note is the change's link.
+  "code_merged",
+  "review_closed",
+  "review_waiting",
   // The conversation. `asked` is the one kind that reaches its own actor: your own agent asking you
   // is the commonest case there is, and the self-drop in notify() would have made it silent.
   "asked",
@@ -207,6 +213,9 @@ export const PUSHED = new Set<Kind>([
   "reader_unsure",
   // What you were waiting on is finished.
   "child_done",
+  "code_merged",
+  "review_closed",
+  "review_waiting",
   // An agent waiting on your answer needs you the way a blocked one does.
   "asked",
   // Something came in by email for you to look at, or a new sender is waiting to be let in.
@@ -984,6 +993,12 @@ export function line(r: LineFacts): string {
     case "child_done":
       // The note says how it ended — done, or closed without being done — so this does not.
       return `Work made from ${title} is done${note}`;
+    case "code_merged":
+      return `${title} is done: its change merged${note}`;
+    case "review_closed":
+      return `${title} is back In progress: its change was closed without merging${note}`;
+    case "review_waiting":
+      return `${title} has been In review for 3 days: its change is still open${note}`;
     case "requeued":
       return `${title} went quiet, so it is back in the queue for anyone to take${note}`;
     case "stuck":
@@ -1066,6 +1081,8 @@ const NEXT: Partial<Record<string, string>> = {
   stalled: "Stop this agent and give it to someone else, or wait.",
   stuck: "Stop this agent and give it to someone else.",
   task_finished: "Reopen it if it isn't right.",
+  code_merged: "Reopen it if it isn't right.",
+  review_waiting: "Ask for a review, or merge it.",
   replied: "Your agent reads it next time it checks in.",
   blocked: "Reply and it carries on.",
   asked: "Reply and it carries on.",

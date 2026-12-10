@@ -290,7 +290,7 @@ export async function parseEmail(
 
 /** What a webhook carried, reduced to what work needs. Null when it is not news. */
 export interface Hooked {
-  source: "sentry" | "posthog" | "github" | "webhook";
+  source: "sentry" | "posthog" | "github" | "gitlab" | "webhook";
   title: string;
   /** The repo it is about, `owner/repo`, when the sender says so. */
   repo?: string;
@@ -441,6 +441,37 @@ export function fromGithub(event: string, raw: unknown): Hooked | null {
 }
 
 /**
+ * A GitLab project or group webhook with "Pipeline events": the same rule as GitHub's runs. Only a
+ * pipeline that failed on the default branch is news, one piece of work per project and branch.
+ */
+export function fromGitlab(event: string, raw: unknown): Hooked | null {
+  if (event !== "Pipeline Hook") return null;
+  const body = obj(raw);
+  const run = obj(body.object_attributes);
+  const project = obj(body.project);
+  const name = str(project.path_with_namespace);
+  const branch = str(run.ref);
+  if (str(run.status) !== "failed" || run.tag === true) return null;
+  if (!name || !branch || branch !== str(project.default_branch)) return null;
+  const commit = obj(body.commit);
+  return {
+    source: "gitlab",
+    title: cleanSubject(`Pipeline failed on ${branch} in ${name}`),
+    id: `pipeline:${name}|${branch}`,
+    repo: name,
+    text: lines([
+      ["Pipeline", run.id],
+      ["Commit", [str(run.sha).slice(0, 7), str(commit.title)].filter(Boolean).join(" ")],
+      ["Triggered by", run.source],
+      [
+        "Link",
+        run.url || (str(project.web_url) && `${str(project.web_url)}/-/pipelines/${str(run.id)}`),
+      ],
+    ]),
+  };
+}
+
+/**
  * Anything else that can POST JSON: `{ "title": "...", "text": "...", "url": "...", "id": "..." }`.
  * `title` is the one field it needs; `id` is what makes a repeat merge.
  */
@@ -459,7 +490,7 @@ export function fromWebhook(raw: unknown): Hooked | null {
   };
 }
 
-/** A webhook's sender, read from what it sent: Sentry and GitHub by their headers, PostHog by its body. */
+/** A webhook's sender, read from what it sent: Sentry, GitHub and GitLab by their headers, PostHog by its body. */
 export function readHook(
   headers: { get(name: string): string | null },
   body: unknown,
@@ -468,6 +499,8 @@ export function readHook(
   if (resource) return fromSentry(resource, body);
   const github = headers.get("x-github-event");
   if (github) return fromGithub(github, body);
+  const gitlab = headers.get("x-gitlab-event");
+  if (gitlab) return fromGitlab(gitlab, body);
   if (obj(obj(body).event).event !== undefined || obj(obj(body).event).properties !== undefined)
     return fromPosthog(body);
   return fromWebhook(body);
@@ -483,5 +516,6 @@ export const SOURCE_NAMES: Record<Hooked["source"], string> = {
   sentry: "Sentry",
   posthog: "PostHog",
   github: "GitHub Actions",
+  gitlab: "GitLab",
   webhook: "a webhook",
 };

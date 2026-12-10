@@ -66,7 +66,7 @@ export interface ProjectWork {
   title: string;
   summary: string;
   tags: string[];
-  stage: "draft" | "todo" | "working" | "done";
+  stage: "draft" | "todo" | "working" | "review" | "done";
   health: "" | "asking" | "quiet" | "working";
   with: string;
   since: string;

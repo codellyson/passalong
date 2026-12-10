@@ -374,7 +374,7 @@ change. Its README says how.
   sideways, but only for whoever turned it on, and a phone's column tabs scroll with it. Ticking cards brings
   up a bulk bar (Give to…, Move to… — Ready, Draft, In progress as "I'll do this" for you, Done as finishing — Archive…, each asked in place; while anything is ticked a card click ticks it instead of opening it) that sends the single acts'
   routes four at a time and reloads once (`onBulk` in useHub.ts).
-- **Finishing is final, and needs proof; there is no review stage (2026-10-15).**
+- **Finishing is final, and needs proof; there is no review by a person (2026-10-15).**
   In production 64% of hand-ins were archived with nobody answering them and none was ever sent
   back, so the stage cost more than it caught. `hand_in` ends the work: `claims.handIn()` then
   `complete()` keeps what was shown as a standing proof (the work page leads with it as
@@ -387,7 +387,23 @@ change. Its README says how.
   (`POST /v1/work/:id/reopen`, for anyone in the team): back to Ready with the reason at the
   top, a `reopened` thread line, and whoever finished it is told. Wanting another person's eyes is
   a request, not a stage: **Ask someone to check** on the work page makes more work for them, with
-  this as its `parent`. There is no approving, sending back or In review column.
+  this as its `parent`. There is no approving or sending back by a person.
+- **In review waits on code, never on a person (2026-12-09).** The one exception to finishing being
+  immediate: a hand-in whose work has an open pull or merge request that will close it
+  (`code_link`, `claims.inReview()`) keeps its claim in `review` and sits in the board's In review
+  column. GitHub and GitLab report changes to the inbound webhook (`code.ts readChange()`), linked
+  Linear's way: a branch `pl-<id>-…` (the work page's Copy branch name) or `Fixes/Closes/Resolves
+  <id>` closes, `Part of/Refs <id>` only links. `claims.linkChange()` finishes the work when every
+  closing change has merged (any target branch, as Linear does), sends a hand-in back to In
+  progress when its change is closed unmerged, and the hourly sweep tells the sender once after
+  three days in review (`reviewsWaiting()`). Only work the webhook's account may move is touched.
+- **GitHub and GitLab connect with a button (2026-12-09, connect.ts).** Settings → Integrations →
+  Code. GitHub is a GitHub App (install page, then `/v1/code/github/back` checks with the person's
+  own token that they can see the installation; events arrive signed at `/v1/code/github/hook`).
+  GitLab is gitlab.com sign-in or a self-managed address plus token; Passalong adds a webhook per
+  picked project with a per-connection secret. Both feed `received()`, the same handling as a pasted
+  `/v1/in/<key>` URL, for the team's board (or the person's own, in no team). A connection belongs to
+  a team; only its owners connect or disconnect it. Secrets and app registration: docs/DEPLOY.md.
 - **The reader is provider-agnostic, and only fills fields (reader.ts, docs/LOOP.md §1a).** It names
   what comes in — a title, a summary, an optional tag, the team group it is for, and its reason —
   and writes no sections. It calls the model through the AI SDK (`ai`) and each provider's own

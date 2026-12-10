@@ -105,7 +105,13 @@ const holder = (k: ContextClaim) =>
 const STATE: Record<ContextClaim["state"], { label: string; tone: string }> = {
   claimed: { label: "working", tone: "bg-surface text-fg" },
   stalled: { label: "gone quiet", tone: "bg-warn-soft text-warn" },
+  review: { label: "in review", tone: "bg-accent-soft text-fg" },
 };
+const CODE_STATE = {
+  open: { label: "open", tone: "bg-accent-soft text-fg" },
+  merged: { label: "merged", tone: "bg-ok-soft text-ok" },
+  closed: { label: "closed", tone: "bg-surface text-muted" },
+} as const;
 
 const addressed = computed(() => {
   const x = g.value;
@@ -131,6 +137,8 @@ const standing = computed(() => {
   if (g.value.status === "done")
     return g.value.outcome === "archived" || !g.value.outcome ? "Archived." : "Finished.";
   if (g.value.status === "draft") return "A draft. Nobody can take it until it is ready.";
+  if (c.claims.some((k) => k.state === "review"))
+    return "In review. It goes to Done when its pull request merges.";
   if (c.claims.length) return "Being worked on.";
   if (c.blocked_by.some((b) => b.status !== "done")) return "Waiting on the work it is blocked by.";
   return c.target
@@ -611,6 +619,9 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
               <button role="menuitem" class="menu-item" type="button" @click="copyFromMenu(`passalong take ${g.id}`, $event)">
                 <AppIcon name="copy" /><span data-label>Copy the command for an agent</span>
               </button>
+              <button v-if="ctx?.branch" role="menuitem" class="menu-item" type="button" @click="copyFromMenu(ctx.branch, $event)">
+                <span class="flex flex-col"><span class="flex items-center gap-2"><AppIcon name="copy" /><span data-label>Copy branch name</span></span><span class="text-xs text-muted">A pull request from this branch finishes it when it merges.</span></span>
+              </button>
               <template v-if="mayArchive">
                 <div class="menu-rule" role="separator" />
                 <button v-if="!confirmingDelete" role="menuitem" class="menu-item destructive" type="button" @click="askDelete">Delete…</button>
@@ -799,6 +810,23 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
           </section>
 
 
+
+          <!-- Pull and merge requests that named it, from the GitHub or GitLab webhook (code.ts). -->
+          <section v-if="ctx.code?.length" :class="card" class="flex flex-col gap-3 font-ui text-sm" aria-labelledby="code-h">
+            <h2 id="code-h" :class="label">Code</h2>
+            <a
+              v-for="k in ctx.code"
+              :key="k.url"
+              :href="k.url"
+              target="_blank"
+              rel="noopener"
+              class="flex items-center gap-2 rounded-2 bg-field px-3 py-2 text-fg no-underline hover:shadow-edge"
+            >
+              <span class="min-w-0 flex-1 truncate">{{ k.title || `${k.repo} #${k.number}` }}</span>
+              <span v-if="!k.closes" class="shrink-0 text-xs text-muted">refers to it</span>
+              <span class="shrink-0 rounded-pill px-2 py-0.5 text-xs font-semibold" :class="CODE_STATE[k.state].tone">{{ CODE_STATE[k.state].label }}</span>
+            </a>
+          </section>
 
           <!-- The work it is tied to. Each opens here, so the chain is walked without leaving. -->
           <section

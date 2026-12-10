@@ -14,6 +14,7 @@ export const STAGES = [
   { id: "draft", label: "Draft", hint: "Nothing waiting to be read first." },
   { id: "todo", label: "Ready", hint: "Nothing ready and waiting." },
   { id: "working", label: "In progress", hint: "Nobody is working on anything." },
+  { id: "review", label: "In review", hint: "No pull request waiting to merge." },
   { id: "done", label: "Done", hint: "Nothing finished yet." },
 ] as const;
 export type Stage = (typeof STAGES)[number]["id"];

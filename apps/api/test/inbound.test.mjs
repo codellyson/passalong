@@ -11,6 +11,7 @@ import {
   emailBody,
   fingerprint,
   fromGithub,
+  fromGitlab,
   fromPosthog,
   hookPrint,
   machineMade,
@@ -463,4 +464,36 @@ test("writing is titled by its first line when nothing reads it", () => {
     "a paragraph on one line is titled by its first sentence",
   );
   assert.equal(titleFromWriting("   "), "");
+});
+
+test("GitLab: a failed pipeline on the default branch is work, nothing else is", () => {
+  const hook = (run = {}) => ({
+    object_attributes: {
+      id: 9,
+      status: "failed",
+      ref: "main",
+      sha: "abc1234def",
+      source: "push",
+      url: "https://gitlab.com/g/p/-/pipelines/9",
+      ...run,
+    },
+    project: {
+      path_with_namespace: "g/p",
+      default_branch: "main",
+      web_url: "https://gitlab.com/g/p",
+    },
+    commit: { title: "Break it" },
+  });
+  const h = fromGitlab("Pipeline Hook", hook());
+  assert.equal(h.title, "Pipeline failed on main in g/p");
+  assert.equal(h.id, "pipeline:g/p|main");
+  assert.equal(h.repo, "g/p");
+  assert.match(h.text, /abc1234 Break it/);
+  assert.equal(fromGitlab("Pipeline Hook", hook({ status: "success" })), null);
+  assert.equal(fromGitlab("Pipeline Hook", hook({ ref: "feature" })), null);
+  assert.equal(fromGitlab("Merge Request Hook", hook()), null);
+  assert.equal(
+    readHook({ get: (k) => (k === "x-gitlab-event" ? "Pipeline Hook" : null) }, hook()).source,
+    "gitlab",
+  );
 });

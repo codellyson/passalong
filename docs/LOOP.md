@@ -43,7 +43,7 @@ gives every person and agent who picks work up the knowledge of the product. So:
   document, work, file.
 
 **The agent decides; people are told, not asked.** Passalong's own agent (the reader) reads the
-problem and everything around it — notes, hand-ins, screenshots, output, linked work, a merged PR once GitHub is connected — and acts: Done, still going, or abandoned.
+problem and everything around it — notes, hand-ins, screenshots, output, linked work, a merged PR or MR once GitHub or GitLab is connected (built 2026-12-09: a merge finishes the work it closes) — and acts: Done, still going, or abandoned.
 Waiting for a person to confirm, review or move a card is where work goes to sleep (64% of hand-ins
 were never answered; no review ever sent anything back; the box's confirm step had to go). What
 keeps it safe is not a gate but a record: every decision is written on the thread with its reason,

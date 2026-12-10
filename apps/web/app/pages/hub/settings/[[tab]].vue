@@ -151,7 +151,7 @@ const summary = computed(() => {
     case "connections":
       return `${plural(connectors.value.length, "connected app")} and ${plural(data.value.tokens.length, "API token")} can act as you.`;
     case "integrations":
-      return "Where work arrives from outside: email, Sentry, PostHog and your own code.";
+      return "Where work arrives from outside: email, Sentry, PostHog, GitHub, GitLab and your own code.";
     default:
       return [m.name || m.display, m.handle ? `@${m.handle}` : "", m.email]
         .filter(Boolean)
@@ -298,7 +298,10 @@ const sep = (i: number) =>
         <HubTokens />
       </div>
 
-      <HubIntegrations v-else />
+      <div v-else class="flex flex-col gap-10">
+        <HubCodeConnect />
+        <HubIntegrations />
+      </div>
     </div>
   </HubShell>
 </template>

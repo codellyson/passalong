@@ -569,9 +569,21 @@ function build(queryClient: QueryClient) {
         old ? ctxNoted(old, note, stamp()) : old,
       ),
     );
-  /** Handing in your own hold finishes it (claims.complete): Done, with what you said. */
+  /**
+   * Handing in your own hold finishes it (claims.complete): Done, with what you said. With a pull
+   * request that closes it still open, it waits In review until that merges.
+   */
   const onPersonTaskHandIn = (id: string, body: unknown) =>
     personTaskChange(id, "person-hand_in", body, () => {
+      const waits = queryClient
+        .getQueryData<WorkContext>(hubKeys.context(id))
+        ?.code?.some((k) => k.closes && k.state === "open");
+      if (waits)
+        return patchOne(
+          id,
+          (g) => ({ ...g, stage: "review" }),
+          (c) => ({ ...c, claims: c.claims.map((k) => ({ ...k, state: "review" as const })) }),
+        );
       const me = viewer();
       const said = (body as { note?: unknown })?.note;
       const note = typeof said === "string" ? said : "";

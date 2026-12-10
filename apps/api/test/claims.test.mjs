@@ -32,6 +32,7 @@ import {
   handIn,
   LEASE_MS,
   leaf,
+  linkChange,
   list,
   markMailed,
   mayWrite,
@@ -43,6 +44,7 @@ import {
   proofText,
   REQUEUE_AFTER_MS,
   REQUEUED,
+  REVIEW_NUDGE_MS,
   release,
   renew,
   reopen,
@@ -50,6 +52,7 @@ import {
   repoKey,
   reposOf,
   requeueStalled,
+  reviewsWaiting,
   staleDrafts,
   stalled,
   stateOf,
@@ -60,6 +63,7 @@ import {
   UNTAKEN_MS,
   untaken,
   untakenToMail,
+  inReview as waitsOnChange,
   wakeParent,
   working,
 } from "../src/claims.ts";
@@ -2474,4 +2478,99 @@ test("marking work done waits while somebody is on it", async () => {
   assert.equal(r.status, 409);
   assert.match(r.error, /stop their agent first/);
   assert.equal(db.raw.prepare("SELECT status FROM work WHERE id = 'busy'").get().status, "ready");
+});
+
+test("a hand-in waits In review on its open pull request; the merge finishes it, a close sends it back", async () => {
+  const db = d1();
+  const work = seed(db);
+  work("t1");
+  work("t2");
+  work("theirs", { account: "other" });
+  const pr = (state, refs, url = "https://github.com/o/r/pull/1") => ({
+    provider: "github",
+    url,
+    repo: "o/r",
+    number: 1,
+    title: "Fix",
+    branch: "pl-t1",
+    state,
+    refs,
+  });
+  const stateOfClaim = (id) =>
+    db.raw.prepare("SELECT state FROM claim WHERE work_id = ?").get(id)?.state;
+  const status = (id) => db.raw.prepare("SELECT status FROM work WHERE id = ?").get(id).status;
+
+  // Another account's work is never touched, whatever the change names.
+  assert.deepEqual(
+    await linkChange(db, "me", pr("open", [{ id: "theirs", closes: true }]), T0),
+    [],
+  );
+
+  await next(db, A, { at: T0 });
+  const opened = await linkChange(db, "me", pr("open", [{ id: "t1", closes: true }]), T0);
+  assert.equal(opened[0].linked, true);
+  assert.equal(await waitsOnChange(db, "t1"), true);
+  await handIn(db, "t1", A, { at: T0, note: "done", evidence: PROOF });
+  assert.equal(stateOfClaim("t1"), "review", "the route leaves it here while the change is open");
+
+  // Waiting three days is told once, in the run whose window crosses it.
+  const nudgeAt = later(REVIEW_NUDGE_MS + 30 * 60 * 1000);
+  assert.deepEqual(
+    (await reviewsWaiting(db, nudgeAt, 60 * 60 * 1000)).map((r) => r.id),
+    ["t1"],
+  );
+  assert.deepEqual(
+    await reviewsWaiting(db, later(REVIEW_NUDGE_MS + 2 * 60 * 60 * 1000), 60 * 60 * 1000),
+    [],
+  );
+
+  const merged = await linkChange(
+    db,
+    "me",
+    pr("merged", [{ id: "t1", closes: true }]),
+    later(1000),
+  );
+  assert.equal(merged[0].finished, true);
+  assert.equal(status("t1"), "done");
+  // The sender sends it again: nothing new happens.
+  const again = await linkChange(db, "me", pr("merged", [{ id: "t1", closes: true }]), later(1500));
+  assert.equal(again[0].finished, false);
+  assert.equal(stateOfClaim("t1"), undefined);
+
+  // Closed without merging: the hand-in goes back to In progress for whoever had it.
+  await next(db, A, { at: later(2000) });
+  const url2 = "https://github.com/o/r/pull/2";
+  await linkChange(db, "me", pr("open", [{ id: "t2", closes: true }], url2), later(2000));
+  await handIn(db, "t2", A, { at: later(2000), note: "done", evidence: PROOF });
+  const closed = await linkChange(
+    db,
+    "me",
+    pr("closed", [{ id: "t2", closes: true }], url2),
+    later(3000),
+  );
+  assert.equal(closed[0].back, true);
+  assert.equal(stateOfClaim("t2"), "claimed");
+  assert.equal(status("t2"), "ready");
+  assert.equal(await waitsOnChange(db, "t2"), false);
+});
+
+test("a merge finishes work nobody holds; a change that only refers to it does not", async () => {
+  const db = d1();
+  const work = seed(db);
+  work("t1");
+  work("t2");
+  const pr = (id, closes) => ({
+    provider: "gitlab",
+    url: `https://gitlab.com/g/p/-/merge_requests/${id}`,
+    repo: "g/p",
+    number: 1,
+    title: "",
+    branch: "",
+    state: "merged",
+    refs: [{ id, closes }],
+  });
+  assert.equal((await linkChange(db, "me", pr("t1", true), T0))[0].finished, true);
+  assert.equal(db.raw.prepare("SELECT status FROM work WHERE id = 't1'").get().status, "done");
+  assert.equal((await linkChange(db, "me", pr("t2", false), T0))[0].finished, false);
+  assert.equal(db.raw.prepare("SELECT status FROM work WHERE id = 't2'").get().status, "ready");
 });
