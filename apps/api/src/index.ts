@@ -6131,7 +6131,8 @@ const CODE_PAGE = "/hub/settings/integrations";
  * slug is the caller's own work, for someone in no team; `id` is then ''.
  */
 async function ownedTeam(c: Ctx, slug: string): Promise<{ id: string } | null> {
-  if (!slug) return (await myTeams(c)).length ? null : { id: "" };
+  // No team: the person's own space, which everyone has, in teams or not.
+  if (!slug) return { id: "" };
   return (await myTeams(c)).find((t) => t.slug === slug && t.role === "owner") ?? null;
 }
 
@@ -6432,10 +6433,13 @@ app.patch("/v1/code/:id", async (c) => {
  */
 app.post("/v1/code/github/start", async (c) => {
   if (!githubReady(c.env)) return err(c, 503, "GitHub isn't set up on this server yet.");
-  const body = (await c.req.json().catch(() => ({}))) as { team?: string };
+  const body = (await c.req.json().catch(() => ({}))) as { team?: string; install?: boolean };
   const team = await ownedTeam(c, String(body.team ?? ""));
   if (!team) return err(c, 403, "Only an owner of the team can connect GitHub.");
-  return c.json({ url: githubSignInUrl(c.env, await codeState(c, team.id, "github")) });
+  const state = await codeState(c, team.id, "github");
+  return c.json({
+    url: body.install ? githubInstallUrl(c.env, state) : githubSignInUrl(c.env, state),
+  });
 });
 
 /**
@@ -6476,6 +6480,31 @@ app.get("/v1/code/github/back", async (c) => {
       : { results: [] };
     const taken = new Set(results.map((r) => r.external_id));
     picked = seen.filter((i) => !taken.has(i.id));
+    if (!picked.length && seen.length) {
+      // Each GitHub account connects to one place. Say where its install is, instead of GitHub's
+      // install page, which for an account already installed only offers settings.
+      const { results: at } = await c.env.DB.prepare(
+        `SELECT k.name, k.team_id, k.account_id, COALESCE(t.name, '') AS team FROM code_connection k
+           LEFT JOIN team t ON t.id = k.team_id AND EXISTS (
+             SELECT 1 FROM membership m WHERE m.team_id = t.id AND m.account_id = ?)
+          WHERE k.provider = 'github' AND k.external_id IN (${ids.map(() => "?").join(",")})`,
+      )
+        .bind(st.account_id, ...ids)
+        .all<{ name: string; team_id: string; account_id: string; team: string }>();
+      const where = new URLSearchParams({ taken: "github" });
+      for (const k of at)
+        where.append(
+          "at",
+          `${k.name}|${
+            k.team_id
+              ? k.team || "another team"
+              : k.account_id === st.account_id
+                ? "your own space"
+                : "another person's own space"
+          }`,
+        );
+      return page(where.toString());
+    }
     if (!picked.length)
       return c.redirect(
         githubInstallUrl(c.env, await codeState(c, st.team_id, "github", st.account_id)),
