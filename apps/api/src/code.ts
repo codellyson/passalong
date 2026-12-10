@@ -233,6 +233,8 @@ export interface Checks {
   name: string;
   state: "running" | "passing" | "failing";
   link: string;
+  /** The run's id, rising with each run: an older run finishing late never replaces a newer one. */
+  run: number;
 }
 
 /**
@@ -260,6 +262,7 @@ export function readRunChecks(
       name: str(run.name) || "checks",
       state: !done ? "running" : c === "failure" || c === "timed_out" ? "failing" : "passing",
       link: str(run.html_url),
+      run: Number(run.id) || 0,
     };
   }
   if (headers.get("x-gitlab-event") === "Pipeline Hook") {
@@ -286,6 +289,7 @@ export function readRunChecks(
       urls: str(mr.url) ? [str(mr.url)] : [],
       ...(branch ? { repo: str(project.path_with_namespace), branch } : {}),
       name: "pipeline",
+      run: Number(run.id) || 0,
       state,
       link: str(run.url),
     };
@@ -299,7 +303,10 @@ export function checksSay(json: string): "" | "running" | "passing" | "failing" 
   try {
     map = JSON.parse(json || "{}");
   } catch {}
-  const all = Object.values(map);
+  // "#name" keys hold each check's latest run id, not a state.
+  const all = Object.entries(map)
+    .filter(([k]) => !k.startsWith("#"))
+    .map(([, v]) => v);
   if (!all.length) return "";
   return all.includes("failing") ? "failing" : all.includes("running") ? "running" : "passing";
 }
