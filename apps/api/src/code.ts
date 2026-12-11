@@ -6,7 +6,7 @@
  *   finishes the work when it merges.
  * - A closing word before the work's id or link in the title or description (Fixes, Closes,
  *   Resolves) does the same.
- * - A referring word (Part of, Refs, Related to) only links it.
+ * - A referring word (Part of, Refs, Related to) only links it, and so does the work's link on its own.
  *
  * Any merge counts, whatever branch it went into, as Linear's default does. A commit pushed straight
  * to the default branch counts as a merged change, read by its message alone (Linear's commit
@@ -50,6 +50,7 @@ const WORD_RE = new RegExp(
   `\\b(fix(?:es|ed)?|close[sd]?|resolve[sd]?|part of|refs?|related to)\\b[\\s:]*(?:https?://\\S*?/w/)?${ID}\\b`,
   "gi",
 );
+const LINK_RE = new RegExp(`https?://\\S*?/hub/w/${ID}\\b`, "gi");
 
 /** The work a change names, by its branch and its words; a closing mention wins over a referring one. */
 export function refsOf(branch: string, text: string): Change["refs"] {
@@ -60,6 +61,10 @@ export function refsOf(branch: string, text: string): Change["refs"] {
     const id = (m[2] ?? "").toLowerCase();
     const closes = /^(fix|close|resolve)/i.test(m[1] ?? "");
     found.set(id, found.get(id) || closes);
+  }
+  for (const m of text.matchAll(LINK_RE)) {
+    const id = (m[1] ?? "").toLowerCase();
+    found.set(id, found.get(id) ?? false);
   }
   return [...found].map(([id, closes]) => ({ id, closes }));
 }

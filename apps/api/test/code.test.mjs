@@ -28,6 +28,17 @@ test("a change names work by its branch, or a word before the id; closing words 
     { id: "ab3kq7mz", closes: true },
   ]);
   assert.deepEqual(refsOf("fix-typo", "Fixed the bug"), []);
+  assert.deepEqual(refsOf("x", "Sent by hand https://passalong.dev/hub/w/ab3kq7mz, then retried"), [
+    { id: "ab3kq7mz", closes: false },
+  ]);
+  assert.deepEqual(
+    refsOf(
+      "x",
+      "See https://passalong.dev/hub/w/ab3kq7mz\nFixes https://passalong.dev/hub/w/ab3kq7mz",
+    ),
+    [{ id: "ab3kq7mz", closes: true }],
+  );
+  assert.deepEqual(refsOf("x", "https://example.com/w/ab3kq7mz and branches"), []);
 });
 
 test("GitHub and GitLab: open, merged and closed, read the same way", () => {
