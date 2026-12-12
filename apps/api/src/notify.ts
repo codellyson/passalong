@@ -78,6 +78,9 @@ export const KINDS = [
   "code_merged",
   "review_closed",
   "review_waiting",
+  // A linked change merged or closed without settling the work: one that only mentions it, or one
+  // of several that close it. The note says which and links it.
+  "code_changed",
   // The conversation. `asked` is the one kind that reaches its own actor: your own agent asking you
   // is the commonest case there is, and the self-drop in notify() would have made it silent.
   "asked",
@@ -216,6 +219,7 @@ export const PUSHED = new Set<Kind>([
   "code_merged",
   "review_closed",
   "review_waiting",
+  "code_changed",
   // An agent waiting on your answer needs you the way a blocked one does.
   "asked",
   // Something came in by email for you to look at, or a new sender is waiting to be let in.
@@ -997,6 +1001,8 @@ export function line(r: LineFacts): string {
       return `${title} is done: its change merged${note}`;
     case "review_closed":
       return `${title} is back In progress: its change was closed without merging${note}`;
+    case "code_changed":
+      return `A change for ${title} ${r.note || "merged"}`;
     case "review_waiting":
       return `${title} has been In review for 3 days: its change is still open${note}`;
     case "requeued":

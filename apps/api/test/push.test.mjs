@@ -16,6 +16,7 @@ test("what needs you, and each step of the loop on work you sent, is pushed; the
     "at_limit",
     "blocked",
     "child_done",
+    "code_changed",
     "code_merged",
     "email_sender",
     "emailed",
