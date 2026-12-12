@@ -374,7 +374,7 @@ change. Its README says how.
   sideways, but only for whoever turned it on, and a phone's column tabs scroll with it. Ticking cards brings
   up a bulk bar (Give to…, Move to… — Ready, Draft, In progress as "I'll do this" for you, Done as finishing — Archive…, each asked in place; while anything is ticked a card click ticks it instead of opening it) that sends the single acts'
   routes four at a time and reloads once (`onBulk` in useHub.ts).
-- **Finishing is final, and needs proof; there is no review stage (2026-10-15).**
+- **Finishing is final, and needs proof; there is no review by a person (2026-10-15).**
   In production 64% of hand-ins were archived with nobody answering them and none was ever sent
   back, so the stage cost more than it caught. `hand_in` ends the work: `claims.handIn()` then
   `complete()` keeps what was shown as a standing proof (the work page leads with it as
@@ -382,12 +382,55 @@ change. Its README says how.
   hand-in carries its `writeup` (capped at 500 characters, `WRITEUP_CAP`) and its evidence or
   checks; it is never a separate piece of work. It is refused without
   proof a person can look at (`proofProblem()`): a screenshot, or a command and its line of
-  output; checks answer for themselves, each run or shown. LOOP.md step 2 replaces that gate with
+  output; checks answer for themselves, each run or shown. A pull or merge request (or commit) that
+  closes the work is proof on its own (2026-12-10): `handIn()` asks for nothing else when a closing
+  `code_link` is open or merged, and stores its URL as the evidence when none was typed. LOOP.md step 2 replaces that gate with
   the agent's judgement; it is unchanged until then. What could go wrong after is **Reopen**
   (`POST /v1/work/:id/reopen`, for anyone in the team): back to Ready with the reason at the
   top, a `reopened` thread line, and whoever finished it is told. Wanting another person's eyes is
   a request, not a stage: **Ask someone to check** on the work page makes more work for them, with
-  this as its `parent`. There is no approving, sending back or In review column.
+  this as its `parent`. There is no approving or sending back by a person.
+- **In review waits on code, never on a person (2026-12-09).** The one exception to finishing being
+  immediate: a hand-in whose work has an open pull or merge request that will close it
+  (`code_link`, `claims.inReview()`) keeps its claim in `review` and sits in the board's In review
+  column. GitHub and GitLab report changes to the inbound webhook (`code.ts readChange()`), linked
+  Linear's way: a branch `pl-<id>-…` (the work page's Copy branch name) or `Fixes/Closes/Resolves
+  <id>` closes, `Part of/Refs <id>` only links. A commit pushed to the default branch is read by its
+  message the same way (`code.ts readPush()`, Linear's commit linking), already merged; a merge or
+  squash commit of a request is skipped, since the request linked it. `claims.linkChange()` finishes the work when every
+  closing change has merged (any target branch, as Linear does), sends a hand-in back to In
+  progress when its change is closed unmerged, and the hourly sweep tells the sender once after
+  three days in review (`reviewsWaiting()`). Only work the webhook's account may move is touched.
+  A run or pipeline that passes on the default branch (`inbound.ts passedRun()`, the same id as the
+  failure it fixes) finishes that failure's work when nobody holds it; whoever holds it gets a line on
+  the thread instead, and finishes it themselves.
+  Through a connection (not a pasted URL), a failed run or pipeline's work carries the end of its
+  failed job's log as a file (`githubRunLog`/`gitlabPipelineLog`, the last 150 lines), and each
+  linked pull or merge request gets one Passalong comment saying where the work stands, edited when
+  its stage changes (`codeComments()` in index.ts, from `received()` and `tellApps()`; off per
+  connection in Settings). GitHub does both as the app (`githubAppToken()`: a JWT from
+  `GITHUB_PRIVATE_KEY`, PKCS#1 read as it is), GitLab with the stored token. New GitLab events reach
+  existing hooks in place: raise `GITLAB_HOOK_VERSION` and the hourly sweep updates them.
+  Who opened a change is a **linked account** (`account_identity`, Settings → Account → Linked
+  accounts, `whoIs()`): GitHub and gitlab.com by signing in there, a self-managed GitLab by a typed
+  username checked through a team connection. A proven identity moves from whoever claimed it
+  before; a typed one never takes a proven one. As Linear does (`claims.moveForChange()`): a
+  change opened by a linked author on Ready, unheld work takes it for them; ready for review moves
+  their claim to In review and back to draft returns it; a merge finishes their claim with the
+  change as proof. It is never a hand-in. "Changes requested" and line comments
+  (`code.ts readReview()`, `claims.reviewChange()`) go on the thread and send In review back to In
+  progress; approvals go on the thread; plain comments are ignored. A merge that finishes work no
+  agent handed in adds one line to each of its projects' Log pages (`logShipped()`, only a page
+  already named Log). The project page lists merged changes (`projectView().shipped`), and the
+  work page shows a change's checks, kept per workflow from `workflow_run` / Pipeline Hook
+  (`readRunChecks()`, `claims.setChecks()`); a held change's first failure goes on its thread.
+- **GitHub and GitLab connect with a button (2026-12-09, connect.ts).** Settings → Integrations →
+  Code. GitHub is a GitHub App (install page, then `/v1/code/github/back` checks with the person's
+  own token that they can see the installation; events arrive signed at `/v1/code/github/hook`).
+  GitLab is gitlab.com sign-in or a self-managed address plus token; Passalong adds a webhook per
+  picked project with a per-connection secret. Both feed `received()`, the same handling as a pasted
+  `/v1/in/<key>` URL, for the team's board (or the person's own, in no team). A connection belongs to
+  a team; only its owners connect or disconnect it. Secrets and app registration: docs/DEPLOY.md.
 - **The reader is provider-agnostic, and only fills fields (reader.ts, docs/LOOP.md §1a).** It names
   what comes in — a title, a summary, an optional tag, the team group it is for, and its reason —
   and writes no sections. It calls the model through the AI SDK (`ai`) and each provider's own

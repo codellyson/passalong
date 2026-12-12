@@ -1,7 +1,7 @@
 ---
-title: Still reporting issues manually? A Claude Code team workflow without the manual steps
+title: Still reporting issues manually? File them with one command
 date: 2026-12-02
-description: Stop writing up bugs, pasting tickets into Claude Code and sending screenshots by hand. File an issue with one command, and let the agent take it and hand it back with proof.
+description: Stop writing up bugs, pasting tickets and sending screenshots by hand. File an issue with one command, and the next agent takes it and hands it back with proof.
 draft: false
 ---
 
@@ -32,8 +32,8 @@ passalong setup
 passalong login
 ```
 
-Passalong never runs your agent for you. You start Claude Code, Codex, ChatGPT or Claude as you do
-now; Passalong is where the work comes from and where it goes back.
+You start Claude Code, Codex, ChatGPT or Claude as you do now; Passalong is where the work comes
+from and where it goes back. It only starts an agent when you ask it to, and then it is your own.
 
 [Set it up for Claude Code](/learn/setup-claude-code), or read [Claude Code task
 management](/learn/claude-code-task-management).

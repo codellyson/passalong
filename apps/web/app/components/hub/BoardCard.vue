@@ -128,7 +128,7 @@ function fromContext(e: MouseEvent) {
     <!-- One row, centred on one line: the state (or the working dots), the face, who holds it, and
          their note, which is what gets cut ("…", whole on hover). In a narrow column the note goes. -->
     <p
-      v-if="g.stage === 'working' && lead"
+      v-if="(g.stage === 'working' || g.stage === 'review') && lead"
       class="m-0 flex min-w-0 items-center gap-2 pr-2 font-ui text-xs text-muted"
       :title="lead.note ? `${holder} · “${lead.note}”` : undefined"
     >

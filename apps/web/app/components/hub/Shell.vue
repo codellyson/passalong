@@ -90,6 +90,9 @@ const measure = computed(() =>
 const fill = computed(() => route.path === "/hub/work" && signedIn.value);
 
 useHead({
+  // No rubber-band past the page's edge: on a trackpad it pulled the light page out from under
+  // the dark rail and the board (2026-12-08).
+  htmlAttrs: { class: "overscroll-none" },
   bodyAttrs: { class: "hub-app" },
   // `viewport-fit=cover` is what makes `env(safe-area-inset-bottom)` real, so the dock clears a
   // phone's home indicator. Hub pages only: the landing and share pages keep the plain viewport.
@@ -185,6 +188,7 @@ onMounted(() => {
   navigator.serviceWorker?.addEventListener("message", onWorker);
   document.addEventListener("pointerover", onPoint, { passive: true });
   document.addEventListener("focusin", onPoint);
+  document.addEventListener("click", rememberWorkList, true);
   // Moving between hub pages remounts this shell. That must not refetch: the queries are shared
   // and cached, and calling `load()` here invalidated all of them on every navigation, which
   // restarted every retry — so a server that was failing kept the page on its skeleton forever and
@@ -214,6 +218,7 @@ onBeforeUnmount(() => navigator.serviceWorker?.removeEventListener("message", on
 onBeforeUnmount(() => {
   document.removeEventListener("pointerover", onPoint);
   document.removeEventListener("focusin", onPoint);
+  document.removeEventListener("click", rememberWorkList, true);
 });
 
 function onSignedIn() {

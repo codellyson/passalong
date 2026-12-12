@@ -1,7 +1,8 @@
 <!--
   Settings: who you are, what you pay for, who you work with, and what else can act as you.
 
-  Five pages, one topic each: Account (the default), Plan, Teams, Agents and Integrations. It used to be
+  Six pages, one topic each: Account (the default), Notifications, Plan, Teams, Agents and
+  Integrations. It used to be
   one long scroll of ten sections, and it was overwhelming: the section you came for was buried
   among the ones you did not. The pages are the world's tabs, each its own address; a tab with
   something broken carries a status dot, and each page opens with the "Needs you" items that belong
@@ -74,6 +75,7 @@ const planNote = computed(() => {
 
 const TABS = [
   { id: "account", label: "Account", path: "/hub/settings" },
+  { id: "notifications", label: "Notifications", path: "/hub/settings/notifications" },
   { id: "plan", label: "Plan", path: "/hub/settings/plan" },
   { id: "teams", label: "Teams", path: "/hub/settings/teams" },
   { id: "connections", label: "Agents", path: "/hub/settings/connections" },
@@ -84,6 +86,7 @@ type Tab = (typeof TABS)[number]["id"];
 /** Which page each section is on, so an old `#anchor` link and a "Needs you" item find it. */
 function tabOf(anchor: string): Tab {
   if (anchor === "plan") return "plan";
+  if (["notifications", "devices", "news"].includes(anchor)) return "notifications";
   if (anchor.startsWith("team-") || anchor === "new-team") return "teams";
   if (["apps", "tokens"].includes(anchor)) return "connections";
   if (["integrations", "email-in"].includes(anchor)) return "integrations";
@@ -151,7 +154,7 @@ const summary = computed(() => {
     case "connections":
       return `${plural(connectors.value.length, "connected app")} and ${plural(data.value.tokens.length, "API token")} can act as you.`;
     case "integrations":
-      return "Where work arrives from outside: email, Sentry, PostHog and your own code.";
+      return "Where work arrives from outside: email, Sentry, PostHog, GitHub, GitLab and your own code.";
     default:
       return [m.name || m.display, m.handle ? `@${m.handle}` : "", m.email]
         .filter(Boolean)
@@ -229,23 +232,31 @@ const sep = (i: number) =>
           <HubIdentity />
         </HubSettingsSection>
 
+        <HubLinkedAccounts />
+      </div>
+
+      <div v-else-if="tab === 'notifications'" class="flex flex-col gap-10">
         <HubSettingsSection
           id="notifications"
-          title="Notifications"
-          blurb="How Passalong reaches you when the hub isn't open: on each device you turn on, and by email."
+          title="What reaches you"
+          blurb="Each kind of news, and where it goes: in Passalong, as a push to your devices, or by email."
         >
+          <HubNotifySettings />
+        </HubSettingsSection>
+
+        <HubSettingsSection id="devices" title="This device" blurb="Push reaches each browser or phone you turn it on for.">
           <HubPushSettings />
-          <HubSettingRow label="Week in review" hint="An email each Monday morning listing the work you and your teams finished the week before.">
-            <HubNewsMail field="week_mail" label="Email me on Mondays" />
-          </HubSettingRow>
         </HubSettingsSection>
 
         <HubSettingsSection
           id="news"
-          title="Product news"
-          blurb="Now and then, an email about what's new in Passalong. Mail about your work is separate and doesn't depend on this."
+          title="From Passalong"
+          blurb="Mail about your work is set above. These two are separate."
         >
-          <HubSettingRow label="New features">
+          <HubSettingRow label="Week in review" hint="An email each Monday morning listing the work you and your teams finished the week before.">
+            <HubNewsMail field="week_mail" label="Email me on Mondays" />
+          </HubSettingRow>
+          <HubSettingRow label="New features" hint="Now and then, an email about what's new in Passalong.">
             <HubNewsMail />
           </HubSettingRow>
         </HubSettingsSection>
@@ -298,7 +309,10 @@ const sep = (i: number) =>
         <HubTokens />
       </div>
 
-      <HubIntegrations v-else />
+      <div v-else class="flex flex-col gap-10">
+        <HubCodeConnect />
+        <HubIntegrations />
+      </div>
     </div>
   </HubShell>
 </template>

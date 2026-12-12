@@ -28,7 +28,7 @@ const toDraft = computed(() =>
 const toReady = computed(() => props.picked.filter((g) => g.stage === "draft"));
 const toWorking = computed(() => props.picked.filter((g) => g.stage === "todo"));
 const toDone = computed(() =>
-  props.picked.filter((g) => g.stage === "todo" || g.stage === "working"),
+  props.picked.filter((g) => g.stage === "todo" || g.stage === "working" || g.stage === "review"),
 );
 const archivable = computed(() => props.picked.filter((g) => g.manage && g.status !== "done"));
 

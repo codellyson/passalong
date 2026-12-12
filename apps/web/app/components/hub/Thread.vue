@@ -280,7 +280,8 @@ async function send() {
         :class="g.messages[0]?.mine ? 'items-end' : 'items-start'"
       >
         <p class="m-0 flex items-center gap-2 text-xs text-muted">
-          <HubFace v-if="g.messages[0]?.who" :name="g.messages[0].who" />
+          <AppMark v-if="g.messages[0]?.via" :name="g.messages[0].via" :size="16" />
+          <HubFace v-else-if="g.messages[0]?.who" :name="g.messages[0].who" />
           <span class="font-semibold text-fg">{{ g.messages[0]?.who }}</span>
           <span v-if="g.messages[0]?.where" class="font-code">{{ g.messages[0]?.where }}</span>
           <span>{{ rel(g.messages[0]?.at) }}</span>

@@ -1,5 +1,5 @@
 <!--
-  The Work board: four columns, people inside. Draft, Ready, In progress and Done, always the width
+  The Work board: five columns, people inside. Draft, Ready, In progress, In review and Done, always the width
   of the page and never scrolled sideways. Which column a card is in is the server's (`stage`), so
   nobody's board is arranged differently from anybody else's.
 
@@ -14,14 +14,15 @@
   progress to Ready is Stop this agent (asked first, above the board), into Done is Archive
   (`manage`), finished work back to Ready is Reopen (with a reason, asked above the board), and
   anything out of Done to Draft is Unarchive. Nothing is dropped into In progress: taking work is
-  "I'll do this" on its page, or an agent's `take`. The card menu has every one of these, which is
+  "I'll do this" on its page, or an agent's `take`. Nothing is dropped into In review either: work is
+  there while its hand-in waits on a pull request to merge, and the merge moves it to Done. The card menu has every one of these, which is
   the way from a keyboard. Dragging is by pointer (see "dragging" below): the card lifts and
   follows, where it would land opens up, and a scroller under it scrolls near its edge. Dropped,
   it is in its new place at once — the hub's optimistic patch, the same one the work page's acts
   write — faded until the server answers, and put back if refused; the refetch after decides, and
   every card slides to wherever that puts it. A polite live region says what happened.
 
-  From a 44rem board (a 1024px window) the four columns sit side by side, from 60rem with Draft and
+  From a 44rem board (a 1024px window) the five columns sit side by side, from 60rem with Draft and
   Done narrower, each head held at the top while its cards scroll inside the column; below that
   they stack as sections, and on a phone one shows at a time under a row of tabs.
 
@@ -249,7 +250,8 @@ function moveTo(g: Work, to: string): (() => void) | null {
     return () => act(g, () => onTaskReady({ id: g.id } as Task), `${name} is Ready.`);
   if (from === "todo" && to === "draft" && !holding(g))
     return () => act(g, () => onTaskDraft({ id: g.id } as Task), `Moved ${name} to Draft.`);
-  if (from === "working" && to === "todo") return () => (asking.value = { kind: "stop", work: g });
+  if ((from === "working" || from === "review") && to === "todo")
+    return () => (asking.value = { kind: "stop", work: g });
   if (to === "done" && g.manage && g.status !== "done")
     return () => act(g, () => onArchive(g, true), `Archived ${name}. It's in Done.`);
   if (from === "done" && to === "todo" && finished(g))
@@ -623,7 +625,7 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
       :class="
         byPerson
           ? 'board-scroll flex gap-x-6 gap-y-10 max-md:flex-col md:min-h-0 md:flex-1 md:-mx-1.5 md:overflow-x-auto md:px-1.5 md:pt-1.5 md:-mt-1.5 md:pb-3'
-          : 'board-scroll grid gap-x-4 gap-y-10 md:-mx-1 md:min-h-0 md:flex-1 md:overflow-y-auto md:px-1 @[44rem]:grid-cols-4 @[44rem]:grid-rows-[minmax(0,1fr)] @[60rem]:grid-cols-[minmax(0,4fr)_minmax(0,5fr)_minmax(0,5fr)_minmax(0,4fr)] @[60rem]:gap-x-6'
+          : 'board-scroll grid gap-x-4 gap-y-10 md:-mx-1 md:min-h-0 md:flex-1 md:overflow-y-auto md:px-1 @[44rem]:grid-cols-5 @[44rem]:grid-rows-[minmax(0,1fr)] @[60rem]:grid-cols-[minmax(0,4fr)_minmax(0,5fr)_minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)] @[60rem]:gap-x-6'
       "
     >
       <section
@@ -634,6 +636,7 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
         :class="[shown === c.id ? '' : 'max-md:hidden', dim(c) ? 'opacity-50' : '', byPerson ? 'md:min-w-[14rem] md:flex-1 md:basis-0' : '']"
         :aria-labelledby="`col-${c.id}-h`"
         :data-drop="dropKey(c)"
+        data-work-list
       >
         <!-- On a phone the tab above already names the column. -->
         <!-- Held at the top, so the names stay in view while the cards scroll under them. -->

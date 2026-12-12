@@ -32,6 +32,7 @@ import {
   handIn,
   LEASE_MS,
   leaf,
+  linkChange,
   list,
   markMailed,
   mayWrite,
@@ -43,6 +44,7 @@ import {
   proofText,
   REQUEUE_AFTER_MS,
   REQUEUED,
+  REVIEW_NUDGE_MS,
   release,
   renew,
   reopen,
@@ -50,6 +52,9 @@ import {
   repoKey,
   reposOf,
   requeueStalled,
+  reviewChange,
+  reviewsWaiting,
+  setChecks,
   staleDrafts,
   stalled,
   stateOf,
@@ -60,10 +65,20 @@ import {
   UNTAKEN_MS,
   untaken,
   untakenToMail,
+  inReview as waitsOnChange,
   wakeParent,
   working,
+  workPeople,
 } from "../src/claims.ts";
-import { feed, line, markRead, notify, unreadCount } from "../src/notify.ts";
+import {
+  cleanNotifyOff,
+  feed,
+  line,
+  markRead,
+  notify,
+  notifyCells,
+  unreadCount,
+} from "../src/notify.ts";
 import { parseMeta, retiredFields } from "../src/work.ts";
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
@@ -2221,6 +2236,52 @@ test("a second question is unread again, and is mailed only the first time", asy
   );
 });
 
+test("a group turned off in Settings is not pushed, mailed, or, off In Passalong, written at all", async () => {
+  const db = d1();
+  const work = seed(db);
+  work("t1");
+  const env = { DB: db };
+  let mails = 0;
+  const pushes = () =>
+    db.raw.prepare("SELECT count(*) AS n FROM notice_outbox WHERE channel = 'push'").get().n;
+  const ask = (kind) =>
+    notify(env, {
+      to: "me",
+      kind,
+      work_id: "t1",
+      actor_id: "other",
+      mail: async () => {
+        mails++;
+        return true;
+      },
+    });
+  db.raw
+    .prepare("UPDATE account SET notify_off = 'needs:email,needs:push,talk:feed' WHERE id = 'me'")
+    .run();
+  await ask("asked");
+  assert.equal(
+    db.raw.prepare("SELECT count(*) AS n FROM notification WHERE kind = 'asked'").get().n,
+    1,
+  );
+  assert.equal(pushes(), 0);
+  assert.equal(mails, 0);
+  await ask("replied");
+  assert.equal(
+    db.raw.prepare("SELECT count(*) AS n FROM notification WHERE kind = 'replied'").get().n,
+    0,
+  );
+  // Not in any group: plan and billing reach you whatever you turned off.
+  db.raw
+    .prepare("UPDATE account SET notify_off = 'needs:push,moving:push,talk:push' WHERE id = 'me'")
+    .run();
+  await ask("at_limit");
+  assert.equal(pushes(), 1);
+  assert.equal(cleanNotifyOff(["code:push", "code:push", "nope:push", "code:fax", 3]), "code:push");
+  assert.equal(cleanNotifyOff("code:push"), null);
+  assert.deepEqual(notifyCells().team, ["feed"]);
+  assert.deepEqual(notifyCells().needs, ["feed", "push", "email"]);
+});
+
 test("a note left before anyone takes it is handed to whoever does, and to the next one too", async () => {
   const db = d1();
   const work = seed(db);
@@ -2474,4 +2535,433 @@ test("marking work done waits while somebody is on it", async () => {
   assert.equal(r.status, 409);
   assert.match(r.error, /stop their agent first/);
   assert.equal(db.raw.prepare("SELECT status FROM work WHERE id = 'busy'").get().status, "ready");
+});
+
+test("a hand-in waits In review on its open pull request; the merge finishes it, a close sends it back", async () => {
+  const db = d1();
+  const work = seed(db);
+  work("t1");
+  work("t2");
+  work("theirs", { account: "other" });
+  const pr = (state, refs, url = "https://github.com/o/r/pull/1") => ({
+    provider: "github",
+    url,
+    repo: "o/r",
+    number: 1,
+    title: "Fix",
+    branch: "pl-t1",
+    state,
+    refs,
+  });
+  const stateOfClaim = (id) =>
+    db.raw.prepare("SELECT state FROM claim WHERE work_id = ?").get(id)?.state;
+  const status = (id) => db.raw.prepare("SELECT status FROM work WHERE id = ?").get(id).status;
+
+  // Another account's work is never touched, whatever the change names.
+  assert.deepEqual(
+    await linkChange(db, "me", pr("open", [{ id: "theirs", closes: true }]), T0),
+    [],
+  );
+
+  await next(db, A, { at: T0 });
+  const opened = await linkChange(db, "me", pr("open", [{ id: "t1", closes: true }]), T0);
+  assert.equal(opened[0].linked, true);
+  assert.equal(await waitsOnChange(db, "t1"), true);
+  await handIn(db, "t1", A, { at: T0, note: "done", evidence: PROOF });
+  assert.equal(stateOfClaim("t1"), "review", "the route leaves it here while the change is open");
+
+  // Waiting three days is told once, in the run whose window crosses it.
+  const nudgeAt = later(REVIEW_NUDGE_MS + 30 * 60 * 1000);
+  assert.deepEqual(
+    (await reviewsWaiting(db, nudgeAt, 60 * 60 * 1000)).map((r) => r.id),
+    ["t1"],
+  );
+  assert.deepEqual(
+    await reviewsWaiting(db, later(REVIEW_NUDGE_MS + 2 * 60 * 60 * 1000), 60 * 60 * 1000),
+    [],
+  );
+
+  const merged = await linkChange(
+    db,
+    "me",
+    pr("merged", [{ id: "t1", closes: true }]),
+    later(1000),
+  );
+  assert.equal(merged[0].finished, true);
+  assert.equal(merged[0].ended, "merged");
+  assert.equal(status("t1"), "done");
+  // The sender sends it again: nothing new happens.
+  const again = await linkChange(db, "me", pr("merged", [{ id: "t1", closes: true }]), later(1500));
+  assert.equal(again[0].finished, false);
+  assert.equal(again[0].ended, "", "a repeat delivery is not news twice");
+  assert.equal(stateOfClaim("t1"), undefined);
+
+  // Closed without merging: the hand-in goes back to In progress for whoever had it.
+  await next(db, A, { at: later(2000) });
+  const url2 = "https://github.com/o/r/pull/2";
+  await linkChange(db, "me", pr("open", [{ id: "t2", closes: true }], url2), later(2000));
+  await handIn(db, "t2", A, { at: later(2000), note: "done", evidence: PROOF });
+  const closed = await linkChange(
+    db,
+    "me",
+    pr("closed", [{ id: "t2", closes: true }], url2),
+    later(3000),
+  );
+  assert.equal(closed[0].back, true);
+  assert.equal(closed[0].ended, "closed");
+  assert.equal(stateOfClaim("t2"), "claimed");
+  assert.equal(status("t2"), "ready");
+  assert.equal(await waitsOnChange(db, "t2"), false);
+
+  // Its news goes to its author, whoever it was sent to, and whoever holds or last held it.
+  db.raw.prepare("UPDATE work SET to_account_id = 'other' WHERE id = 't2'").run();
+  assert.deepEqual((await workPeople(db, "t2")).sort(), ["me", "other"]);
+});
+
+test("a merge finishes work nobody holds; a change that only refers to it does not", async () => {
+  const db = d1();
+  const work = seed(db);
+  work("t1");
+  work("t2");
+  const pr = (id, closes) => ({
+    provider: "gitlab",
+    url: `https://gitlab.com/g/p/-/merge_requests/${id}`,
+    repo: "g/p",
+    number: 1,
+    title: "",
+    branch: "",
+    state: "merged",
+    refs: [{ id, closes }],
+  });
+  assert.equal((await linkChange(db, "me", pr("t1", true), T0))[0].finished, true);
+  assert.equal(db.raw.prepare("SELECT status FROM work WHERE id = 't1'").get().status, "done");
+  assert.equal((await linkChange(db, "me", pr("t2", false), T0))[0].finished, false);
+  assert.equal(db.raw.prepare("SELECT status FROM work WHERE id = 't2'").get().status, "ready");
+});
+
+test("a change that closes the work is proof: a hand-in needs nothing else", async () => {
+  const db = d1();
+  const work = seed(db);
+  work("t1");
+  work("t2");
+  await next(db, A, { at: T0 });
+  // Nothing linked: the gate stands.
+  const refused = await handIn(db, "t1", A, { at: T0, note: "done", evidence: "" });
+  assert.equal(refused.status, 400);
+  const url = "https://github.com/o/r/pull/9";
+  await linkChange(
+    db,
+    "me",
+    {
+      provider: "github",
+      url,
+      repo: "o/r",
+      number: 9,
+      title: "Fix",
+      branch: "pl-t1",
+      state: "open",
+      refs: [{ id: "t1", closes: true }],
+    },
+    T0,
+  );
+  const ok = await handIn(db, "t1", A, { at: T0, note: "done", evidence: "" });
+  assert.equal(ok.claim.state, "review");
+  assert.equal(
+    db.raw.prepare("SELECT evidence FROM claim WHERE work_id = 't1'").get().evidence,
+    url,
+    "the change stands in for the evidence nobody typed",
+  );
+  // A change that only refers to the work proves nothing.
+  await next(db, A, { at: T0 });
+  await linkChange(
+    db,
+    "me",
+    {
+      provider: "github",
+      url: "https://github.com/o/r/pull/10",
+      repo: "o/r",
+      number: 10,
+      title: "",
+      branch: "",
+      state: "open",
+      refs: [{ id: "t2", closes: false }],
+    },
+    T0,
+  );
+  assert.equal((await handIn(db, "t2", A, { at: T0, note: "done", evidence: "" })).status, 400);
+});
+
+test("a commit pushed to the default branch finishes the work it fixes, and says it was pushed", async () => {
+  const db = d1();
+  seed(db)("t1");
+  const moved = await linkChange(
+    db,
+    "me",
+    {
+      provider: "gitlab",
+      url: "https://gitlab.com/g/p/-/commit/abc",
+      repo: "g/p",
+      number: 0,
+      title: "Fixes t1",
+      branch: "main",
+      state: "merged",
+      refs: [{ id: "t1", closes: true }],
+      commit: true,
+    },
+    T0,
+  );
+  assert.equal(moved[0].finished, true);
+  const line = db.raw
+    .prepare("SELECT body FROM task_event WHERE work_id = 't1' AND kind = 'noted'")
+    .get().body;
+  assert.match(line, /^Commit “Fixes t1” pushed to main: /);
+});
+
+test("a change moves the work as Linear does: opened takes it, ready is In review, merged is Done", async () => {
+  const db = d1();
+  seed(db)("t2");
+  const pr = (over) => ({
+    provider: "github",
+    url: "https://github.com/o/r/pull/9",
+    repo: "o/r",
+    number: 9,
+    title: "Fix t2",
+    branch: "pl-t2-fix",
+    state: "open",
+    refs: [{ id: "t2", closes: true }],
+    who: "octo",
+    by: "me",
+    ...over,
+  });
+  const claim = () =>
+    db.raw.prepare("SELECT account_id, state FROM claim WHERE work_id = 't2'").get();
+  await linkChange(db, "me", pr({ action: "opened" }), T0);
+  assert.deepEqual({ ...claim() }, { account_id: "me", state: "claimed" });
+  const opened = db.raw
+    .prepare("SELECT body FROM task_event WHERE work_id = 't2' AND kind = 'noted'")
+    .get().body;
+  assert.match(opened, /^Pull request “Fix t2” opened by octo: /);
+  await linkChange(db, "me", pr({ action: "ready" }), T0);
+  assert.equal(claim().state, "review");
+  await linkChange(db, "me", pr({ action: "draft" }), T0);
+  assert.equal(claim().state, "claimed");
+  const moved = await linkChange(db, "me", pr({ state: "merged", action: "" }), T0);
+  assert.equal(moved[0].finished, true);
+  assert.equal(claim(), undefined);
+  const proof = db.raw.prepare("SELECT detail, writeup FROM proof WHERE work_id = 't2'").get();
+  assert.equal(proof.detail, "https://github.com/o/r/pull/9");
+  assert.match(proof.writeup, /merged/);
+});
+
+test("a change from somebody not linked here says so, and takes nothing", async () => {
+  const db = d1();
+  seed(db)("t3");
+  await linkChange(
+    db,
+    "me",
+    {
+      provider: "github",
+      url: "https://github.com/o/r/pull/10",
+      repo: "o/r",
+      number: 10,
+      title: "Fix t3",
+      branch: "x",
+      state: "open",
+      refs: [{ id: "t3", closes: true }],
+      who: "stranger",
+      by: "",
+      action: "opened",
+    },
+    T0,
+  );
+  assert.equal(db.raw.prepare("SELECT 1 FROM claim WHERE work_id = 't3'").get(), undefined);
+  const line = db.raw
+    .prepare("SELECT body FROM task_event WHERE work_id = 't3' AND kind = 'noted'")
+    .get().body;
+  assert.match(line, /opened by stranger \(not linked to anyone here\): /);
+});
+
+test("changes asked for on a linked change send the work back to In progress, with the words", async () => {
+  const db = d1();
+  seed(db)("t4");
+  const pr = {
+    provider: "github",
+    url: "https://github.com/o/r/pull/11",
+    repo: "o/r",
+    number: 11,
+    title: "Fix t4",
+    branch: "pl-t4-x",
+    state: "open",
+    refs: [{ id: "t4", closes: true }],
+    by: "me",
+    who: "me-on-github",
+  };
+  await linkChange(db, "me", { ...pr, action: "opened" }, T0);
+  await linkChange(db, "me", { ...pr, action: "ready" }, T0);
+  const state = () => db.raw.prepare("SELECT state FROM claim WHERE work_id = 't4'").get().state;
+  assert.equal(state(), "review");
+  const approved = await reviewChange(
+    db,
+    "me",
+    { url: pr.url, changes: false, text: "ann approved pull request #11", provider: "github" },
+    T0,
+  );
+  assert.deepEqual(approved, [{ id: "t4", back: false }]);
+  assert.equal(state(), "review");
+  const back = await reviewChange(
+    db,
+    "me",
+    {
+      url: pr.url,
+      changes: true,
+      text: "ann asked for changes\n- a.ts:3: rename this",
+      provider: "github",
+    },
+    T0,
+  );
+  assert.deepEqual(back, [{ id: "t4", back: true }]);
+  assert.equal(state(), "claimed");
+  // The same review delivered again (two connections on one project) is not written twice.
+  await reviewChange(
+    db,
+    "me",
+    {
+      url: pr.url,
+      changes: true,
+      text: "ann asked for changes\n- a.ts:3: rename this",
+      provider: "github",
+    },
+    T0,
+  );
+  const lines = db.raw
+    .prepare("SELECT body FROM task_event WHERE work_id = 't4' AND kind = 'noted' ORDER BY rowid")
+    .all()
+    .map((r) => r.body);
+  assert.ok(lines.at(-1).includes("a.ts:3: rename this"));
+  assert.equal(lines.filter((l) => l.includes("rename this")).length, 1);
+  const via = db.raw
+    .prepare("SELECT DISTINCT via FROM task_event WHERE work_id = 't4' AND kind = 'noted'")
+    .all()
+    .map((r) => r.via);
+  assert.deepEqual(via, ["github"], "every line the pull request wrote is GitHub's");
+  // Someone who may not move the work changes nothing.
+  assert.deepEqual(
+    await reviewChange(db, "other", { url: pr.url, changes: true, text: "x" }, T0),
+    [],
+  );
+});
+
+test("checks are kept per workflow, and a held change's first failure goes on its thread", async () => {
+  const db = d1();
+  seed(db)("t5");
+  const url = "https://github.com/o/r/pull/12";
+  await linkChange(
+    db,
+    "me",
+    {
+      provider: "github",
+      url,
+      repo: "o/r",
+      number: 12,
+      title: "Fix t5",
+      branch: "pl-t5-x",
+      state: "open",
+      refs: [{ id: "t5", closes: true }],
+      by: "me",
+      who: "me",
+      action: "opened",
+    },
+    T0,
+  );
+  await setChecks(db, "me", { urls: [url], name: "ci", state: "passing", link: "" }, T0);
+  await setChecks(
+    db,
+    "me",
+    { urls: [url], name: "lint", state: "failing", link: "https://x/9" },
+    T0,
+  );
+  await setChecks(
+    db,
+    "me",
+    { urls: [url], name: "lint", state: "failing", link: "https://x/10" },
+    T0,
+  );
+  const row = db.raw.prepare("SELECT checks FROM code_link WHERE work_id = 't5'").get();
+  assert.deepEqual(JSON.parse(row.checks), { ci: "passing", lint: "failing", "!": "1" });
+  // An older run finishing after a newer one changes nothing.
+  await setChecks(
+    db,
+    "me",
+    { urls: [url], name: "build", state: "passing", link: "", run: 50 },
+    T0,
+  );
+  await setChecks(
+    db,
+    "me",
+    { urls: [url], name: "build", state: "failing", link: "", run: 52 },
+    T0,
+  );
+  await setChecks(
+    db,
+    "me",
+    { urls: [url], name: "build", state: "passing", link: "", run: 51 },
+    T0,
+  );
+  assert.equal(
+    JSON.parse(
+      db.raw.prepare("SELECT checks FROM code_link WHERE work_id = 't5' AND url = ?").get(url)
+        .checks,
+    ).build,
+    "failing",
+  );
+  // A rerun failing after running between says nothing more; all passing then failing says it again.
+  const told = () =>
+    db.raw
+      .prepare(
+        "SELECT COUNT(*) AS n FROM task_event WHERE work_id = 't5' AND body LIKE 'ci failed%'",
+      )
+      .get().n;
+  const all = async (state, run) => {
+    for (const name of ["ci", "lint", "build"])
+      await setChecks(db, "me", { urls: [url], name, state, link: "", run }, T0);
+  };
+  await all("passing", 60);
+  await setChecks(db, "me", { urls: [url], name: "ci", state: "failing", link: "", run: 61 }, T0);
+  await setChecks(db, "me", { urls: [url], name: "ci", state: "running", link: "", run: 62 }, T0);
+  await setChecks(db, "me", { urls: [url], name: "ci", state: "failing", link: "", run: 62 }, T0);
+  assert.equal(told(), 1);
+  await all("passing", 70);
+  await setChecks(db, "me", { urls: [url], name: "ci", state: "failing", link: "", run: 71 }, T0);
+  assert.equal(told(), 2);
+  // A GitLab branch pipeline finds the open change by its branch.
+  await linkChange(
+    db,
+    "me",
+    {
+      provider: "gitlab",
+      url: "https://gitlab.com/o/r/-/merge_requests/2",
+      repo: "o/r",
+      number: 2,
+      title: "Fix t5 on GitLab",
+      branch: "pl-t5-gl",
+      state: "open",
+      refs: [{ id: "t5", closes: true }],
+    },
+    T0,
+  );
+  assert.deepEqual(
+    await setChecks(
+      db,
+      "me",
+      { urls: [], repo: "o/r", branch: "pl-t5-gl", name: "pipeline", state: "running", link: "" },
+      T0,
+    ),
+    ["t5"],
+  );
+  const failed = db.raw
+    .prepare(
+      "SELECT body FROM task_event WHERE work_id = 't5' AND kind = 'noted' AND body LIKE 'lint failed%'",
+    )
+    .all();
+  assert.equal(failed.length, 1);
 });
