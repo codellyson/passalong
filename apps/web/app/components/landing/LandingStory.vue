@@ -26,7 +26,7 @@ const STEPS = [
 
 <template>
   <div class="story">
-    <h2>How it works.</h2>
+    <h2 id="how-h">How it works.<br /><em>From in to done.</em></h2>
     <ol>
       <li v-for="s in STEPS" :key="s.say">
         <p class="said">{{ s.say }}</p>
@@ -42,9 +42,14 @@ const STEPS = [
   text-align: left;
 }
 h2 {
-  margin: 0 0 var(--s-5);
-  font: 600 var(--t-h3) / 1.3 var(--font-sans);
-  letter-spacing: 0;
+  margin: 0 0 var(--s-7);
+  font: 500 var(--t-section) / 1.08 var(--font-serif);
+  letter-spacing: -0.02em;
+  text-align: center;
+  text-wrap: balance;
+}
+h2 em {
+  color: var(--accent);
 }
 ol {
   display: grid;
