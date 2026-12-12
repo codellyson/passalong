@@ -2608,6 +2608,7 @@ export async function untakenToMail(db: D1Database): Promise<
          JOIN account a ON a.id = n.account_id
          JOIN work g ON g.id = n.work_id
         WHERE n.kind = 'untaken' AND n.emailed_at = '' AND a.email <> ''
+          AND instr(',' || a.notify_off || ',', ',needs:email,') = 0
           AND ${NOTHING_HAPPENED}
         ORDER BY n.account_id, g.updated ASC
         LIMIT 2000`,

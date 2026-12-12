@@ -47,6 +47,9 @@ export interface Me {
   /** Whether product news is mailed to this account (migrations/0075). Absent from an older server. */
   news_mail?: boolean;
   week_mail?: boolean;
+  /** Settings › Notifications: `group:channel` pairs turned off, and the channels each group reaches. */
+  notify_off?: string[];
+  notify_cells?: Record<string, string[]>;
 }
 
 export interface Pull {
