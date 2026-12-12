@@ -179,7 +179,7 @@ const reopenCls = actCls.replace("@max-md:hidden", "relative z-10");
 <template>
   <HubShell>
     <div :class="groups.length && 'xl:grid-cols-[minmax(0,1fr)_18rem]'" class="grid items-start gap-x-10 gap-y-12">
-      <section aria-labelledby="needs-h" class="@container min-w-0">
+      <section aria-labelledby="needs-h" class="@container min-w-0" data-work-list>
         <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pb-4">
           <div class="min-w-0">
             <h1 id="needs-h" class="m-0 text-h2 font-medium tracking-tight">Needs you</h1>
@@ -380,7 +380,7 @@ const reopenCls = actCls.replace("@max-md:hidden", "relative z-10");
 
         <!-- Closed work sits under what waits on you, on the same columns: in an 18rem rail beside
              a short list it wrapped each title over five lines and left the page empty (2026-12-08). -->
-        <section v-if="needs" aria-labelledby="closed-h" class="mt-10">
+        <section v-if="needs" aria-labelledby="closed-h" class="mt-10" data-work-list>
           <h2 id="closed-h" class="m-0 flex items-baseline gap-2 border-b border-line-strong pb-2 font-ui text-sm font-semibold tracking-normal">
             Closed by the agent
             <span class="font-normal text-muted tabular-nums">{{ needs.closed.length }}</span>

@@ -636,6 +636,7 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
         :class="[shown === c.id ? '' : 'max-md:hidden', dim(c) ? 'opacity-50' : '', byPerson ? 'md:min-w-[14rem] md:flex-1 md:basis-0' : '']"
         :aria-labelledby="`col-${c.id}-h`"
         :data-drop="dropKey(c)"
+        data-work-list
       >
         <!-- On a phone the tab above already names the column. -->
         <!-- Held at the top, so the names stay in view while the cards scroll under them. -->

@@ -188,6 +188,7 @@ onMounted(() => {
   navigator.serviceWorker?.addEventListener("message", onWorker);
   document.addEventListener("pointerover", onPoint, { passive: true });
   document.addEventListener("focusin", onPoint);
+  document.addEventListener("click", rememberWorkList, true);
   // Moving between hub pages remounts this shell. That must not refetch: the queries are shared
   // and cached, and calling `load()` here invalidated all of them on every navigation, which
   // restarted every retry — so a server that was failing kept the page on its skeleton forever and
@@ -217,6 +218,7 @@ onBeforeUnmount(() => navigator.serviceWorker?.removeEventListener("message", on
 onBeforeUnmount(() => {
   document.removeEventListener("pointerover", onPoint);
   document.removeEventListener("focusin", onPoint);
+  document.removeEventListener("click", rememberWorkList, true);
 });
 
 function onSignedIn() {
