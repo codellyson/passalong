@@ -140,7 +140,11 @@ function build(queryClient: QueryClient) {
       const failed = (await res.json().catch(() => ({}))) as { message?: string };
       throw new HttpError(failed.message || "That didn't work. Try again in a moment.", res.status);
     }
-    return res.status === 204 ? null : ((await res.json()) as T);
+    if (res.status === 204) return null;
+    // A work's own text (`GET /v1/work/:id`) is markdown; everything else is JSON.
+    return (
+      res.headers.get("content-type")?.includes("markdown") ? await res.text() : await res.json()
+    ) as T;
   }
 
   /** JSON body, since almost every call here sends one. */
