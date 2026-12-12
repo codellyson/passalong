@@ -20,7 +20,7 @@ test("a stop link asks before it acts, and keeps its token out of every URL sent
 });
 
 test("Settings has its own switch for product news, where the mail's footer points", () => {
-  assert.match(settings, /id="news"\s+title="Product news"/);
+  assert.match(settings, /id="news"\s+title="From Passalong"/);
   // One switch component for both account mails; it saves whichever field it was given.
   assert.match(toggle, /field: "news_mail"/, "product news is the default field");
   assert.match(toggle, /json\("PATCH", \{ \[props\.field\]: next \}\)/);

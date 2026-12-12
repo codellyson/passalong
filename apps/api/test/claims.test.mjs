@@ -70,7 +70,15 @@ import {
   working,
   workPeople,
 } from "../src/claims.ts";
-import { feed, line, markRead, notify, unreadCount } from "../src/notify.ts";
+import {
+  cleanNotifyOff,
+  feed,
+  line,
+  markRead,
+  notify,
+  notifyCells,
+  unreadCount,
+} from "../src/notify.ts";
 import { parseMeta, retiredFields } from "../src/work.ts";
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
@@ -2226,6 +2234,52 @@ test("a second question is unread again, and is mailed only the first time", asy
     db.raw.prepare("SELECT read_at FROM notification WHERE kind = 'pulled'").get().read_at,
     T0,
   );
+});
+
+test("a group turned off in Settings is not pushed, mailed, or, off In Passalong, written at all", async () => {
+  const db = d1();
+  const work = seed(db);
+  work("t1");
+  const env = { DB: db };
+  let mails = 0;
+  const pushes = () =>
+    db.raw.prepare("SELECT count(*) AS n FROM notice_outbox WHERE channel = 'push'").get().n;
+  const ask = (kind) =>
+    notify(env, {
+      to: "me",
+      kind,
+      work_id: "t1",
+      actor_id: "other",
+      mail: async () => {
+        mails++;
+        return true;
+      },
+    });
+  db.raw
+    .prepare("UPDATE account SET notify_off = 'needs:email,needs:push,talk:feed' WHERE id = 'me'")
+    .run();
+  await ask("asked");
+  assert.equal(
+    db.raw.prepare("SELECT count(*) AS n FROM notification WHERE kind = 'asked'").get().n,
+    1,
+  );
+  assert.equal(pushes(), 0);
+  assert.equal(mails, 0);
+  await ask("replied");
+  assert.equal(
+    db.raw.prepare("SELECT count(*) AS n FROM notification WHERE kind = 'replied'").get().n,
+    0,
+  );
+  // Not in any group: plan and billing reach you whatever you turned off.
+  db.raw
+    .prepare("UPDATE account SET notify_off = 'needs:push,moving:push,talk:push' WHERE id = 'me'")
+    .run();
+  await ask("at_limit");
+  assert.equal(pushes(), 1);
+  assert.equal(cleanNotifyOff(["code:push", "code:push", "nope:push", "code:fax", 3]), "code:push");
+  assert.equal(cleanNotifyOff("code:push"), null);
+  assert.deepEqual(notifyCells().team, ["feed"]);
+  assert.deepEqual(notifyCells().needs, ["feed", "push", "email"]);
 });
 
 test("a note left before anyone takes it is handed to whoever does, and to the next one too", async () => {

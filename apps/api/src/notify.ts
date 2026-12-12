@@ -229,6 +229,89 @@ export const PUSHED = new Set<Kind>([
 ]);
 
 /**
+ * The groups a person turns on and off in Settings › Notifications, each for In Passalong (the
+ * feed and its toasts), push and email. Kinds in no group (plan and billing, and the operator's
+ * alerts) cannot be turned off: they are rare and must not be missed.
+ */
+export const NOTIFY_GROUPS = {
+  sent: ["sent_to_you", "shared", "emailed", "hooked", "email_sender"],
+  needs: ["asked", "blocked", "stuck", "untaken", "stalled", "reader_unsure"],
+  moving: [
+    "pulled",
+    "task_claimed",
+    "task_finished",
+    "task_released",
+    "passed",
+    "reassigned",
+    "reopened",
+    "archived",
+    "child_done",
+  ],
+  code: ["code_merged", "code_changed", "review_closed", "review_waiting"],
+  talk: ["replied", "said"],
+  reminders: ["still_draft", "shelved", "requeued"],
+  team: ["joined", "made_admin", "removed"],
+} satisfies Record<string, Kind[]>;
+export type NotifyGroup = keyof typeof NOTIFY_GROUPS;
+export const CHANNELS = ["feed", "push", "email"] as const;
+/** Kinds sent by email when they first happen (the `mail` callers, and untaken in claims.ts). */
+export const MAILED = new Set<Kind>([
+  "sent_to_you",
+  "pulled",
+  "archived",
+  "asked",
+  "replied",
+  "untaken",
+]);
+
+export function groupOf(kind: Kind): NotifyGroup | "" {
+  for (const [g, kinds] of Object.entries(NOTIFY_GROUPS))
+    if ((kinds as readonly Kind[]).includes(kind)) return g as NotifyGroup;
+  return "";
+}
+
+/** The channels each group can reach, for the settings grid: a column only where it does something. */
+export function notifyCells(): Record<NotifyGroup, string[]> {
+  const out = {} as Record<NotifyGroup, string[]>;
+  for (const [g, kinds] of Object.entries(NOTIFY_GROUPS) as [NotifyGroup, readonly Kind[]][])
+    out[g] = [
+      "feed",
+      ...(kinds.some((k) => PUSHED.has(k)) ? ["push"] : []),
+      ...(kinds.some((k) => MAILED.has(k)) ? ["email"] : []),
+    ];
+  return out;
+}
+
+/** A saved `notify_off` from what the hub sent: known `group:channel` pairs only, each once. */
+export function cleanNotifyOff(v: unknown): string | null {
+  if (!Array.isArray(v)) return null;
+  const ok = v.filter((x): x is string => {
+    if (typeof x !== "string") return false;
+    const [group = "", channel = "", ...rest] = x.split(":");
+    return (
+      !rest.length && group in NOTIFY_GROUPS && (CHANNELS as readonly string[]).includes(channel)
+    );
+  });
+  return [...new Set(ok)].sort().join(",");
+}
+
+/** Save Settings › Notifications: the cleaned `notify_off` (cleanNotifyOff). */
+export async function setNotifyOff(db: D1Database, account: string, off: string) {
+  await db.prepare("UPDATE account SET notify_off = ? WHERE id = ?").bind(off, account).run();
+}
+
+/** The channels `to` turned this kind's group off on. */
+async function turnedOff(env: NotifyEnv, to: string, kind: Kind): Promise<Set<string>> {
+  const group = groupOf(kind);
+  if (!group) return new Set();
+  const row = await env.DB.prepare("SELECT notify_off FROM account WHERE id = ?")
+    .bind(to)
+    .first<{ notify_off: string }>();
+  const off = new Set((row?.notify_off || "").split(","));
+  return new Set(CHANNELS.filter((ch) => off.has(`${group}:${ch}`)));
+}
+
+/**
  * What a push carries: the feed's own sentence, the work it is about, and its kind. A batch of
  * several (pushBatch) is kind "batch", about no one piece of work unless they all were, and
  * `urgent` when any of them would have been sent urgently alone.
@@ -269,6 +352,9 @@ export async function notify(env: NotifyEnv, e: Event): Promise<void> {
   if (!e.to || (e.to === e.actor_id && !TELLS_ITS_OWN_ACTOR.has(e.kind))) return;
   const at = new Date().toISOString();
   try {
+    // Off In Passalong is off everywhere: a push or a mail about a row nobody can find is worse.
+    const off = await turnedOff(env, e.to, e.kind);
+    if (off.has("feed")) return;
     const row = await env.DB.prepare(
       `INSERT INTO notification (account_id, kind, work_id, actor_id, team_id, at, note)
        VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -288,7 +374,9 @@ export async function notify(env: NotifyEnv, e: Event): Promise<void> {
         ALWAYS_UNREAD.has(e.kind) ? 1 : 0,
       )
       .first<{ id: number; times: number; emailed_at: string }>();
-    if (row && pushes(e.kind, row.times, e.actor_id)) {
+    if (off.has("push")) {
+      // Turned off in Settings › Notifications: the row stays, the push does not go.
+    } else if (row && pushes(e.kind, row.times, e.actor_id)) {
       // The sentence is rendered from the row, joined the way the feed joins it, so a push says
       // exactly what the feed and the toast say. Queued, not sent: a burst for one person goes
       // out as one push (flushNotices). A failed push never fails the action.
@@ -300,7 +388,7 @@ export async function notify(env: NotifyEnv, e: Event): Promise<void> {
           kind: e.kind,
         }).catch((err) => console.error("push", e.kind, (err as Error).message));
     }
-    if (!row || !e.mail || row.times !== 1 || row.emailed_at) return;
+    if (!row || !e.mail || off.has("email") || row.times !== 1 || row.emailed_at) return;
     if (await e.mail()) {
       await env.DB.prepare("UPDATE notification SET emailed_at = ? WHERE id = ?")
         .bind(at, row.id)

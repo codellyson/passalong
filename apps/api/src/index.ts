@@ -232,6 +232,7 @@ import { marksOf, needs } from "./needs.js";
 import { newsFor } from "./news.js";
 import {
   announce,
+  cleanNotifyOff,
   displayName,
   feed,
   feedSince,
@@ -242,8 +243,10 @@ import {
   summary as notifSummary,
   notify,
   notifyAll,
+  notifyCells,
   type PushMessage,
   post,
+  setNotifyOff,
   unreadCount,
   webhookAllowed,
 } from "./notify.js";
@@ -2501,7 +2504,7 @@ app.get("/v1/unfurl", async (c) => {
 app.get("/v1/me", async (c) => {
   const account = c.get("account");
   const me = await c.env.DB.prepare(
-    "SELECT id, handle, name, email, email_verified, password_hash, plan, plan_until, plan_ends, role, news_mail_off, week_mail_off FROM account WHERE id = ?",
+    "SELECT id, handle, name, email, email_verified, password_hash, plan, plan_until, plan_ends, role, news_mail_off, week_mail_off, notify_off FROM account WHERE id = ?",
   )
     .bind(account)
     .first<
@@ -2514,6 +2517,7 @@ app.get("/v1/me", async (c) => {
         role: string;
         news_mail_off: string;
         week_mail_off: string;
+        notify_off: string;
       }
     >();
   // A gift that has run out is `lapsed` here too, so the hub says what the ceiling already does.
@@ -2568,6 +2572,10 @@ app.get("/v1/me", async (c) => {
     news_mail: !me?.news_mail_off,
     // Whether last week's finished work is mailed on Mondays (week.ts). Settings → Notifications.
     week_mail: !me?.week_mail_off,
+    // Settings › Notifications: the `group:channel` pairs turned off, and which channels each group
+    // can reach at all, so the grid offers a box only where it does something.
+    notify_off: (me?.notify_off || "").split(",").filter(Boolean),
+    notify_cells: notifyCells(),
     // Where first-run setup got to (migration 0066, src/setup.ts), so the hub resumes it anywhere.
     setup: await getSetup(c.env.DB, account),
   });
@@ -2705,6 +2713,7 @@ app.patch("/v1/me", async (c) => {
     email?: string;
     news_mail?: boolean;
     week_mail?: boolean;
+    notify_off?: unknown;
   };
   // Product news is its own column with its own rule (announcements.ts), so it is saved on its own
   // and may be the only thing in the patch.
@@ -2712,9 +2721,14 @@ app.patch("/v1/me", async (c) => {
     await setNewsMail(c.env.DB, account, patch.news_mail, now());
   if (typeof patch.week_mail === "boolean")
     await setWeekMail(c.env.DB, account, patch.week_mail, now());
+  const off = patch.notify_off === undefined ? null : cleanNotifyOff(patch.notify_off);
+  if (patch.notify_off !== undefined && off === null)
+    return err(c, 400, "notify_off is a list of group:channel pairs.");
+  if (off !== null) await setNotifyOff(c.env.DB, account, off);
   const mail = {
     ...(typeof patch.news_mail === "boolean" ? { news_mail: patch.news_mail } : {}),
     ...(typeof patch.week_mail === "boolean" ? { week_mail: patch.week_mail } : {}),
+    ...(off !== null ? { notify_off: off.split(",").filter(Boolean) } : {}),
   };
   if (
     Object.keys(mail).length &&
