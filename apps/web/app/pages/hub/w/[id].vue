@@ -78,6 +78,44 @@ watch(
 );
 const ctx = computed(() => data.value ?? null);
 const g = computed(() => ctx.value?.work ?? null);
+
+// ---- the list it was opened from, and copying it whole --------------------------------------
+
+const steps = useWorkSteps(id);
+function step(n: number) {
+  const to = steps.near(n);
+  if (to) void navigateTo(`/hub/w/${to}`, { replace: true });
+}
+/** The text an agent is given, read ahead so ⌘C / Ctrl+C can copy it inside the key press. */
+const whole = useQuery({
+  queryKey: computed(() => ["work-text", id.value, g.value?.updated ?? ""] as const),
+  queryFn: () => api<string>(`/v1/work/${id.value}?peek=1`),
+  enabled: computed(() => Boolean(g.value)),
+  staleTime: Number.POSITIVE_INFINITY,
+});
+const { state: copied, copy: copyText } = useCopy();
+/** j / k step through the list; ⌘C / Ctrl+C with nothing selected copies the work. Never while typing. */
+function onKey(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.altKey) return;
+  const t = e.target as HTMLElement | null;
+  if (t?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])"))
+    return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && !e.shiftKey) {
+    const text = whole.data.value;
+    if (!text || !document.getSelection()?.isCollapsed) return;
+    e.preventDefault();
+    void copyText(`${text.trim()}\n\n${g.value?.url ?? ""}`.trim());
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+  const n = e.key === "j" ? 1 : e.key === "k" ? -1 : 0;
+  if (n && steps.near(n)) {
+    e.preventDefault();
+    step(n);
+  }
+}
+onMounted(() => document.addEventListener("keydown", onKey));
+onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
 const expiry = computed(() => (g.value ? expiryLine(g.value) : null));
 const trouble = computed(() => (error.value ? error.value.message : ""));
 
@@ -172,7 +210,7 @@ async function run(mark: string, work: () => Promise<unknown>) {
 const takeBack = () => run("release", () => onTakeBack({ id: id.value } as Working));
 const archive = () => run("archive", async () => g.value && (await onArchive(g.value, true)));
 const unarchive = () => run("unarchive", async () => g.value && (await onArchive(g.value, false)));
-const take = () => run("take", () => onPersonTaskTake(id.value));
+const take = () => run("take", async () => (await onPersonTaskTake(id.value)) && step(1));
 const recall = () => run("recall", async () => g.value && (await onRecall(g.value)));
 /** A public link is the author's or team owner's choice; ending one is anyone's who can read it. */
 const shareLink = (on: boolean) =>
@@ -289,7 +327,10 @@ function sendFinish(form: HTMLFormElement) {
   if (drafting.value) return;
   return run("finish", async () => {
     const ok = await onFinish(id.value, field(form, "note").trim());
-    if (ok) panel.value = "";
+    if (ok) {
+      panel.value = "";
+      step(1);
+    }
     return ok;
   });
 }
@@ -299,12 +340,17 @@ function sendPass(form: HTMLFormElement) {
   if (!why) return;
   return run("pass", async () => {
     const ok = await onPass(id.value, why);
-    if (ok) panel.value = "";
+    if (ok) {
+      panel.value = "";
+      step(1);
+    }
     return ok;
   });
 }
-function gave() {
+/** `to` is who it was given to; a give, unlike a move to a project, sends it on to the next work. */
+function gave(to?: string) {
   panel.value = "";
+  if (to) step(1);
   void queryClient.invalidateQueries({ queryKey: hubKeys.context(id.value) });
 }
 /**
@@ -490,8 +536,16 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
 
     <article v-else-if="ctx && g" class="flex flex-col gap-6">
       <!-- The way back to the board, at the top where a phone reader looks for it. -->
-      <nav class="font-ui text-sm" aria-label="Back">
+      <nav class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-ui text-sm" aria-label="Back">
         <NuxtLink to="/hub/work" class="inline-flex items-center gap-1 text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Work</NuxtLink>
+        <div class="flex flex-wrap items-center gap-2">
+          <span v-if="copied !== 'idle'" class="font-medium text-fg" role="status">{{ copied === "copied" ? "Copied the work" : "Couldn't copy" }}</span>
+          <template v-if="steps.at.value >= 0 && steps.list.value.length > 1">
+            <span class="text-muted tabular-nums">{{ steps.at.value + 1 }} of {{ steps.list.value.length }}</span>
+            <button type="button" class="btn sm" :disabled="!steps.near(-1)" aria-keyshortcuts="k" @click="step(-1)">Previous <kbd aria-hidden="true" class="rounded-1 border border-current/40 px-1 font-ui text-xs leading-4 opacity-70 max-md:hidden">k</kbd></button>
+            <button type="button" class="btn sm" :disabled="!steps.near(1)" aria-keyshortcuts="j" @click="step(1)">Next <kbd aria-hidden="true" class="rounded-1 border border-current/40 px-1 font-ui text-xs leading-4 opacity-70 max-md:hidden">j</kbd></button>
+          </template>
+        </div>
       </nav>
       <header class="m-0 flex flex-col gap-2 border-b-0 p-0">
         <p class="m-0 flex flex-wrap items-center gap-2 font-ui text-sm text-muted">
@@ -676,7 +730,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
           <div v-if="floating" class="relative -mt-2 h-0" @keydown.esc="panel = ''">
             <div ref="floatEl" class="menu !left-0 !right-auto !w-[min(24rem,100%)]">
               <HubAssignPicker v-if="panel === 'give' && g.team" :id="id" :team="g.team" :to="givenTo" @done="gave" />
-              <HubProjectMovePicker v-else :id="id" :team="g.team || ''" :current="ctx.projects.map((p) => p.id)" @done="gave" />
+              <HubProjectMovePicker v-else :id="id" :team="g.team || ''" :current="ctx.projects.map((p) => p.id)" @done="gave()" />
             </div>
           </div>
           <HubAskCheck v-if="g.team && g.status !== 'draft'" v-model:open="asking" :work="g" />
@@ -826,12 +880,19 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
               v-for="k in ctx.code"
               :key="k.url"
               :href="k.url"
-              class="flex items-center gap-2 rounded-2 bg-field px-3 py-2 text-fg no-underline hover:shadow-edge"
+              class="flex flex-col gap-0.5 rounded-2 bg-field px-3 py-2 text-fg no-underline hover:shadow-edge"
             >
-              <span class="min-w-0 flex-1 truncate">{{ k.title || `${k.repo} #${k.number}` }}</span>
-              <span v-if="!k.closes" class="shrink-0 text-xs text-muted">refers to it</span>
-              <span v-if="k.state === 'open' && k.checks" class="shrink-0 text-xs font-medium" :class="CHECKS[k.checks].tone">{{ CHECKS[k.checks].label }}</span>
-              <span class="shrink-0 rounded-pill px-2 py-0.5 text-xs font-semibold" :class="CODE_STATE[k.state].tone">{{ CODE_STATE[k.state].label }}</span>
+              <span class="flex items-center gap-2">
+                <AppMark :name="k.provider" :size="12" class="shrink-0" />
+                <span class="min-w-0 truncate font-medium">{{ k.repo.split("/").pop() }}</span>
+                <span class="flex-1 shrink-0 font-medium">{{ k.provider === "gitlab" ? "!" : "#" }}{{ k.number }}</span>
+                <span class="shrink-0 rounded-pill px-2 py-0.5 text-xs font-semibold" :class="CODE_STATE[k.state].tone">{{ CODE_STATE[k.state].label }}</span>
+              </span>
+              <span class="flex items-center gap-2 text-xs text-muted">
+                <span v-if="k.title && k.title !== g.title" class="min-w-0 truncate">{{ k.title }}</span>
+                <span v-if="!k.closes" class="shrink-0">refers to it</span>
+                <span v-if="k.state === 'open' && k.checks" class="shrink-0 font-medium" :class="CHECKS[k.checks].tone">{{ CHECKS[k.checks].label }}</span>
+              </span>
             </HubUrlCard>
           </section>
 

@@ -791,7 +791,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
           <p class="m-0 max-w-[40rem] font-ui text-sm text-muted">New work made here is filed in this project, for the right people. You can also add work you already wrote somewhere else.</p>
         </div>
         <template v-else>
-          <section v-for="group in [{ key: 'open', title: 'Open', rows: open }]" :key="group.key" :aria-labelledby="`${group.key}-h`">
+          <section v-for="group in [{ key: 'open', title: 'Open', rows: open }]" :key="group.key" :aria-labelledby="`${group.key}-h`" data-work-list>
             <!-- Open is what the tab already is, so its heading is for screen readers only. -->
             <h2 :id="`${group.key}-h`" class="sr-only">{{ group.title }}</h2>
             <template v-if="group.rows.length">
@@ -826,7 +826,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
 
           <!-- Done recently: a log by day, closed until asked for. Each row says what was done and
                what proved it, in the hand-in's own words, rather than what was asked. -->
-          <section aria-labelledby="done-h">
+          <section aria-labelledby="done-h" data-work-list>
             <h2 id="done-h" class="m-0">
               <button type="button" class="flex w-full cursor-pointer items-baseline justify-between gap-3 border-0 border-b border-line bg-transparent px-0 pb-2 text-left font-ui text-sm font-semibold text-fg" :aria-expanded="showDone" aria-controls="done-list" :disabled="!done.length" @click="showDone = !showDone">
                 <span class="flex items-center gap-2">
