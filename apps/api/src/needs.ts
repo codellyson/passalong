@@ -91,6 +91,7 @@ const CHANGE_WORDS: Record<string, string> = {
   code_merged: "Merged",
   review_closed: "Change closed",
   review_waiting: "Waiting on review",
+  code_changed: "Code change",
   asked: "New question",
   replied: "New reply",
   said: "Team talk",

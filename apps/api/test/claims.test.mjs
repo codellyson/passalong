@@ -68,6 +68,7 @@ import {
   inReview as waitsOnChange,
   wakeParent,
   working,
+  workPeople,
 } from "../src/claims.ts";
 import { feed, line, markRead, notify, unreadCount } from "../src/notify.ts";
 import { parseMeta, retiredFields } from "../src/work.ts";
@@ -2533,10 +2534,12 @@ test("a hand-in waits In review on its open pull request; the merge finishes it,
     later(1000),
   );
   assert.equal(merged[0].finished, true);
+  assert.equal(merged[0].ended, "merged");
   assert.equal(status("t1"), "done");
   // The sender sends it again: nothing new happens.
   const again = await linkChange(db, "me", pr("merged", [{ id: "t1", closes: true }]), later(1500));
   assert.equal(again[0].finished, false);
+  assert.equal(again[0].ended, "", "a repeat delivery is not news twice");
   assert.equal(stateOfClaim("t1"), undefined);
 
   // Closed without merging: the hand-in goes back to In progress for whoever had it.
@@ -2551,9 +2554,14 @@ test("a hand-in waits In review on its open pull request; the merge finishes it,
     later(3000),
   );
   assert.equal(closed[0].back, true);
+  assert.equal(closed[0].ended, "closed");
   assert.equal(stateOfClaim("t2"), "claimed");
   assert.equal(status("t2"), "ready");
   assert.equal(await waitsOnChange(db, "t2"), false);
+
+  // Its news goes to its author, whoever it was sent to, and whoever holds or last held it.
+  db.raw.prepare("UPDATE work SET to_account_id = 'other' WHERE id = 't2'").run();
+  assert.deepEqual((await workPeople(db, "t2")).sort(), ["me", "other"]);
 });
 
 test("a merge finishes work nobody holds; a change that only refers to it does not", async () => {

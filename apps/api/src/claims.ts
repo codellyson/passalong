@@ -2741,6 +2741,21 @@ export interface CodeOutcome {
   finished: boolean;
   /** The only closing change was closed unmerged, so the hand-in went back to In progress. */
   back: boolean;
+  /** This delivery merged or closed the change (not a repeat of one already told). */
+  ended: "" | "merged" | "closed";
+}
+
+/** Who a work's news is for: its author, whoever it was sent to, and whoever holds or last held it. */
+export async function workPeople(db: D1Database, id: string): Promise<string[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT account_id FROM work WHERE id = ?1
+       UNION SELECT to_account_id FROM work WHERE id = ?1 AND to_account_id <> ''
+       UNION SELECT * FROM (SELECT account_id FROM claim WHERE work_id = ?1 ORDER BY updated DESC LIMIT 1)`,
+    )
+    .bind(id)
+    .all<{ account_id: string }>();
+  return results.map((r) => r.account_id).filter(Boolean);
 }
 
 /** Whether a hand-in must wait: a change that will finish the work is still open. */
@@ -2811,6 +2826,7 @@ export async function linkChange(
       linked: !had,
       finished: false,
       back: false,
+      ended: "",
     };
     out.push(result);
     const said = (body: string) =>
@@ -2829,10 +2845,12 @@ export async function linkChange(
       if (ref.closes && g.status !== "done") await moveForChange(db, g.id, g.status, change, at);
       continue;
     }
-    if (fresh)
+    if (fresh) {
+      result.ended = change.state === "closed" ? "closed" : "merged";
       await said(
         `${name} ${change.commit ? `pushed to ${change.branch}` : change.state === "merged" ? "merged" : "closed without merging"}: ${change.url}`,
       );
+    }
     if (g.status === "done") continue;
     const left = await db
       .prepare(

@@ -5986,15 +5986,21 @@ async function received(
           `${m.title}: ${change.commit ? "commit" : change.provider === "gitlab" ? "merge request" : "pull request"} “${change.title}” merged, ${change.url}`,
           at,
         );
-      for (const m of moved.filter((m) => m.finished || m.back))
-        await notify(c.env, {
-          to: m.author,
-          kind: m.finished ? "code_merged" : "review_closed",
-          work_id: m.id,
-          actor_id: "",
-          team_id: m.team_id,
-          note: change.url,
-        });
+      // Everyone the work is about hears that its change merged or closed, as Linear tells an
+      // issue's subscribers; a change that only mentions the work is news too, without moving it.
+      for (const m of moved.filter((m) => m.ended))
+        for (const to of await claims.workPeople(c.env.DB, m.id))
+          await notify(c.env, {
+            to,
+            kind: m.finished ? "code_merged" : m.back ? "review_closed" : "code_changed",
+            work_id: m.id,
+            actor_id: "",
+            team_id: m.team_id,
+            note:
+              m.finished || m.back
+                ? change.url
+                : `${m.ended === "merged" ? "merged" : "closed without merging"}: ${change.url}`,
+          });
     }
     const after = later(c);
     for (const id of new Set(linked)) {
