@@ -1,4 +1,4 @@
-<!-- The hero's product stage: the board, with notifications breaking out over its edges, one stage lit at a time. -->
+<!-- The hero's product stage: what happens to a piece of work, one stage lit at a time. -->
 <script setup lang="ts">
 import { AGENT_TILES, SOURCE_TILES } from "~/utils/landing-logos";
 
@@ -84,10 +84,6 @@ const { index, pick, hovering } = useLandingCycle(STAGES.length, 3200, root);
 
 <template>
   <div ref="root" class="stage" @pointerenter="hovering = true" @pointerleave="hovering = false">
-    <div class="center">
-      <LandingBoard :focus="index" />
-    </div>
-
     <div class="now" role="tablist" aria-label="Show a stage">
       <button
         v-for="(s, i) in STAGES"
@@ -122,28 +118,15 @@ const { index, pick, hovering } = useLandingCycle(STAGES.length, 3200, root);
   position: relative;
   padding: var(--s-5) 0 var(--s-6);
 }
-.center {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  min-width: 0;
-  max-width: 48rem;
-  margin: 0 auto;
-}
-
 .n-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-/* Notifications that break out over the board's edges, as Flighty's do around its phone. */
 .n-list li {
-  position: absolute;
-  z-index: 2;
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  width: 17rem;
   padding: var(--s-3);
   border-radius: 1rem;
   background: color-mix(in oklab, var(--bg) 82%, transparent);
@@ -156,42 +139,21 @@ const { index, pick, hovering } = useLandingCycle(STAGES.length, 3200, root);
   font-size: var(--t-xs);
   line-height: 1.35;
   color: var(--muted);
-  /* Only the lit stage's notes are drawn; the rest are gone, not faded on top of the board. */
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(10px) scale(0.97);
-  transition:
-    opacity 0.35s var(--ease-out),
-    transform 0.5s cubic-bezier(0.34, 1.3, 0.64, 1),
-    visibility 0s linear 0.35s;
-  animation: bob 6s ease-in-out infinite alternate;
+  animation: rise 0.5s cubic-bezier(0.34, 1.3, 0.64, 1) both;
 }
-.n-list li.on {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  transition:
-    opacity 0.35s var(--ease-out),
-    transform 0.5s cubic-bezier(0.34, 1.3, 0.64, 1),
-    visibility 0s;
+.n-list li:not(.on) {
+  display: none;
 }
-.n-list li.on.d1 {
-  transition-delay: 0.12s;
+.n-list li.d1 {
+  animation-delay: 0.12s;
 }
-.n-list li.on.d2 {
-  transition-delay: 0.24s;
+.n-list li.d2 {
+  animation-delay: 0.24s;
 }
-.n-list li:nth-child(2n) {
-  animation-duration: 7s;
-  animation-delay: -2s;
-}
-.n-list li:nth-child(3n) {
-  animation-duration: 8s;
-  animation-delay: -4s;
-}
-@keyframes bob {
-  to {
-    translate: 0 -6px;
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
   }
 }
 .txt {
@@ -224,79 +186,49 @@ svg.line {
   stroke-linejoin: round;
 }
 
-/* Outside the board's edges and below its column titles, so no note covers a heading. */
-.l1 { left: -6%; top: 26%; }
-.l2 { left: -5%; top: 42%; }
-.l3 { left: -4%; top: 64%; }
-.l4 { left: -5%; top: 70%; }
-.r1 { right: -6%; top: 27%; }
-.r2 { right: -5%; top: 34%; }
-.r3 { right: -4%; top: 66%; }
-.r4 { right: -6%; top: 46%; }
-
-.now {
-  display: none;
+.stage {
+  display: flex;
+  flex-direction: column;
 }
-
-/* Below a laptop the board takes the width and the lit stage's notes stack under it. */
-@media (max-width: 76rem) {
-  .stage {
-    display: flex;
-    flex-direction: column;
-  }
-  .now {
-    display: flex;
-    align-self: center;
-    gap: 0.25rem;
-    margin: var(--s-5) 0 0;
-    padding: 0.25rem;
-    border-radius: var(--r-pill);
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-  .now button {
-    height: 2.25rem;
-    padding: 0 var(--s-4);
-    border: 0;
-    border-radius: var(--r-pill);
-    background: none;
-    color: var(--muted);
-    font: 500 var(--t-sm) / 1 var(--font-sans);
-    cursor: pointer;
-    transition:
-      background-color 0.2s ease,
-      color 0.2s ease;
-  }
-  .now button:focus:not(:focus-visible) {
-    outline: none;
-  }
-  .now button.on {
-    background: var(--bg);
-    color: var(--fg);
-    box-shadow: 0 0 0 1px var(--line-strong);
-  }
-  .n-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-    gap: var(--s-3);
-    margin-top: var(--s-3);
-  }
-  .n-list li {
-    position: static;
-    width: auto;
-    animation: none;
-    transform: none;
-  }
-  .n-list li:not(.on) {
-    display: none;
-  }
+.now {
+  display: flex;
+  align-self: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.now button {
+  height: 2.25rem;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--muted);
+  font: 500 var(--t-sm) / 1 var(--font-sans);
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+.now button:focus:not(:focus-visible) {
+  outline: none;
+}
+.now button.on {
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.n-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--s-3);
+  margin-top: var(--s-3);
 }
 @media (prefers-reduced-motion: reduce) {
-  .n-list li,
-  .n-list li.on {
+  .n-list li {
     animation: none;
-    transform: none;
-    transition: opacity 0.2s linear;
   }
 }
 </style>

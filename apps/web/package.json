@@ -23,6 +23,7 @@
     "@tiptap/starter-kit": "^3.32.1",
     "@tiptap/suggestion": "^3.32.1",
     "@tiptap/vue-3": "^3.32.1",
+    "asciinema-player": "3.19.0",
     "nuxt": "^4.5.2",
     "rehype-sanitize": "^6.0.0",
     "rehype-stringify": "^10.0.1",

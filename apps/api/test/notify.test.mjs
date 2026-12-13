@@ -76,6 +76,7 @@ test("every kind renders a sentence naming who did what", () => {
     '"Add Paystack webhook verification" is done: its change merged',
     '"Add Paystack webhook verification" is back In progress: its change was closed without merging',
     '"Add Paystack webhook verification" has been In review for 3 days: its change is still open',
+    'A change for "Add Paystack webhook verification" merged',
     '@bob\'s agent has a question about "Add Paystack webhook verification"',
     '@bob replied to your agent on "Add Paystack webhook verification"',
     '@bob wrote to the team on "Add Paystack webhook verification"',

@@ -245,7 +245,7 @@ onBeforeUnmount(() => clearTimeout(reset));
 
     <LandingStage />
 
-    <section class="how" aria-label="How it works">
+    <section class="how" aria-labelledby="how-h">
       <LandingStory />
     </section>
 

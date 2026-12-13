@@ -162,6 +162,7 @@ const GROUPS = [
 ];
 
 const TOC = [
+  { id: "watch", label: "Watch it run" },
   { id: "install", label: "Install" },
   ...GROUPS.map((g) => ({ id: g.id, label: g.h })),
   { id: "several", label: "Several accounts" },
@@ -188,6 +189,14 @@ exec claude -p "$@" --permission-mode acceptEdits \\
     </header>
 
     <DocsPage :toc="TOC">
+      <section id="watch">
+        <h2>Watch it run</h2>
+        <LandingCast
+          src="/media/passalong-terminal.cast"
+          label="A recording of a terminal: one piece of work goes from written down to done"
+        />
+      </section>
+
       <section id="install">
         <h2>Install</h2>
         <LandingCode :code="INSTALL" />
