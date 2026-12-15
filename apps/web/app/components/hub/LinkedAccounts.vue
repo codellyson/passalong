@@ -148,12 +148,10 @@ const unlink = (i: Identity) =>
           </div>
           <p v-if="!state.gitlab_com && !state.hosts.length && !gitlab.length" class="m-0 text-muted">No GitLab is set up here yet: connect one in Settings → Integrations first.</p>
           <form v-if="typing" class="flex flex-col gap-3 rounded-2 bg-field p-4" @submit.prevent="typed">
-            <label class="flex flex-col gap-2">
-              Server
-              <select v-model="host" class="max-w-[24rem]">
-                <option v-for="h in state.hosts" :key="h" :value="h">{{ h.replace(/^https:\/\//, "") }}</option>
-              </select>
-            </label>
+            <div class="flex flex-col gap-2">
+              <span>Server</span>
+              <AppSelect v-model="host" class="w-full max-w-[24rem]" label="Server" :options="state.hosts.map((h) => ({ value: h, label: h.replace(/^https:\/\//, '') }))" :disabled="Boolean(busy)" :short-at="40" />
+            </div>
             <label class="flex flex-col gap-2">
               Your username there
               <input v-model="username" class="max-w-[24rem]" autocomplete="off" required />

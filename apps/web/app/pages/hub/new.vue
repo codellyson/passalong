@@ -521,12 +521,10 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
               </template>
             </p>
           </div>
-          <label v-if="teams.length > 1 && !preset" class="flex items-center gap-2 font-ui text-sm">
+          <div v-if="teams.length > 1 && !preset" class="flex items-center gap-2 font-ui text-sm max-md:w-full">
             <span class="text-muted">For</span>
-            <select v-model="team" class="h-8 text-sm">
-              <option v-for="t in teams" :key="t.slug" :value="t.slug">{{ t.name }}</option>
-            </select>
-          </label>
+            <AppSelect v-model="team" class="w-48 max-md:flex-1" label="For" :options="teams.map((t) => ({ value: t.slug, label: t.name || t.slug }))" :disabled="busy" />
+          </div>
         </div>
 
         <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">

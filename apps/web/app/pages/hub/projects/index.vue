@@ -48,6 +48,19 @@ onMounted(() => {
   }
 });
 
+const spaces = computed(() => [
+  ...teams.value.map((t) => ({ value: t.slug, label: t.name || t.slug })),
+  { value: "", label: "Only me" },
+]);
+/** Their first team until they choose; teams can arrive after the form does. */
+const chosenSpace = ref<string>();
+const space = computed({
+  get: () => chosenSpace.value ?? spaces.value[0]!.value,
+  set: (to) => {
+    chosenSpace.value = to;
+  },
+});
+
 async function create(form: HTMLFormElement) {
   const title = field(form, "title").trim();
   if (!title) return;
@@ -59,7 +72,7 @@ async function create(form: HTMLFormElement) {
       json("POST", {
         title,
         description: field(form, "description").trim(),
-        team: field(form, "space"),
+        team: space.value,
       }),
     );
     await projectsQ.refetch();
@@ -164,13 +177,10 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_minmax(0,15rem)]";
             <span class="text-muted">What it is, in a line</span>
             <input name="description" maxlength="400" placeholder="The app customers pay us through" />
           </label>
-          <label class="flex flex-col gap-2 font-ui text-sm">
+          <div class="flex flex-col gap-2 font-ui text-sm">
             <span class="text-muted">Who sees it</span>
-            <select name="space">
-              <option v-for="t in teams" :key="t.slug" :value="t.slug">{{ t.name || t.slug }}</option>
-              <option value="">Only me</option>
-            </select>
-          </label>
+            <AppSelect v-model="space" class="w-full" label="Who sees it" :options="spaces" :disabled="busy" />
+          </div>
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <button class="btn primary sm" type="submit" :disabled="busy">{{ busy ? "Starting…" : "Start project" }}</button>
