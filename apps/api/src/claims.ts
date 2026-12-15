@@ -2746,8 +2746,45 @@ export interface CodeOutcome {
   ended: "" | "merged" | "closed";
 }
 
-/** Who a work's news is for: its author, whoever it was sent to, and whoever holds or last held it. */
+/** Who follows a piece of work, of those who can still open it: leaving its team ends the news. */
+export async function followers(db: D1Database, id: string): Promise<string[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT f.account_id FROM work_follow f JOIN work g ON g.id = f.work_id
+        WHERE f.work_id = ? AND (g.account_id = f.account_id OR (g.team_id <> '' AND EXISTS
+          (SELECT 1 FROM membership m WHERE m.team_id = g.team_id AND m.account_id = f.account_id)))`,
+    )
+    .bind(id)
+    .all<{ account_id: string }>();
+  return results.map((r) => r.account_id);
+}
+
+/** Follow a piece of work, or stop. The caller has checked `account` can open it. */
+export async function follow(
+  db: D1Database,
+  id: string,
+  account: string,
+  on: boolean,
+  at: string,
+): Promise<void> {
+  await (on
+    ? db
+        .prepare("INSERT OR IGNORE INTO work_follow (work_id, account_id, at) VALUES (?, ?, ?)")
+        .bind(id, account, at)
+    : db.prepare("DELETE FROM work_follow WHERE work_id = ? AND account_id = ?").bind(id, account)
+  ).run();
+}
+
+/**
+ * Who a work's news is for: its author, whoever it was sent to, whoever holds or last held it, and
+ * whoever follows it.
+ */
 export async function workPeople(db: D1Database, id: string): Promise<string[]> {
+  return [...new Set([...(await involved(db, id)), ...(await followers(db, id))])];
+}
+
+/** The people a piece of work is about, who hear its news without following it. */
+export async function involved(db: D1Database, id: string): Promise<string[]> {
   const { results } = await db
     .prepare(
       `SELECT account_id FROM work WHERE id = ?1
@@ -2772,6 +2809,51 @@ export async function inReview(db: D1Database, id: string): Promise<boolean> {
 }
 
 /**
+ * Changes that named work before Passalong could read how (CODE_MATCH_VERSION): linked as they
+ * stand, with their own dates. History, so it moves nothing, writes nothing on the thread and tells
+ * nobody; a change still open is followed from here like any other. Only those get the connection,
+ * so Passalong's comment never goes on one already merged. Returns how many were new.
+ */
+export async function linkPast(
+  db: D1Database,
+  account: string,
+  connection: string,
+  changes: (CodeChange & { opened: string; updated: string })[],
+): Promise<number> {
+  let made = 0;
+  for (const change of changes)
+    for (const ref of change.refs.slice(0, 10)) {
+      const r = await db
+        .prepare(
+          `INSERT OR IGNORE INTO code_link
+             (work_id, url, provider, repo, number, title, branch, state, closes, at, updated, who,
+              connection_id)
+           SELECT id, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14
+             FROM work WHERE id = ?1 AND ${MAY_MOVE}`,
+        )
+        .bind(
+          ref.id,
+          account,
+          change.url,
+          change.provider,
+          change.repo,
+          change.number,
+          change.title,
+          change.branch,
+          change.state,
+          ref.closes ? 1 : 0,
+          change.opened,
+          change.updated,
+          change.who ?? "",
+          change.state === "open" ? connection : "",
+        )
+        .run();
+      made += Number(r.meta.changes);
+    }
+  return made;
+}
+
+/**
  * Record a pull or merge request against the work it names, then settle that work: Done when every
  * change that closes it has merged and at least one did, back to In progress when its hand-in was
  * waiting on a change that was closed unmerged. Only work the account that owns the webhook may
@@ -2787,10 +2869,18 @@ export async function linkChange(
   for (const ref of change.refs.slice(0, 10)) {
     const g = await db
       .prepare(
-        `SELECT id, title, status, account_id, team_id FROM work WHERE id = ?1 AND ${MAY_MOVE}`,
+        `SELECT id, title, status, account_id, to_account_id, team_id FROM work
+          WHERE id = ?1 AND ${MAY_MOVE}`,
       )
       .bind(ref.id, account)
-      .first<{ id: string; title: string; status: string; account_id: string; team_id: string }>();
+      .first<{
+        id: string;
+        title: string;
+        status: string;
+        account_id: string;
+        to_account_id: string;
+        team_id: string;
+      }>();
     if (!g) continue;
     const had = await db
       .prepare("SELECT state FROM code_link WHERE work_id = ? AND url = ?")
@@ -2843,7 +2933,7 @@ export async function linkChange(
         ? ` by ${change.who}${change.by ? "" : " (not linked to anyone here)"}`
         : "";
       if (fresh) await said(`${name} ${had ? "reopened" : "opened"}${whom}: ${change.url}`);
-      if (ref.closes && g.status !== "done") await moveForChange(db, g.id, g.status, change, at);
+      if (g.status !== "done") await moveForChange(db, g, ref.closes, change, at);
       continue;
     }
     if (fresh) {
@@ -2910,32 +3000,37 @@ export async function linkChange(
 }
 
 /**
- * A change that closes the work moves it, as Linear does (CODE-NEXT.md item 2): opened (a draft
- * too) by someone linked, it is taken for them when nobody holds it; marked ready for review, it
- * goes In review with no hand-in; turned back into a draft, back to In progress. Merging is
+ * A change moves the work it names, as Linear does (CODE-NEXT.md item 2): opened (a draft too), it
+ * is taken when nobody holds it, for its author, or for whoever the work was sent to when its author
+ * is linked to nobody here. One that closes the work also moves it In review when marked ready, with
+ * no hand-in, and back to In progress when turned into a draft. One that only mentions it stops at
+ * In progress: its merge finishes nothing, so nothing would take it out of In review. Merging is
  * linkChange's, as before.
  */
 async function moveForChange(
   db: D1Database,
-  id: string,
-  status: string,
+  g: { id: string; status: string; to_account_id: string },
+  closes: boolean,
   change: CodeChange,
   at: string,
 ): Promise<void> {
   if (!change.action) return;
+  const { id, status } = g;
   const held = await db
     .prepare("SELECT account_id, state FROM claim WHERE work_id = ?")
     .bind(id)
     .first<{ account_id: string; state: string }>();
-  if (!held && change.by && status === "ready") {
+  const by = change.by || g.to_account_id;
+  if (!held && by && status === "ready") {
     const got = await take(
       db,
       id,
-      { account: change.by, agent: personAgent(change.by), repo: "", any: true },
+      { account: by, agent: personAgent(by), repo: "", any: true },
       { at, leaseMs: PERSON_LEASE_MS },
     );
     if ("error" in got) return;
   }
+  if (!closes) return;
   if (change.action === "ready")
     await db
       .prepare(

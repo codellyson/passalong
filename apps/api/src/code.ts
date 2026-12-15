@@ -6,7 +6,8 @@
  *   finishes the work when it merges.
  * - A closing word before the work's id or link in the title or description (Fixes, Closes,
  *   Resolves) does the same.
- * - A referring word (Part of, Refs, Related to) only links it, and so does the work's link on its own.
+ * - A referring word (Part of, Refs, Related to) only links it, and so does the work's link on its
+ *   own, its share link, or "Passalong <id>" (several ids with commas or "and").
  *
  * Any merge counts, whatever branch it went into, as Linear's default does. A commit pushed straight
  * to the default branch counts as a merged change, read by its message alone (Linear's commit
@@ -47,13 +48,24 @@ const str = (v: unknown): string =>
 const ID = "([a-z0-9]{6,12})";
 const BRANCH_RE = new RegExp(`(?:^|[/_-])pl-${ID}(?=-|$)`, "i");
 const WORD_RE = new RegExp(
-  `\\b(fix(?:es|ed)?|close[sd]?|resolve[sd]?|part of|refs?|related to)\\b[\\s:]*(?:https?://\\S*?/w/)?${ID}\\b`,
+  `\\b(fix(?:es|ed)?|close[sd]?|resolve[sd]?|part of|refs?|related to)\\b[\\s:]*(?:passalong\\s+)?(?:https?://\\S*?/w/)?${ID}\\b`,
   "gi",
 );
 const LINK_RE = new RegExp(`https?://\\S*?/hub/w/${ID}\\b`, "gi");
+const SHARE_RE = new RegExp(`https?://\\S*?/w/${ID}/[a-z0-9]{16,32}\\b`, "gi");
+// A word after "Passalong" that is no id ("Passalong guide") names no work, so linkChange drops it.
+const NAMED_RE =
+  /\bpassalong[ \t:#]+([a-z0-9]{6,12}(?:(?:,\s*(?:and\s+)?|\s+and\s+)[a-z0-9]{6,12})*)\b/gi;
 
-/** The work a change names, by its branch and its words; a closing mention wins over a referring one. */
-export function refsOf(branch: string, text: string): Change["refs"] {
+/** Raise with any change to what `refsOf` reads: each connection's recent changes are then looked
+    through again, once, by the hourly sweep. */
+export const CODE_MATCH_VERSION = 1;
+
+/**
+ * The work a change names, by its branch and its words; a closing mention wins over a referring one.
+ * A commit is read by its words and hub links only: its request usually says the rest already.
+ */
+export function refsOf(branch: string, text: string, commit = false): Change["refs"] {
   const found = new Map<string, boolean>();
   const b = BRANCH_RE.exec(branch);
   if (b?.[1]) found.set(b[1].toLowerCase(), true);
@@ -62,10 +74,10 @@ export function refsOf(branch: string, text: string): Change["refs"] {
     const closes = /^(fix|close|resolve)/i.test(m[1] ?? "");
     found.set(id, found.get(id) || closes);
   }
-  for (const m of text.matchAll(LINK_RE)) {
-    const id = (m[1] ?? "").toLowerCase();
-    found.set(id, found.get(id) ?? false);
-  }
+  for (const re of commit ? [LINK_RE] : [LINK_RE, SHARE_RE, NAMED_RE])
+    for (const m of text.matchAll(re))
+      for (const id of (m[1] ?? "").toLowerCase().split(/,\s*(?:and\s+)?|\s+and\s+/))
+        found.set(id, found.get(id) ?? false);
   return [...found].map(([id, closes]) => ({ id, closes }));
 }
 
@@ -356,7 +368,7 @@ export function readPush(headers: { get(name: string): string | null }, raw: unk
     const message = str(commit.message);
     const url = str(commit.url);
     if (!url || FROM_REQUEST_RE.test(message)) continue;
-    const refs = refsOf("", message);
+    const refs = refsOf("", message, true);
     if (!refs.length) continue;
     out.push({
       provider: github ? "github" : "gitlab",

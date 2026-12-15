@@ -613,6 +613,121 @@ export async function gitlabProjects(
   return list ? list.map((p) => ({ id: String(p.id), path: p.path_with_namespace })) : null;
 }
 
+// ---- Changes from before they could be read ----------------------------------------------------
+
+/** A pull or merge request read from a search rather than a webhook. */
+export interface PastChange {
+  url: string;
+  repo: string;
+  number: number;
+  title: string;
+  text: string;
+  branch: string;
+  state: "open" | "merged" | "closed";
+  who: string;
+  opened: string;
+  updated: string;
+}
+
+/**
+ * Pull requests saying "passalong" on one GitHub org or user, updated since `since` (a date). Null
+ * when GitHub refuses. A search does not give the branch; a branch naming work always linked.
+ * shortcut: the 100 most recent, page through them if a window ever holds more.
+ */
+export async function githubPast(
+  token: string,
+  owner: string,
+  since: string,
+  doFetch: Fetch = fetch,
+): Promise<PastChange[] | null> {
+  const q = new URLSearchParams({
+    q: `passalong is:pr user:${owner} updated:>=${since}`,
+    sort: "updated",
+    per_page: "100",
+  });
+  const r = await json<{
+    items?: {
+      html_url: string;
+      repository_url: string;
+      number: number;
+      title: string;
+      body: string | null;
+      state: string;
+      pull_request?: { merged_at?: string | null };
+      user?: { login?: string } | null;
+      created_at: string;
+      updated_at: string;
+    }[];
+  }>(await github(token, `/search/issues?${q}`, doFetch));
+  return (
+    r?.items?.map((p) => ({
+      url: p.html_url,
+      repo: p.repository_url.split("/").slice(-2).join("/"),
+      number: p.number,
+      title: p.title.slice(0, 200),
+      text: p.body ?? "",
+      branch: "",
+      state: p.pull_request?.merged_at ? "merged" : p.state === "closed" ? "closed" : "open",
+      who: p.user?.login ?? "",
+      opened: p.created_at,
+      updated: p.updated_at,
+    })) ?? null
+  );
+}
+
+/** The same for one GitLab project's merge requests. */
+export async function gitlabPast(
+  host: string,
+  token: string,
+  project: string,
+  path: string,
+  since: string,
+  doFetch: Fetch = fetch,
+): Promise<PastChange[] | null> {
+  const q = new URLSearchParams({
+    scope: "all",
+    state: "all",
+    search: "passalong",
+    in: "title,description",
+    updated_after: since,
+    per_page: "100",
+  });
+  const list = await json<
+    {
+      web_url: string;
+      iid: number;
+      title: string;
+      description: string | null;
+      source_branch: string;
+      state: string;
+      author?: { username?: string } | null;
+      created_at: string;
+      updated_at: string;
+    }[]
+  >(
+    await gitlab(
+      host,
+      token,
+      `/projects/${encodeURIComponent(project)}/merge_requests?${q}`,
+      doFetch,
+    ),
+  );
+  return (
+    list?.map((m) => ({
+      url: m.web_url,
+      repo: path,
+      number: m.iid,
+      title: m.title.slice(0, 200),
+      text: m.description ?? "",
+      branch: m.source_branch.slice(0, 200),
+      state: m.state === "merged" ? "merged" : m.state === "closed" ? "closed" : "open",
+      who: m.author?.username ?? "",
+      opened: m.created_at,
+      updated: m.updated_at,
+    })) ?? null
+  );
+}
+
 /**
  * The events every Passalong webhook on GitLab asks for. Raise GITLAB_HOOK_VERSION with any change:
  * hooks made under an older one are updated in place (`gitlabEditHook`) by the hourly sweep.

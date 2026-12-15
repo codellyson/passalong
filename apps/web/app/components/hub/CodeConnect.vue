@@ -5,9 +5,11 @@
 
   GitHub is one button: GitHub's install page picks the org and repos, and "Change repos" goes back
   there. GitLab is one button for gitlab.com (sign in, then pick projects here) and, beside it, a
-  self-managed server by its address and an access token. With a team in view, only its owners
-  connect or disconnect; with none, the connection is the person's own space's. A GitHub account
-  connects to one place; connecting it again says where it is.
+  self-managed server by its address and an access token.
+
+  Each is connected once and listed once, whatever team is in view: its changes link to work in any
+  team the person who connected it is in. Only a failed build needs a place to go, so a connection
+  has one setting for it. That team sees the connection too, so nobody connects it twice.
 -->
 <script setup lang="ts">
 interface Connection {
@@ -16,7 +18,10 @@ interface Connection {
   host: string;
   token: boolean;
   name: string;
+  /** Whose board its failed builds go on; "" is whoever connected it. */
   team: string;
+  mine: boolean;
+  by: string;
   manage: boolean;
   selection: string;
   manage_url: string;
@@ -44,15 +49,32 @@ const busy = ref("");
 /** What came back from GitHub or GitLab, said once and then cleared from the address. */
 const back = ref<{ ok: boolean; text: string } | null>(null);
 
-/** The team in view; none is the person's own space, whose work stays theirs. */
-const team = computed(() => data.value.team?.slug || "");
-const place = computed(() => data.value.team?.name || "your own space");
-const mine = computed(() => (state.value?.connections ?? []).filter((k) => k.team === team.value));
-const github = computed(() => mine.value.filter((k) => k.provider === "github"));
-const gitlab = computed(() => mine.value.filter((k) => k.provider === "gitlab"));
+const teams = computed(() => data.value.me?.teams ?? []);
+const owned = computed(() => teams.value.filter((t) => t.role === "owner"));
+const teamName = (slug: string) => teams.value.find((t) => t.slug === slug)?.name || slug;
+/** Where a new connection's failed builds go until changed: the one team they own, if it is one. */
+const team = computed(() => (owned.value.length === 1 ? owned.value[0]!.slug : ""));
+const connections = computed(() => state.value?.connections ?? []);
+const github = computed(() => connections.value.filter((k) => k.provider === "github"));
+const gitlab = computed(() => connections.value.filter((k) => k.provider === "gitlab"));
+const setBuilds = (k: Connection, e: Event) => {
+  const select = e.target as HTMLSelectElement;
+  // Read now: going busy redraws the select with the value it had.
+  const to = select.value;
+  return run(`builds:${k.id}`, async () => {
+    try {
+      await api(`/v1/code/${k.id}`, json("PATCH", { team: to }));
+      k.team = to;
+    } catch (err) {
+      select.value = k.team;
+      throw err;
+    }
+  });
+};
 const where = (k: Connection) =>
   (k.host && k.host !== "https://gitlab.com" ? ` on ${k.host.replace(/^https:\/\//, "")}` : "") +
   (k.token ? " · with an access token" : "");
+const by = (k: Connection) => (k.mine ? "" : ` · connected by ${k.by}`);
 
 async function load() {
   state.value = await api("/v1/code");
@@ -217,7 +239,7 @@ const disconnect = (k: Connection) =>
   <HubSettingsSection
     id="code"
     title="Code"
-    blurb="Connect where your code lives. Pull and merge requests that name a piece of work show on it; handed in while one is open, the work waits In review, and the merge moves it to Done. A build that fails on the default branch becomes work."
+    blurb="Connect where your code lives. Pull and merge requests that name a piece of work show on it and start it. Say Fixes and the work's id, or use its branch name, and the merge moves it to Done. A build that fails on the default branch becomes work."
   >
     <div v-if="problem && !state" role="alert" class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3">
       <p class="m-0 min-w-0 grow font-ui text-sm text-danger">Code connections didn't load. {{ problem }}</p>
@@ -225,9 +247,8 @@ const disconnect = (k: Connection) =>
     </div>
     <HubSkeleton v-else-if="!state" variant="lines" :rows="2" label="Loading code connections" />
     <template v-else>
-      <p class="m-0 mt-3 font-ui text-sm text-muted">
-        Connecting for <b class="font-medium text-fg">{{ place }}</b>.
-        {{ team ? "Its work goes on the team's board." : "Its work stays yours. Pick a team at the top to connect for it." }}
+      <p class="m-0 my-3 font-ui text-sm text-muted">
+        Connect each one once. Its pull and merge requests link to {{ !teams.length ? "your work" : connections.some((k) => !k.mine) ? "work in any team the person who connected it is in" : "work in any team you're in" }}.
       </p>
       <p v-if="back" class="m-0 mt-3 font-ui text-sm" :class="back.ok ? 'text-ok' : 'text-danger'" role="status">{{ back.text }}</p>
       <p v-if="problem && !own" class="m-0 mt-3 font-ui text-sm text-danger" role="alert">{{ problem }}</p>
@@ -237,7 +258,7 @@ const disconnect = (k: Connection) =>
           <div v-for="k in github" :key="k.id" class="flex flex-col gap-2">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
             <AppMark name="github" :size="16" />
-            <span class="min-w-0"><b class="font-medium">{{ k.name }}</b> <span class="text-muted">· {{ k.selection === "all" ? "all repositories" : "selected repositories" }}</span></span>
+            <span class="min-w-0"><b class="font-medium">{{ k.name }}</b> <span class="text-muted">· {{ k.selection === "all" ? "all repositories" : "selected repositories" }}{{ by(k) }}</span></span>
             <span class="ml-auto flex flex-wrap gap-2">
               <a v-if="k.manage && k.manage_url" class="btn sm" :href="k.manage_url" target="_blank" rel="noopener">Change repos</a>
               <template v-if="k.manage">
@@ -249,6 +270,7 @@ const disconnect = (k: Connection) =>
               </template>
             </span>
           </div>
+          <HubFailedBuilds :id="k.id" :team="k.team" :name="teamName(k.team)" :mine="k.mine" :teams="owned" :busy="Boolean(busy)" @change="setBuilds(k, $event)" />
           <label v-if="k.manage" class="flex items-start gap-2">
             <input type="checkbox" class="mt-1" :checked="k.comments" :disabled="Boolean(busy)" @change="setComments(k, ($event.target as HTMLInputElement).checked)" />
             <span>
@@ -260,13 +282,13 @@ const disconnect = (k: Connection) =>
           <p v-if="uninstall" class="m-0 text-muted">
             Disconnected. The app is still installed on GitHub: <a :href="uninstall" target="_blank" rel="noopener">uninstall it there</a> to stop GitHub sending events.
           </p>
-          <!-- Each GitHub account connects to one place: shown like a connection, where it is. -->
+          <!-- Each GitHub account connects once: shown like a connection, with who has it. -->
           <div v-for="k in taken ?? []" :key="k.name" class="flex flex-wrap items-center gap-x-3 gap-y-2">
             <AppMark name="github" :size="16" />
-            <span class="min-w-0"><b class="font-medium">{{ k.name }}</b> <span class="text-muted">· connected to {{ k.place }}</span></span>
+            <span class="min-w-0"><b class="font-medium">{{ k.name }}</b> <span class="text-muted">· already connected for {{ k.place }}</span></span>
           </div>
           <p v-if="taken" class="m-0 text-muted">
-            A GitHub account connects to one place. Disconnect it {{ taken.length === 1 ? `in ${taken[0]!.place}` : "where it is" }} to move it here, or install on another account.
+            Each GitHub account connects once, and it already links work for everyone in that person's teams. Install on another account to add one.
           </p>
           <div>
             <button v-if="taken" class="btn sm primary" type="button" :disabled="Boolean(busy)" @click="connect('github', true)">
@@ -285,7 +307,7 @@ const disconnect = (k: Connection) =>
           <div v-for="k in gitlab" :key="k.id" class="flex flex-col gap-3">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
               <AppMark name="gitlab" :size="16" />
-              <span class="min-w-0"><b class="font-medium">{{ k.name }}</b><span class="text-muted">{{ where(k) }} · {{ k.repos === 1 ? "1 project" : `${k.repos} projects` }}</span></span>
+              <span class="min-w-0"><b class="font-medium">{{ k.name }}</b><span class="text-muted">{{ where(k) }} · {{ k.repos === 1 ? "1 project" : `${k.repos} projects` }}{{ by(k) }}</span></span>
               <span v-if="k.manage" class="ml-auto flex flex-wrap gap-2">
                 <button class="btn sm" type="button" :disabled="Boolean(busy)" @click="picking === k.id ? (picking = '') : openProjects(k.id)">{{ picking === k.id ? "Close" : "Choose projects" }}</button>
                 <button v-if="confirming !== k.id" class="btn sm" type="button" :disabled="Boolean(busy)" @click="confirming = k.id">Disconnect</button>
@@ -295,6 +317,7 @@ const disconnect = (k: Connection) =>
                 </template>
               </span>
             </div>
+            <HubFailedBuilds :id="k.id" :team="k.team" :name="teamName(k.team)" :mine="k.mine" :teams="owned" :busy="Boolean(busy)" @change="setBuilds(k, $event)" />
             <label v-if="k.manage" class="flex items-start gap-2">
               <input type="checkbox" class="mt-1" :checked="k.comments" :disabled="Boolean(busy)" @change="setComments(k, ($event.target as HTMLInputElement).checked)" />
               <span>
