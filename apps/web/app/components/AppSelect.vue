@@ -14,6 +14,8 @@ const props = defineProps<{
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 
 const open = ref(false);
+/** Lined up with the trigger's right edge, when from its left it would run off the screen. */
+const atEnd = ref(false);
 const root = ref<HTMLElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
 const menu = ref<HTMLElement | null>(null);
@@ -35,8 +37,11 @@ function pick(value: string) {
 }
 
 async function show() {
+  atEnd.value = false;
   open.value = true;
   await nextTick();
+  atEnd.value =
+    (menu.value?.getBoundingClientRect().right ?? 0) > document.documentElement.clientWidth;
   const items = menu.value?.querySelectorAll<HTMLButtonElement>("[role=menuitemradio]");
   const selected = props.options.findIndex((option) => option.value === props.modelValue);
   items?.[Math.max(0, selected)]?.focus();
@@ -93,10 +98,10 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocument));
       :disabled="disabled"
       @click="open ? close() : show()"
     >
-      <span>{{ shorten(current, shortAt || 26).text }}</span>
+      <span class="min-w-0 truncate">{{ shorten(current, shortAt || 26).text }}</span>
       <AppIcon name="reveal" class="shrink-0 text-muted" />
     </button>
-    <div v-if="open" ref="menu" class="menu under-field" role="menu" :aria-label="label">
+    <div v-if="open" ref="menu" :class="['menu under-field', atEnd ? 'at-end' : '']" role="menu" :aria-label="label">
       <button
         v-for="option in options"
         :key="option.value"

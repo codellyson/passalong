@@ -19,6 +19,7 @@ const open = defineModel<boolean>("open", { default: false });
 const busy = ref(false);
 const sent = ref<{ id: string; to: string } | null>(null);
 const trouble = ref("");
+const to = ref("");
 
 const detail = useQuery({
   queryKey: computed(() => hubKeys.team(props.work.team || "")),
@@ -31,10 +32,16 @@ const people = computed(() =>
   (detail.data.value?.members ?? [])
     .filter((m) => m.id !== me.value)
     .map((m) => ({
-      to: m.handle || m.id,
+      value: m.handle || m.id || "",
       label: m.display || personName(m.name, m.handle, m.id),
     })),
 );
+
+const placeholder = computed(() => {
+  if (detail.isPending.value) return "Loading the team…";
+  if (detail.isError.value) return "The team didn't load";
+  return people.value.length ? "Who checks it?" : "Nobody else in the team";
+});
 
 /** An id: 8 from the alphabet with no lookalikes, as the CLI mints them (work.js `newId`). */
 function newId() {
@@ -47,11 +54,14 @@ const line = (s: string) =>
     .replace(/"/g, "'")
     .trim();
 
-// Uncontrolled, as the hub's other forms: read on submit.
+// Uncontrolled but for who: the rest is read on submit, as the hub's other forms.
 async function ask(form: HTMLFormElement) {
-  const to = field(form, "to");
   const what = line(field(form, "what"));
-  if (!to || !what || busy.value) return;
+  if (!what || busy.value) return;
+  if (!to.value) {
+    trouble.value = "Choose who should check it.";
+    return;
+  }
   busy.value = true;
   trouble.value = "";
   const g = props.work;
@@ -62,7 +72,7 @@ async function ask(form: HTMLFormElement) {
     `title: "Check: ${title}"`,
     `summary: "Asked to look at ${title}: ${what}"`,
     `team: ${g.team}`,
-    `to: ${to}`,
+    `to: ${to.value}`,
     `parent: ${g.id}`,
     "---",
     "",
@@ -79,9 +89,13 @@ async function ask(form: HTMLFormElement) {
       headers: { "content-type": "text/markdown" },
       body: markdown,
     });
-    sent.value = { id, to: people.value.find((p) => p.to === to)?.label || `@${to}` };
+    sent.value = {
+      id,
+      to: people.value.find((p) => p.value === to.value)?.label || `@${to.value}`,
+    };
     open.value = false;
     form.reset();
+    to.value = "";
   } catch (e) {
     trouble.value = (e as Error).message;
   } finally {
@@ -98,11 +112,7 @@ async function ask(form: HTMLFormElement) {
       <HubLinkCard :id="sent.id">the request</HubLinkCard>.
     </p>
     <form v-if="open" class="flex flex-wrap items-center gap-2" @submit.prevent="ask($event.target as HTMLFormElement)">
-      <label class="sr-only" for="check-to">Who should check it?</label>
-      <select id="check-to" name="to" required class="w-48">
-        <option value="" disabled selected>{{ detail.isPending.value ? "Loading the team…" : "Who checks it?" }}</option>
-        <option v-for="p in people" :key="p.to" :value="p.to">{{ p.label }}</option>
-      </select>
+      <AppSelect v-model="to" class="w-56 max-md:w-full" label="Who should check it" :placeholder="placeholder" :options="people" :disabled="busy || !people.length" />
       <label class="sr-only" for="check-what">What should they look at?</label>
       <input
         id="check-what"
