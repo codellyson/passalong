@@ -248,7 +248,7 @@ const disconnect = (k: Connection) =>
     <HubSkeleton v-else-if="!state" variant="lines" :rows="2" label="Loading code connections" />
     <template v-else>
       <p class="m-0 my-3 font-ui text-sm text-muted">
-        Connect each one once. Its pull and merge requests link to work in any team {{ connections.some((k) => !k.mine) ? "the person who connected it is" : "you're" }} in.
+        Connect each one once. Its pull and merge requests link to {{ !teams.length ? "your work" : connections.some((k) => !k.mine) ? "work in any team the person who connected it is in" : "work in any team you're in" }}.
       </p>
       <p v-if="back" class="m-0 mt-3 font-ui text-sm" :class="back.ok ? 'text-ok' : 'text-danger'" role="status">{{ back.text }}</p>
       <p v-if="problem && !own" class="m-0 mt-3 font-ui text-sm text-danger" role="alert">{{ problem }}</p>
