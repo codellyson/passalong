@@ -9,7 +9,11 @@ GitLab need, the decisions still open, and when it is done. Linear's behaviour i
 
 - A pull or merge request links to work by its branch (`pl-<id>-…`) or by a word in its title or
   description: Fixes, Closes or Resolves close the work; Part of, Refs or Related to only link it
-  (apps/api/src/code.ts).
+  (apps/api/src/code.ts). "Passalong <id>", the work's link and its share link only link it too
+  (2026-12-15).
+- A change that only mentions work moves it to In progress when it is opened and never finishes it.
+  When the change's author is linked to nobody here, the work goes to whoever it was sent to
+  (2026-12-15).
 - Handing in while a closing change is open puts the work In review. The merge moves it to Done.
   Closing the change without merging puts it back In progress (claims.ts, `code_link`).
 - A run or pipeline that fails on the default branch becomes work. Repeat failures add to the same

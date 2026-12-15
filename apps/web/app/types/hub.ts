@@ -322,6 +322,8 @@ export interface WorkContext {
   owner: boolean;
   /** The owner of its team, and not its author: may act on it as if they were. */
   admin?: boolean;
+  /** Whether the reader follows it; "auto" for the people it is about, who hear its news anyway. */
+  follow?: "auto" | "on" | "off";
   claims: ContextClaim[];
   /** Pull and merge requests that named it, newest first (code.ts). Absent from an older server. */
   code?: {

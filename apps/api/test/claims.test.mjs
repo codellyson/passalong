@@ -28,11 +28,14 @@ import {
   fileWork,
   finish,
   flatten,
+  follow,
   gatherRepoWork,
   handIn,
+  involved,
   LEASE_MS,
   leaf,
   linkChange,
+  linkPast,
   list,
   markMailed,
   mayWrite,
@@ -2637,6 +2640,99 @@ test("a merge finishes work nobody holds; a change that only refers to it does n
   assert.equal(db.raw.prepare("SELECT status FROM work WHERE id = 't1'").get().status, "done");
   assert.equal((await linkChange(db, "me", pr("t2", false), T0))[0].finished, false);
   assert.equal(db.raw.prepare("SELECT status FROM work WHERE id = 't2'").get().status, "ready");
+});
+
+test("a change that mentions work starts it, for its author or whoever it was sent to, and stops there", async () => {
+  const db = d1();
+  const work = seed(db);
+  work("t1");
+  work("t2");
+  db.raw.prepare("UPDATE work SET to_account_id = 'me' WHERE id = 't2'").run();
+  const pr = (id, over) => ({
+    provider: "gitlab",
+    url: `https://gitlab.com/g/p/-/merge_requests/${id}`,
+    repo: "g/p",
+    number: 1,
+    title: "Part 1",
+    branch: "fix/x",
+    state: "open",
+    refs: [{ id, closes: false }],
+    who: "octo",
+    by: "",
+    action: "opened",
+    ...over,
+  });
+  const claim = (id) =>
+    db.raw.prepare("SELECT account_id, state FROM claim WHERE work_id = ?").get(id);
+  await linkChange(db, "me", pr("t1"), T0);
+  assert.equal(claim("t1"), undefined, "nobody to give it to");
+  await linkChange(db, "me", pr("t2"), T0);
+  assert.deepEqual({ ...claim("t2") }, { account_id: "me", state: "claimed" });
+  await linkChange(db, "me", pr("t2", { action: "ready" }), T0);
+  assert.equal(claim("t2").state, "claimed", "its merge finishes nothing, so it never waits on it");
+  const merged = await linkChange(db, "me", pr("t2", { state: "merged", action: "" }), T0);
+  assert.equal(merged[0].finished, false);
+  assert.equal(claim("t2").state, "claimed");
+});
+
+test("followers hear a work's news while they can open it", async () => {
+  const db = d1();
+  seed(db)("t1");
+  db.raw
+    .prepare(
+      "INSERT INTO team (id, slug, name, created_by, created) VALUES ('team1', 'one', 'One', 'me', ?)",
+    )
+    .run(T0);
+  db.raw.prepare("UPDATE work SET team_id = 'team1' WHERE id = 't1'").run();
+  const member = db.raw.prepare(
+    "INSERT INTO membership (team_id, account_id, role, joined) VALUES ('team1', 'other', 'member', ?)",
+  );
+  member.run(T0);
+  await follow(db, "t1", "other", true, T0);
+  await follow(db, "t1", "other", true, T0);
+  assert.deepEqual((await workPeople(db, "t1")).sort(), ["me", "other"]);
+  assert.deepEqual(await involved(db, "t1"), ["me"]);
+  db.raw.prepare("DELETE FROM membership WHERE account_id = 'other'").run();
+  assert.deepEqual(await workPeople(db, "t1"), ["me"], "left the team");
+  member.run(T0);
+  await follow(db, "t1", "other", false, T0);
+  assert.deepEqual(await workPeople(db, "t1"), ["me"]);
+});
+
+test("past changes are linked as they stand: nothing moves, nothing is said, nothing twice", async () => {
+  const db = d1();
+  const work = seed(db);
+  work("t1");
+  work("theirs", { account: "other" });
+  const past = (n, state) => ({
+    provider: "gitlab",
+    url: `https://gitlab.com/g/p/-/merge_requests/${n}`,
+    repo: "g/p",
+    number: n,
+    title: "Old",
+    branch: "x",
+    state,
+    refs: [
+      { id: "t1", closes: true },
+      { id: "theirs", closes: true },
+    ],
+    who: "octo",
+    opened: T0,
+    updated: T0,
+  });
+  const list = [past(1, "merged"), past(2, "open")];
+  assert.equal(await linkPast(db, "me", "k1", list), 2);
+  assert.equal(await linkPast(db, "me", "k1", list), 0);
+  assert.equal(db.raw.prepare("SELECT status FROM work WHERE id = 't1'").get().status, "ready");
+  assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM task_event").get().n, 0);
+  assert.deepEqual(
+    db.raw
+      .prepare("SELECT connection_id FROM code_link ORDER BY number")
+      .all()
+      .map((r) => r.connection_id),
+    ["", "k1"],
+    "a merged one gets no comment later",
+  );
 });
 
 test("a change that closes the work is proof: a hand-in needs nothing else", async () => {

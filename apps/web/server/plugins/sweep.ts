@@ -27,7 +27,7 @@ import {
 } from "#api/claims";
 import { halfSet } from "#api/config";
 import { sendAsked } from "#api/email";
-import { updateGitlabHooks } from "#api/index";
+import { linkPastChanges, updateGitlabHooks } from "#api/index";
 import { displayName, notify, notifyAll } from "#api/notify";
 import { DYNAMIC_TTL_MS } from "#api/oauth";
 import { registrationCutoff, sweepRegistrations } from "#api/oauth-clients";
@@ -126,6 +126,12 @@ export default defineNitroPlugin((nitro) => {
         if (n) console.log(`gave ${n} GitLab webhook(s) today's events`);
       } catch (err) {
         console.error("GitLab webhook update failed", err);
+      }
+      try {
+        const n = await linkPastChanges(env as Parameters<typeof linkPastChanges>[0]);
+        if (n) console.log(`linked ${n} recent change(s) to the work they name`);
+      } catch (err) {
+        console.error("linking recent changes failed", err);
       }
       try {
         const { swept } = await sweepOrphans(env as Parameters<typeof sweepOrphans>[0]);

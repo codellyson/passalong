@@ -395,7 +395,11 @@ change. Its README says how.
   (`code_link`, `claims.inReview()`) keeps its claim in `review` and sits in the board's In review
   column. GitHub and GitLab report changes to the inbound webhook (`code.ts readChange()`), linked
   Linear's way: a branch `pl-<id>-…` (the work page's Copy branch name) or `Fixes/Closes/Resolves
-  <id>` closes, `Part of/Refs <id>` only links. A commit pushed to the default branch is read by its
+  <id>` closes; `Part of/Refs <id>`, `Passalong <id>`, its hub link or its share link only link. A
+  mention starts work when the change opens and never finishes it (`moveForChange()`), for the
+  change's author, or for whoever the work was sent to when the author is linked to nobody here.
+  Raise `CODE_MATCH_VERSION` when `refsOf()` reads more: each connection's last 14 days are then
+  linked once, quietly (`linkPastChanges()`). A commit pushed to the default branch is read by its
   message the same way (`code.ts readPush()`, Linear's commit linking), already merged; a merge or
   squash commit of a request is skipped, since the request linked it. `claims.linkChange()` finishes the work when every
   closing change has merged (any target branch, as Linear does), sends a hand-in back to In

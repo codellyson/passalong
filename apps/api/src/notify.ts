@@ -939,6 +939,7 @@ export async function forgetWork(db: D1Database, workId: string): Promise<{ told
     .prepare("DELETE FROM notification WHERE work_id = ? AND read_at = ''")
     .bind(workId)
     .run();
+  await db.prepare("DELETE FROM work_follow WHERE work_id = ?").bind(workId).run();
   return { told: Number(told?.n ?? 0) };
 }
 
@@ -1129,6 +1130,8 @@ export function line(r: LineFacts): string {
     case "task_claimed":
       return `${who}'s agent took ${title}`;
     case "task_finished":
+      // Finished by a person with the Finish button (POST /v1/work/:id/finish), not handed in.
+      if (r.note === "by hand") return `${who} finished ${title}`;
       // Actorless when it was your own agent: notify() drops what you caused, and your agent
       // finishing your work is the hand-in you most need to hear about.
       return `${r.actor || r.actor_real ? `${who}'s agent` : "Your agent"} finished ${title}`;
