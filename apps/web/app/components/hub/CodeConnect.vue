@@ -57,20 +57,11 @@ const team = computed(() => (owned.value.length === 1 ? owned.value[0]!.slug : "
 const connections = computed(() => state.value?.connections ?? []);
 const github = computed(() => connections.value.filter((k) => k.provider === "github"));
 const gitlab = computed(() => connections.value.filter((k) => k.provider === "gitlab"));
-const setBuilds = (k: Connection, e: Event) => {
-  const select = e.target as HTMLSelectElement;
-  // Read now: going busy redraws the select with the value it had.
-  const to = select.value;
-  return run(`builds:${k.id}`, async () => {
-    try {
-      await api(`/v1/code/${k.id}`, json("PATCH", { team: to }));
-      k.team = to;
-    } catch (err) {
-      select.value = k.team;
-      throw err;
-    }
+const setBuilds = (k: Connection, to: string) =>
+  run(`builds:${k.id}`, async () => {
+    await api(`/v1/code/${k.id}`, json("PATCH", { team: to }));
+    k.team = to;
   });
-};
 const where = (k: Connection) =>
   (k.host && k.host !== "https://gitlab.com" ? ` on ${k.host.replace(/^https:\/\//, "")}` : "") +
   (k.token ? " · with an access token" : "");
@@ -270,7 +261,7 @@ const disconnect = (k: Connection) =>
               </template>
             </span>
           </div>
-          <HubFailedBuilds :id="k.id" :team="k.team" :name="teamName(k.team)" :mine="k.mine" :teams="owned" :busy="Boolean(busy)" @change="setBuilds(k, $event)" />
+          <HubFailedBuilds :team="k.team" :name="teamName(k.team)" :mine="k.mine" :teams="owned" :busy="Boolean(busy)" @change="setBuilds(k, $event)" />
           <label v-if="k.manage" class="flex items-start gap-2">
             <input type="checkbox" class="mt-1" :checked="k.comments" :disabled="Boolean(busy)" @change="setComments(k, ($event.target as HTMLInputElement).checked)" />
             <span>
@@ -317,7 +308,7 @@ const disconnect = (k: Connection) =>
                 </template>
               </span>
             </div>
-            <HubFailedBuilds :id="k.id" :team="k.team" :name="teamName(k.team)" :mine="k.mine" :teams="owned" :busy="Boolean(busy)" @change="setBuilds(k, $event)" />
+            <HubFailedBuilds :team="k.team" :name="teamName(k.team)" :mine="k.mine" :teams="owned" :busy="Boolean(busy)" @change="setBuilds(k, $event)" />
             <label v-if="k.manage" class="flex items-start gap-2">
               <input type="checkbox" class="mt-1" :checked="k.comments" :disabled="Boolean(busy)" @change="setComments(k, ($event.target as HTMLInputElement).checked)" />
               <span>
