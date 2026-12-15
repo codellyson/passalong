@@ -29,7 +29,7 @@ interface Project {
   on: boolean;
 }
 
-const { api, json, data } = useHub();
+const { api, json, data, scope } = useHub();
 const route = useRoute();
 const router = useRouter();
 
@@ -46,10 +46,34 @@ const back = ref<{ ok: boolean; text: string } | null>(null);
 
 /** The team in view; none is the person's own space, whose work stays theirs. */
 const team = computed(() => data.value.team?.slug || "");
+const teams = computed(() => data.value.me?.teams ?? []);
+/** The picker on this page: the same choice the Work page's title makes. */
+const chosen = computed({
+  get: () => (teams.value.some((t) => t.slug === scope.value) ? scope.value : ""),
+  set: (slug) => {
+    scope.value = slug || "all";
+  },
+});
 const place = computed(() => data.value.team?.name || "your own space");
 const mine = computed(() => (state.value?.connections ?? []).filter((k) => k.team === team.value));
 const github = computed(() => mine.value.filter((k) => k.provider === "github"));
 const gitlab = computed(() => mine.value.filter((k) => k.provider === "gitlab"));
+/** GitLab connected to the person's own space while a team is in view: it can move to the team. */
+const ownGitlab = computed(() =>
+  team.value
+    ? (state.value?.connections ?? []).filter((k) => k.provider === "gitlab" && !k.team)
+    : [],
+);
+/** Where it can go: the team in view, or from the person's own space any team they own. */
+const moveTo = computed(() =>
+  teams.value.filter((t) => t.role === "owner" && (!team.value || t.slug === team.value)),
+);
+const move = (k: Connection, to: string) =>
+  run(`move:${k.id}:${to}`, async () => {
+    await api(`/v1/code/${k.id}`, json("PATCH", { team: to }));
+    scope.value = to;
+    await load();
+  });
 const where = (k: Connection) =>
   (k.host && k.host !== "https://gitlab.com" ? ` on ${k.host.replace(/^https:\/\//, "")}` : "") +
   (k.token ? " · with an access token" : "");
@@ -217,7 +241,7 @@ const disconnect = (k: Connection) =>
   <HubSettingsSection
     id="code"
     title="Code"
-    blurb="Connect where your code lives. Pull and merge requests that name a piece of work show on it; handed in while one is open, the work waits In review, and the merge moves it to Done. A build that fails on the default branch becomes work."
+    blurb="Connect where your code lives. Pull and merge requests that name a piece of work show on it and start it. Say Fixes and the work's id, or use its branch name, and the merge moves it to Done. A build that fails on the default branch becomes work."
   >
     <div v-if="problem && !state" role="alert" class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3">
       <p class="m-0 min-w-0 grow font-ui text-sm text-danger">Code connections didn't load. {{ problem }}</p>
@@ -225,9 +249,15 @@ const disconnect = (k: Connection) =>
     </div>
     <HubSkeleton v-else-if="!state" variant="lines" :rows="2" label="Loading code connections" />
     <template v-else>
-      <p class="m-0 mt-3 font-ui text-sm text-muted">
-        Connecting for <b class="font-medium text-fg">{{ place }}</b>.
-        {{ team ? "Its work goes on the team's board." : "Its work stays yours. Pick a team at the top to connect for it." }}
+      <p class="m-0 my-3 flex flex-wrap items-center gap-2 font-ui text-sm text-muted">
+        <template v-if="teams.length">
+          <label for="code-for">Connecting for</label>
+          <select id="code-for" v-model="chosen" class="!w-auto" :disabled="Boolean(busy)">
+            <option value="">Your own space</option>
+            <option v-for="t in teams" :key="t.slug" :value="t.slug">{{ t.name || t.slug }}</option>
+          </select>
+        </template>
+        <span>{{ team ? "Its work goes on the team's board." : "Its work stays yours." }}</span>
       </p>
       <p v-if="back" class="m-0 mt-3 font-ui text-sm" :class="back.ok ? 'text-ok' : 'text-danger'" role="status">{{ back.text }}</p>
       <p v-if="problem && !own" class="m-0 mt-3 font-ui text-sm text-danger" role="alert">{{ problem }}</p>
@@ -287,6 +317,9 @@ const disconnect = (k: Connection) =>
               <AppMark name="gitlab" :size="16" />
               <span class="min-w-0"><b class="font-medium">{{ k.name }}</b><span class="text-muted">{{ where(k) }} · {{ k.repos === 1 ? "1 project" : `${k.repos} projects` }}</span></span>
               <span v-if="k.manage" class="ml-auto flex flex-wrap gap-2">
+                <template v-if="!team">
+                  <button v-for="t in moveTo" :key="t.slug" class="btn sm" type="button" :disabled="Boolean(busy)" @click="move(k, t.slug)">{{ busy === `move:${k.id}:${t.slug}` ? "Moving…" : `Move to ${t.name || t.slug}` }}</button>
+                </template>
                 <button class="btn sm" type="button" :disabled="Boolean(busy)" @click="picking === k.id ? (picking = '') : openProjects(k.id)">{{ picking === k.id ? "Close" : "Choose projects" }}</button>
                 <button v-if="confirming !== k.id" class="btn sm" type="button" :disabled="Boolean(busy)" @click="confirming = k.id">Disconnect</button>
                 <template v-else>
@@ -328,9 +361,21 @@ const disconnect = (k: Connection) =>
             </div>
           </div>
 
+          <!-- Connected, but to the person's own space: said here, or the team looks unconnected. -->
+          <div v-for="k in ownGitlab" :key="k.id" class="flex flex-col gap-2">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <AppMark name="gitlab" :size="16" />
+              <span class="min-w-0"><b class="font-medium">{{ k.name }}</b><span class="text-muted">{{ where(k) }} · {{ k.repos === 1 ? "1 project" : `${k.repos} projects` }} · connected to your own space</span></span>
+              <span class="ml-auto flex flex-wrap gap-2">
+                <button v-for="t in moveTo" :key="t.slug" class="btn primary sm" type="button" :disabled="Boolean(busy)" @click="move(k, t.slug)">{{ busy === `move:${k.id}:${t.slug}` ? "Moving…" : `Move to ${t.name || t.slug}` }}</button>
+              </span>
+            </div>
+            <p v-if="moveTo.length" class="m-0 text-xs text-muted">Its projects and webhooks stay as they are. Failed pipelines then go on {{ place }}'s board, and its owners can choose projects or disconnect it.</p>
+          </div>
+
           <div class="flex flex-wrap items-center gap-2">
-            <button class="btn sm" :class="gitlab.length ? '' : 'primary'" type="button" :disabled="!state.gitlab_com || Boolean(busy)" @click="connect('gitlab')">
-              <AppMark name="gitlab" :size="14" />{{ busy === "gitlab" ? "Opening GitLab…" : gitlab.length ? "Connect another GitLab" : "Connect GitLab" }}
+            <button class="btn sm" :class="gitlab.length || ownGitlab.length ? '' : 'primary'" type="button" :disabled="!state.gitlab_com || Boolean(busy)" @click="connect('gitlab')">
+              <AppMark name="gitlab" :size="14" />{{ busy === "gitlab" ? "Opening GitLab…" : gitlab.length || ownGitlab.length ? "Connect another GitLab" : "Connect GitLab" }}
             </button>
             <button class="btn sm" type="button" :disabled="!state.gitlab || Boolean(busy)" :aria-expanded="own" @click="own = !own; problem = ''">Self-managed GitLab…</button>
           </div>

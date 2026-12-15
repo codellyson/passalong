@@ -41,6 +41,23 @@ test("a change names work by its branch, or a word before the id; closing words 
   assert.deepEqual(refsOf("x", "https://example.com/w/ab3kq7mz and branches"), []);
 });
 
+test("a change mentions work as people write it: Passalong <id>, several at once, or its share link", () => {
+  const ids = (text, commit) => refsOf("fix/x", text, commit).map((r) => [r.id, r.closes]);
+  assert.deepEqual(ids("Passalong e45xxc6e point 5."), [["e45xxc6e", false]]);
+  assert.deepEqual(ids("VXE batch (Passalong 5nsfxggg, 2w6gu4qd and b26nh8d5), on prd"), [
+    ["5nsfxggg", false],
+    ["2w6gu4qd", false],
+    ["b26nh8d5", false],
+  ]);
+  assert.deepEqual(ids("https://passalong.dev/w/uuw3d28s/yud5z64aywerhrxf2jx9sf"), [
+    ["uuw3d28s", false],
+  ]);
+  assert.deepEqual(ids("Fixes Passalong e45xxc6e"), [["e45xxc6e", true]]);
+  assert.deepEqual(ids("Reported by Ann, no Passalong guide."), []);
+  // A commit needs a word or a hub link: its request already said the rest.
+  assert.deepEqual(ids("Passalong e45xxc6e point 5", true), []);
+});
+
 test("GitHub and GitLab: open, merged and closed, read the same way", () => {
   const gh = (pr) =>
     readChange(headers({ "x-github-event": "pull_request" }), {

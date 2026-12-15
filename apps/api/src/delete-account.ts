@@ -81,6 +81,7 @@ const THEIRS = [
   "pull",
   "notification",
   "claim",
+  "work_follow",
   "membership",
 ];
 

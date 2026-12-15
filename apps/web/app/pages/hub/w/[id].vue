@@ -207,6 +207,11 @@ async function run(mark: string, work: () => Promise<unknown>) {
   }
 }
 
+const following = computed(() => ctx.value?.follow === "on");
+const follow = () =>
+  run("follow", () =>
+    api(`/v1/work/${id.value}/follow`, { method: following.value ? "DELETE" : "PUT" }),
+  );
 const takeBack = () => run("release", () => onTakeBack({ id: id.value } as Working));
 const archive = () => run("archive", async () => g.value && (await onArchive(g.value, true)));
 const unarchive = () => run("unarchive", async () => g.value && (await onArchive(g.value, false)));
@@ -628,7 +633,18 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             <AppIcon name="check" />Finish
           </button>
 
-          <div ref="moreRoot" class="relative ml-auto" @keydown="onMoreKey">
+          <button
+            v-if="ctx.follow === 'on' || ctx.follow === 'off'"
+            class="btn ml-auto"
+            type="button"
+            :aria-pressed="following"
+            :disabled="Boolean(busy)"
+            title="Hear when its code merges or closes, and when it is finished"
+            @click="follow"
+          >
+            <AppIcon :name="following ? 'check' : 'bell'" />{{ following ? "Following" : "Follow" }}
+          </button>
+          <div ref="moreRoot" class="relative" :class="ctx.follow === 'on' || ctx.follow === 'off' ? '' : 'ml-auto'" @keydown="onMoreKey">
             <button
               ref="moreButton"
               class="btn"
@@ -890,7 +906,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
               </span>
               <span class="flex items-center gap-2 text-xs text-muted">
                 <span v-if="k.title && k.title !== g.title" class="min-w-0 truncate">{{ k.title }}</span>
-                <span v-if="!k.closes" class="shrink-0">refers to it</span>
+                <span v-if="!k.closes" class="shrink-0">mentions it</span>
                 <span v-if="k.state === 'open' && k.checks" class="shrink-0 font-medium" :class="CHECKS[k.checks].tone">{{ CHECKS[k.checks].label }}</span>
               </span>
             </HubUrlCard>
