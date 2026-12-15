@@ -861,6 +861,11 @@ button.primary[disabled],
   list-style: none;
   margin-top: var(--s-1);
 }
+/* From its field's right edge, for a field near the right of the page. */
+.menu.under-field.at-end {
+  right: 0;
+  left: auto;
+}
 /* Above its field, for a field near the bottom of the page: a list that opens into the fold shows
    one suggestion, and choosing from it means scrolling the field out from under the cursor. */
 .menu.under-field.above {

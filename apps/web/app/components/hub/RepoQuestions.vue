@@ -57,10 +57,7 @@ async function answer(q: Question, into: string) {
         you already have? Its agents would then read that product's README.
       </p>
       <div class="flex flex-wrap items-center gap-2">
-        <label class="sr-only" :for="`into-${q.id}`">Product</label>
-        <select :id="`into-${q.id}`" v-model="chosen[q.id]" class="min-w-0 basis-56 grow">
-          <option v-for="p in q.into" :key="p.id" :value="p.id">{{ p.title }}</option>
-        </select>
+        <AppSelect :model-value="chosen[q.id] || ''" class="min-w-0 basis-56 grow" label="Product" :options="q.into.map((p) => ({ value: p.id, label: p.title }))" :disabled="busy === q.id" :short-at="40" @update:model-value="chosen[q.id] = $event" />
         <button class="btn primary sm" type="button" :disabled="busy === q.id || !chosen[q.id]" @click="answer(q, chosen[q.id] || '')">
           Join it
         </button>
