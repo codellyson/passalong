@@ -6481,14 +6481,15 @@ app.get("/v1/code", async (c) => {
   const ids = teams.map((t) => t.id);
   const rows = (
     await c.env.DB.prepare(
-      `SELECT k.*, (SELECT COUNT(*) FROM code_repo r WHERE r.connection_id = k.id) AS repos
-         FROM code_connection k
+      `SELECT k.*, (SELECT COUNT(*) FROM code_repo r WHERE r.connection_id = k.id) AS repos,
+              COALESCE(a.handle, '') AS by_handle, COALESCE(a.name, '') AS by_name
+         FROM code_connection k LEFT JOIN account a ON a.id = k.account_id
         WHERE k.team_id IN (${ids.map(() => "?").join(",") || "''"})
            OR (k.team_id = '' AND k.account_id = ?)
         ORDER BY k.created`,
     )
       .bind(...ids, c.get("account"))
-      .all<CodeConnection & { repos: number }>()
+      .all<CodeConnection & { repos: number; by_handle: string; by_name: string }>()
   ).results;
   const team = new Map(teams.map((t) => [t.id, t]));
   return c.json({
@@ -6502,7 +6503,11 @@ app.get("/v1/code", async (c) => {
       // A GitLab connected with a pasted token, not the gitlab.com sign-in (which can refresh).
       token: k.provider === "gitlab" && !k.refresh,
       name: k.name,
+      // Whose board its failed builds go on; '' is whoever connected it. Links reach further: work in
+      // any team that person is in (claims.linkChange).
       team: team.get(k.team_id)?.slug ?? "",
+      mine: k.account_id === c.get("account"),
+      by: displayName({ id: k.account_id, handle: k.by_handle, name: k.by_name }),
       manage: k.team_id ? team.get(k.team_id)?.role === "owner" : true,
       selection: k.selection,
       manage_url: k.manage_url,
@@ -6513,17 +6518,17 @@ app.get("/v1/code", async (c) => {
 });
 
 /**
- * Turn a connection's comments on pull and merge requests on or off, or move it to a team with its
- * projects and webhooks as they are. Only whoever connected it may move it: it acts with their
- * sign-in, and the team's other owners can then use it.
+ * Turn a connection's comments on pull and merge requests on or off, or say whose board its failed
+ * builds go on: a team's, or '' for whoever connected it. Only that person may say: it acts with
+ * their sign-in, and that team's other owners can then use it.
  */
 app.patch("/v1/code/:id", async (c) => {
   const k = await ownedConnection(c, c.req.param("id"));
   if (!k) return err(c, 404, "No such connection.");
   const body = (await c.req.json().catch(() => ({}))) as { comments?: unknown; team?: unknown };
-  if (typeof body.team === "string" && body.team) {
+  if (typeof body.team === "string") {
     if (k.account_id !== c.get("account"))
-      return err(c, 403, "Only the person who connected it can move it.");
+      return err(c, 403, "Only the person who connected it can change where its failed builds go.");
     const team = await ownedTeam(c, body.team);
     if (!team) return err(c, 403, "Only an owner of the team can connect its code.");
     await c.env.DB.prepare("UPDATE code_connection SET team_id = ? WHERE id = ?")
@@ -6593,7 +6598,7 @@ app.get("/v1/code/github/back", async (c) => {
     const taken = new Set(results.map((r) => r.external_id));
     picked = seen.filter((i) => !taken.has(i.id));
     if (!picked.length && seen.length) {
-      // Each GitHub account connects to one place. Say where its install is, instead of GitHub's
+      // Each GitHub account connects once. Say who has it, instead of GitHub's
       // install page, which for an account already installed only offers settings.
       const { results: at } = await c.env.DB.prepare(
         `SELECT k.name, k.team_id, k.account_id, COALESCE(t.name, '') AS team FROM code_connection k
@@ -6611,8 +6616,8 @@ app.get("/v1/code/github/back", async (c) => {
             k.team_id
               ? k.team || "another team"
               : k.account_id === st.account_id
-                ? "your own space"
-                : "another person's own space"
+                ? "you"
+                : "someone else"
           }`,
         );
       return page(where.toString());
@@ -6628,7 +6633,9 @@ app.get("/v1/code/github/back", async (c) => {
       c.env.DB.prepare(
         `INSERT INTO code_connection (id, team_id, account_id, provider, external_id, name, selection, manage_url, created)
          VALUES (?, ?, ?, 'github', ?, ?, ?, ?, ?)
-         ON CONFLICT(provider, external_id) WHERE external_id <> '' DO UPDATE SET team_id = excluded.team_id,
+         ON CONFLICT(provider, external_id) WHERE external_id <> '' DO UPDATE SET
+           team_id = CASE WHEN excluded.team_id = '' AND account_id = excluded.account_id
+             THEN team_id ELSE excluded.team_id END,
            account_id = excluded.account_id, name = excluded.name, selection = excluded.selection,
            manage_url = excluded.manage_url`,
       ).bind(
