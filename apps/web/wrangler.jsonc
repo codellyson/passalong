@@ -24,6 +24,12 @@
       "name": "OAUTH_REGISTER_LIMIT",
       "namespace_id": "1002",
       "simple": { "limit": 10, "period": 60 }
+    },
+    // A product's app sending and reading its customers' requests (/v1/requests). Per product.
+    {
+      "name": "REQUESTS_LIMIT",
+      "namespace_id": "1005",
+      "simple": { "limit": 120, "period": 60 }
     }
   ],
 

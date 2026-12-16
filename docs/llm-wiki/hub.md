@@ -152,6 +152,14 @@ only from shots it still claims. The hub loads it from its own origin.
 Team admins can select, archive, unarchive and delete teammates' work in the same lists as the
 author.
 
+## Requests — `/hub/requests`
+
+What the team's own customers ask for, sent in by the team's app, never requests about Passalong. Off
+the board until a person decides: **Build this** puts work in Ready, **Same as another** joins it with
+one already here (Undo, or **Not the same** on one customer's words, takes it out again), **Not now**
+needs a reason the app can show. Done tells customers nothing; a person presses **Shipped**.
+**Connect an app** on the same page makes the product's key. See [docs/REQUESTS.md](../REQUESTS.md).
+
 ## The work page — `/hub/w/:id`
 
 - **Acts** lead the header: one for the work's state (Ready, I'll do this, Give to…, Stop this agent,

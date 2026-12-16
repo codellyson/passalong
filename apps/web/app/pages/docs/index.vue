@@ -99,9 +99,9 @@ const TOPICS = [
   },
   {
     h: "The HTTP API",
-    p: "For a client that adds no MCP server at all: an OpenAPI document describes every call. Make a token in your hub's settings.",
-    href: "/v1/openapi.json",
-    link: "openapi.json",
+    p: "Send in what your customers ask for, from your own app, and tell each of them when theirs ships.",
+    href: "/docs/api",
+    link: "The API",
   },
   {
     h: "For agents",

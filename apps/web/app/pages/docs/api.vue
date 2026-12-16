@@ -1,0 +1,478 @@
+<!--
+  The HTTP API, for whoever builds a customer's app: the menu, the words, and the code beside them.
+  Only what that app is meant to build on (PUBLIC_CALLS in utils/api-calls.ts); the rest of the API is
+  for agents and stays in /v1/openapi.json. The rules live in apps/api/src/requests.ts.
+-->
+<script setup lang="ts">
+import { APEX } from "#api/hosts";
+import { publicPage } from "#shared/pages";
+import { apiCalls } from "~/utils/api-calls";
+
+const self = publicPage("/docs/api");
+
+usePage({
+  title: "Passalong API: send in what your customers ask for",
+  description:
+    "Send feature requests from your own app to your team in Passalong, see what was decided, and tell each customer when theirs ships.",
+  url: `${APEX}${self.path}`,
+  image: `${APEX}/og.png`,
+  noindex: self.draft,
+});
+
+// Read on the server only: the whole description is larger than the list made from it.
+const { data } = await useAsyncData("api-calls", async () =>
+  apiCalls((await import("#api/openapi")).openapi(APEX)),
+);
+const send = computed(() => data.value![0]!);
+const rest = computed(() => data.value!.slice(1));
+
+const HEADER = `Authorization: Bearer pr_…`;
+
+const SEND = `// On your server, when a customer asks for something
+async function sendToPassalong(request) {
+  const res = await fetch("${APEX}/v1/requests", {
+    method: "POST",
+    headers: {
+      authorization: \`Bearer \${process.env.PASSALONG_KEY}\`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      id: request.id,
+      text: request.details,
+      from: { id: request.userId, name: request.userName },
+    }),
+  });
+  if (!res.ok) throw new Error((await res.json()).message);
+}`;
+
+const REQUEST = {
+  id: "81",
+  status: "received",
+  reason: "",
+  from: { id: "cus_42", name: "Maya Lindqvist" },
+  title: "Can I get a dark mode?",
+  created: "2026-12-16T15:04:00.000Z",
+  changed: "2026-12-16T15:04:00.000Z",
+};
+const RECEIVED = JSON.stringify(REQUEST, null, 2);
+const SAMPLES: Record<string, string> = {
+  listRequests: JSON.stringify({ requests: [REQUEST], next: "" }, null, 2),
+  getRequest: JSON.stringify(
+    {
+      ...REQUEST,
+      status: "declined",
+      reason: "We are keeping one theme this year.",
+      changed: "2026-12-17T09:30:00.000Z",
+    },
+    null,
+    2,
+  ),
+};
+
+const STATUSES = [
+  { name: "received", means: "Your team has not decided yet.", tell: "Thanks, we have it." },
+  { name: "planned", means: "Your team chose to build it.", tell: "We plan to build this." },
+  {
+    name: "started",
+    means: "Somebody is working on it, or has finished and not released it.",
+    tell: "We are working on it.",
+  },
+  { name: "shipped", means: "A person on your team said customers have it.", tell: "It is here." },
+  {
+    name: "declined",
+    means: "Your team said not now. `reason` says why.",
+    tell: "Not now, and the reason.",
+  },
+];
+
+const CHECK = `// Every few minutes
+async function checkPassalong(lastCheck) {
+  // A minute early, so nothing is missed between two checks
+  const after = new Date(lastCheck - 60_000).toISOString();
+  let cursor = "";
+  do {
+    const query = new URLSearchParams({ changed_after: after, cursor });
+    const res = await fetch(\`${APEX}/v1/requests?\${query}\`, {
+      headers: { authorization: \`Bearer \${process.env.PASSALONG_KEY}\` },
+    });
+    const page = await res.json();
+    if (!res.ok) throw new Error(page.message);
+
+    for (const { id, status, reason } of page.requests) {
+      const request = await findRequest(id);
+      if (!request || request.status === status) continue;
+      await saveStatus(id, status);
+      if (status === "shipped") await tellCustomer(request, "It is here.");
+      if (status === "declined") await tellCustomer(request, reason);
+    }
+    cursor = page.next;
+  } while (cursor);
+}`;
+
+const REFUSED = `{
+  "message": "\`text\` is missing. Send what the customer asked, in their words."
+}`;
+
+const MENU = computed(() => [
+  { id: "key", label: "Get a key" },
+  { id: "request", label: "Send a request" },
+  { id: "statuses", label: "What each status means" },
+  { id: "follow", label: "Tell your customers" },
+  ...rest.value.map((c) => ({ id: c.id, label: c.name })),
+  { id: "errors", label: "Errors and limits" },
+]);
+const { active } = useScrollSpy(() => MENU.value.map((m) => m.id));
+
+/** On a phone the menu is folded away, and choosing from it closes it. */
+const open = ref(false);
+</script>
+
+<template>
+  <main class="wide docs api">
+    <AppMasthead />
+    <DocsNav />
+
+    <header>
+      <h1>API</h1>
+      <p>Send in what your customers ask for, from your own app. Your team decides what to build, and your app tells each customer when theirs ships.</p>
+    </header>
+
+    <div class="cols">
+      <div class="side">
+        <button type="button" class="fold" :aria-expanded="open" aria-controls="api-menu" @click="open = !open">
+          On this page<AppIcon name="reveal" />
+        </button>
+        <nav id="api-menu" aria-label="On this page" :class="{ open }">
+          <a v-for="m in MENU" :key="m.id" :href="`#${m.id}`" :aria-current="active === m.id ? 'location' : undefined" @click="open = false">{{ m.label }}</a>
+        </nav>
+      </div>
+
+      <div class="body">
+        <section id="key">
+          <div class="words">
+            <h2>Get a key</h2>
+            <ol>
+              <li>In the hub, open <a href="/hub/requests"><b>Requests</b></a> and press <b>Connect an app</b>.</li>
+              <li>Choose the project for your product and press <b>Make a key</b>. It is shown once.</li>
+              <li>Keep it on your server and send it with every call.</li>
+            </ol>
+            <p>
+              The person who made the project can make its keys, and so can a team owner. Each product has its own:
+              a key opens that product's requests and nothing else in Passalong.
+            </p>
+            <p class="warn">
+              Call the API from your server, never from a web page or a mobile app. Anyone who has the key can read
+              what your customers asked.
+            </p>
+            <p>
+              To replace a key, make a second one, move your app to it, then remove the first.
+            </p>
+          </div>
+          <div class="code">
+            <ApiCode :tabs="[{ label: 'Address', code: APEX }]" />
+            <ApiCode :tabs="[{ label: 'Header', code: HEADER }]" />
+          </div>
+        </section>
+
+        <section id="request">
+          <div class="words">
+            <h2>Send a request</h2>
+            <ApiCallText :call="send" />
+          </div>
+          <div class="code">
+            <ApiTry :call="send" :tabs="[{ label: 'Node', code: SEND }]" :sample="RECEIVED" />
+          </div>
+        </section>
+
+        <section id="statuses">
+          <div class="words">
+            <h2>What each status means</h2>
+            <p>
+              Two customers can ask for the same thing. Your team joins them, and both requests get the same status
+              from then on.
+            </p>
+            <p>
+              Finished work is not <code>shipped</code>. Somebody on your team presses <b>Shipped</b> once customers
+              can use it, so that is the one to announce.
+            </p>
+            <p>
+              A status can go back. A request returns to <code>received</code> when your team
+              decides again or drops the work.
+            </p>
+          </div>
+          <table>
+            <thead>
+              <tr><th scope="col">Status</th><th scope="col">Means</th><th scope="col">What to tell the customer</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="s in STATUSES" :key="s.name">
+                <th scope="row"><code>{{ s.name }}</code></th>
+                <td><template v-for="(p, i) in codeParts(s.means)" :key="i"><code v-if="p.code">{{ p.text }}</code><template v-else>{{ p.text }}</template></template></td>
+                <td>{{ s.tell }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="follow">
+          <div class="words">
+            <h2>Tell your customers</h2>
+            <p>
+              Passalong does not contact your customers, and it does not call your app yet. Ask every few minutes what
+              changed, and tell them yourself.
+            </p>
+            <ol>
+              <li>Ask for everything that changed since your last check.</li>
+              <li>Compare each status with the one you saved. Joining two requests or deciding again can change a request twice.</li>
+              <li>Save the new one, then tell the customer.</li>
+            </ol>
+          </div>
+          <div class="code">
+            <ApiCode :tabs="[{ label: 'Node', code: CHECK }]" />
+          </div>
+        </section>
+
+        <section v-for="c in rest" :id="c.id" :key="c.id">
+          <div class="words">
+            <h2>{{ c.name }}</h2>
+            <ApiCallText :call="c" />
+          </div>
+          <div class="code"><ApiTry :call="c" :sample="SAMPLES[c.id]" /></div>
+        </section>
+
+        <section id="errors">
+          <div class="words">
+            <h2>Errors and limits</h2>
+            <p>
+              A refusal is JSON with one <code>message</code>. It says what to fix, for you rather than for your
+              customer.
+            </p>
+            <ul>
+              <li>120 calls a minute for each product. After that the answer is 429, with <code>Retry-After</code> in seconds.</li>
+              <li>64 KB for one request, and 8,000 characters of <code>text</code>.</li>
+              <li>100 requests on a page of the list.</li>
+            </ul>
+            <p>
+              Alerts from Sentry, PostHog or your builds go somewhere else: <a href="/docs/integrations">Integrations</a>.
+              Building an agent? <a href="/connect">Connect it</a> instead.
+            </p>
+          </div>
+          <div class="code">
+            <ApiCode quiet :tabs="[{ label: 'A refusal', code: REFUSED }]" />
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <AppFoot />
+  </main>
+</template>
+
+<style scoped>
+main.api {
+  max-width: 88rem;
+}
+.api :deep(.docs-nav) {
+  margin-inline: 0;
+}
+header {
+  margin: var(--s-7) 0 var(--s-6);
+  padding: 0;
+  border: 0;
+}
+h1 {
+  margin: 0;
+  font: 500 2.5rem / 1.1 var(--font-serif);
+  letter-spacing: -0.02em;
+}
+header p {
+  max-width: 38rem;
+  margin: var(--s-3) 0 0;
+  color: var(--muted);
+  font-size: var(--t-lede);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.cols {
+  display: grid;
+  grid-template-columns: 11.5rem minmax(0, 1fr);
+  gap: var(--s-7);
+  border-top: 1px solid var(--line);
+}
+.side nav {
+  position: sticky;
+  top: 0;
+  padding: var(--s-6) 0;
+}
+.fold {
+  display: none;
+}
+.side a {
+  display: block;
+  padding: 0.25rem 0;
+  color: var(--muted);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+  text-decoration: none;
+}
+.side a:hover {
+  color: var(--fg);
+}
+.side a[aria-current] {
+  color: var(--accent);
+  font-weight: 600;
+}
+section {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: var(--s-6);
+  padding: var(--s-6) 0 var(--s-7);
+  border-bottom: 1px solid var(--line);
+}
+.words {
+  max-width: 36rem;
+}
+.code {
+  position: sticky;
+  top: var(--s-5);
+  align-self: start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-4);
+}
+h2 {
+  margin: 0 0 var(--s-3);
+  font: 600 1.5rem / 1.25 var(--font-sans);
+  letter-spacing: -0.02em;
+}
+.words :deep(p),
+.words ol,
+.words ul {
+  margin: 0 0 var(--s-3);
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.words :deep(p code),
+.words :deep(dd code),
+.words :deep(li code) {
+  font-size: 0.875em;
+}
+.words :deep(p:not(.address) b),
+.words ol b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.words > ol,
+.words > ul {
+  padding-inline-start: 1.25rem;
+}
+.words > ol li,
+.words > ul li {
+  margin: 0 0 var(--s-1);
+  padding-inline-start: var(--s-1);
+}
+.words ol li::marker {
+  color: var(--fg);
+  font-weight: 600;
+}
+.words .warn {
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-1);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--t-sm);
+}
+table {
+  align-self: start;
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 var(--t-sm) / 1.5 var(--font-sans);
+}
+th,
+td {
+  padding: var(--s-3) var(--s-3) var(--s-3) 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  text-align: start;
+  vertical-align: top;
+}
+td {
+  color: var(--muted);
+}
+thead th {
+  padding-top: 0;
+  color: var(--fg);
+  font-weight: 600;
+}
+tbody code {
+  padding: 0;
+  background: none;
+  color: var(--fg);
+  font: 600 var(--t-xs) / 1.6 var(--font-mono);
+}
+/* Two columns of text and code stop fitting here: the code goes under its words. */
+@media (max-width: 68rem) {
+  section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-5);
+  }
+  .words {
+    max-width: none;
+  }
+  .code {
+    position: static;
+  }
+}
+@media (max-width: 48rem) {
+  h1 {
+    font-size: 2.25rem;
+  }
+  .cols {
+    display: block;
+    border-top: 0;
+  }
+  .side {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    margin-inline: calc(-1 * var(--s-4));
+    padding-inline: var(--s-4);
+    border-block: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .fold {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fg);
+    font: 600 var(--t-sm) / 1 var(--font-sans);
+    cursor: pointer;
+  }
+  /* Over the page rather than in it, so closing it does not move what was just chosen. */
+  .side nav {
+    display: none;
+    position: absolute;
+    inset: 100% 0 auto;
+    padding: var(--s-4);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .side nav.open {
+    display: block;
+  }
+  .side a {
+    padding: 0.625rem 0;
+    font-size: var(--t-sm);
+  }
+  section {
+    scroll-margin-top: 3rem;
+  }
+}
+</style>

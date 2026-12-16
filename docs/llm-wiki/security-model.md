@@ -63,6 +63,10 @@ controls load exactly as without it.
 - **Passwords**: PBKDF2 at the Worker's cap of 100,000 iterations, so a 12-character minimum and a Have
   I Been Pwned range check make up the difference, failing open.
 - **Secrets are stored hashed**: tokens, session ids, reset codes.
+- **A product key** (`pr_…`, migration 0101) sits on a customer's server, so it opens one project's
+  requests and nothing else, and no browser can use it (no CORS headers). Its customers' words reach an
+  agent as evidence, labelled as not being instructions, and are never copied into the work, so
+  deleting a request removes them everywhere (`saidFor` in `apps/api/src/requests.ts`).
 - **Turnstile** guards the hub's sign-up, sign-in and reset-email forms and nothing else: the CLI and
   MCP never meet a challenge. A token must match its form's action and the request's host, and a
   test-key answer counts only on localhost (`apps/api/src/turnstile.ts`). The hub policy carries

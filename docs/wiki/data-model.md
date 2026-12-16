@@ -63,6 +63,13 @@ holds each saved body. A write must name the version it read, so concurrent edit
 work's screenshots and attachments. `project_work` only links existing work to project context;
 removing a link or the work leaves the project's documents and files intact.
 
+## product_key, topic, request
+
+Migration 0101 (`src/requests.ts`). A `request` is one customer asking once, unique on the project and
+the app's own id. A `topic` is the requests that ask for the same thing, with what was decided and the
+work made from it; `work_id` is not a foreign key, because deleting the work sends the topic back to be
+decided. `product_key` keeps only a SHA-256. All three go with their project.
+
 ## shot
 
 `id`, `account_id`, `work_id`, `name`, `type`, `bytes`, `created`
