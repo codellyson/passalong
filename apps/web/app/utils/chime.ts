@@ -28,7 +28,9 @@ export function readySound() {
     document.removeEventListener("keydown", open);
     ctx ??= new AudioContext();
     // Asleep between sounds, or an open page keeps the speakers awake.
-    void ctx.resume().then(() => Date.now() - last > 1000 && ctx?.suspend());
+    void ctx.resume().then(() => {
+      if (Date.now() - last > 1000) void ctx?.suspend();
+    });
   };
   document.addEventListener("pointerdown", open);
   document.addEventListener("keydown", open);
