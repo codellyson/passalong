@@ -70,7 +70,9 @@ the app's own id. A `topic` is the requests that ask for the same thing, with wh
 work made from it; `work_id` is not a foreign key, because deleting the work sends the topic back to be
 decided. `product_key` keeps only a SHA-256. All three go with their
 project. `product_app` (migration 0102) is where that project's app hears a change; `request.told` behind
-`request.changed` is what it has not heard yet.
+`request.changed` is what it has not heard yet. Migration 0103 adds what the reader made of a request
+(`request.kind`, `why`, `like_id`), a person's correction (`topic.kind`, which wins) and `product_reads`,
+the day's count of readings for a project.
 
 ## shot
 

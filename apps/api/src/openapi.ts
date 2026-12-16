@@ -294,7 +294,8 @@ export function openapi(origin: string) {
                       type: "string",
                       maxLength: 120,
                       description:
-                        "A short name for it. Left out, the first words of `text` are used.",
+                        "A short name for it. Left out, the first words of `text` are used until an AI model " +
+                        "gives it one, a few seconds later.",
                     },
                     from: {
                       type: "object",
@@ -313,7 +314,12 @@ export function openapi(origin: string) {
                         },
                       },
                     },
-                    type: { type: "string", enum: ["feature", "bug", "question"] },
+                    type: {
+                      type: "string",
+                      enum: ["feature", "bug", "question"],
+                      description:
+                        "Left out, an AI model reads `text` and suggests one to your team. It is not sent who asked.",
+                    },
                     url: {
                       type: "string",
                       maxLength: 2000,

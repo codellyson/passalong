@@ -43,6 +43,12 @@ const TABS: { id: TopicTab; label: string; none: string; next: string }[] = [
     none: "Nothing turned down.",
     next: "A request you say no to stays here, and you can bring it back.",
   },
+  {
+    id: "junk",
+    label: "Junk",
+    none: "No junk.",
+    next: "Advertising and tests wait here, out of the way of what customers really ask for.",
+  },
 ];
 const id = computed(() => (typeof route.query.id === "string" ? route.query.id : ""));
 const tab = computed(() => TABS.find((t) => t.id === route.query.state) ?? TABS[0]!);
@@ -95,7 +101,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
       <template v-else-if="products.length">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap gap-2" role="group" aria-label="Which requests">
-            <button v-for="t in TABS" :key="t.id" type="button" class="btn sm" :class="tab.id === t.id ? 'primary' : ''" :aria-pressed="tab.id === t.id" @click="router.replace({ query: { ...route.query, state: t.id === 'received' ? undefined : t.id } })">
+            <button v-for="t in TABS.filter((x) => x.id !== 'junk' || counts?.junk || tab.id === 'junk')" :key="t.id" type="button" class="btn sm" :class="tab.id === t.id ? 'primary' : ''" :aria-pressed="tab.id === t.id" @click="router.replace({ query: { ...route.query, state: t.id === 'received' ? undefined : t.id } })">
               {{ t.label }} <span class="font-normal tabular-nums opacity-70">{{ counts?.[t.id] ?? 0 }}</span>
             </button>
           </div>
@@ -114,10 +120,15 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
           <ol class="m-0 list-none p-0">
             <li v-for="x in rows" :key="x.id" class="relative m-0 grid items-center gap-x-6 gap-y-2 border-b border-line px-3 py-4 transition-colors hover:bg-surface" :class="cols">
               <div class="min-w-0">
-                <NuxtLink :to="{ query: { id: x.id } }" class="font-ui text-base font-medium break-words text-fg no-underline after:absolute after:inset-0">{{ x.title }}</NuxtLink>
+                <p class="m-0 break-words">
+                  <NuxtLink :to="{ query: { id: x.id } }" class="mr-2 font-ui text-base font-medium text-fg no-underline after:absolute after:inset-0">{{ x.title }}</NuxtLink>
+                  <HubWorkTag v-if="x.kind !== 'unsure' && tab.id !== 'junk'" :tags="[x.kind]" class="relative -top-px inline-block" />
+                </p>
                 <p v-if="x.status === 'declined'" class="m-0 mt-1 truncate font-ui text-sm text-muted">{{ x.reason }}</p>
                 <p v-else-if="x.work" class="m-0 mt-1 flex items-center gap-2 font-ui text-sm text-muted"><HubStage :work="x.work" />{{ x.work.status === "done" ? (x.status === "shipped" ? "" : "Shipped yet?") : x.work.held_by[0] || x.work.to || (x.team ? "Anyone" : "") }}</p>
                 <p v-else-if="x.said" class="m-0 mt-1 line-clamp-2 max-w-[65ch] font-ui text-sm text-muted @2xl:line-clamp-1">“{{ x.said }}”</p>
+                <p v-if="x.like" class="m-0 mt-1 truncate font-ui text-sm">Looks like {{ x.like.title }}</p>
+                <p v-else-if="x.status === 'received' && x.kind === 'unsure'" class="m-0 mt-1 font-ui text-sm">Not sure what this is</p>
               </div>
               <p class="m-0 flex min-w-0 font-ui text-sm"><HubProjectChip :project="x.project" /></p>
               <div class="flex items-center gap-2 font-ui text-sm">

@@ -94,7 +94,7 @@ the box — because a screenshot of an error is often the whole report. Its answ
 words sent are quoted by code, its reason is a note on the thread, and when unsure it files for
 the whole team and sends `reader_unsure` (pushed, mailed) with its question. The same reader backs the
 hub's box, `/hub/new` (`POST /v1/compose`), for writing work in your own words;
-there, when unsure, it files its best reading anyway and puts its question on the thread. Deleting
+there, when unsure, it files its best reading anyway and puts its question on the thread. It also labels customers' requests ([hub.md](hub.md)). Deleting
 any work removes its unread notification rows (`forgetWork()`); mail and push already sent stay
 sent, and the delete answers `told` so the box's Undo can say so. Mail to any other `+tag`, the retired `key+support@` included, is dropped.
 

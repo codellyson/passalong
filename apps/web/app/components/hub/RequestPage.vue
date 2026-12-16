@@ -25,9 +25,11 @@ const people = (n: number) => `${n} ${n === 1 ? "customer" : "customers"}`;
 const who = (name: string) => name || "Someone";
 
 /** The list it was opened from, for Previous and Next and for what it can be the same as. */
-const tab = computed<TopicTab>(() =>
-  t.value?.status === "started" ? "planned" : (t.value?.status ?? "received"),
-);
+const tab = computed<TopicTab>(() => {
+  const status = t.value?.status ?? "received";
+  if (status === "received" && t.value?.kind === "junk") return "junk";
+  return status === "started" ? "planned" : status;
+});
 const beside = useQuery({
   queryKey: computed(() => [...hubKeys.topics, tab.value, ""]),
   queryFn: () => reads.topics(tab.value).queryFn(),
@@ -107,13 +109,18 @@ const others = computed(() =>
 );
 
 /** A decision: sent, the answer drawn, every list that counts it read again. */
-async function decide(act: string, body: object, done?: (got: TopicWhole) => string) {
+async function decide(
+  act: string,
+  body: object,
+  done?: (got: TopicWhole) => string,
+  method = "POST",
+) {
   if (busy.value) return null;
   busy.value = true;
   trouble.value = "";
   const id = props.id;
   try {
-    const got = await api<TopicWhole>(`/v1/topics/${id}/${act}`, json("POST", body));
+    const got = await api<TopicWhole>(`/v1/topics/${id}${act && `/${act}`}`, json(method, body));
     if (got && done) {
       queryClient.setQueryData(hubKeys.topic(id), got);
       said.value = { on: id, text: done(got) };
@@ -145,6 +152,20 @@ const turnDown = () =>
   );
 const ship = () =>
   decide("shipped", {}, (x) => `${x.project.title} can tell ${people(x.customers)} it's there.`);
+const KINDS = ["feature", "bug", "question", "junk"].map((k) => ({
+  value: k,
+  label: k[0]!.toUpperCase() + k.slice(1),
+}));
+const relabel = (type: string) => {
+  const was = tab.value;
+  return decide(
+    "",
+    { type },
+    () =>
+      type === "junk" ? "Moved to Junk." : was === "junk" ? "Back in To decide." : "Label changed.",
+    "PATCH",
+  );
+};
 const reopen = () => decide("reopen", {}, () => "Back in To decide.");
 
 async function join(into: string) {
@@ -226,7 +247,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
     </nav>
 
     <header class="m-0 flex flex-col gap-2 border-b-0 p-0">
-      <p class="m-0 flex font-ui text-sm"><HubProjectChip :project="t.project" /></p>
+      <p class="m-0 flex items-center gap-2 font-ui text-sm"><HubProjectChip :project="t.project" /><HubWorkTag v-if="t.status !== 'received'" :tags="[t.kind]" /></p>
       <h1 class="m-0 break-words">{{ t.title }}</h1>
       <p class="m-0 font-ui text-base text-muted">
         <b class="font-medium text-fg">{{ people(t.customers) }}</b> asked for this in {{ t.project.title }}, first {{ age(t.first) }} ago
@@ -235,10 +256,20 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
       <p v-if="trouble" class="m-0 font-ui text-sm text-danger" role="alert">{{ trouble }}</p>
       <p v-if="t.status === 'declined'" class="m-0 max-w-[65ch] font-ui text-base">Not now: {{ t.reason }}</p>
 
+      <div v-if="t.like" class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2 bg-surface px-4 py-3 font-ui text-sm">
+        <p class="m-0 min-w-0 grow basis-64">
+          Looks like <NuxtLink :to="{ query: { id: t.like.id } }" class="font-medium text-fg">{{ t.like.title }}</NuxtLink><span class="text-muted"> · {{ people(t.like.customers) }}</span>
+          <span v-if="t.why" class="mt-1 block text-muted">{{ t.why }}</span>
+        </p>
+        <button type="button" class="btn sm" :disabled="busy" :aria-label="`Join with ${t.like.title}`" @click="join(t.like.id)">Join them</button>
+      </div>
+      <p v-else-if="t.status === 'received' && (t.kind === 'unsure' || t.kind === 'junk')" class="m-0 font-ui text-sm text-muted">{{ t.kind === "junk" ? "This looks like junk." : "Not sure what this is." }} {{ t.why }}</p>
+
       <div v-if="t.status === 'received'" class="mt-2 flex flex-wrap items-center gap-2">
         <button type="button" class="btn" :class="panel ? '' : 'primary'" :aria-expanded="panel === 'build'" @click="show('build')">Build this<AppIcon name="reveal" class="transition-transform" :class="panel === 'build' ? 'rotate-180' : ''" /></button>
         <button type="button" class="btn" :aria-expanded="panel === 'same'" @click="show('same')">Same as another<AppIcon name="reveal" class="transition-transform" :class="panel === 'same' ? 'rotate-180' : ''" /></button>
         <button type="button" class="btn" :aria-expanded="panel === 'no'" @click="show('no')">Not now<AppIcon name="reveal" class="transition-transform" :class="panel === 'no' ? 'rotate-180' : ''" /></button>
+        <AppSelect :model-value="t.kind" label="Label" placeholder="Choose a label" class="sm:ml-auto" :options="KINDS" :disabled="busy" @update:model-value="relabel" />
       </div>
       <div v-else-if="finished" class="mt-2 flex flex-wrap items-center gap-3">
         <button type="button" class="btn primary" :disabled="busy" @click="ship">Shipped</button>

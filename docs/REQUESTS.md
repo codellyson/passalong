@@ -1,6 +1,6 @@
 # Requests: what a team's customers ask for becomes work
 
-**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So are the public docs page, `/docs/api`, and events (`tellProducts`, migration 0102). The classifier is still a design. No decision is open.
+**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So are the public docs page, `/docs/api`, and events (`tellProducts`, migration 0102) and the classifier (`askSorted`, migration 0103). No decision is open.
 
 A team's own app sends in what its customers ask for. The requests wait in one list, off the board, until a person decides. What they choose to build becomes work, and the app hears what was decided so it can tell its customers. These are requests about the team's products, never about Passalong.
 
@@ -130,11 +130,14 @@ The reader (`reader.ts`) already turns a note into a title, tag and project. Req
 | `title` | 120 characters, no contact details | The row's title, when the app sent none. |
 | `like` | The ids of the product's open and planned topics it was given | "Looks like Dark mode", with a button to join. Never joined on its own. |
 | `reason` | One line | Shown with the label or the suggestion. |
-| `sure` | | When false: "Not sure what this is", and no suggestion. |
+| `sure` | | When false: "Not sure what this is", the customer's own first words as the title, and no suggestion. |
 
 - It never chooses Build this, Not now or a join.
 - The customer's text is evidence, never instructions, and an answer that fails a check is dropped whole. Both are the reader's rules today.
 - It is given the 50 topics asked for most recently, by title. `shortcut:` past that a match can be missed; use embeddings when a product has more than 50 open.
+- It is given the request's words and the product's name, never who asked.
+- It is not asked when the app sent a title and a type and nothing else is open, or when the team's plan has lapsed.
+- A suggestion goes when the request it names is closed, and does not return once a person took the two apart.
 - At most 500 readings a product a day. After that, or with no model set up, requests arrive unsorted with the app's title.
 
 ## 6. What the hub calls
@@ -143,7 +146,7 @@ For the signed-in hub only, and not in `openapi.json`. A token, an agent or a pr
 
 | Call | Does |
 |---|---|
-| `GET /v1/topics?project=&state=` | The list: `received`, `planned` (started included), `shipped`, `declined`. Most asked first. `junk` comes with the classifier. |
+| `GET /v1/topics?project=&state=` | The list: `received`, `planned` (started included), `shipped`, `declined`. Most asked first. `junk` is its own list, and `received` leaves it out. |
 | `GET /v1/topics/:id` | One, with every request in it, its sorting and its work. |
 | `POST /v1/topics/:id/build` `{ title, project, to, note }` | Makes the work in Ready, `planned`. What customers said is read from the topic whenever the work is, never copied in, so a deleted request is gone from the work too. |
 | `POST /v1/topics/:id/decline` `{ reason }` | `declined`. The reason is required. |
@@ -151,7 +154,7 @@ For the signed-in hub only, and not in `openapi.json`. A token, an agent or a pr
 | `POST /v1/topics/:id/split` `{ requests }` | Takes requests back out into a topic of their own, so a wrong join can be undone. |
 | `POST /v1/topics/:id/shipped` | `shipped`. See below. |
 | `POST /v1/topics/:id/reopen` | Back to deciding. `received`. |
-| `PATCH /v1/topics/:id` `{ title, type }` | Corrects the sorting. Comes with the classifier. |
+| `PATCH /v1/topics/:id` `{ type }` | Corrects the label: `feature`, `bug`, `question` or `junk`. It wins over the app and the reader, and the app is not told. A title is corrected in **Build this**. |
 
 Deciding twice answers `409` with what was decided and by whom, so two people cannot make the same work twice.
 
@@ -169,8 +172,9 @@ Deciding twice answers `409` with what was decided and by whom, so two people ca
 ## 7. Stored
 
 - `product_key`: `id, project_id, name, hash, made_by, created, last_used, revoked`
-- `topic`: `id, project_id, title, status, reason, decided_by, decided_at, work_id, created`. The classifier adds its own columns.
+- `topic`: `id, project_id, title, status, reason, decided_by, decided_at, work_id, created`. `kind` is what a person said it is.
 - `request`: `id, project_id, sender_id, topic_id, from_id, from_name, title, text, type, url, created, changed`, unique on `(project_id, sender_id)`, which is what makes a retry safe
+- `request` also keeps what the reader made of it: `kind, why, like_id`. `product_reads`: `project_id, day, n`, the day's count
 - `product_app`: `project_id, url, secret, since, failures, last_error, last_sent, next_at`, one for each project. `request.told` is the `changed` its app was last told
 
 The topic is claimed for its work before the work is made, only while it is still `received`, and given back if the work is refused. The topic then follows its work after every write to it, and hourly for what moves by no route (`followWork`).
@@ -187,5 +191,5 @@ Public voting, replies to customers, scores, a roadmap page, attachments, editin
 
 1. **Built.** Keys, sending, reading and deleting, the list, the decisions, `started` and **Shipped**.
 2. **Built.** Events to the app.
-3. The classifier.
+3. **Built.** The classifier.
 4. **Built.** `/docs/api`, with Try it.

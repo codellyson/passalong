@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
   followWork,
+  READS_A_DAY,
   readRequest,
   requestRoutes,
   saidFor,
@@ -51,7 +52,7 @@ function d1() {
   };
 }
 
-function world({ lapsed = false, refuse = null } = {}) {
+function world({ lapsed = false, refuse = null, reader = null } = {}) {
   const db = d1();
   db.raw.exec(`
     INSERT INTO account (id, token_hash, created, name, handle) VALUES
@@ -85,6 +86,7 @@ function world({ lapsed = false, refuse = null } = {}) {
     hub: () => "https://passalong.dev/hub",
     addressAllowed: (url) => url.startsWith("https://"),
     sign: signature,
+    reader: () => reader,
     makeWork: async (c, w) => {
       if (refuse) return refuse;
       made.push(w);
@@ -525,4 +527,159 @@ test("an address is for whoever may hold the keys, is never read back, and hears
   w.as("ada");
   await w.hub("DELETE", at);
   assert.equal((await w.hub("GET", at)).body.app, null);
+});
+
+/** A reader that answers from a list, and keeps what it was asked. */
+function reads(...answers) {
+  const asked = [];
+  const reader = async (input) => {
+    asked.push(input);
+    const a = answers.shift();
+    return typeof a === "function" ? a(input) : (a ?? null);
+  };
+  return { asked, reader };
+}
+const sorted = (more = {}) => ({
+  kind: "feature",
+  title: "Add dark mode",
+  like: "",
+  why: "",
+  ...more,
+});
+
+test("a request is labelled, named and pointed at one like it, and nothing is decided", async () => {
+  const { asked, reader } = reads(sorted(), (i) =>
+    sorted({
+      title: "Turn down the brightness",
+      like: i.topics[0].id,
+      why: "Both want a dark page.",
+    }),
+  );
+  const w = world({ reader });
+  const sent = await w.app("POST", "/v1/requests", ask("1"));
+  assert.equal(sent.body.title, "The page lights up the whole room", "the answer did not wait");
+  await w.app("POST", "/v1/requests", ask("2", { from: { id: "cus_9", name: "Yusuf" } }));
+  assert.doesNotMatch(JSON.stringify(asked), /Maya|Yusuf|cus_/, "who asked is never sent");
+  assert.deepEqual(
+    asked[1].topics.map((t) => t.title),
+    ["Add dark mode"],
+  );
+
+  const all = await waiting(w);
+  assert.equal(all.length, 2, "never joined on its own");
+  const two = all.find((t) => t.title === "Turn down the brightness");
+  const one = all.find((t) => t.title === "Add dark mode");
+  assert.equal(two.kind, "feature");
+  assert.deepEqual(two.like, { id: one.id, title: "Add dark mode", customers: 1 });
+  assert.equal(two.why, "Both want a dark page.");
+  const told = (await w.app("GET", "/v1/requests/2")).body;
+  assert.equal(told.title, "Turn down the brightness");
+  assert.equal(told.status, "received");
+  assert.deepEqual(
+    Object.keys(told).sort(),
+    Object.keys(sent.body).sort(),
+    "the app sees no labels",
+  );
+
+  // Joined, then taken out: a person said it is not the same, so it is not suggested again.
+  const r = await w.hub("POST", `/v1/topics/${two.id}/join`, { into: one.id });
+  assert.equal(r.body.topic.like, null);
+  const out = await w.hub("POST", `/v1/topics/${one.id}/split`, r.body.moved);
+  assert.equal(out.body.title, "Turn down the brightness");
+  assert.equal(out.body.like, null);
+
+  // The label goes on the work, and deleting still forgets the words it was named from.
+  await w.hub("POST", `/v1/topics/${out.body.id}/build`, { title: "Dim it" });
+  assert.deepEqual(w.made[0].tags, ["feature"]);
+  await w.app("DELETE", "/v1/requests/2");
+  assert.equal((await w.hub("GET", `/v1/topics/${out.body.id}`)).body.title, "Dim it");
+});
+
+test("what the app said wins over the reader", async () => {
+  const { asked, reader } = reads(sorted({ kind: "junk", title: "Spam" }), sorted({ kind: "bug" }));
+  const w = world({ reader });
+  await w.app("POST", "/v1/requests", ask("1", { title: "Dark mode", type: "feature" }));
+  assert.equal(asked.length, 0, "named and typed, with nothing to compare: nothing to ask");
+  await w.app("POST", "/v1/requests", ask("2", { title: "Night", type: "question" }));
+  const t = (await waiting(w)).find((x) => x.title === "Night");
+  assert.equal(t.kind, "question");
+  assert.equal(asked.length, 1);
+});
+
+test("a suggestion goes once the one it names is closed", async () => {
+  const { reader } = reads(null, (i) => sorted({ title: "Night", like: i.topics[0].id }));
+  const w = world({ reader });
+  await w.app("POST", "/v1/requests", ask("1", { title: "Dark mode" }));
+  await w.app("POST", "/v1/requests", ask("2"));
+  const at = async (title) => (await waiting(w)).find((t) => t.title === title);
+  assert.equal((await at("Night")).like.title, "Dark mode");
+  await w.hub("POST", `/v1/topics/${(await at("Dark mode")).id}/decline`, { reason: "No" });
+  assert.equal((await at("Night")).like, null);
+});
+
+test("a reader that fails, is missing, or has read enough today loses no request", async () => {
+  const broken = world({
+    reader: async () => {
+      throw new Error("down");
+    },
+  });
+  assert.equal((await broken.app("POST", "/v1/requests", ask("1"))).status, 201);
+  assert.equal((await waiting(broken))[0].kind, "");
+
+  const { asked, reader } = reads(...Array(9).fill(sorted()));
+  const w = world({ reader });
+  const today = new Date().toISOString().slice(0, 10);
+  const count = (day) =>
+    w.db.raw
+      .prepare("INSERT OR REPLACE INTO product_reads VALUES ('inv', ?, ?)")
+      .run(day, READS_A_DAY);
+  count(today);
+  await w.app("POST", "/v1/requests", ask("1"));
+  await w.app("DELETE", "/v1/requests/1");
+  assert.equal((await w.app("POST", "/v1/requests", ask("2"))).status, 201);
+  assert.equal(asked.length, 0, "deleting one gives no reading back");
+  count("2026-01-01");
+  await w.app("POST", "/v1/requests", ask("3"));
+  assert.equal(asked.length, 1);
+  assert.equal(w.db.raw.prepare("SELECT n FROM product_reads").get().n, 1);
+
+  const lapsed = world({ lapsed: true, reader });
+  await lapsed.app("POST", "/v1/requests", ask("1"));
+  assert.equal(asked.length, 1, "nor is one read for a lapsed team");
+});
+
+test("junk waits in its own list, and a person's label wins", async () => {
+  const { asked, reader } = reads(
+    sorted({ kind: "junk", title: "Crypto" }),
+    sorted({ kind: "bug" }),
+  );
+  const w = world({ reader });
+  await w.app("POST", "/v1/requests", ask("1"));
+  const list = async (state) => (await w.hub("GET", `/v1/topics?state=${state}`)).body;
+  assert.equal((await list("received")).topics.length, 0);
+  const [junk] = (await list("junk")).topics;
+  assert.equal(junk.title, "Crypto");
+  assert.deepEqual(
+    [(await list("junk")).counts.junk, (await list("junk")).counts.received],
+    [1, 0],
+  );
+  assert.equal(
+    (await w.app("GET", "/v1/requests/1")).body.status,
+    "received",
+    "the app is not told",
+  );
+
+  await w.app("POST", "/v1/requests", ask("2"));
+  assert.deepEqual(asked[1].topics, [], "nothing is like junk");
+
+  const label = (type) => w.hub("PATCH", `/v1/topics/${junk.id}`, { type });
+  assert.equal((await label("urgent")).status, 400);
+  assert.equal((await label("question")).body.kind, "question");
+  assert.equal((await list("received")).topics.length, 2);
+  await w.hub("POST", `/v1/topics/${junk.id}/build`, {});
+  assert.deepEqual(w.made[0].tags, ["question"]);
+  w.as("ada", "token");
+  assert.equal((await label("bug")).status, 403);
+  w.as("eve");
+  assert.equal((await label("bug")).status, 404);
 });
