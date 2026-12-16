@@ -775,7 +775,7 @@ h1 em,
 }
 .kicker {
   margin: 0 0 var(--s-4);
-  font: 600 var(--t-xs) / 1 var(--font-mono);
+  font: 600 var(--t-xs) / 1 var(--font-sans);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--accent);
@@ -994,7 +994,7 @@ h1 {
   border-radius: var(--r-pill);
   background: var(--coral);
   color: #1a1410;
-  font: 700 0.6875rem / 1 var(--font-mono);
+  font: 700 0.6875rem / 1 var(--font-sans);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -1017,7 +1017,7 @@ h1 {
   align-items: center;
   gap: var(--s-3);
   margin: var(--s-6) 0 0;
-  font: 600 0.6875rem / 1 var(--font-mono);
+  font: 600 0.6875rem / 1 var(--font-sans);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
