@@ -75,7 +75,16 @@ export type Deps = {
   hub(c: C): string;
   addressAllowed(url: string): boolean;
   sign: Sign;
+  /** Asks the reader about one request, or null when there is no reader (reader.ts). */
+  reader(c: C): ((input: SortInput) => Promise<Sorted | null>) | null;
 };
+type SortInput = {
+  product: string;
+  title: string;
+  text: string;
+  topics: { id: string; title: string }[];
+};
+type Sorted = { kind: string; title: string; like: string; why: string };
 /** The `Passalong-Signature` value for a body (work-events.ts). */
 type Sign = (secret: string, t: number, body: string) => Promise<string>;
 
@@ -87,6 +96,8 @@ export const TEXT_MAX = 8000;
 const TITLE_MAX = 120;
 const TYPES = ["feature", "bug", "question"];
 const PAGE = 100;
+/** Requests read for one product in a day. Past it they arrive unsorted. */
+export const READS_A_DAY = 500;
 const LAPSED = "This team's plan has lapsed. Its requests can still be read, but not decided.";
 const GONE = "That request isn't available. It may have been joined with another or deleted.";
 
@@ -159,6 +170,11 @@ const ONE = `SELECT r.*, t.status, t.reason FROM request r JOIN topic t ON t.id 
 
 /** One customer who asked three times is one customer. */
 const PEOPLE = `COUNT(DISTINCT CASE WHEN r.from_id <> '' THEN 'f' || r.from_id ELSE 'r' || r.id END)`;
+
+/** A topic is labelled as whoever asked first was, unless a person said otherwise. */
+const FIRST = `LEFT JOIN request f ON f.id =
+  (SELECT q.id FROM request q WHERE q.topic_id = t.id ORDER BY q.created, q.id LIMIT 1)`;
+const KIND = "COALESCE(NULLIF(t.kind, ''), NULLIF(f.type, ''), f.kind, '')";
 
 /** A team's projects and a person's own, as findVisible reads one. */
 const VISIBLE = `((p.team_id = '' AND p.created_by = ?1)
@@ -383,16 +399,84 @@ export function requestRoutes(deps: Deps) {
         return err(c, 429, "Too many calls for this product. Try again in a minute.");
       }
     }
-    const used = c.env.DB.prepare("UPDATE product_key SET last_used = ? WHERE id = ?")
-      .bind(now(), row.key)
-      .run();
-    // `executionCtx` throws where there is none.
-    try {
-      c.executionCtx.waitUntil(used);
-    } catch {
-      await used;
-    }
+    await after(
+      c,
+      c.env.DB.prepare("UPDATE product_key SET last_used = ? WHERE id = ?")
+        .bind(now(), row.key)
+        .run(),
+    );
     return row;
+  }
+  /** Finish this once the answer is sent. `executionCtx` throws where there is none. */
+  async function after(c: C, job: Promise<unknown>) {
+    try {
+      c.executionCtx.waitUntil(job);
+    } catch {
+      await job;
+    }
+  }
+
+  /**
+   * Have the reader label a request that just arrived, name it when the app didn't, and point at one
+   * it looks the same as. It decides nothing. Anything that goes wrong leaves the request unsorted.
+   */
+  async function sort(
+    c: C,
+    r: { id: string; project: string; topic: string; title: string },
+    sent: Sent,
+  ) {
+    const read = deps.reader(c);
+    if (!read) return;
+    const db = c.env.DB;
+    const project = await db
+      .prepare("SELECT * FROM project WHERE id = ?")
+      .bind(r.project)
+      .first<Project>();
+    if (!project || !(await deps.writable(c, project))) return;
+    // shortcut: the 50 asked for most recently, by title; use embeddings when a product has more open.
+    const { results: topics } = await db
+      .prepare(
+        `SELECT t.id, t.title FROM topic t JOIN request r ON r.topic_id = t.id ${FIRST}
+          WHERE t.project_id = ? AND t.id <> ? AND ${KIND} <> 'junk' AND t.status IN ('received', 'planned', 'started')
+          GROUP BY t.id ORDER BY MAX(r.created) DESC LIMIT 50`,
+      )
+      .bind(r.project, r.topic)
+      .all<{ id: string; title: string }>();
+    if (sent.type && sent.title && !topics.length) return;
+    const { meta } = await db
+      .prepare(
+        `INSERT INTO product_reads (project_id, day, n) VALUES (?1, ?2, 1)
+         ON CONFLICT (project_id) DO UPDATE SET n = CASE WHEN day = ?2 THEN n + 1 ELSE 1 END, day = ?2
+          WHERE day <> ?2 OR n < ${READS_A_DAY}`,
+      )
+      .bind(r.project, now().slice(0, 10))
+      .run();
+    if (!meta.changes) return;
+    const got = await read({ product: project.title, title: sent.title, text: sent.text, topics });
+    if (!got) return;
+    const name = sent.title ? "" : got.title;
+    await db.batch([
+      db
+        .prepare("UPDATE request SET kind = ?, why = ?, like_id = ? WHERE id = ?")
+        .bind(got.kind, got.why, got.like, r.id),
+      // Both or neither: deleting a request finds the topic named in its words by this title.
+      ...(name
+        ? [
+            db
+              .prepare(
+                `UPDATE request SET title = ?1 WHERE id = ?2 AND topic_id = ?3
+                    AND EXISTS (SELECT 1 FROM topic WHERE id = ?3 AND title = ?4)`,
+              )
+              .bind(name, r.id, r.topic, r.title),
+            db
+              .prepare(
+                `UPDATE topic SET title = ?1 WHERE id = ?3 AND title = ?4
+                    AND EXISTS (SELECT 1 FROM request WHERE id = ?2 AND topic_id = ?3)`,
+              )
+              .bind(name, r.id, r.topic, r.title),
+          ]
+        : []),
+    ]);
   }
   const one = (db: Db, project: string, id: string) =>
     db.prepare(ONE).bind(project, id).first<Request_ & { status: Status; reason: string }>();
@@ -414,6 +498,7 @@ export function requestRoutes(deps: Deps) {
     const at = now();
     const title = sent.title || titleFrom(sent.text);
     const topic = deps.rand(12);
+    const id = deps.rand(12);
     try {
       await c.env.DB.batch([
         c.env.DB.prepare(
@@ -424,7 +509,7 @@ export function requestRoutes(deps: Deps) {
                                 type, url, created, changed)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).bind(
-          deps.rand(12),
+          id,
           by.project,
           sent.id,
           topic,
@@ -444,7 +529,14 @@ export function requestRoutes(deps: Deps) {
       if (first) return c.json(shown(first), 200);
       throw e;
     }
-    return c.json(shown((await one(c.env.DB, by.project, sent.id))!), 201);
+    const made = shown((await one(c.env.DB, by.project, sent.id))!);
+    await after(
+      c,
+      sort(c, { id, project: by.project, topic, title }, sent).catch((e) =>
+        console.error("sorting a request", (e as Error).message),
+      ),
+    );
+    return c.json(made, 201);
   });
 
   app.get("/v1/requests", async (c) => {
@@ -654,6 +746,11 @@ export function requestRoutes(deps: Deps) {
     reviewing: number;
     to_name: string | null;
     decider: string | null;
+    label: string;
+    why: string | null;
+    like_id: string | null;
+    like_title: string | null;
+    like_people: number;
   };
   /** `?1` is the reader. */
   const ROWS = `SELECT t.*, p.title AS project_title, p.color AS project_color, m.slug AS team_slug,
@@ -665,11 +762,17 @@ export function requestRoutes(deps: Deps) {
       EXISTS (SELECT 1 FROM claim k WHERE k.work_id = w.id AND k.state = 'review') AS reviewing,
       (SELECT COALESCE(NULLIF(a.name, ''), a.handle) FROM account a WHERE a.id = w.to_account_id) AS to_name,
       (SELECT COALESCE(NULLIF(a.name, ''), NULLIF(a.handle, ''), 'Someone') FROM account a
-        WHERE a.id = t.decided_by) AS decider
+        WHERE a.id = t.decided_by) AS decider,
+      ${KIND} AS label, CASE WHEN t.kind = '' THEN f.why END AS why,
+      s.id AS like_id, s.title AS like_title,
+      (SELECT ${PEOPLE} FROM request r WHERE r.topic_id = s.id) AS like_people
     FROM topic t JOIN project p ON p.id = t.project_id
     LEFT JOIN team m ON m.id = p.team_id
     LEFT JOIN request r ON r.topic_id = t.id
-    LEFT JOIN work w ON w.id = t.work_id AND t.work_id <> ''`;
+    LEFT JOIN work w ON w.id = t.work_id AND t.work_id <> ''
+    ${FIRST}
+    LEFT JOIN topic s ON s.id = f.like_id AND s.id <> t.id AND s.project_id = t.project_id
+      AND t.status = 'received' AND s.status IN ('received', 'planned', 'started')`;
   const view = (c: C, t: Row) => ({
     id: t.id,
     title: t.title,
@@ -677,6 +780,9 @@ export function requestRoutes(deps: Deps) {
     reason: t.reason,
     project: { id: t.project_id, title: t.project_title, color: t.project_color },
     team: t.team_slug ?? "",
+    kind: t.label,
+    why: t.why ?? "",
+    like: t.like_id ? { id: t.like_id, title: t.like_title, customers: t.like_people } : null,
     customers: t.people,
     asked: t.asked,
     first: t.first,
@@ -705,20 +811,27 @@ export function requestRoutes(deps: Deps) {
     const me = c.get("account");
     const { project = "", state = "received" } = c.req.query();
     const where = `${VISIBLE} AND (?2 = '' OR t.project_id = ?2)`;
-    const statuses = state === "planned" ? "'planned', 'started'" : "?3";
-    if (!STATUSES.includes(state as Status)) return err(c, 400, "There's no list by that name.");
+    const IN: Record<string, string> = {
+      received: `t.status = 'received' AND ${KIND} <> 'junk'`,
+      junk: `t.status = 'received' AND ${KIND} = 'junk'`,
+      planned: "t.status IN ('planned', 'started')",
+      shipped: "t.status = 'shipped'",
+      declined: "t.status = 'declined'",
+    };
+    if (!Object.hasOwn(IN, state)) return err(c, 400, "There's no list by that name.");
     const [counts, rows, products] = await Promise.all([
       c.env.DB.prepare(
-        `SELECT t.status, COUNT(*) AS n FROM topic t JOIN project p ON p.id = t.project_id
-          WHERE ${where} GROUP BY t.status`,
+        `SELECT CASE WHEN ${IN.junk} THEN 'junk' ELSE t.status END AS list, COUNT(*) AS n
+           FROM topic t JOIN project p ON p.id = t.project_id ${FIRST}
+          WHERE ${where} GROUP BY list`,
       )
         .bind(me, project)
-        .all<{ status: Status; n: number }>(),
+        .all<{ list: string; n: number }>(),
       c.env.DB.prepare(
-        `${ROWS} WHERE ${where} AND t.status IN (${statuses})
+        `${ROWS} WHERE ${where} AND ${IN[state]}
           GROUP BY t.id ORDER BY people DESC, latest DESC LIMIT 200`,
       )
-        .bind(...[me, project, ...(state === "planned" ? [] : [state])])
+        .bind(me, project)
         .all<Row>(),
       // The products an app is connected to, or was: what the list can be narrowed to.
       c.env.DB.prepare(
@@ -744,10 +857,11 @@ export function requestRoutes(deps: Deps) {
             .all<{ topic_id: string; from_name: string; text: string }>()
         ).results
       : [];
-    const n = Object.fromEntries(counts.results.map((x) => [x.status, x.n]));
+    const n = Object.fromEntries(counts.results.map((x) => [x.list, x.n]));
     return c.json({
       counts: {
         received: n.received ?? 0,
+        junk: n.junk ?? 0,
         planned: (n.planned ?? 0) + (n.started ?? 0),
         shipped: n.shipped ?? 0,
         declined: n.declined ?? 0,
@@ -789,6 +903,17 @@ export function requestRoutes(deps: Deps) {
   app.get("/v1/topics/:id", async (c) => {
     const t = await whole(c, c.req.param("id"));
     return t ? c.json(t) : err(c, 404, GONE);
+  });
+
+  // What a person says it is. It wins over the app and the reader, and tells customers nothing.
+  app.patch("/v1/topics/:id", async (c) => {
+    const t = await deciding(c);
+    if (t instanceof Response) return t;
+    const { type } = await body(c);
+    if (typeof type !== "string" || ![...TYPES, "junk"].includes(type))
+      return err(c, 400, "`type` is feature, bug, question or junk.");
+    await c.env.DB.prepare("UPDATE topic SET kind = ? WHERE id = ?").bind(type, t.id).run();
+    return c.json(await whole(c, t.id));
   });
 
   /** The topic, for someone about to decide on it, or the answer refusing them. */
@@ -839,11 +964,6 @@ export function requestRoutes(deps: Deps) {
       .run();
     if (!meta.changes) return already(c, t.id);
     const many = `${t.people} ${t.people === 1 ? "customer" : "customers"}`;
-    const { results: types } = await c.env.DB.prepare(
-      "SELECT DISTINCT type FROM request WHERE topic_id = ? AND type <> '' ORDER BY type LIMIT 2",
-    )
-      .bind(t.id)
-      .all<{ type: string }>();
     let refused: { status: number; message: string } | null;
     try {
       refused = await deps.makeWork(c, {
@@ -854,7 +974,7 @@ export function requestRoutes(deps: Deps) {
           [words(b.note, 4000), `[What customers said](${deps.hub(c)}/requests?id=${t.id})`]
             .filter(Boolean)
             .join("\n\n") + "\n",
-        tags: types.length === 1 ? [types[0]!.type] : [],
+        tags: TYPES.includes(t.label) ? [t.label] : [],
         team: t.team_slug ?? "",
         to: words(b.to, 80),
         project: project.id,
@@ -989,7 +1109,9 @@ export function requestRoutes(deps: Deps) {
         "INSERT INTO topic (id, project_id, title, created) VALUES (?, ?, ?, ?)",
       ).bind(id, t.project_id, words(b.title, TITLE_MAX) || out[0]!.title, at),
       c.env.DB.prepare(
-        `UPDATE request SET topic_id = ?1, changed = CASE WHEN ?2 THEN ?3 ELSE changed END
+        // Someone just said it is not the same, so that is not suggested again.
+        `UPDATE request SET topic_id = ?1, changed = CASE WHEN ?2 THEN ?3 ELSE changed END,
+                like_id = CASE WHEN like_id = ?4 THEN '' ELSE like_id END
           WHERE topic_id = ?4 AND id IN (SELECT value FROM json_each(?5))`,
       ).bind(id, t.status === "received" ? 0 : 1, at, t.id, ids),
     ]);

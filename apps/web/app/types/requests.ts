@@ -1,7 +1,7 @@
 /** What a team's customers ask for, as `/v1/topics` gives it (apps/api/src/requests.ts). */
 export type TopicStatus = "received" | "planned" | "started" | "shipped" | "declined";
-/** The tabs: what is being built is one of them, taken or not. */
-export type TopicTab = Exclude<TopicStatus, "started">;
+/** The tabs: what is being built is one of them, taken or not, and junk waits in its own. */
+export type TopicTab = Exclude<TopicStatus, "started"> | "junk";
 
 export interface Topic {
   id: string;
@@ -10,6 +10,11 @@ export interface Topic {
   reason: string;
   project: { id: string; title: string; color: string };
   team: string;
+  /** What it is, from a person, the app or else the reader: feature, bug, question, junk, unsure or "". */
+  kind: string;
+  why: string;
+  /** One it may be the same as. A person joins them, or not. */
+  like: { id: string; title: string; customers: number } | null;
   customers: number;
   asked: number;
   first: string;

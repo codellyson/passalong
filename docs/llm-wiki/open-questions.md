@@ -14,7 +14,8 @@ page it belongs to, and into [decisions.md](decisions.md).
   address, pricing, solo pages, whether the task's author gets a say, and the name.
 
 - **Requests** ([docs/REQUESTS.md](../REQUESTS.md) §10) — sending, deciding, events and the public
-  docs (`/docs/api`) are built. Next: the classifier. Nobody is notified when an app stops answering; the
+  docs (`/docs/api`) are built. So is the classifier, which waits for a real
+  product's requests to show how often it is wrong. Nobody is notified when an app stops answering; the
   failure shows only in Connect an app.
 
 - **Finishing with proof** (direction agreed 2026-10-15): no review
