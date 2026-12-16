@@ -94,7 +94,7 @@ the box — because a screenshot of an error is often the whole report. Its answ
 words sent are quoted by code, its reason is a note on the thread, and when unsure it files for
 the whole team and sends `reader_unsure` (pushed, mailed) with its question. The same reader backs the
 hub's box, `/hub/new` (`POST /v1/compose`), for writing work in your own words;
-there, when unsure, it files its best reading anyway and puts its question on the thread. Deleting
+there, when unsure, it files its best reading anyway and puts its question on the thread. It also labels customers' requests ([hub.md](hub.md)). Deleting
 any work removes its unread notification rows (`forgetWork()`); mail and push already sent stay
 sent, and the delete answers `told` so the box's Undo can say so. Mail to any other `+tag`, the retired `key+support@` included, is dropped.
 
@@ -109,9 +109,9 @@ says Email in is not set up.
 | **Email** | First occurrence of key events | Plain text written first, HTML from a fixed kit; `esc()` on anything typed. |
 | **Team channel** | Sent to the team, a person or a group, and passed on (`ANNOUNCED`) | Webhook; Google Chat gets a built card, never an unfurl, since the share key is the authorisation. |
 | **App channel** | Every move on the team's work: taken, progress, asked, handed in, passed, released, replied, done, reopened, status (`eventFor()` in `work-events.ts`) | A team channel of kind `app` (migration 0091): signed JSON with ids and status only, sent after the write by `tellApps()` in `index.ts`; the receiver reads the rest with its own token. Rooms (`kind = 'room'`) never get these, and apps never get a room's sentence. |
-| **Live stream** | Every notification and every change to work you can see | SSE, polled every 3 s from a time cursor; toasts in the hub. Progress notes refresh quietly. |
+| **Live stream** | Every notification and every change to work you can see | SSE, polled every 3 s from a time cursor; toasts in the hub, with a sound as they arrive (`utils/chime.ts`; off per device in Settings). Progress notes refresh quietly. |
 | **Product news** | What's new in Passalong, written and sent from /admin to every proven address that hasn't said no (`announcements.ts`) | Not a notification: one mail to everybody, sent in batches, each with its own stop link (page /news/off, and one-click `List-Unsubscribe` headers). Settings → Product news turns it on or off; work mail never depends on it. The owner's admin hub can write and send one too (a "campaign", `/v1/admin-hub/campaigns`): the same audience and mail, but its recipients are queued when it is sent (0087) and the once-a-minute cron mails 40 a tick, so nobody who signs up later gets it. `{{first_name}}` in the subject or body is each reader's first name (escaped in the HTML), or "there"; the hub can preview the mail without sending it. |
-| **Push** | What needs you, and the loop on work you sent (`PUSHED`, `pushes()`): sent to you, asked, blocked, reopened, went quiet or stuck, untaken, the reader is unsure, a child is done; opened (first time per named person only), taken, handed in, passed back, replied to | Web Push, per device, encrypted end to end; a device can hide titles for its lock screen. Turned on from Settings or the hub's ask (`PushNote.vue`), never on load. |
+| **Push** | What needs you, and the loop on work you sent (`PUSHED`, `pushes()`): sent to you, asked, blocked, reopened, went quiet or stuck, untaken, the reader is unsure, a child is done; opened (first time per named person only), taken, handed in, passed back, replied to | Web Push, per device, encrypted end to end; a device can hide titles for its lock screen. Turned on from Settings or the hub's ask (`PushNote.vue`), never on load. It sounds as the device does, except news about work while the hub is in view, which the hub sounds itself. |
 
 ## Why the stream polls
 

@@ -197,7 +197,7 @@ h2 em {
 }
 .pick-label {
   margin-right: var(--s-2);
-  font: 600 0.6875rem / 1 var(--font-mono);
+  font: 600 0.6875rem / 1 var(--font-sans);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
@@ -375,7 +375,7 @@ h2 em {
   border-radius: var(--r-pill);
   background: var(--bg);
   box-shadow: 0 0 0 1px var(--line-strong);
-  font: 600 0.75rem / 1 var(--font-mono);
+  font: 600 0.75rem / 1 var(--font-sans);
   text-transform: uppercase;
   color: var(--muted);
 }

@@ -13,6 +13,11 @@ page it belongs to, and into [decisions.md](decisions.md).
 - **Publish (the feature)** — five decisions in [docs/PUBLISH.md](../PUBLISH.md) §14: the page's
   address, pricing, solo pages, whether the task's author gets a say, and the name.
 
+- **Requests** ([docs/REQUESTS.md](../REQUESTS.md) §10) — sending, deciding, events and the public
+  docs (`/docs/api`) are built. So is the classifier, which waits for a real
+  product's requests to show how often it is wrong. Nobody is notified when an app stops answering; the
+  failure shows only in Connect an app.
+
 - **Finishing with proof** (direction agreed 2026-10-15): no review
   stage. Finishing needs proof a person can look at and goes straight to Done; Reopen undoes it, and
   asking someone to check is a follow-up addressed to them. Open in §9: recordings, what backend proof

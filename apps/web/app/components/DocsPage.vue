@@ -42,7 +42,7 @@ const { active, go } = useScrollSpy(() => props.toc.map((t) => t.id));
 }
 .dtoc p {
   margin: 0 0 var(--s-2);
-  font: 600 0.6875rem / 1 var(--font-mono);
+  font: 600 0.6875rem / 1 var(--font-sans);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
@@ -156,7 +156,7 @@ const { active, go } = useScrollSpy(() => props.toc.map((t) => t.id));
 }
 .dreq {
   margin-left: var(--s-2);
-  font: 600 0.625rem / 1 var(--font-mono);
+  font: 600 0.625rem / 1 var(--font-sans);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--accent);

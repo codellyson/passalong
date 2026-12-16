@@ -108,8 +108,9 @@ different response is an account-existence oracle.
 | Share link (`/w/:id/:key`) | that one work | no | no | no |
 | Bearer token | yes | yes | yes | yes |
 | Session cookie | yes | yes | yes | yes |
+| Product key (`pr_…`, [api.md](api.md#requests)) | no | no | no | no |
 
-There is no read-only credential. A share link is the closest thing, and it is per piece of work.
+A product key sends and reads one project's customer requests and nothing else. There is no read-only credential. A share link is the closest thing, and it is per piece of work.
 
 ## Connecting an app to one team (OAuth scope `connect`)
 

@@ -14,6 +14,11 @@
       "name": "OAUTH_REGISTER_LIMIT",
       "namespace_id": "1004",
       "simple": { "limit": 10, "period": 60 }
+    },
+    {
+      "name": "REQUESTS_LIMIT",
+      "namespace_id": "1006",
+      "simple": { "limit": 120, "period": 60 }
     }
   ],
   "triggers": { "crons": ["17 * * * *", "* * * * *"] },

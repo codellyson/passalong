@@ -7,11 +7,18 @@ const TABS = [
   { href: "/docs/work-format", label: "Work format" },
   { href: "/docs/cli", label: "CLI" },
   { href: "/docs/integrations", label: "Integrations" },
+  { href: "/docs/api", label: "API" },
 ];
+// On a phone the bar is wider than the screen, so the page you are on is brought into view.
+const nav = useTemplateRef("nav");
+onMounted(() => {
+  const here = nav.value?.querySelector<HTMLElement>(".here");
+  if (nav.value && here) nav.value.scrollLeft = here.offsetLeft - nav.value.offsetLeft - 24;
+});
 </script>
 
 <template>
-  <nav class="docs-nav" aria-label="Docs">
+  <nav ref="nav" class="docs-nav" aria-label="Docs">
     <a
       v-for="t in TABS"
       :key="t.href"

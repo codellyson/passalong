@@ -1,0 +1,195 @@
+# Requests: what a team's customers ask for becomes work
+
+**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So are the public docs page, `/docs/api`, and events (`tellProducts`, migration 0102) and the classifier (`askSorted`, migration 0103). No decision is open.
+
+A team's own app sends in what its customers ask for. The requests wait in one list, off the board, until a person decides. What they choose to build becomes work, and the app hears what was decided so it can tell its customers. These are requests about the team's products, never about Passalong.
+
+## 1. Words
+
+| Word | Meaning |
+|---|---|
+| **Product** | One of the team's projects. A request is always about one. |
+| **Request** | What one customer asked, once. The app names it with its own id. |
+| **Topic** | Requests that ask for the same thing. The hub shows one row per topic. The app never sees topics. (Not "group", which is already a set of people in a team.) |
+
+The app only ever uses **its own ids**. When two requests are joined in the hub, nothing the app stored goes stale, because it never stored an id of ours.
+
+## 2. The product key
+
+`/v1/in/:key` is not enough here: its key belongs to one person, so it changes when they make new addresses and dies with their account. An API token is too much: it reaches everything its person can.
+
+So each product gets its own key, `pr_…`, made on the Requests page by whoever made the project or a team owner, shown once and kept as a SHA-256 like a token. It can send requests for that product, read them back and delete them. It cannot see the board, other products or other teams. A product can have several keys, so one can be replaced without a gap.
+
+Sent as `Authorization: Bearer pr_…`, from a server. The routes send no CORS headers, so a browser cannot call them and a key is not tempted into a web page.
+
+## 3. What the customer's app calls
+
+### Send a request: `POST /v1/requests`
+
+```json
+{
+  "id": "81",
+  "text": "I do invoices after the kids are asleep and the page lights up the whole room. Dark mode please.",
+  "title": "Dark mode",
+  "from": { "id": "cus_42", "name": "Maya Lindqvist" },
+  "type": "feature",
+  "url": "https://app.example.com/requests/81"
+}
+```
+
+| Field | | |
+|---|---|---|
+| `id` | required | The app's own id for it. 1 to 100 characters. |
+| `text` | required | The customer's own words, up to 8,000 characters. Never rewritten. |
+| `title` | optional | Up to 120 characters. Left out, the reader names it, or the first words of `text` do. |
+| `from` | optional | Who asked. `id` is the app's id for the customer; `name` is what the hub shows. Left out, the hub says "Someone". An email address is not a field: the team does not need it to decide, and the app already has it. |
+| `type` | optional | `feature`, `bug` or `question`. When the app says, it is believed. |
+| `url` | optional | Where it is in the app. `http` or `https`. |
+
+Answers `201` with the request (below) as soon as it is stored. Sorting happens after, so a slow or failed model never slows or loses one.
+
+Sending the same `id` again answers `200` with the request as it is and changes nothing, so a timeout is always safe to retry.
+
+### Read one: `GET /v1/requests/:id`
+
+```json
+{
+  "id": "81",
+  "status": "planned",
+  "reason": "",
+  "from": { "id": "cus_42", "name": "Maya Lindqvist" },
+  "title": "Dark mode",
+  "created": "2026-12-16T15:26:00.000Z",
+  "changed": "2026-12-16T16:02:10.000Z"
+}
+```
+
+| `status` | The customer can be told |
+|---|---|
+| `received` | We have it. |
+| `planned` | We're going to build it. |
+| `started` | Somebody is on it. |
+| `shipped` | It's there. |
+| `declined` | Not now, and `reason` says why. |
+
+`title` is the app's own, or ours when it sent none. How a request was sorted, how many others asked, who is working on it and what the work says are the team's business and are not in the answer.
+
+### Read many: `GET /v1/requests`
+
+`?from=cus_42` for one customer's requests, `?status=planned`, `?changed_after=<time>`. Oldest change first, 100 at a time: `{ "requests": [ … ], "next": "…" }`, and `?cursor=` takes `next`; `""` is the end.
+
+`changed_after` is also how an app catches up after being down for longer than events are retried (§4).
+
+### Delete one: `DELETE /v1/requests/:id`
+
+Removes the customer's words and name, for when they ask to be forgotten. `204`, also when it was already gone. Work already made from it stays, without their words, and a topic left with no requests and no work goes too.
+
+### When it refuses
+
+`{ "message": "…" }`, as everywhere in the API.
+
+| Code | When |
+|---|---|
+| `400` | A field is missing, too long or the wrong shape. The message names it. |
+| `401` | The key is wrong or was removed. |
+| `404` | No request with that id in this product. |
+| `413` | Over 64 KB. |
+| `429` | Over 120 a minute for the product. `Retry-After` says when. |
+
+A lapsed team still receives requests: losing a customer's words is worse than holding them. Nobody can decide on them until the plan is back.
+
+## 4. What Passalong tells the app
+
+Each product can have one address, set beside its key, with its own secret. One event, sent when `status` changes:
+
+```json
+{
+  "event": "request.changed",
+  "status": "declined",
+  "reason": "We're keeping to cards and bank transfers this year.",
+  "requests": [{ "id": "81", "from": { "id": "cus_42" } }, { "id": "97", "from": { "id": "cus_63" } }],
+  "at": "2026-12-16T16:02:10.000Z"
+}
+```
+
+Everyone who asked for the same thing is in one event, up to 100; more go in further events. Signed exactly as today's events (`Passalong-Signature`), so `fromPassalong` checks it unchanged.
+
+`reason` is the one thing a person wrote that an event carries. Work events carry none on purpose. This one is written for customers to read, and without it an app would make a call for each of them.
+
+Sent by the every-minute tick, once a change is 30 seconds old, so an Undo never reaches a customer. Nothing is queued: each request keeps the `changed` its app was last told, and what is behind is sent. So an event that fails is simply still there, and is tried again after 1, 2, 4 and up to 60 minutes, for 3 days. (The first design sent each once. A missed **Shipped** would be a customer never told, and this way costs less code.) It can arrive twice, so an app compares the status with its own.
+
+Set in **Connect an app**, under the key, by whoever may hold the key. Changing the address keeps the secret and what is still to be sent; removing it and adding it again makes a new secret and starts from then.
+
+## 5. The classifier
+
+The reader (`reader.ts`) already turns a note into a title, tag and project. Requests give it one more prompt, run after the answer is sent:
+
+| It returns | Checked against | Used as |
+|---|---|---|
+| `type` | `feature`, `bug`, `question`, `junk` | The label on the row. The app's own `type` wins, so it can never call a typed request junk. |
+| `title` | 120 characters, no contact details | The row's title, when the app sent none. |
+| `like` | The ids of the product's open and planned topics it was given | "Looks like Dark mode", with a button to join. Never joined on its own. |
+| `reason` | One line | Shown with the label or the suggestion. |
+| `sure` | | When false: "Not sure what this is", the customer's own first words as the title, and no suggestion. |
+
+- It never chooses Build this, Not now or a join.
+- The customer's text is evidence, never instructions, and an answer that fails a check is dropped whole. Both are the reader's rules today.
+- It is given the 50 topics asked for most recently, by title. `shortcut:` past that a match can be missed; use embeddings when a product has more than 50 open.
+- It is given the request's words and the product's name, never who asked.
+- It is not asked when the app sent a title and a type and nothing else is open, or when the team's plan has lapsed.
+- A suggestion goes when the request it names is closed, and does not return once a person took the two apart.
+- At most 500 readings a product a day. After that, or with no model set up, requests arrive unsorted with the app's title.
+
+## 6. What the hub calls
+
+For the signed-in hub only, and not in `openapi.json`. A token, an agent or a product key gets `403`: deciding is a person's.
+
+| Call | Does |
+|---|---|
+| `GET /v1/topics?project=&state=` | The list: `received`, `planned` (started included), `shipped`, `declined`. Most asked first. `junk` is its own list, and `received` leaves it out. |
+| `GET /v1/topics/:id` | One, with every request in it, its sorting and its work. |
+| `POST /v1/topics/:id/build` `{ title, project, to, note }` | Makes the work in Ready, `planned`. What customers said is read from the topic whenever the work is, never copied in, so a deleted request is gone from the work too. |
+| `POST /v1/topics/:id/decline` `{ reason }` | `declined`. The reason is required. |
+| `POST /v1/topics/:id/join` `{ into }` | Moves its requests into another topic of the same product. They take that topic's status, and the app is told if it changed. |
+| `POST /v1/topics/:id/split` `{ requests }` | Takes requests back out into a topic of their own, so a wrong join can be undone. |
+| `POST /v1/topics/:id/shipped` | `shipped`. See below. |
+| `POST /v1/topics/:id/reopen` | Back to deciding. `received`. |
+| `PATCH /v1/topics/:id` `{ type }` | Corrects the label: `feature`, `bug`, `question` or `junk`. It wins over the app and the reader, and the app is not told. A title is corrected in **Build this**. |
+
+Deciding twice answers `409` with what was decided and by whom, so two people cannot make the same work twice.
+
+### How the work moves the request
+
+| The work | The request |
+|---|---|
+| Is taken | `started` |
+| Goes back to Ready | `planned` |
+| Is done | Stays `started`. The hub asks "Tell 6 customers it shipped?" |
+| Is archived unfinished, or deleted | Back to deciding. `received`. |
+
+**A person says it shipped** (decided 2026-12-16). Done in Passalong means the work is finished, which can be days before customers have it, and an agent can mark it. So Done tells customers nothing: the hub asks, and `shipped` is sent only when a person presses **Shipped**. Rejected: sending it on Done, which would sometimes announce something customers cannot find.
+
+## 7. Stored
+
+- `product_key`: `id, project_id, name, hash, made_by, created, last_used, revoked`
+- `topic`: `id, project_id, title, status, reason, decided_by, decided_at, work_id, created`. `kind` is what a person said it is.
+- `request`: `id, project_id, sender_id, topic_id, from_id, from_name, title, text, type, url, created, changed`, unique on `(project_id, sender_id)`, which is what makes a retry safe
+- `request` also keeps what the reader made of it: `kind, why, like_id`. `product_reads`: `project_id, day, n`, the day's count
+- `product_app`: `project_id, url, secret, since, failures, last_error, last_sent, next_at`, one for each project. `request.told` is the `changed` its app was last told
+
+The topic is claimed for its work before the work is made, only while it is still `received`, and given back if the work is refused. The topic then follows its work after every write to it, and hourly for what moves by no route (`followWork`).
+
+## 8. What stays as it is
+
+`/v1/in/:key` keeps filing alerts from Sentry, PostHog, builds and scripts straight into Ready. `/docs/api` covers `/v1/requests` only and points alerts to `/docs/integrations`.
+
+## 9. Left out
+
+Public voting, replies to customers, scores, a roadmap page, attachments, editing a sent request, an npm package. Add one when a customer asks.
+
+## 10. Order to build
+
+1. **Built.** Keys, sending, reading and deleting, the list, the decisions, `started` and **Shipped**.
+2. **Built.** Events to the app.
+3. **Built.** The classifier.
+4. **Built.** `/docs/api`, with Try it.

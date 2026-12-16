@@ -125,6 +125,11 @@ const CONTACT = "support@passalong.dev";
             before it is used, and it never rewrites what was said.
           </p>
           <p>
+            When a team connects its own app, the model also reads each request its customers send, to
+            label it and say whether somebody already asked for the same thing. We send the words of
+            the request, not who wrote it. A person on the team makes every decision.
+          </p>
+          <p>
             The agents you connect (Claude, ChatGPT, Codex and others) read and write your work
             because you connected them. What they do with it is governed by your agreement with
             whoever runs them.
