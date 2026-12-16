@@ -226,6 +226,7 @@ watch(
 );
 async function act(g: Work, work: () => Promise<boolean>, done: string) {
   moving.value = new Set(moving.value).add(g.id);
+  cardSound();
   const ok = await work();
   const next = new Set(moving.value);
   next.delete(g.id);
@@ -775,7 +776,7 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
           :id="givingTo.work.id"
           :team="givingTo.work.team || ''"
           :to="addressed(givingTo.work)"
-          @done="givingTo = null"
+          @done="(to) => { givingTo = null; if (to !== undefined) cardSound(); }"
         />
       </div>
     </Teleport>

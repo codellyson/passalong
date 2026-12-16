@@ -28,6 +28,7 @@ const {
   turnOn: subscribe,
 } = usePush();
 
+const sound = ref(true);
 const busy = ref("");
 const problem = ref("");
 const tested = ref(false);
@@ -39,9 +40,17 @@ const others = computed(
 );
 
 onMounted(async () => {
+  sound.value = soundOn();
   sense();
   await load().catch((e) => (problem.value = (e as Error).message));
 });
+
+/** Turning it on plays it, so what was chosen is heard. */
+function switchSound(on: boolean) {
+  sound.value = on;
+  setSound(on);
+  if (on) chime();
+}
 
 async function turnOn() {
   busy.value = "on";
@@ -138,6 +147,16 @@ async function test(d: Device) {
         <span class="text-muted">Your browser will ask first.</span>
       </div>
       <p v-if="problem" class="m-0 text-danger" role="alert">{{ problem }}</p>
+    </HubSettingRow>
+
+    <HubSettingRow label="Sound" hint="When news arrives while Passalong is in view, and when you move a card.">
+      <label class="flex items-start gap-2">
+        <input type="checkbox" :checked="sound" class="mt-1" @change="switchSound(($event.target as HTMLInputElement).checked)" />
+        <span>
+          Play sounds
+          <span class="block text-xs text-muted">Push notifications use this device's own sound.</span>
+        </span>
+      </label>
     </HubSettingRow>
 
     <HubSettingRow v-if="others.length" label="Your other devices" hint="Each one was turned on from the device itself.">

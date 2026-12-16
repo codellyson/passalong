@@ -58,10 +58,21 @@ self.addEventListener("push", (event) => {
     (async () => {
       // Shown even when the hub looks focused: an open PWA window reads as focused while you work
       // in another app, and the notice was closed before anyone saw it (2026-11-27).
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const url = m.url || "/hub";
+      // In view, the hub says news about work with its own sound: one sound, not two.
+      const hubSounds =
+        url.startsWith("/hub/w/") &&
+        windows.some(
+          (w) => w.visibilityState === "visible" && new URL(w.url).pathname.startsWith("/hub"),
+        );
       await self.registration.showNotification(m.title || "Passalong", {
         body: m.body || "",
         tag: m.tag || "passalong",
-        data: { url: m.url || "/hub" },
+        // More news on the same work replaces its notice, and without this does so in silence.
+        renotify: true,
+        silent: hubSounds,
+        data: { url },
         icon: "/icon-192.png",
         badge: "/icon-192.png",
       });
