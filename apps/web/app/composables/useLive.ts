@@ -12,6 +12,9 @@
  * last cursor it saw, so nothing between the two is lost. A hidden tab disconnects and catches up
  * when it is shown again, which is also when a burst of toasts would be read, so a catch-up shows
  * the last few and says how many more there were.
+ *
+ * A toast sounds (utils/chime.ts), except what is caught up on when the hub is opened or shown
+ * again: its push already sounded, and the reader is looking.
  */
 import type { QueryClient } from "@tanstack/vue-query";
 
@@ -66,7 +69,7 @@ function build(queryClient: QueryClient) {
     }, 400);
   }
 
-  async function connect(): Promise<void> {
+  async function connect(opening: boolean): Promise<void> {
     controller = new AbortController();
     const headers: Record<string, string> = { accept: "text/event-stream" };
     if (token.value) headers.authorization = `Bearer ${token.value}`;
@@ -101,6 +104,7 @@ function build(queryClient: QueryClient) {
             if (caughtUp.length > BURST) continue;
           }
           toast({ text: n.text, work: n.work, kind: n.kind });
+          if (settled || !opening) void chime();
         } else if (e.event === "change") {
           refresh((JSON.parse(e.data) as { work_id: string }).work_id);
         }
@@ -112,9 +116,11 @@ function build(queryClient: QueryClient) {
     if (running) return;
     running = true;
     let wait = 1000;
+    let opening = true;
     while (running && signedIn.value && document.visibilityState === "visible") {
       try {
-        await connect();
+        await connect(opening);
+        opening = false;
         wait = 1000;
       } catch {
         if (!running) break;
@@ -137,6 +143,7 @@ function build(queryClient: QueryClient) {
   function start() {
     if (import.meta.server || started) return;
     started = true;
+    readySound();
     watch(
       signedIn,
       (yes) => {
