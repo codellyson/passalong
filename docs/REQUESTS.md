@@ -1,6 +1,6 @@
 # Requests: what a team's customers ask for becomes work
 
-**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So is the public docs page, `/docs/api`. Events and the classifier are still a design. No decision is open.
+**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So are the public docs page, `/docs/api`, and events (`tellProducts`, migration 0102). The classifier is still a design. No decision is open.
 
 A team's own app sends in what its customers ask for. The requests wait in one list, off the board, until a person decides. What they choose to build becomes work, and the app hears what was decided so it can tell its customers. These are requests about the team's products, never about Passalong.
 
@@ -78,7 +78,7 @@ Sending the same `id` again answers `200` with the request as it is and changes 
 
 `?from=cus_42` for one customer's requests, `?status=planned`, `?changed_after=<time>`. Oldest change first, 100 at a time: `{ "requests": [ … ], "next": "…" }`, and `?cursor=` takes `next`; `""` is the end.
 
-`changed_after` is also how an app catches up after being down, because an event is sent once (§4).
+`changed_after` is also how an app catches up after being down for longer than events are retried (§4).
 
 ### Delete one: `DELETE /v1/requests/:id`
 
@@ -107,7 +107,7 @@ Each product can have one address, set beside its key, with its own secret. One 
   "event": "request.changed",
   "status": "declined",
   "reason": "We're keeping to cards and bank transfers this year.",
-  "requests": [{ "id": "81", "from": "cus_42" }, { "id": "97", "from": "cus_63" }],
+  "requests": [{ "id": "81", "from": { "id": "cus_42" } }, { "id": "97", "from": { "id": "cus_63" } }],
   "at": "2026-12-16T16:02:10.000Z"
 }
 ```
@@ -116,7 +116,9 @@ Everyone who asked for the same thing is in one event, up to 100; more go in fur
 
 `reason` is the one thing a person wrote that an event carries. Work events carry none on purpose. This one is written for customers to read, and without it an app would make a call for each of them.
 
-An event is sent once and not retried, as today. An app that must not miss one asks `?changed_after=` now and then.
+Sent by the every-minute tick, once a change is 30 seconds old, so an Undo never reaches a customer. Nothing is queued: each request keeps the `changed` its app was last told, and what is behind is sent. So an event that fails is simply still there, and is tried again after 1, 2, 4 and up to 60 minutes, for 3 days. (The first design sent each once. A missed **Shipped** would be a customer never told, and this way costs less code.) It can arrive twice, so an app compares the status with its own.
+
+Set in **Connect an app**, under the key, by whoever may hold the key. Changing the address keeps the secret and what is still to be sent; removing it and adding it again makes a new secret and starts from then.
 
 ## 5. The classifier
 
@@ -169,7 +171,7 @@ Deciding twice answers `409` with what was decided and by whom, so two people ca
 - `product_key`: `id, project_id, name, hash, made_by, created, last_used, revoked`
 - `topic`: `id, project_id, title, status, reason, decided_by, decided_at, work_id, created`. The classifier adds its own columns.
 - `request`: `id, project_id, sender_id, topic_id, from_id, from_name, title, text, type, url, created, changed`, unique on `(project_id, sender_id)`, which is what makes a retry safe
-- `project` gains the event address and its secret, with events
+- `product_app`: `project_id, url, secret, since, failures, last_error, last_sent, next_at`, one for each project. `request.told` is the `changed` its app was last told
 
 The topic is claimed for its work before the work is made, only while it is still `received`, and given back if the work is refused. The topic then follows its work after every write to it, and hourly for what moves by no route (`followWork`).
 
@@ -184,6 +186,6 @@ Public voting, replies to customers, scores, a roadmap page, attachments, editin
 ## 10. Order to build
 
 1. **Built.** Keys, sending, reading and deleting, the list, the decisions, `started` and **Shipped**.
-2. Events to the app. Until then it asks `GET /v1/requests?changed_after=`.
+2. **Built.** Events to the app.
 3. The classifier.
-4. **Built.** `/docs/api`, with Try it. Events add a section to it when they exist.
+4. **Built.** `/docs/api`, with Try it.

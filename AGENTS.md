@@ -201,6 +201,8 @@ change. Its README says how.
     agents' reach, until a person decides. Imports no sibling, so its routes run against real SQLite
     in `test/requests.test.mjs`. Customers' words are never copied into the work: `saidFor()` reads
     them at `take`. `followWork()` moves a request with its work; Done is not Shipped.
+    `tellProducts()` tells the team's app from the every-minute tick, by comparing `request.changed` with
+    `request.told`, so a route that changes a status only has to set `changed`.
   - `src/projects.ts` — projects (migrations 0046 and 0047), nestable at any depth within one private or team space, with optional grouping colors
     and the repo a project is built from (`project.repo`, migration 0067):
     Markdown documents, private R2 files, and links to work. A project's files belong to the project,

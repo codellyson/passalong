@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import { APEX } from "#api/hosts";
 import { publicPage } from "#shared/pages";
-import { apiCalls } from "~/utils/api-calls";
+import { apiCalls, VERIFY } from "~/utils/api-calls";
 
 const self = publicPage("/docs/api");
 
@@ -85,7 +85,7 @@ const STATUSES = [
   },
 ];
 
-const CHECK = `// Every few minutes
+const CHECK = `// Once a day, or after your app was down
 async function checkPassalong(lastCheck) {
   // A minute early, so nothing is missed between two checks
   const after = new Date(lastCheck - 60_000).toISOString();
@@ -99,14 +99,47 @@ async function checkPassalong(lastCheck) {
     if (!res.ok) throw new Error(page.message);
 
     for (const { id, status, reason } of page.requests) {
-      const request = await findRequest(id);
-      if (!request || request.status === status) continue;
-      await saveStatus(id, status);
-      if (status === "shipped") await tellCustomer(request, "It is here.");
-      if (status === "declined") await tellCustomer(request, reason);
+      await requestChanged(id, status, reason);
     }
     cursor = page.next;
   } while (cursor);
+}`;
+
+const EVENT = JSON.stringify(
+  {
+    event: "request.changed",
+    status: "shipped",
+    reason: "",
+    requests: [
+      { id: "81", from: { id: "cus_42" } },
+      { id: "97", from: { id: "cus_63" } },
+    ],
+    at: "2026-12-18T11:20:00.000Z",
+  },
+  null,
+  2,
+);
+
+const HEAR = `// rawBody is the request's body as text, before any JSON parsing
+app.post("/passalong", async (req, res) => {
+  const signature = req.headers["passalong-signature"];
+  if (!fromPassalong(rawBody, signature, process.env.PASSALONG_SECRET)) {
+    return res.status(401).end();
+  }
+  const { event, status, reason, requests } = JSON.parse(rawBody);
+
+  if (event === "request.changed") {
+    for (const { id } of requests) await requestChanged(id, status, reason);
+  }
+  res.status(200).end();
+});
+
+async function requestChanged(id, status, reason) {
+  const request = await findRequest(id);
+  if (!request || request.status === status) return;
+  await saveStatus(id, status);
+  if (status === "shipped") await tellCustomer(request, "It is here.");
+  if (status === "declined") await tellCustomer(request, reason);
 }`;
 
 const REFUSED = `{
@@ -118,6 +151,7 @@ const MENU = computed(() => [
   { id: "request", label: "Send a request" },
   { id: "statuses", label: "What each status means" },
   { id: "follow", label: "Tell your customers" },
+  { id: "check", label: "Catch up" },
   ...rest.value.map((c) => ({ id: c.id, label: c.name })),
   { id: "errors", label: "Errors and limits" },
 ]);
@@ -218,14 +252,38 @@ const open = ref(false);
           <div class="words">
             <h2>Tell your customers</h2>
             <p>
-              Passalong does not contact your customers, and it does not call your app yet. Ask every few minutes what
-              changed, and tell them yourself.
+              Passalong does not contact your customers. It calls your app about a minute after a request changes, and
+              your app tells them.
             </p>
             <ol>
-              <li>Ask for everything that changed since your last check.</li>
-              <li>Compare each status with the one you saved. Joining two requests or deciding again can change a request twice.</li>
-              <li>Save the new one, then tell the customer.</li>
+              <li>In <b>Connect an app</b>, under the key, add an address on your server that starts with https://.</li>
+              <li>Keep the secret it shows once. It is not the key.</li>
+              <li>Check the signature with <code>fromPassalong</code>, save the new status, then tell the customer.</li>
+              <li>Press <b>Send a test</b>. Your app gets <code>{"event": "test"}</code> and has to answer 200.</li>
             </ol>
+            <p>
+              Everyone who asked for the same thing is in one event, up to 100. More come in further events. It
+              carries ids, not names or what anyone wrote, except your team's <code>reason</code>.
+            </p>
+            <p>
+              Answer with any 2xx status within 5 seconds. Anything else is sent again, less often each time, for 3
+              days. The same event can arrive twice, so compare the status with the one you saved.
+            </p>
+          </div>
+          <div class="code">
+            <ApiCode quiet :tabs="[{ label: 'What your app receives', code: EVENT }]" />
+            <ApiCode :tabs="[{ label: 'Node', code: HEAR }, { label: 'fromPassalong', code: VERIFY }]" />
+          </div>
+        </section>
+
+        <section id="check">
+          <div class="words">
+            <h2>Catch up</h2>
+            <p>
+              If your app was down for longer than 3 days, or has no address, ask for everything that changed since you
+              last heard.
+            </p>
+            <p>It uses <code>requestChanged</code> from above, so a customer is not told twice.</p>
           </div>
           <div class="code">
             <ApiCode :tabs="[{ label: 'Node', code: CHECK }]" />
