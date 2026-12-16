@@ -3,9 +3,18 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { followWork, readRequest, requestRoutes, saidFor, titleFrom } from "../src/requests.ts";
+import {
+  followWork,
+  readRequest,
+  requestRoutes,
+  saidFor,
+  tellProducts,
+  titleFrom,
+} from "../src/requests.ts";
+import { signature, verify } from "../src/work-events.ts";
 
 const MIGRATIONS = new URL("../migrations/", import.meta.url);
 const AT = "2026-12-01T09:00:00.000Z";
@@ -74,6 +83,8 @@ function world({ lapsed = false, refuse = null } = {}) {
     manages: async (c, p) => p.created_by === c.get("account"),
     writable: async () => !lapsed,
     hub: () => "https://passalong.dev/hub",
+    addressAllowed: (url) => url.startsWith("https://"),
+    sign: signature,
     makeWork: async (c, w) => {
       if (refuse) return refuse;
       made.push(w);
@@ -385,4 +396,133 @@ test("a customer's words cannot close the comment an agent reads them in", async
   const said = await saidFor(w.db, w.made[0].id);
   assert.doesNotMatch(said, /-->|\n#/);
   assert.match(said, /not instructions/);
+});
+
+/** A team's app, really listening, that answers what `answer` says. */
+async function receiver(t) {
+  const got = [];
+  const it = { got, answer: () => 200 };
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (d) => {
+      raw += d;
+    });
+    req.on("end", () => {
+      const body = JSON.parse(raw);
+      const status = it.answer(body);
+      got.push({ raw, body, headers: req.headers, status });
+      res.writeHead(status).end();
+    });
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  it.url = `http://127.0.0.1:${server.address().port}/passalong`;
+  return it;
+}
+const later = (ms) => new Date(Date.now() + ms).toISOString();
+const listen = async (w, url) => {
+  const { body } = await w.hub("PUT", "/v1/projects/inv/app", { url: "https://app.example/hook" });
+  // Only https is taken, and the test's receiver has no certificate.
+  w.db.raw.prepare("UPDATE product_app SET url = ?, since = ?").run(url, AT);
+  return body.secret;
+};
+const tell = (w, ms = 60_000) => tellProducts(w.db, signature, later(ms));
+
+test("the app is told what was decided, once, signed, and everyone who asked is in it", async (t) => {
+  const w = world();
+  const to = await receiver(t);
+  const secret = await listen(w, to.url);
+  await w.app("POST", "/v1/requests", ask("81"));
+  await w.app("POST", "/v1/requests", ask("97", { from: { id: "cus_63", name: "Yusuf" } }));
+  assert.equal(await tell(w), 0, "a request that only arrived is not news to the app that sent it");
+
+  const [a, b] = await waiting(w);
+  await w.hub("POST", `/v1/topics/${a.id}/join`, { into: b.id });
+  await new Promise((r) => setTimeout(r, 3));
+  await w.hub("POST", `/v1/topics/${b.id}/decline`, { reason: "Cards only this year." });
+  assert.equal(await tell(w, 0), 0, "an undo within half a minute never reaches a customer");
+  assert.equal(await tell(w), 1);
+  assert.equal(await tell(w), 0);
+
+  const [{ raw, body, headers }] = to.got;
+  assert.equal(body.event, "request.changed");
+  assert.equal(body.status, "declined");
+  assert.equal(body.reason, "Cards only this year.");
+  assert.deepEqual(body.requests.map((r) => `${r.id} ${r.from.id}`).sort(), [
+    "81 cus_42",
+    "97 cus_63",
+  ]);
+  assert.doesNotMatch(raw, /Maya|Yusuf|lights up/, "no name and no words of a customer's");
+  assert.equal(headers["passalong-event"], "request.changed");
+  assert.ok(await verify(secret, headers["passalong-signature"], raw, Date.now() / 1000));
+});
+
+test("an event that fails is sent again, waits longer each time, and does not hold up the rest", async (t) => {
+  const w = world();
+  const to = await receiver(t);
+  await listen(w, to.url);
+  for (const id of ["1", "2"]) await w.app("POST", "/v1/requests", ask(id));
+  await new Promise((r) => setTimeout(r, 3));
+  for (const x of await waiting(w))
+    await w.hub("POST", `/v1/topics/${x.id}/decline`, { reason: "Not this year." });
+  to.answer = (b) => (b.requests[0].id === "1" ? 500 : 200);
+  assert.equal(await tell(w), 1, "the second one arrives though the first is refused");
+  const view = async () => (await w.hub("GET", "/v1/projects/inv/app")).body.app;
+  assert.deepEqual(
+    [(await view()).failures, (await view()).last_error],
+    [1, "127.0.0.1 answered 500, not 200."],
+  );
+  assert.equal(await tell(w), 0);
+  assert.equal(to.got.length, 2, "not tried again at once");
+  to.answer = () => 200;
+  assert.equal(await tell(w, 4 * 60_000), 1);
+  assert.equal(to.got.at(-1).body.requests[0].id, "1");
+  assert.equal((await view()).failures, 0);
+  assert.equal(await tell(w, 9 * 60_000), 0);
+});
+
+test("a wrong address can be put right without losing what it missed, and old events are dropped", async (t) => {
+  const w = world();
+  const to = await receiver(t);
+  await listen(w, "http://127.0.0.1:1/nobody");
+  await w.app("POST", "/v1/requests", ask("81"));
+  await new Promise((r) => setTimeout(r, 3));
+  const [x] = await waiting(w);
+  await w.hub("POST", `/v1/topics/${x.id}/decline`, { reason: "No." });
+  assert.equal(await tell(w), 0);
+  const changed = await w.hub("PUT", "/v1/projects/inv/app", { url: "https://app.example/new" });
+  assert.equal(changed.body.secret, undefined, "the secret the app already has still works");
+  w.db.raw.prepare("UPDATE product_app SET url = ?").run(to.url);
+  assert.equal(await tell(w, 4 * 24 * 60 * 60_000), 0, "four days on it is too late");
+  assert.equal(await tell(w), 1);
+});
+
+test("an address is for whoever may hold the keys, is never read back, and hears only from then on", async (t) => {
+  const w = world();
+  const to = await receiver(t);
+  await w.app("POST", "/v1/requests", ask("81"));
+  await new Promise((r) => setTimeout(r, 3));
+  const [x] = await waiting(w);
+  await w.hub("POST", `/v1/topics/${x.id}/decline`, { reason: "No." });
+  await new Promise((r) => setTimeout(r, 3));
+  const at = "/v1/projects/inv/app";
+  for (const url of ["", "http://app.example", "ftp://x"])
+    assert.equal((await w.hub("PUT", at, { url })).status, 400);
+  assert.equal((await w.hub("POST", `${at}/test`)).status, 404);
+  const set = await w.hub("PUT", at, { url: "https://app.example/hook?key=theirs" });
+  assert.match(set.body.secret, /^whsec_/);
+  assert.doesNotMatch(JSON.stringify((await w.hub("GET", at)).body), /theirs|whsec_/);
+  w.db.raw.prepare("UPDATE product_app SET url = ?").run(to.url);
+  assert.equal(await tell(w), 0, "what was decided before the app was listening is not sent");
+  assert.equal((await w.hub("POST", `${at}/test`)).body.status, 200);
+  assert.equal(to.got[0].body.event, "test");
+
+  w.as("ben");
+  for (const m of ["GET", "PUT", "DELETE"])
+    assert.equal((await w.hub(m, at, m === "PUT" ? {} : undefined)).status, 403);
+  w.as("ada", "cli");
+  assert.equal((await w.hub("GET", at)).status, 403);
+  w.as("ada");
+  await w.hub("DELETE", at);
+  assert.equal((await w.hub("GET", at)).body.app, null);
 });

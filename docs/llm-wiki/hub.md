@@ -158,7 +158,8 @@ What the team's own customers ask for, sent in by the team's app, never requests
 the board until a person decides: **Build this** puts work in Ready, **Same as another** joins it with
 one already here (Undo, or **Not the same** on one customer's words, takes it out again), **Not now**
 needs a reason the app can show. Done tells customers nothing; a person presses **Shipped**.
-**Connect an app** on the same page makes the product's key. See [docs/REQUESTS.md](../REQUESTS.md).
+**Connect an app** on the same page makes the product's key
+and sets the address the app is told at, with **Send a test** and the last failure in words. See [docs/REQUESTS.md](../REQUESTS.md).
 
 ## The work page — `/hub/w/:id`
 

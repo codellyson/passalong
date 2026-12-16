@@ -314,7 +314,7 @@ import {
   type ReaderImage,
   readerReady,
 } from "./reader.js";
-import { followWork, type NewWork, requestRoutes, saidFor } from "./requests.js";
+import { followWork, type NewWork, requestRoutes, saidFor, tellProducts } from "./requests.js";
 import { sizeProblem } from "./sections.js";
 import { getSetup, type SetupChange, saveSetup, setupProblem } from "./setup.js";
 import {
@@ -1250,6 +1250,9 @@ app.use("/v1/*", async (c, next) => {
   }
   return err(c, 401, "You're not signed in. Sign in to carry on, or use a token from your hub.");
 });
+
+/** Tell each product's app which of its customers' requests changed, from the every-minute tick. */
+export const tellRequestApps = (env: Env) => tellProducts(env.DB, signature);
 
 /** The customer requests this work was made from follow it. Never fails the write that moved it. */
 const requestsFollow = (env: Env, work: string) =>
@@ -9445,6 +9448,8 @@ app.route(
     writable: writableProject,
     makeWork: (c, w) => makeWork(c as never, w),
     hub: (c) => `${origin(c as never)}/hub`,
+    addressAllowed: webhookAllowed,
+    sign: signature,
   }),
 );
 

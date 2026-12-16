@@ -157,8 +157,11 @@ async function mergeInto(
     db
       .prepare("UPDATE project_file SET project_id = ? WHERE project_id = ?")
       .bind(into.id, from.id),
-    ...["product_key", "topic", "request"].map((t) =>
-      db.prepare(`UPDATE ${t} SET project_id = ? WHERE project_id = ?`).bind(into.id, from.id),
+    // One app to a project: when both had one, the kept project's stays and the other goes with it.
+    ...["product_key", "topic", "request", "product_app"].map((t) =>
+      db
+        .prepare(`UPDATE OR IGNORE ${t} SET project_id = ? WHERE project_id = ?`)
+        .bind(into.id, from.id),
     ),
     db.prepare("DELETE FROM project WHERE id = ?").bind(from.id),
     db.prepare("UPDATE project SET updated = ? WHERE id = ?").bind(at, into.id),

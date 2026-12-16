@@ -198,7 +198,10 @@ https://passalong.dev/docs/api). Never use it for requests about Passalong.
   `GET` and `DELETE /v1/requests/<id>` read and remove one.
 - `status` is `received`, `planned`, `started`, `shipped` or `declined` (with a `reason`). Only a
   person moves one to `planned`, `shipped` or `declined`; an agent cannot.
-- Nothing calls the app when a status changes yet, so ask every few minutes.
+- When a status changes, Passalong posts `{"event": "request.changed", "status", "reason", "requests":
+  [{"id", "from": {"id"}}], "at"}` to the address set in Connect an app, about a minute later. It is
+  signed as work events are, with that address's own secret, and sent again for 3 days until the app
+  answers 2xx. It can arrive twice.
 
 ## Work events out to an app
 

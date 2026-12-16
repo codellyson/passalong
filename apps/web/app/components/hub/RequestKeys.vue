@@ -133,6 +133,7 @@ const call = computed(
         <pre class="m-0 overflow-x-auto rounded-2 border border-line bg-field px-4 py-3 font-code text-xs leading-relaxed"><code>{{ call }}</code></pre>
         <p class="m-0 max-w-[65ch] text-muted"><code class="font-code text-xs">id</code> is your own id for the request, so sending it twice is safe. <code class="font-code text-xs">from</code> is who asked. To see what was decided, ask for <code class="font-code text-xs">GET /v1/requests/81</code> with the same key. <a href="/docs/api" target="_blank">Read the API docs</a></p>
       </div>
+      <HubRequestApp v-if="keysQ.isSuccess.value" :project="product" :title="title" />
     </template>
   </section>
 </template>

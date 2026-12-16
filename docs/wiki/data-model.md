@@ -68,7 +68,9 @@ removing a link or the work leaves the project's documents and files intact.
 Migration 0101 (`src/requests.ts`). A `request` is one customer asking once, unique on the project and
 the app's own id. A `topic` is the requests that ask for the same thing, with what was decided and the
 work made from it; `work_id` is not a foreign key, because deleting the work sends the topic back to be
-decided. `product_key` keeps only a SHA-256. All three go with their project.
+decided. `product_key` keeps only a SHA-256. All three go with their
+project. `product_app` (migration 0102) is where that project's app hears a change; `request.told` behind
+`request.changed` is what it has not heard yet.
 
 ## shot
 

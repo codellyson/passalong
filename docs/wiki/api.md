@@ -109,6 +109,7 @@ token or an agent gets 403, because deciding is a person's.
 | `GET /v1/requests` | product key | `?from= &status= &changed_after= &cursor=`, oldest change first, 100 at a time |
 | `GET`, `DELETE /v1/requests/:id` | product key | By the app's own id |
 | `GET`, `POST /v1/projects/:id/keys`, `DELETE …/keys/:key` | session | Whoever made the project, or a team owner. The key is shown once |
+| `GET`, `PUT`, `DELETE /v1/projects/:id/app`, `POST …/app/test` | session | Same people. Where the product's app hears `request.changed`: `{ url }`, https only. The secret is shown once and the address never read back |
 | `GET /v1/topics`, `GET /v1/topics/:id` | session | Requests that ask for the same thing, most asked first |
 | `POST /v1/topics/:id/build`, `decline`, `shipped`, `reopen`, `join`, `split` | session | The decisions. 409 says who already decided |
 
