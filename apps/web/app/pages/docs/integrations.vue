@@ -54,7 +54,7 @@ function fromPassalong(rawBody, header, secret) {
 const EVENT = `{
   "event": "handed_in",
   "work": "ab12cd34",
-  "status": "ready",
+  "status": "done",
   "team": "t_1a2b3c",
   "url": "https://passalong.dev/hub/w/ab12cd34",
   "at": "2026-11-27T10:00:00.000Z"
@@ -179,6 +179,10 @@ const TOC = [
           same thing.
         </p>
         <LandingCode kind="paste" label="Terminal" :code="CURL" />
+        <p>
+          What your customers ask for has its own place, where your team decides before it is work:
+          <a href="/docs/api">the API</a>.
+        </p>
         <p>An unknown key answers 404, a body that isn't JSON 400, and anything over 1 MB 413.</p>
       </section>
 

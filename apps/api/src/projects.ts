@@ -157,6 +157,9 @@ async function mergeInto(
     db
       .prepare("UPDATE project_file SET project_id = ? WHERE project_id = ?")
       .bind(into.id, from.id),
+    ...["product_key", "topic", "request"].map((t) =>
+      db.prepare(`UPDATE ${t} SET project_id = ? WHERE project_id = ?`).bind(into.id, from.id),
+    ),
     db.prepare("DELETE FROM project WHERE id = ?").bind(from.id),
     db.prepare("UPDATE project SET updated = ? WHERE id = ?").bind(at, into.id),
   ]);
@@ -164,7 +167,7 @@ async function mergeInto(
 }
 
 /** Whoever made it, or an owner of its team: who may change what it is. */
-async function manages(
+export async function manages(
   c: { env: Env; get: (key: "account") => string },
   project: Project,
 ): Promise<boolean> {

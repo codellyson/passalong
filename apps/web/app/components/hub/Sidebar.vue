@@ -13,15 +13,18 @@
   says its name on hover. A phone's rail is a drawer and never folds, so everything folded is `md:`.
 -->
 <script setup lang="ts">
+import { useQuery } from "@tanstack/vue-query";
 import { projectsFrom } from "~/utils/projects";
 
 const props = defineProps<{ small?: boolean }>();
 const emit = defineEmits<{ toggle: [] }>();
 
-const { needsQ, projectsQ, signedIn } = useHub();
+const { needsQ, projectsQ, signedIn, ready, reads } = useHub();
 const route = useRoute();
 
 const waiting = computed(() => needsQ.data.value?.rows.length ?? 0);
+const topicsQ = useQuery({ ...reads.topics("received"), enabled: ready });
+const asked = computed(() => topicsQ.data.value?.counts.received ?? 0);
 const projects = computed(() => projectsFrom(projectsQ.data.value?.projects ?? []));
 
 const item =
@@ -34,6 +37,7 @@ const tone = (on: boolean) =>
 const at = {
   needs: computed(() => route.path === "/hub"),
   work: computed(() => route.path === "/hub/work" || route.path.startsWith("/hub/w/")),
+  requests: computed(() => route.path === "/hub/requests"),
   projects: computed(() => route.path === "/hub/projects"),
   settings: computed(() => route.path.startsWith("/hub/settings")),
 };
@@ -122,6 +126,13 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
           <NuxtLink to="/hub/work" :class="[item, tone(at.work.value), fold]" :title="tip('Work')" :aria-current="at.work.value ? 'page' : undefined">
             <AppIcon name="board" />
             <span class="grow" :class="hide">Work</span>
+          </NuxtLink>
+        </li>
+        <li class="m-0">
+          <NuxtLink to="/hub/requests" :class="[item, tone(at.requests.value), fold]" :title="tip('Requests')" :aria-current="at.requests.value ? 'page' : undefined">
+            <AppIcon name="asking" />
+            <span class="grow" :class="hide">Requests</span>
+            <span v-if="signedIn && asked" class="text-xs tabular-nums" :class="small ? 'md:hidden' : ''">{{ asked }}</span>
           </NuxtLink>
         </li>
       </ul>
