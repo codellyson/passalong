@@ -49,7 +49,7 @@ onMounted(async () => {
 function switchSound(on: boolean) {
   sound.value = on;
   setSound(on);
-  if (on) void chime();
+  if (on) chime();
 }
 
 async function turnOn() {
@@ -149,11 +149,11 @@ async function test(d: Device) {
       <p v-if="problem" class="m-0 text-danger" role="alert">{{ problem }}</p>
     </HubSettingRow>
 
-    <HubSettingRow label="Sound" hint="For news that arrives while Passalong is in view.">
+    <HubSettingRow label="Sound" hint="When news arrives while Passalong is in view, and when you move a card.">
       <label class="flex items-start gap-2">
         <input type="checkbox" :checked="sound" class="mt-1" @change="switchSound(($event.target as HTMLInputElement).checked)" />
         <span>
-          Play a sound
+          Play sounds
           <span class="block text-xs text-muted">Push notifications use this device's own sound.</span>
         </span>
       </label>

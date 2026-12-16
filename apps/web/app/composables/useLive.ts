@@ -104,7 +104,7 @@ function build(queryClient: QueryClient) {
             if (caughtUp.length > BURST) continue;
           }
           toast({ text: n.text, work: n.work, kind: n.kind });
-          if (settled || !opening) void chime();
+          if (settled || !opening) chime();
         } else if (e.event === "change") {
           refresh((JSON.parse(e.data) as { work_id: string }).work_id);
         }

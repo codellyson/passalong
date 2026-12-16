@@ -1,8 +1,10 @@
 /**
- * The sound of news arriving in the hub: two soft notes, drawn rather than fetched. On unless
- * somebody turned it off on this device.
+ * The hub's two sounds, made for it (public/sounds): `news`, a knock handed from left to right, as
+ * a notification arrives; `card`, paper landing on the board, as you move a card. On unless
+ * somebody turned them off on this device.
  */
 const OFF_KEY = "passalong:sound";
+type Sound = "news" | "card";
 
 export function soundOn(): boolean {
   try {
@@ -19,42 +21,60 @@ export function setSound(on: boolean) {
 }
 
 let ctx: AudioContext | undefined;
-let last = 0;
+const files: Partial<Record<Sound, Promise<AudioBuffer | null>>> = {};
+let playing = 0;
+let lastNews = 0;
+
+async function load(sound: Sound, into: AudioContext) {
+  const res = await fetch(`/sounds/${sound}.mp3`);
+  return into.decodeAudioData(await res.arrayBuffer());
+}
 
 /** A browser plays nothing until the page has been clicked or typed in, so the first one opens it. */
 export function readySound() {
   const open = () => {
     document.removeEventListener("pointerdown", open);
     document.removeEventListener("keydown", open);
-    ctx ??= new AudioContext();
-    // Asleep between sounds, or an open page keeps the speakers awake.
-    void ctx.resume().then(() => {
-      if (Date.now() - last > 1000) void ctx?.suspend();
-    });
+    if (ctx) return;
+    ctx = new AudioContext();
+    void ctx.resume().then(rest);
+    // A sound that doesn't load is a quiet hub, not an error.
+    for (const sound of ["news", "card"] as const)
+      files[sound] = load(sound, ctx).catch(() => null);
   };
   document.addEventListener("pointerdown", open);
   document.addEventListener("keydown", open);
 }
 
-export async function chime() {
-  const asked = Date.now();
-  // Several at once are one sound.
-  if (!ctx || !soundOn() || asked - last < 2000) return;
-  last = asked;
-  await ctx.resume();
-  // Held back until now by the browser: late news is not worth a sound.
-  if (Date.now() - asked > 1000) return;
-  for (const [i, pitch] of [659.25, 987.77].entries()) {
-    const at = ctx.currentTime + i * 0.11;
-    const note = ctx.createOscillator();
-    const level = ctx.createGain();
-    note.frequency.value = pitch;
-    level.gain.setValueAtTime(0, at);
-    level.gain.linearRampToValueAtTime(0.12, at + 0.01);
-    level.gain.exponentialRampToValueAtTime(0.0001, at + 0.5);
-    note.connect(level).connect(ctx.destination);
-    note.start(at);
-    note.stop(at + 0.5);
-    if (i) note.onended = () => ctx?.suspend();
-  }
+/** Asleep between sounds, or an open page keeps the speakers awake. */
+function rest() {
+  if (!playing) void ctx?.suspend();
 }
+
+async function play(sound: Sound) {
+  if (!soundOn()) return;
+  const asked = Date.now();
+  const buffer = await files[sound];
+  if (!ctx || !buffer) return;
+  playing++;
+  await ctx.resume().catch(() => {});
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(ctx.destination);
+  source.onended = () => {
+    playing--;
+    rest();
+  };
+  // Held back until now by the browser: a late sound is worse than none.
+  source.start(0, Date.now() - asked > 1000 ? buffer.duration : 0);
+}
+
+/** News arrived. Several at once are one sound. */
+export function chime() {
+  if (Date.now() - lastNews < 2000) return;
+  lastNews = Date.now();
+  void play("news");
+}
+
+/** You moved a card. */
+export const cardSound = () => void play("card");
