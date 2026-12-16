@@ -21,6 +21,7 @@ keeps checks running but pauses production changes during the 1.0 cutover.
 | Claims, the queue, the thread | `apps/api/src/claims.ts` |
 | Agent tools (17, four nouns) | `packages/passalong/src/mcp.js` (stdio), `apps/api/src/mcp-http.ts` (HTTP, 16) |
 | Email in, webhooks | `apps/api/src/inbound.ts`, `receiveEmail()`/`intake()` in `index.ts` |
+| Customer requests | `apps/api/src/requests.ts`, `apps/web/app/pages/hub/requests.vue` |
 | The reader | `apps/api/src/reader.ts` |
 | Projects (projects) | `apps/api/src/projects.ts`, `project-tree.ts` |
 | Notifications, wording | `apps/api/src/notify.ts` |

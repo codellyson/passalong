@@ -52,6 +52,13 @@ left, once per machine. Prints the id on stdout and everything else on stderr, s
 Hono on D1, mounted inside the web Worker. Bearer token (CLI, MCP) or session cookie (hub) through one
 middleware. Full list in [docs/wiki/api.md](../wiki/api.md).
 
+**`/docs/api`** (2026-12-16) is the part customers build on, written for whoever builds their app:
+get a product key, send a request, what each status means, tell the customer, errors and limits. It
+shows only `PUBLIC_CALLS` (`apps/web/app/utils/api-calls.ts`, the four `/v1/requests` calls), in words
+read from `openapi.ts`. Adding one is a promise not to change it. Each has **Try it** (`ApiTry.vue`):
+the real call from the page with a pasted product key, kept in the page's memory only. The rest of
+`openapi.ts` is for agents without MCP, and can change.
+
 ## Share links
 
 `/w/:id/:key` — the id is an address, the **key is the secret**. Renders the work plainly, with no

@@ -287,9 +287,10 @@ import {
 import { grantFor, issueCode, issueTokens } from "./oauth-store.js";
 import { renderOgImage, renderSiteOgImage } from "./og.js";
 import { openapi } from "./openapi.js";
-import { contextFor } from "./project-tree.js";
+import { contextFor, findVisible } from "./project-tree.js";
 import projectRoutes, {
   fileKey,
+  manages,
   projectFileType,
   storeProjectFile,
   visible as visibleProject,
@@ -313,6 +314,7 @@ import {
   type ReaderImage,
   readerReady,
 } from "./reader.js";
+import { followWork, type NewWork, requestRoutes, saidFor } from "./requests.js";
 import { sizeProblem } from "./sections.js";
 import { getSetup, type SetupChange, saveSetup, setupProblem } from "./setup.js";
 import {
@@ -382,6 +384,8 @@ type Env = MailEnv &
     ACCOUNT_LIMIT?: RateLimiter;
     /** Per-IP throttle on OAuth dynamic client registration, the other unauthenticated write. */
     OAUTH_REGISTER_LIMIT?: RateLimiter;
+    /** Per product, on what its app sends and reads (requests.ts). */
+    REQUESTS_LIMIT?: RateLimiter;
     /** "0" closes the free ceiling to new accounts. Unset means it is still open — see quota.ts. */
     FREE_SIGNUP?: string;
     /** Billing. Optional, like every other integration here: without them a deployment runs
@@ -1051,6 +1055,8 @@ const publicIntake = (method: string, path: string) =>
  * Connecting GitHub or GitLab (connect.ts): the browser coming back from them, which carries a
  * one-time state instead of a session, and their webhooks, each checked by signature or secret.
  */
+/** A team's own app sending its customers' requests (requests.ts): a product key opens it, checked there. */
+const publicRequests = (path: string) => /^\/v1\/requests(\/|$)/.test(path);
 const publicCode = (method: string, path: string) =>
   (method === "GET" && (path === "/v1/code/github/back" || path === "/v1/code/gitlab/back")) ||
   (method === "POST" &&
@@ -1150,6 +1156,7 @@ app.use("/v1/*", async (c, next) => {
   if (publicWebhook(c.req.method, c.req.path)) return next();
   if (publicIntake(c.req.method, c.req.path)) return next();
   if (publicCode(c.req.method, c.req.path)) return next();
+  if (publicRequests(c.req.path)) return next();
 
   const auth = c.req.header("authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
@@ -1244,6 +1251,10 @@ app.use("/v1/*", async (c, next) => {
   return err(c, 401, "You're not signed in. Sign in to carry on, or use a token from your hub.");
 });
 
+/** The customer requests this work was made from follow it. Never fails the write that moved it. */
+const requestsFollow = (env: Env, work: string) =>
+  followWork(env.DB, now(), work).catch((e) => console.error("requests", (e as Error).message));
+
 /**
  * A piece of work made from another reached Done, so the one it came from wakes up (docs/LOOP.md step 3).
  * After every write to one piece of work, rather than in each of the six routes that can finish one: a new
@@ -1252,12 +1263,14 @@ app.use("/v1/*", async (c, next) => {
 app.use("/v1/work/:id/*", async (c, next) => {
   await next();
   if (c.req.method === "GET" || !c.res.ok) return;
+  await requestsFollow(c.env, c.req.param("id") || "");
   await wakeFrom(c.env, c.req.param("id") || "", c.get("account") || "");
   tellApps(c, c.req.param("id") || "");
 });
 app.use("/v1/tasks/:id/*", async (c, next) => {
   await next();
   if (c.req.method === "GET" || !c.res.ok) return;
+  await requestsFollow(c.env, c.req.param("id") || "");
   await wakeFrom(c.env, c.req.param("id") || "", c.get("account") || "");
   tellApps(c, c.req.param("id") || "");
 });
@@ -1272,7 +1285,10 @@ app.use("/v1/*", async (c, next) => {
     .catch(() => null)) as { work?: Took; task?: Took } | null;
   const took = got?.work ?? got?.task;
   // A resume is the same holder picking its work back up after an answer: not news.
-  if (took?.id && !took.resumed) tellApps(c, took.id);
+  if (took?.id && !took.resumed) {
+    await requestsFollow(c.env, took.id);
+    tellApps(c, took.id);
+  }
 });
 
 /**
@@ -7937,6 +7953,10 @@ function heldView(
   };
 }
 
+/** What customers said about the work, in front of whoever takes it: `say` is what every client shows. */
+const heard = <T extends { say?: string }>(steps: T, customers: string): T =>
+  customers ? { ...steps, say: steps.say ? `${steps.say}\n${customers}` : customers } : steps;
+
 /** Take one piece of work by `id`, or with no id the next one waiting for this agent. */
 app.post("/v1/take", async (c) => {
   const who = agentOf(c, await c.req.json().catch(() => ({})));
@@ -7958,6 +7978,7 @@ app.post("/v1/take", async (c) => {
     const replies = await claims.deliver(c.env.DB, got.task.id, who, { resume: got.resumed });
     // What the people who know the product wrote about it, to read before starting.
     const projects = await contextFor(c.env.DB, c.get("account"), got.task.id);
+    const customers = await saidFor(c.env.DB, got.task.id);
     return c.json(
       told({
         work: {
@@ -7966,7 +7987,7 @@ app.post("/v1/take", async (c) => {
         },
         ...(replies.length ? { replies } : {}),
         ...(projects.length ? { projects } : {}),
-        ...claims.steps("taken", replies.length),
+        ...heard(claims.steps("taken", replies.length), customers),
       }),
     );
   }
@@ -7997,6 +8018,7 @@ app.post("/v1/take", async (c) => {
   // anybody took it. See claims.deliver().
   const replies = await claims.deliver(c.env.DB, id, who, { resume: got.resumed });
   const projects = await contextFor(c.env.DB, c.get("account"), id);
+  const customers = await saidFor(c.env.DB, id);
   return c.json(
     told({
       work: {
@@ -8005,7 +8027,7 @@ app.post("/v1/take", async (c) => {
       },
       ...(replies.length ? { replies } : {}),
       ...(projects.length ? { projects } : {}),
-      ...claims.steps("taken", replies.length),
+      ...heard(claims.steps("taken", replies.length), customers),
     }),
   );
 });
@@ -9368,6 +9390,62 @@ app.onError((e, c) => {
   return err(c, 500, "Something went wrong on our side. Try again in a moment.");
 });
 
+/** Work made from what customers asked: written through the same door as all work, as whoever chose it. */
+async function makeWork(
+  c: { env: Env; req: { url: string }; get: (k: "account") => string; executionCtx: unknown },
+  w: NewWork,
+) {
+  let markdown = w.body;
+  const put = (k: string, v: string) => {
+    if (v) markdown = setField(markdown, k, v);
+  };
+  put("title", w.title);
+  put("summary", w.summary);
+  put("status", "ready");
+  put("team", w.team);
+  put("to", w.to);
+  if (w.tags.length) markdown = setList(markdown, "tags", w.tags);
+  const send = (method: string, path: string, body: string, type: string) =>
+    app.fetch(
+      asAccount(
+        new Request(`${origin(c)}${path}`, {
+          method,
+          body,
+          headers: { "content-type": type },
+        }),
+        c.get("account"),
+        "hub",
+      ),
+      c.env,
+      c.executionCtx as ExecutionContext,
+    );
+  const made = await send("PUT", `/v1/work/${w.id}`, markdown, "text/markdown");
+  if (!made.ok) {
+    const said = (await made.json().catch(() => ({}))) as { message?: string };
+    return { status: made.status, message: said.message || "The work couldn't be made." };
+  }
+  const filed = await send(
+    "POST",
+    `/v1/projects/${w.project}/work`,
+    JSON.stringify({ work: w.id }),
+    "application/json",
+  );
+  if (!filed.ok) console.error("work from a request not filed in its project", filed.status);
+  return null;
+}
+
 app.route("/v1/projects", projectRoutes);
+app.route(
+  "/",
+  requestRoutes({
+    rand: rid,
+    sha256,
+    findVisible,
+    manages,
+    writable: writableProject,
+    makeWork: (c, w) => makeWork(c as never, w),
+    hub: (c) => `${origin(c as never)}/hub`,
+  }),
+);
 
 export default app;
