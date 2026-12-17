@@ -32,6 +32,7 @@ import { displayName, notify, notifyAll } from "#api/notify";
 import { DYNAMIC_TTL_MS } from "#api/oauth";
 import { registrationCutoff, sweepRegistrations } from "#api/oauth-clients";
 import { plansEnding } from "#api/quota";
+import { followWork } from "#api/requests";
 import { PROOF_DAYS, sweepOrphans, sweepProof } from "#api/shots";
 import { EVERY_MINUTE } from "./notices";
 
@@ -164,6 +165,12 @@ export default defineNitroPlugin((nitro) => {
         if (n) console.log(`took machine names out of ${n} document(s)`);
       } catch (err) {
         console.error("note scrub failed", err);
+      }
+      // Customer requests whose work moved by no route: a lapsed hold, a merge (requests.ts).
+      try {
+        await followWork(env.DB as D1Database, new Date().toISOString());
+      } catch (err) {
+        console.error("requests did not follow their work", err);
       }
       // OAuth clients that registered themselves and were never approved. Also swept lazily on each
       // registration; this catches the quiet days when nothing registers.

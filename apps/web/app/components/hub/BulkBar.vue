@@ -126,6 +126,7 @@ async function confirm() {
   busy.value = true;
   const ok = await onBulk(a.ids, a.act);
   busy.value = false;
+  if (ok) cardSound();
   emit("said", ok === a.ids.length ? a.done : `${ok} of ${a.ids.length} went through.`);
   reset();
   emit("clear");

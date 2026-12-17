@@ -64,16 +64,21 @@ async function run(act: () => Promise<unknown>) {
   close();
   await act();
 }
-const draft = () => run(() => onTaskDraft({ id: g.value.id } as Task));
-const stop = () => run(() => onTakeBack({ id: g.value.id } as Working));
-const archive = () => run(() => onArchive(g.value, true));
-const unarchive = () => run(() => onArchive(g.value, false));
+/** Every act here but Delete puts the card somewhere else on the board. */
+function move(act: () => Promise<unknown>) {
+  cardSound();
+  return run(act);
+}
+const draft = () => move(() => onTaskDraft({ id: g.value.id } as Task));
+const stop = () => move(() => onTakeBack({ id: g.value.id } as Working));
+const archive = () => move(() => onArchive(g.value, true));
+const unarchive = () => move(() => onArchive(g.value, false));
 /** Delete asks inside the menu, naming what goes, before anything does. */
 const confirming = ref(false);
 function remove() {
   run(() => onRemove(g.value));
 }
-const ready = () => run(() => onTaskReady({ id: g.value.id } as Task));
+const ready = () => move(() => onTaskReady({ id: g.value.id } as Task));
 /** Finished work back to Ready, with why. Archived work is Unarchive's. */
 const reopenable = computed(() => archived.value && g.value.outcome !== "archived");
 const reopening = ref(false);
@@ -84,7 +89,7 @@ watch(reopening, async (on) => {
 });
 function reopen(form: HTMLFormElement) {
   const why = field(form, "why").trim();
-  if (why) run(() => onReopen(g.value.id, why));
+  if (why) move(() => onReopen(g.value.id, why));
 }
 /** The title is edited on the card itself, at its own size. */
 function rename() {

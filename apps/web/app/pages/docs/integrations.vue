@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { APEX } from "#api/hosts";
 import { publicPage } from "#shared/pages";
+import { VERIFY } from "~/utils/api-calls";
 
 const self = publicPage("/docs/integrations");
 
@@ -40,21 +41,10 @@ const CURL = `curl -X POST "https://passalong.dev/v1/in/<key>?repo=acme/api" \\
     "id": "checkout-500"
   }'`;
 
-const VERIFY = `// Node: check a Passalong event before trusting it
-import { createHmac, timingSafeEqual } from "node:crypto";
-
-function fromPassalong(rawBody, header, secret) {
-  const t = Number(/t=(\\d+)/.exec(header)?.[1]);
-  const v1 = /v1=([0-9a-f]{64})/.exec(header)?.[1];
-  if (!t || !v1 || Math.abs(Date.now() / 1000 - t) > 300) return false;
-  const want = createHmac("sha256", secret).update(\`\${t}.\${rawBody}\`).digest("hex");
-  return timingSafeEqual(Buffer.from(want), Buffer.from(v1));
-}`;
-
 const EVENT = `{
   "event": "handed_in",
   "work": "ab12cd34",
-  "status": "ready",
+  "status": "done",
   "team": "t_1a2b3c",
   "url": "https://passalong.dev/hub/w/ab12cd34",
   "at": "2026-11-27T10:00:00.000Z"
@@ -179,6 +169,10 @@ const TOC = [
           same thing.
         </p>
         <LandingCode kind="paste" label="Terminal" :code="CURL" />
+        <p>
+          What your customers ask for has its own place, where your team decides before it is work:
+          <a href="/docs/api">the API</a>.
+        </p>
         <p>An unknown key answers 404, a body that isn't JSON 400, and anything over 1 MB 413.</p>
       </section>
 

@@ -28,6 +28,7 @@ import type {
   Working,
 } from "~/types/hub";
 import type { ProjectPage, ProjectViewData } from "~/types/project";
+import type { TopicList, TopicTab, TopicWhole } from "~/types/requests";
 import { HttpError, SignedOut } from "~/utils/http";
 import {
   ctxFinished,
@@ -83,6 +84,8 @@ export const hubKeys = {
   projectView: (id: string) => ["project-view", id] as const,
   needs: ["needs"] as const,
   projects: ["projects"] as const,
+  topics: ["topics"] as const,
+  topic: (id: string) => ["topic", id] as const,
 };
 
 /** How many notifications the list reads: the latest, as many as the page shows. */
@@ -286,6 +289,18 @@ function build(queryClient: QueryClient) {
     project: (id: string) => ({
       queryKey: hubKeys.project(id),
       queryFn: async () => (await api<ProjectPage>(`/v1/projects/${id}`)) ?? null,
+    }),
+    /** What customers ask for, one tab of it, in one product or all of them. */
+    topics: (state: TopicTab, project = "") => ({
+      queryKey: [...hubKeys.topics, state, project] as const,
+      queryFn: async () =>
+        (await api<TopicList>(
+          `/v1/topics?state=${state}&project=${encodeURIComponent(project)}`,
+        )) as TopicList,
+    }),
+    topic: (id: string) => ({
+      queryKey: hubKeys.topic(id),
+      queryFn: async () => (await api<TopicWhole>(`/v1/topics/${id}`)) as TopicWhole,
     }),
     projectView: (id: string) => ({
       queryKey: hubKeys.projectView(id),

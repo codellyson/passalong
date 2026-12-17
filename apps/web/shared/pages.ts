@@ -33,13 +33,14 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/mcp-server", draft: false, updated: "2026-10-03" },
   { path: "/json", draft: false, updated: "2026-11-09", url: "https://json.passalong.dev/" },
   { path: "/connect", draft: false, updated: "2026-11-18" },
-  { path: "/docs", draft: false, footer: "Docs", updated: "2026-10-14" },
+  { path: "/docs", draft: false, footer: "Docs", updated: "2026-12-16" },
   { path: "/docs/work-format", draft: false, footer: "Work format", updated: "2026-10-29" },
   { path: "/docs/cli", draft: false, footer: "CLI", updated: "2026-11-11" },
-  { path: "/docs/integrations", draft: false, footer: "Integrations", updated: "2026-10-14" },
+  { path: "/docs/integrations", draft: false, footer: "Integrations", updated: "2026-12-16" },
+  { path: "/docs/api", draft: false, footer: "API", updated: "2026-12-16" },
   { path: "/faq", draft: false, footer: "FAQ", updated: "2026-11-05" },
   // Linked from the footer's own Legal column, which asks isPublic(), rather than from Learn.
-  { path: "/privacy", draft: false, updated: "2026-11-28" },
+  { path: "/privacy", draft: false, updated: "2026-12-16" },
   { path: "/terms", draft: false, updated: "2026-11-05" },
   // A draft until its first post is live. The posts themselves are content/blog/*.md, each
   // with its own `draft`, and the sitemap lists the live ones once /blog is.

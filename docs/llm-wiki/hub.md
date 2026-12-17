@@ -175,6 +175,18 @@ one, those names stay on their work outside it. Across all teams the board has t
 and what agents, mail and the API say, stay as they were. Anything in the hub that names a column asks
 `useColumnNames()`, never a literal.
 
+## Requests — `/hub/requests`
+
+What the team's own customers ask for, sent in by the team's app, never requests about Passalong. Off
+the board until a person decides: **Build this** puts work in Ready, **Same as another** joins it with
+one already here (Undo, or **Not the same** on one customer's words, takes it out again), **Not now**
+needs a reason the app can show. Done tells customers nothing; a person presses **Shipped**.
+The reader labels each one (`askSorted()`), names it when the app did not, and says which open one it
+**Looks like**, with **Join them**; it decides nothing. Junk waits in its own list. A person's label wins
+over the app's, and the app's over the reader's.
+**Connect an app** on the same page makes the product's key
+and sets the address the app is told at, with **Send a test** and the last failure in words. See [docs/REQUESTS.md](../REQUESTS.md).
+
 ## The work page — `/hub/w/:id`
 
 - **The title** is its own field (`HubTitleEdit`, 2026-12-16): a click on it, or the pencil beside it,

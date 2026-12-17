@@ -6,9 +6,10 @@
 // has waited three. Twelve pieces of work shared at once were twelve cards in a team's Google Chat
 // and twelve buzzes on a phone (2026-11-06). See flushNotices in apps/api/src/notify.ts.
 //
-// The same tick sends the next batch of the admin hub's campaigns (sendCampaigns, announcements.ts).
+// The same tick tells each team's app which of its customers' requests changed (requests.ts), and sends
+// the next batch of the admin hub's campaigns (sendCampaigns, announcements.ts).
 
-import { flushNotices, sendCampaigns } from "#api/index";
+import { flushNotices, sendCampaigns, tellRequestApps } from "#api/index";
 
 /** The cron in wrangler.jsonc that sends the queue. The hourly one runs the sweeps (sweep.ts). */
 export const EVERY_MINUTE = "* * * * *";
@@ -29,6 +30,11 @@ export default defineNitroPlugin((nitro) => {
           );
       } catch (err) {
         console.error("notice flush failed", err);
+      }
+      try {
+        await tellRequestApps(env as Parameters<typeof tellRequestApps>[0]);
+      } catch (err) {
+        console.error("telling products' apps failed", err);
       }
       try {
         const n = await sendCampaigns(env as Parameters<typeof sendCampaigns>[0]);

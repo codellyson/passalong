@@ -100,6 +100,23 @@ Projects (projects, to people and agents) may nest at multiple levels. Their fil
 project and are independent of work's attachments. A private project is visible only to its creator; any current member may use a team
 project. Inaccessible ids answer 404.
 
+## Requests
+
+What a team's customers ask for ([REQUESTS.md](../REQUESTS.md)). The first four take a product key
+(`pr_…`), which opens one project's requests and nothing else. The rest are the signed-in hub's: a
+token or an agent gets 403, because deciding is a person's.
+
+| Route | Auth | |
+| --- | --- | --- |
+| `POST /v1/requests` | product key | `{ id, text, title?, from?, type?, url? }`. 201, or 200 unchanged for an `id` already sent |
+| `GET /v1/requests` | product key | `?from= &status= &changed_after= &cursor=`, oldest change first, 100 at a time |
+| `GET`, `DELETE /v1/requests/:id` | product key | By the app's own id |
+| `GET`, `POST /v1/projects/:id/keys`, `DELETE …/keys/:key` | session | Whoever made the project, or a team owner. The key is shown once |
+| `GET`, `PUT`, `DELETE /v1/projects/:id/app`, `POST …/app/test` | session | Same people. Where the product's app hears `request.changed`: `{ url }`, https only. The secret is shown once and the address never read back |
+| `PATCH /v1/topics/:id` | session | `{ type }`: a person's label, over the app's and the reader's |
+| `GET /v1/topics`, `GET /v1/topics/:id` | session | Requests that ask for the same thing, most asked first |
+| `POST /v1/topics/:id/build`, `decline`, `shipped`, `reopen`, `join`, `split` | session | The decisions. 409 says who already decided |
+
 ## Files
 
 Pictures and other files on work. Bug report sets (`/v1/reports`) went in migration 0061: a set of

@@ -10,7 +10,8 @@
  * WHAT IS AND IS NOT IN HERE. This describes the surface the MCP server exposes — read and write
  * work, edit project-project documents, and take, report on and finish work — and deliberately not
  * account administration, or a person's calls on work (release, reopen), which have no MCP tool
- * for the same reason. Signup, login,
+ * for the same reason. The one part with no MCP tool is `/v1/requests`, a customer's own app sending
+ * in what its customers ask for with a product key: /docs/api takes its words from here. Signup, login,
  * password reset and token management are real routes and stay undescribed: an action schema is a
  * list of things you are inviting a model to call, and "reset this account's password" does not
  * belong on it. Anyone automating those has the source.
@@ -197,6 +198,38 @@ const workList = {
   },
 };
 
+const REQUEST = {
+  type: "object",
+  properties: {
+    id: { type: "string", description: "Your own id for it." },
+    status: { type: "string", enum: ["received", "planned", "started", "shipped", "declined"] },
+    reason: { type: "string", description: "Why, when it is `declined`. Empty otherwise." },
+    from: {
+      type: "object",
+      properties: { id: { type: "string" }, name: { type: "string" } },
+    },
+    title: { type: "string" },
+    created: { type: "string", format: "date-time" },
+    changed: { type: "string", format: "date-time" },
+  },
+};
+const ONE_REQUEST = { $ref: "#/components/schemas/Request" };
+const productKey = [{ productKey: [] }];
+const REQUEST_ID = {
+  name: "id",
+  in: "path",
+  required: true,
+  schema: { type: "string" },
+  description: "Your own id, the one you sent.",
+};
+const KEY_REFUSED = {
+  401: { description: "The key is missing, wrong or removed." },
+  429: {
+    description:
+      "Over 120 calls in a minute for this product. `Retry-After` says when to try again.",
+  },
+};
+
 export function openapi(origin: string) {
   return {
     openapi: "3.1.0",
@@ -219,10 +252,162 @@ export function openapi(origin: string) {
           scheme: "bearer",
           description: "An API token, minted in the hub under Settings.",
         },
+        productKey: {
+          type: "http",
+          scheme: "bearer",
+          description:
+            "A product key (`pr_…`), made on the hub's Requests page. It opens one product's " +
+            "requests and nothing else.",
+        },
       },
-      schemas: { Work: WORK, Task: TASK, Next: NEXT },
+      schemas: { Work: WORK, Task: TASK, Next: NEXT, Request: REQUEST },
     },
     paths: {
+      "/v1/requests": {
+        post: {
+          operationId: "sendRequest",
+          summary:
+            "Send what one customer asked for. It waits in Requests until your team decides.",
+          description:
+            "Sending the same `id` again changes nothing and answers with the request you already " +
+            "sent, so it is safe to retry after a timeout.",
+          security: productKey,
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["id", "text"],
+                  properties: {
+                    id: {
+                      type: "string",
+                      maxLength: 100,
+                      description: "Your own id for this request. A number works too.",
+                    },
+                    text: {
+                      type: "string",
+                      maxLength: 8000,
+                      description: "What the customer asked, in their words.",
+                    },
+                    title: {
+                      type: "string",
+                      maxLength: 120,
+                      description:
+                        "A short name for it. Left out, the first words of `text` are used until an AI model " +
+                        "gives it one, a few seconds later.",
+                    },
+                    from: {
+                      type: "object",
+                      properties: {
+                        id: {
+                          type: "string",
+                          maxLength: 100,
+                          description:
+                            "Your own id for the customer. With it, somebody who asks three times " +
+                            "counts as one customer.",
+                        },
+                        name: {
+                          type: "string",
+                          maxLength: 120,
+                          description: "Their name, shown to your team.",
+                        },
+                      },
+                    },
+                    type: {
+                      type: "string",
+                      enum: ["feature", "bug", "question"],
+                      description:
+                        "Left out, an AI model reads `text` and suggests one to your team. It is not sent who asked.",
+                    },
+                    url: {
+                      type: "string",
+                      maxLength: 2000,
+                      description: "A link back to the request in your app.",
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            201: json200("Received.", ONE_REQUEST),
+            200: json200("You already sent this `id`. Nothing changed.", ONE_REQUEST),
+            400: { description: "Something is missing or too long. `message` says what." },
+            413: { description: "Over 64 KB." },
+            ...KEY_REFUSED,
+          },
+        },
+        get: {
+          operationId: "listRequests",
+          summary: "Your product's requests, oldest change first, 100 at a time.",
+          description: "When there are more, `next` is not empty. Send it back as `cursor`.",
+          security: productKey,
+          parameters: [
+            {
+              name: "changed_after",
+              in: "query",
+              schema: { type: "string", format: "date-time" },
+              description: "Only those that changed after this time, like `2026-12-16T15:00:00Z`.",
+            },
+            {
+              name: "status",
+              in: "query",
+              schema: REQUEST.properties.status,
+              description: "Only those with this status.",
+            },
+            {
+              name: "from",
+              in: "query",
+              schema: { type: "string" },
+              description: "Only one customer's, by the `from.id` you sent.",
+            },
+            {
+              name: "cursor",
+              in: "query",
+              schema: { type: "string" },
+              description: "`next` from the page before.",
+            },
+          ],
+          responses: {
+            200: json200("The requests, and `next`.", {
+              type: "object",
+              properties: {
+                requests: { type: "array", items: ONE_REQUEST },
+                next: { type: "string" },
+              },
+            }),
+            400: { description: "`status` or `changed_after` is not one it can read." },
+            ...KEY_REFUSED,
+          },
+        },
+      },
+      "/v1/requests/{id}": {
+        get: {
+          operationId: "getRequest",
+          summary: "One request, with what your team decided.",
+          security: productKey,
+          parameters: [REQUEST_ID],
+          responses: {
+            200: json200("The request.", ONE_REQUEST),
+            404: { description: "No request with that id in this product." },
+            ...KEY_REFUSED,
+          },
+        },
+        delete: {
+          operationId: "deleteRequest",
+          summary: "Remove a request and the customer's words, for good.",
+          description:
+            "Use it when a customer deletes their account or asks you to forget them. Work your " +
+            "team already started from it stays.",
+          security: productKey,
+          parameters: [REQUEST_ID],
+          responses: {
+            204: { description: "It is gone. Deleting it twice answers the same." },
+            ...KEY_REFUSED,
+          },
+        },
+      },
       "/v1/me": {
         get: {
           operationId: "whoami",
