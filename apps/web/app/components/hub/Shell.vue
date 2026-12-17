@@ -4,7 +4,7 @@
   signed-out state is not a page — every /hub route collapses to the same sign-in card, and a layout
   would have to render a heading above it that describes a screen the visitor cannot see.
 
-  The rail (HubSidebar) holds the places: Needs you, the projects, Work, the box, and you.
+  The rail (HubSidebar) holds the places: Home, Needs you, the projects, Work, the box, and you.
   On a phone the places are a dock along the bottom (HubDock), as in a phone app, and the rest of the
   rail — Go to id, each project, Settings, you — is a drawer behind the top bar's menu. The hub's tokens
   (`.hub-app` in styles.css) go on <body>, so what a page teleports there draws the same way.
@@ -74,7 +74,7 @@ const route = useRoute();
 const measure = computed(() =>
   route.path === "/hub/work"
     ? "max-w-none"
-    : route.path === "/hub"
+    : route.path === "/hub/needs"
       ? "max-w-[78rem]"
       : route.path.startsWith("/hub/settings") ||
           route.path.startsWith("/hub/w/") ||
@@ -483,9 +483,16 @@ const nearLimit = computed(() => {
           <span :class="dot" aria-hidden="true" />
           <span class="min-w-0 grow">
             <!-- The free plan is a try, counted as work made (2026-11-20): deleting gives nothing back. -->
-            <b v-if="full" class="text-fg">You've used your free try.</b>
-            <b v-else class="text-fg">You're using {{ data.me?.work }} of {{ data.me?.limit }} pieces of work on the free plan.</b>
-            New work needs a plan.
+            <template v-if="data.me?.starter">
+              <b v-if="full" class="text-fg">Your team has made all {{ data.me?.limit }} pieces of Starter's work.</b>
+              <b v-else class="text-fg">Your team has made {{ data.me?.work }} of Starter's {{ data.me?.limit }} pieces of work.</b>
+              The Team plan takes as much as you like.
+            </template>
+            <template v-else>
+              <b v-if="full" class="text-fg">You've used your free try.</b>
+              <b v-else class="text-fg">You're using {{ data.me?.work }} of {{ data.me?.limit }} pieces of work on the free plan.</b>
+              New work needs a plan.
+            </template>
             <template v-if="covered"> {{ covered }}</template>
           </span>
           <span :class="acts">

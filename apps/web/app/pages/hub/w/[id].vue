@@ -83,14 +83,14 @@ watch(
 const ctx = computed(() => data.value ?? null);
 const g = computed(() => ctx.value?.work ?? null);
 
-// ---- the list it was opened from, and copying it whole --------------------------------------
+// ---- the list it was opened from, and what ⌘C copies ----------------------------------------
 
 const steps = useWorkSteps(id);
 function step(n: number) {
   const to = steps.near(n);
   if (to) void navigateTo(`/hub/w/${to}`, { replace: true });
 }
-/** The text an agent is given, read ahead so ⌘C / Ctrl+C can copy it inside the key press. */
+/** The text an agent is given, read ahead so "The work" can be copied inside the click. */
 const whole = useQuery({
   queryKey: computed(() => ["work-text", id.value, g.value?.updated ?? ""] as const),
   queryFn: () => api<string>(`/v1/work/${id.value}?peek=1`),
@@ -98,17 +98,80 @@ const whole = useQuery({
   staleTime: Number.POSITIVE_INFINITY,
 });
 const { state: copied, copy: copyText } = useCopy();
-/** j / k step through the list; ⌘C / Ctrl+C with nothing selected copies the work. Never while typing. */
+/** ⌘C / Ctrl+C with nothing selected asks what to copy; the command comes first, so ⌘C, Enter copies it. */
+const copyAsk = ref(false);
+const askEl = ref<HTMLElement | null>(null);
+const copiedWhat = ref("");
+const choices = computed(() => {
+  const w = g.value;
+  if (!w) return [];
+  return [
+    {
+      label: "Command for an agent",
+      said: "the command for an agent",
+      hint: `passalong take ${w.id}`,
+      text: `passalong take ${w.id}`,
+    },
+    ...(whole.data.value
+      ? [
+          {
+            label: "The work",
+            said: "the work",
+            hint: "Title, request and link, as an agent reads it",
+            text: `${whole.data.value.trim()}\n\n${w.url}`.trim(),
+          },
+        ]
+      : []),
+    { label: "Link", said: "the link", hint: w.url, text: w.url },
+  ];
+});
+function ask() {
+  copyAsk.value = true;
+  void nextTick(() => askEl.value?.querySelector<HTMLElement>("[role=menuitem]")?.focus());
+}
+function choose(n: number) {
+  const c = choices.value[n];
+  copyAsk.value = false;
+  if (!c) return;
+  copiedWhat.value = c.said;
+  void copyText(c.text);
+}
+function onAskKey(e: KeyboardEvent) {
+  const items = [...(askEl.value?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  const n = Number(e.key);
+  if (n >= 1 && n <= items.length) {
+    e.preventDefault();
+    choose(n - 1);
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    items[(at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    copyAsk.value = false;
+  }
+}
+function askOutside(e: PointerEvent) {
+  if (!askEl.value?.contains(e.target as Node)) copyAsk.value = false;
+}
+watch(copyAsk, (on) => {
+  if (on) document.addEventListener("pointerdown", askOutside, true);
+  else document.removeEventListener("pointerdown", askOutside, true);
+});
+onBeforeUnmount(() => document.removeEventListener("pointerdown", askOutside, true));
+/** j / k step through the list; ⌘C / Ctrl+C with nothing selected asks what to copy. Never while typing. */
 function onKey(e: KeyboardEvent) {
   if (e.defaultPrevented || e.altKey) return;
   const t = e.target as HTMLElement | null;
   if (t?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])"))
     return;
+  if (copyAsk.value && !(e.metaKey || e.ctrlKey)) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && !e.shiftKey) {
-    const text = whole.data.value;
-    if (!text || !document.getSelection()?.isCollapsed) return;
+    if (!g.value || !document.getSelection()?.isCollapsed) return;
     e.preventDefault();
-    void copyText(`${text.trim()}\n\n${g.value?.url ?? ""}`.trim());
+    // A second ⌘C while it asks takes the first choice: the command.
+    if (copyAsk.value) choose(0);
+    else ask();
     return;
   }
   if (e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -569,7 +632,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
       <nav class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-ui text-sm" aria-label="Back">
         <NuxtLink to="/hub/work" class="inline-flex items-center gap-1 text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Work</NuxtLink>
         <div class="flex flex-wrap items-center gap-2">
-          <span v-if="copied !== 'idle'" class="font-medium text-fg" role="status">{{ copied === "copied" ? "Copied the work" : "Couldn't copy" }}</span>
+          <span v-if="copied !== 'idle'" class="font-medium text-fg" role="status">{{ copied === "copied" ? `Copied ${copiedWhat}` : "Couldn't copy" }}</span>
           <template v-if="steps.at.value >= 0 && steps.list.value.length > 1">
             <span class="text-muted tabular-nums">{{ steps.at.value + 1 }} of {{ steps.list.value.length }}</span>
             <button type="button" class="btn sm" :disabled="!steps.near(-1)" aria-keyshortcuts="k" @click="step(-1)">Previous <kbd aria-hidden="true" class="rounded-1 border border-current/40 px-1 font-ui text-xs leading-4 opacity-70 max-md:hidden">k</kbd></button>
@@ -771,6 +834,25 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
           </div>
         </div>
         <p v-if="busy === 'delete'" class="m-0 font-ui text-sm text-muted" role="status">Deleting…</p>
+        <div
+          v-if="copyAsk"
+          ref="askEl"
+          class="menu settle !fixed !top-[20vh] !right-auto !left-1/2 !mt-0 !w-[22rem] -translate-x-1/2"
+          role="menu"
+          aria-label="Copy"
+          @keydown="onAskKey"
+        >
+          <p class="m-0 px-2 pt-1 pb-2 font-ui text-xs text-muted">Copy</p>
+          <div class="flex flex-col gap-1">
+            <button v-for="(c, i) in choices" :key="c.label" role="menuitem" class="menu-item !gap-4 !px-3 !py-2.5" type="button" @click="choose(i)">
+              <span class="flex min-w-0 grow flex-col gap-0.5">
+                <span>{{ c.label }}</span>
+                <span class="truncate text-xs text-muted" :class="i === 0 ? 'font-code' : ''">{{ c.hint }}</span>
+              </span>
+              <kbd class="grid size-5 shrink-0 place-items-center rounded-1 border border-line font-ui text-xs text-muted">{{ i + 1 }}</kbd>
+            </button>
+          </div>
+        </div>
         <!-- The form an act opens, in place under the acts. -->
         <div ref="panelEl" class="contents">
           <!-- Reopen asks why, and the reason goes at the top of the work for whoever takes it next. -->

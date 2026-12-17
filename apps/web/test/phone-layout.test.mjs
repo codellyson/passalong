@@ -11,7 +11,7 @@ const bar = read("components/hub/BulkBar.vue");
 const board = read("components/hub/Board.vue");
 const work = read("pages/hub/work.vue");
 const shell = read("components/hub/Shell.vue");
-const needs = read("pages/hub/index.vue");
+const needs = read("pages/hub/needs.vue");
 
 test("the bulk bar is one row on a phone, each act an icon over a short word", () => {
   assert.match(bar, /max-sm:flex-nowrap max-sm:justify-between/);

@@ -14,6 +14,7 @@ import {
   PLANS,
   planNow,
   plansEnding,
+  roomOf,
   SYNC_PLANS,
   seatsFull,
   takesMembers,
@@ -38,9 +39,10 @@ test("a missing or unreadable env default still leaves a working ceiling", () =>
   assert.equal(limitFor(0, "-5"), 1, "and neither must a nonsense one");
 });
 
-test("only a team on a paid plan takes members", () => {
+test("a Starter team and a paying team take members; a lapsed one does not", () => {
   assert.equal(takesMembers("team"), true);
-  for (const plan of ["free", "lapsed"]) assert.equal(takesMembers(plan), false, plan);
+  assert.equal(takesMembers("free"), true, "Starter: you and three others");
+  assert.equal(takesMembers("lapsed"), false);
 });
 
 test("work going to a paying team has no ceiling, whoever sends it", () => {
@@ -85,11 +87,12 @@ test("a sync plan is one field with three values", () => {
   assert.deepEqual([...SYNC_PLANS], ["unlimited", "free", "none"]);
 });
 
-test("seats only limit a paid team", () => {
+test("seats limit a paid team to what it bought, and a Starter team to four", () => {
   assert.equal(seatsFull("team", 3, 3), true, "the third member fills three seats");
   assert.equal(seatsFull("team", 3, 2), false);
   assert.equal(seatsFull("team", 0, 99), false, "a paid team with no seat count is not full");
-  assert.equal(seatsFull("free", 0, 99), false, "seats are not what limits a free team");
+  assert.equal(seatsFull("free", 0, 3), false, "you and two others: room for one more");
+  assert.equal(seatsFull("free", 0, 4), true, "you and three others fill a Starter team");
   assert.equal(
     seatsFull("lapsed", 1, 99),
     false,
@@ -212,4 +215,50 @@ test("a plan that will not renew is said a week before it ends and the day befor
   assert.equal(ending.find((e) => e.id === "t").name, "Acme");
   // The next hourly run says nothing more: once per notice, not once an hour.
   assert.deepEqual(await plansEnding(db, at(0, 60), 60 * 60 * 1000), []);
+});
+
+// The routes have no harness here, so the Starter team's two rules are pinned by reading them, and
+// were walked end to end on a local server when they went in (2026-12-17).
+test("sign-up makes a Starter team, and an invite is refused once it is full", () => {
+  const index = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+  const signup = index.slice(
+    index.indexOf('app.post("/v1/auth/signup"'),
+    index.indexOf('app.post("/v1/auth/login"'),
+  );
+  assert.match(signup, /await makeTeam\(c, id, /);
+  const invite = index.slice(
+    index.indexOf('app.post("/v1/teams/:slug/invites"'),
+    index.indexOf('app.post("/v1/invites/:code/accept"'),
+  );
+  assert.match(
+    invite,
+    /!takesMembers\(team\.plan\) \|\| seatsFull\(team\.plan, room\?\.seats, room\?\.members\)/,
+  );
+});
+
+test("work going to a Starter team counts on the team; anywhere else, on the account", async () => {
+  const sql = new DatabaseSync(":memory:");
+  const dir = new URL("../migrations/", import.meta.url);
+  for (const f of readdirSync(dir).sort()) sql.exec(readFileSync(new URL(f, dir), "utf8"));
+  const db = {
+    prepare(q) {
+      const stmt = sql.prepare(q);
+      return { bind: (...args) => ({ first: async () => stmt.get(...args) ?? null }) };
+    },
+  };
+  const AT = "2026-12-17T09:00:00.000Z";
+  sql.exec(
+    `INSERT INTO account (id, token_hash, created, work_made) VALUES ('ola', 'h', '${AT}', 1)`,
+  );
+  sql.exec(
+    `INSERT INTO team (id, slug, name, created_by, created, work_made) VALUES ('s', 's', 'S', 'ola', '${AT}', 37)`,
+  );
+  sql.exec(
+    `INSERT INTO team (id, slug, name, created_by, created, plan) VALUES ('p', 'p', 'P', 'ola', '${AT}', 'team')`,
+  );
+  assert.equal((await roomOf(db, "ola", "s", AT)).team_used, 37, "the Starter team's own count");
+  assert.equal((await roomOf(db, "ola", "", AT)).team_used, null, "no team: the account's");
+  const paid = await roomOf(db, "ola", "p", AT);
+  assert.equal(paid.team_used, null);
+  assert.equal(paid.covered, 1, "a paying team covers it");
 });

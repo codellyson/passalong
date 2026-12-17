@@ -5,10 +5,10 @@ import { test } from "node:test";
 
 const read = (p) => readFileSync(new URL(`../app/${p}`, import.meta.url), "utf8");
 
-test("Needs you lists finished work once, in Closed by the agent", () => {
+test("Home lists finished work once, in Done lately", () => {
   const page = read("pages/hub/index.vue");
   assert.doesNotMatch(page, /Closed in the last day/);
-  assert.match(page, /Closed by the agent/);
+  assert.match(page, /Done lately/);
 });
 
 test("the email banner asks on Needs you, not on every page", () => {

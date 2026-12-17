@@ -61,9 +61,14 @@ test("a draft writes the README from the way chosen, and nothing when that way i
   assert.equal(draftBody("Site", { ...d, how: "paste", pasted: " Our pitch. " }), "Our pitch.\n");
 });
 
-test("only a teamless account that never touched setup is sent to it", () => {
+test("only a new account that never touched setup is sent to it", () => {
   assert.equal(needsSetup({ teams: [], setup: NO_SETUP }), true);
-  assert.equal(needsSetup({ teams: [{}], setup: NO_SETUP }), false);
+  assert.equal(needsSetup({ teams: [{ role: "member" }], setup: NO_SETUP }), false, "invited");
+  assert.equal(
+    needsSetup({ teams: [{ role: "owner" }], setup: NO_SETUP }),
+    true,
+    "the Starter team sign-up made is still setup's to name",
+  );
   assert.equal(needsSetup({ teams: [], setup: { ...NO_SETUP, skipped: ["team"] } }), false);
   assert.equal(needsSetup({ teams: [], setup: { ...NO_SETUP, dismissed: true } }), false);
   // "Finish later" on the setup page itself: without this it linked to /hub and was sent straight
@@ -82,7 +87,7 @@ test("a project's tone follows its name, is never coral, and the ask names the r
   assert.match(readmeAsk({ id: "f1", title: "Site" }), /^Write the README/);
 });
 
-test("Needs you stops asking to finish setting up once work has gone all the way through", () => {
+test("Home stops asking to finish setting up once work has gone all the way through", () => {
   const note = readFileSync(
     new URL("../app/components/hub/SetupNote.vue", import.meta.url),
     "utf8",
@@ -91,5 +96,5 @@ test("Needs you stops asking to finish setting up once work has gone all the way
     note,
     /data\.value\.work\.some\(\(w\) => w\.status === "done" && w\.outcome === "finished"\)/,
   );
-  assert.match(note, /!setup\.value\.dismissed && !goneThrough\.value/);
+  assert.match(note, /doneCount\.value < CHECKLIST\.length && !goneThrough\.value/);
 });

@@ -29,7 +29,11 @@ test("reaching the line or the limit is checked when work is created, in any sta
   const tell = index.slice(index.indexOf("async function tellIfLimitReached("));
   const body = tell.slice(0, tell.indexOf("\nasync function quota("));
   assert.match(body, /limitReached\(room\.used, room\)/);
-  assert.equal(body.split("everyTime: true").length - 1, 2, "both notices mail every time");
+  assert.equal(
+    body.split("everyTime: true").length - 1,
+    3,
+    "every notice mails every time: a Starter team's, the account's, its teams' owners'",
+  );
   assert.match(body, /WHERE m\.role = 'owner' AND m\.account_id <> \?/);
   assert.match(
     body,
@@ -58,9 +62,10 @@ test("new work in any status is held to the free limit, before anything is writt
   assert.ok(check < insert, "and before anything is written");
   // Counted as it is made, since deleted work leaves no row (migration 0089), and only when no
   // paying team covers it.
-  const counted = route.indexOf(
-    'if (room && room.plan !== "unlimited")\n    await c.env.DB.prepare("UPDATE account SET work_made = work_made + 1 WHERE id = ?")',
-  );
+  // A Starter team's work counts on the team (2026-12-17).
+  const counted = route.indexOf('if (room && room.plan !== "unlimited")\n    await (room.starter');
+  assert.match(route, /UPDATE team SET work_made = work_made \+ 1 WHERE id = \?/);
+  assert.match(route, /UPDATE account SET work_made = work_made \+ 1 WHERE id = \?/);
   assert.ok(counted > insert, "the count goes up once the work is written");
 });
 

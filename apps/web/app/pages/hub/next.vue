@@ -113,12 +113,12 @@ const SAID: Partial<Record<NeedRow["reason"], string>> = {
   <HubShell>
     <div class="flex flex-col gap-6">
       <header class="sticky top-14 z-20 m-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-bg py-3 md:top-0">
-        <NuxtLink to="/hub" class="inline-flex items-center gap-1 font-ui text-sm text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Back to Needs you</NuxtLink>
+        <NuxtLink to="/hub/needs" class="inline-flex items-center gap-1 font-ui text-sm text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Back to Needs you</NuxtLink>
         <div v-if="order.length" class="flex flex-wrap items-center gap-2">
           <span v-if="done" class="font-ui text-sm font-medium text-fg" role="status">Off your list</span>
           <span class="font-ui text-sm text-muted tabular-nums">{{ at + 1 }} of {{ order.length }}</span>
           <button type="button" class="btn sm" :disabled="at <= 0" aria-keyshortcuts="k" @click="go(at - 1)">Previous <kbd aria-hidden="true" class="rounded-1 border border-current/40 px-1 font-ui text-xs leading-4 opacity-70 max-md:hidden">k</kbd></button>
-          <NuxtLink v-if="done && last" to="/hub" class="btn sm primary">Back to Needs you</NuxtLink>
+          <NuxtLink v-if="done && last" to="/hub/needs" class="btn sm primary">Back to Needs you</NuxtLink>
           <button
             v-else
             ref="nextBtn"

@@ -71,7 +71,7 @@ controls load exactly as without it.
   the same product (`checkSorted()`). What is sent to
   the app's address carries ids and the team's reason, never a customer's name or words, is signed with a
   secret of its own, and follows no redirect.
-- **Turnstile** guards the hub's sign-up, sign-in and reset-email forms and nothing else: the CLI and
+- **Turnstile** is off since 2026-12-17 (no secret, no site key; docs/DEPLOY.md). When on, it guards the hub's sign-up, sign-in and reset-email forms and nothing else: the CLI and
   MCP never meet a challenge. A token must match its form's action and the request's host, and a
   test-key answer counts only on localhost (`apps/api/src/turnstile.ts`). The hub policy carries
   `worker-src 'self' blob:` for it: Turnstile's script starts a worker from a blob URL, and without

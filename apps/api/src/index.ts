@@ -307,6 +307,8 @@ import {
   limitReached,
   planNow,
   roomOf,
+  STARTER_SEATS,
+  STARTER_WORK,
   seatsFull,
   takesMembers,
 } from "./quota.js";
@@ -548,6 +550,7 @@ interface AccountRow {
 }
 interface TeamRow {
   id: string;
+  work_made?: number;
   slug: string;
   name: string;
   created_by: string;
@@ -1566,6 +1569,10 @@ app.post("/v1/auth/signup", async (c) => {
     .bind(id, now(), email, await hashed, `retired:${rid(24)}`, name, handle)
     .run();
   count(c, "account_created", { kind: "password" });
+  // Everyone starts in a Starter team (2026-12-17): nobody runs agentic project management alone.
+  // Renamed in setup's second step. An invite's account is made elsewhere and joins theirs instead.
+  const first = (name || "").trim().split(/\s+/)[0] ?? "";
+  await makeTeam(c, id, slugify(first).length >= 2 ? `${first}'s team` : "My team");
   signedUp(c, id, email);
   return c.json({ account: id, email }, 201, { "set-cookie": await startSession(c, id) });
 });
@@ -2611,11 +2618,14 @@ app.get("/v1/me", async (c) => {
     >();
   // A gift that has run out is `lapsed` here too, so the hub says what the ceiling already does.
   const ownPlan = planNow(me?.plan || "free", me?.plan_until, now());
-  const room = await quota(c, account);
+  const mine = await myTeams(c);
+  // In a Starter team, its count is the one that limits what this person makes.
+  const starter = mine.find((t) => t.plan === "free");
+  const room = await quota(c, account, starter?.id ?? "");
   // The plan rides along with the team it belongs to. Without it the hub would have to fetch every
   // team to find out why a limit vanished, and the banner that explains the ceiling is drawn before
   // any team has been opened.
-  const teams = (await myTeams(c)).map((t) => ({
+  const teams = mine.map((t) => ({
     slug: t.slug,
     name: t.name,
     role: t.role,
@@ -2635,9 +2645,11 @@ app.get("/v1/me", async (c) => {
     teams,
     // Its names for the board's columns, for work in no team (columns.ts).
     columns: columnsOf(me?.columns),
-    // What is counted: every piece of work ever made, except what a paying team covered (`work_made`).
+    // What is counted: every piece of work ever made, except what a paying team covered (`work_made`),
+    // or a Starter team's own count when this person is in one (`starter`).
     work: room.used,
     limit: room.limit,
+    starter: Boolean(room.starter),
     // The name, because the number alone cannot say the difference between "no ceiling" and "may
     // sync nothing" — both of which would be a falsy `limit` to anything reading this.
     sync: room.plan,
@@ -2695,13 +2707,20 @@ app.put("/v1/me/setup", async (c) => {
  * answer said plainly. Nothing already kept is taken. An agent is asked to say it to the person,
  * who may never open the hub.
  */
-function limitRefusal(client: string | undefined, room: { used: number } & Ceiling): string {
+function limitRefusal(
+  client: string | undefined,
+  room: { used: number; starter?: boolean } & Ceiling,
+): string {
   const said =
     room.plan === "none"
       ? "Sending work needs a plan. Choose one in Settings."
-      : `You've used the free plan's ${room.limit === 1 ? "one piece" : `${room.limit} pieces`} ` +
-        "of work, so new work needs a plan. Choose one in Settings. Everything you have stays: " +
-        "you can still read, finish, archive and delete it.";
+      : room.starter
+        ? `This team has made the Starter plan's ${room.limit} pieces of work, so new work needs ` +
+          "the Team plan. Its owner can choose it in Settings. Everything you have stays: you can " +
+          "still read, finish, archive and delete it."
+        : `You've used the free plan's ${room.limit === 1 ? "one piece" : `${room.limit} pieces`} ` +
+          "of work, so new work needs a plan. Choose one in Settings. Everything you have stays: " +
+          "you can still read, finish, archive and delete it.";
   return fromAgent(client)
     ? `${said} Agents: tell the person this in your reply, in these words, and stop: choosing a ` +
         "plan is theirs to do."
@@ -2736,6 +2755,32 @@ async function tellIfLimitReached(c: Ctx, account: string, into = ""): Promise<v
     // Plans only where there are plans to choose: a page saying "Paid plans aren't available yet"
     // is a dead end to send anybody to.
     const paying = modeOf(c.env.BACHS_SECRET || "") !== "unset";
+    // A Starter team's work is the team's: whoever made the piece that reached the line, and its
+    // owners, who can choose the Team plan.
+    if (room.starter) {
+      const { results } = await c.env.DB.prepare(
+        "SELECT account_id FROM membership WHERE team_id = ? AND (role = 'owner' OR account_id = ?)",
+      )
+        .bind(into, account)
+        .all<{ account_id: string }>();
+      await alertPeople(
+        c.env,
+        results.map((r) => r.account_id),
+        { kind, actor_id: "", team_id: into, note },
+        kind === "at_limit"
+          ? "Your team has made Starter's work"
+          : "Your team is close to Starter's limit",
+        "",
+        {
+          everyTime: true,
+          ...(paying
+            ? { link: { url: `${base}/hub/settings/teams`, label: "See the Team plan" } }
+            : {}),
+          more: "Every piece of work made in the team counts, and deleting one doesn't give it back.",
+        },
+      );
+      return;
+    }
     await alertPeople(
       c.env,
       [account],
@@ -2778,10 +2823,28 @@ async function tellIfLimitReached(c: Ctx, account: string, into = ""): Promise<v
   }
 }
 
-/** `account`'s room, for work going to `team` ("" for none, or the account as a whole): roomOf(). */
-async function quota(c: Ctx, account: string, team = ""): Promise<{ used: number } & Ceiling> {
+/**
+ * `account`'s room, for work going to `team` ("" for none, or the account as a whole): roomOf().
+ * Work going to a Starter team counts on the team, against STARTER_WORK (`starter`), unless the
+ * person's own Solo covers it.
+ */
+async function quota(
+  c: Ctx,
+  account: string,
+  team = "",
+): Promise<{ used: number; starter?: boolean } & Ceiling> {
   const at = now();
   const row = await roomOf(c.env.DB, account, team, at);
+  const ceiling = ceilingFor(
+    row?.covered,
+    row?.own,
+    c.env.FREE_SYNC_LIMIT,
+    row?.old,
+    c.env.FREE_SIGNUP,
+    planNow(row?.own_plan ?? "free", row?.own_until, at),
+  );
+  if (row && row.team_used !== null && ceiling.plan !== "unlimited")
+    return { used: row.team_used, plan: "free", limit: STARTER_WORK, starter: true };
   return {
     used: row?.used ?? 0,
     ...ceilingFor(
@@ -2915,13 +2978,9 @@ function slugify(name: string): string {
     .slice(0, 30);
 }
 
-app.post("/v1/teams", async (c) => {
-  const account = c.get("account");
-  const { name } = (await c.req.json().catch(() => ({}))) as { name?: string };
-  const clean = (name || "").trim().slice(0, 60);
-  if (clean.length < 2) return err(c, 400, "Give the team a name at least 2 characters long.");
+/** A new team with its maker as owner. The name is checked by the caller. */
+async function makeTeam(c: Ctx, account: string, clean: string) {
   let slug = slugify(clean);
-  if (slug.length < 2) return err(c, 400, "A team name needs some letters or numbers in it.");
   for (let i = 2; i < 50; i++) {
     const taken = await c.env.DB.prepare("SELECT id FROM team WHERE slug = ?").bind(slug).first();
     if (!taken) break;
@@ -2938,12 +2997,34 @@ app.post("/v1/teams", async (c) => {
     ).bind(id, account, t),
   ]);
   count(c, "team_created");
-  return c.json({ id, slug, name: clean, role: "owner" }, 201);
+  return { id, slug, name: clean, role: "owner" };
+}
+
+app.post("/v1/teams", async (c) => {
+  const account = c.get("account");
+  const { name } = (await c.req.json().catch(() => ({}))) as { name?: string };
+  const clean = (name || "").trim().slice(0, 60);
+  if (clean.length < 2) return err(c, 400, "Give the team a name at least 2 characters long.");
+  if (slugify(clean).length < 2)
+    return err(c, 400, "A team name needs some letters or numbers in it.");
+  return c.json(await makeTeam(c, account, clean), 201);
 });
 
 app.get("/v1/teams", async (c) => {
   const teams = await myTeams(c);
   return c.json({ teams: teams.map((t) => ({ slug: t.slug, name: t.name, role: t.role })) });
+});
+
+/** Rename a team: its owner only, the name and nothing else, so every link to its slug still works. */
+app.patch("/v1/teams/:slug", async (c) => {
+  const team = await teamBySlug(c, c.req.param("slug"));
+  if (!team) return err(c, 404, "You're not in that team any more, or it was deleted.");
+  if (team.role !== "owner") return err(c, 403, "Only the team's owner can rename it.");
+  const { name } = (await c.req.json().catch(() => ({}))) as { name?: string };
+  const clean = (name || "").trim().slice(0, 60);
+  if (clean.length < 2) return err(c, 400, "Give the team a name at least 2 characters long.");
+  await c.env.DB.prepare("UPDATE team SET name = ? WHERE id = ?").bind(clean, team.id).run();
+  return c.json({ slug: team.slug, name: clean });
 });
 
 app.get("/v1/teams/:slug", async (c) => {
@@ -2976,6 +3057,8 @@ app.get("/v1/teams/:slug", async (c) => {
     work: n?.n ?? 0,
     channels: chCount?.n ?? 0,
     plan: team.plan,
+    // A Starter team's work made, against STARTER_WORK (migration 0104).
+    made: team.work_made ?? 0,
     // Zero seats on a free plan is not "no room" — seats are simply not what limits that team, so
     // the client reads the plan first. Never the subscription id: it is the provider's handle on a
     // paying customer and nothing in a browser needs it. Whether one exists is enough to offer
@@ -3367,13 +3450,22 @@ app.post("/v1/teams/:slug/invites", async (c) => {
   const account = c.get("account");
   const team = await teamBySlug(c, c.req.param("slug"));
   if (!team) return err(c, 404, "You're not in that team any more, or it was deleted.");
-  if (!takesMembers(team.plan))
+  const room = await c.env.DB.prepare(
+    "SELECT seats, (SELECT COUNT(*) FROM membership WHERE team_id = ?) AS members FROM team WHERE id = ?",
+  )
+    .bind(team.id, team.id)
+    .first<{ seats: number; members: number }>();
+  if (!takesMembers(team.plan) || seatsFull(team.plan, room?.seats, room?.members))
     return err(
       c,
       402,
-      team.role === "owner"
-        ? `Inviting people needs a Team plan. Choose one for ${team.name} in Settings, then invite them.`
-        : `Inviting people needs a Team plan. Ask ${await ownerName(c, team.id)} to choose one for ${team.name}.`,
+      team.plan === "free"
+        ? team.role === "owner"
+          ? `A Starter team holds ${STARTER_SEATS} people, and ${team.name} has ${room?.members}. Choose the Team plan in Settings for up to ${TEAM_SEATS}.`
+          : `${team.name} is full on its Starter plan. Ask ${await ownerName(c, team.id)} to choose the Team plan.`
+        : team.role === "owner"
+          ? `${team.name} can't take more people on its plan. Renew it or add a seat in Settings, then invite them.`
+          : `${team.name} can't take more people right now. Ask ${await ownerName(c, team.id)} about its plan.`,
     );
   const { email } = (await c.req.json().catch(() => ({}))) as { email?: string };
   const to = (email || "").trim().toLowerCase();
@@ -3450,8 +3542,11 @@ app.post("/v1/invites/:code/accept", async (c) => {
       return err(
         c,
         402,
-        `${inv.name} is using all ${room.seats} of its seats. ` +
-          `Ask ${await ownerName(c, inv.team_id)} to add a seat, then open this invite again.`,
+        room.plan === "free"
+          ? `${inv.name} is full: a Starter team holds ${STARTER_SEATS} people. ` +
+              `Ask ${await ownerName(c, inv.team_id)} to choose the Team plan, then open this invite again.`
+          : `${inv.name} is using all ${room.seats} of its seats. ` +
+              `Ask ${await ownerName(c, inv.team_id)} to add a seat, then open this invite again.`,
       );
     await c.env.DB.batch([
       c.env.DB.prepare(
@@ -5091,9 +5186,10 @@ app.put("/v1/work/:id", async (c) => {
   // Counted as it happens, because deleted work leaves no row to count later. Work going to a
   // paying team is the team's, not this account's free try.
   if (room && room.plan !== "unlimited")
-    await c.env.DB.prepare("UPDATE account SET work_made = work_made + 1 WHERE id = ?")
-      .bind(account)
-      .run();
+    await (room.starter
+      ? c.env.DB.prepare("UPDATE team SET work_made = work_made + 1 WHERE id = ?").bind(team?.id)
+      : c.env.DB.prepare("UPDATE account SET work_made = work_made + 1 WHERE id = ?").bind(account)
+    ).run();
 
   await claimShots(c, account, id, markdown);
   // Every piece of work goes into a project: its repo's, one made for a new repo, or its team's

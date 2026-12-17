@@ -86,8 +86,10 @@ the hashed email and, for the first two, the browser's IP and user agent. Set `M
 few minutes to watch them arrive under Events Manager's Test events, then delete it. The privacy
 page says what goes; change both together.
 
-**Turnstile.** The sign-in screen's three forms (sign up, sign in, reset email) are behind
-Cloudflare Turnstile; see docs/wiki/auth.md. One widget in the Cloudflare dashboard (Turnstile →
+**Turnstile.** Off since 2026-12-17: the secret was deleted from production and the site key
+taken out of `apps/web/wrangler.jsonc`; the widget in the Cloudflare dashboard still exists. To
+turn it back on, set both again in one release. When on, the sign-in screen's three forms (sign
+up, sign in, reset email) are behind Cloudflare Turnstile; see docs/wiki/auth.md. One widget in the Cloudflare dashboard (Turnstile →
 Add widget), mode **Managed**, hostnames `passalong.dev`, `passalong.kreativekorna.com` and
 `passalong-web.codellyson.workers.dev`. Its two keys go in together, because a secret without the
 site key refuses every sign-in:
@@ -102,7 +104,7 @@ always-pass test keys for `apps/web/.dev.vars`; the API accepts a test-key answe
 **The free tier is one piece of work to try.** `FREE_SIGNUP` is `"1"` and `FREE_SYNC_LIMIT` is `"1"` in
 `apps/web/wrangler.jsonc` (2026-11-20), so an account without a plan may make one piece of work,
 counted as work ever made (`account.work_made`, migration 0089): archiving or deleting it gives
-nothing back. Only a team on a paid plan may invite people. Setting `FREE_SIGNUP` to `"0"` removes
+nothing back. A Starter team (plan `free`) takes four people; a Team plan takes its seats. Setting `FREE_SIGNUP` to `"0"` removes
 the try for everyone not carrying `grandfathered` (migration 0016).
 
 **GitHub and GitLab (Settings → Integrations → Code).** Both off until their secrets are set; the
