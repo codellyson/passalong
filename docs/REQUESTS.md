@@ -232,7 +232,7 @@ The topic is claimed for its work before the work is made, only while it is stil
 
 ## 9. Left out
 
-Public voting, scores, a roadmap page, editing a sent request, an npm package. Add one when a customer asks and it passes §0. Replies to customers and attachments are wanted (Khaime, 2026-12-17) and come next, as threads on a request; see §0 for where they stop.
+Public voting, scores, a roadmap page, editing a sent request, an npm package. Add one when a customer asks and it passes §0. Replies to customers and attachments are wanted (company Q, 2026-12-17) and come next, as threads on a request; see §0 for where they stop.
 
 ## 10. Order to build
 
