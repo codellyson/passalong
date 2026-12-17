@@ -1,5 +1,5 @@
 <!--
-  The hub's places on a phone, docked along the bottom as in a phone app: Needs you, Projects, the
+  The hub's places on a phone, docked along the bottom as in a phone app: Home, Projects, the
   box and Work, each a thumb's reach away. Solid ink like the rail it stands in for; the
   current place is coral, with a 2px coral bar along its top edge. Everything else the rail holds
   (Go to id, each project, Settings, you) stays in the drawer behind the top bar's menu.
@@ -12,7 +12,7 @@ const waiting = computed(() => needsQ.data.value?.rows.length ?? 0);
 type Tab = {
   to: string;
   label: string;
-  icon: "inbox" | "project" | "plus" | "board";
+  icon: "home" | "project" | "plus" | "board";
   on: boolean;
   count?: number;
   box?: boolean;
@@ -20,7 +20,7 @@ type Tab = {
 const tabs = computed<Tab[]>(() => {
   const p = route.path;
   return [
-    { to: "/hub", label: "Needs you", icon: "inbox", on: p === "/hub", count: waiting.value },
+    { to: "/hub", label: "Home", icon: "home", on: p === "/hub", count: waiting.value },
     { to: "/hub/projects", label: "Projects", icon: "project", on: p.startsWith("/hub/projects") },
     { to: "/hub/new", label: "New", icon: "plus", on: p === "/hub/new", box: true },
     {

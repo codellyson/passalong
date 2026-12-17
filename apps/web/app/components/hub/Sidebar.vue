@@ -1,5 +1,5 @@
 <!--
-  The hub's places, on a solid ink rail, top to bottom: the box; the places (what needs you, the
+  The hub's places, on a solid ink rail, top to bottom: the box; the places (Home, what needs you, the
   team's work, support); then each project with its line colour and its open work, taking the rest
   of the rail and scrolling inside it; and you at the foot. The projects used to sit between Needs
   you and the other places, with the box after them all, so the places read as two lists and the
@@ -36,7 +36,8 @@ const tone = (on: boolean) =>
     : "text-on-rail-muted hover:bg-rail-hover hover:text-on-rail";
 
 const at = {
-  needs: computed(() => route.path === "/hub"),
+  home: computed(() => route.path === "/hub"),
+  needs: computed(() => route.path === "/hub/needs" || route.path === "/hub/next"),
   notifications: computed(() => route.path === "/hub/notifications"),
   work: computed(() => route.path === "/hub/work" || route.path.startsWith("/hub/w/")),
   requests: computed(() => route.path === "/hub/requests"),
@@ -113,7 +114,13 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
 
       <ul class="m-0 flex list-none flex-col gap-0 p-0">
         <li class="m-0">
-          <NuxtLink to="/hub" :class="[item, tone(at.needs.value), fold, 'relative']" :title="tip('Needs you')" :aria-current="at.needs.value ? 'page' : undefined">
+          <NuxtLink to="/hub" :class="[item, tone(at.home.value), fold]" :title="tip('Home')" :aria-current="at.home.value ? 'page' : undefined">
+            <AppIcon name="home" />
+            <span class="grow" :class="hide">Home</span>
+          </NuxtLink>
+        </li>
+        <li class="m-0">
+          <NuxtLink to="/hub/needs" :class="[item, tone(at.needs.value), fold, 'relative']" :title="tip('Needs you')" :aria-current="at.needs.value ? 'page' : undefined">
             <AppIcon name="inbox" />
             <span class="grow" :class="hide">Needs you</span>
             <!-- Folded, the count stays: a badge on the icon, since it is the reason to look. -->

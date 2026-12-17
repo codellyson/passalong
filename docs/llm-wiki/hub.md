@@ -6,14 +6,27 @@ a person's own words, which the reader shapes ([notifications.md](notifications.
 documents have a Markdown editor for corrections. Everything a person reads says work, project,
 document or file, never work.
 
+## Home
+
+`/hub` is Home (2026-12-17), for the person doing the work, not a lead watching the team. Top to
+bottom: the notes that ask something of you (name, repo questions, setup, push); **Next**, the
+server's first row of `GET /v1/needs` said in full with its act and **Start**, which opens
+`/hub/next`, one item at a time in the same rank (j/k, Previous/Next, "1 of 12"; each its summary and
+thread), or "Nothing waits on you" with the invite paste for someone in no team; three counts that
+each open their page — Need you (`/hub/needs`), yours in the In progress column (`/hub/work?mine=1`,
+work you hold; the column's name is the team's own) and Requests to decide — kept at zero, greyed,
+so the line never moves; up to five projects that changed since you looked, each with what changed
+(the rail's dot, said); and **Done lately**, work finished this week with **Reopen** (which asks
+why). No greeting, charts, due dates or anything about the team. It is not the old Home below: that
+one was tiles and a feed to read, this one is links into pages that already hold the rest.
+
 ## Needs you
 
-`/hub` is Needs you: what waits on the signed-in person, ranked by the server (`GET /v1/needs`,
+`/hub/needs` is Needs you (it was `/hub` until Home, 2026-12-17): the whole queue of what waits on the
+signed-in person, ranked by the server (`GET /v1/needs`,
 `apps/api/src/needs.ts`) — an agent's question, a hold gone quiet, work
-sent to you or your group that nobody took, your work that came back. It decides before it lists
-(2026-10-30): the first row leads as **Next** on a deeper-cream panel with **Start**, which opens
-`/hub/next`, one item at a time in the same rank (j/k, Previous/Next, "1 of 12"; each its summary and
-thread). The rest is grouped by
+sent to you or your group that nobody took, your work that came back. Its first row leads on Home
+as **Next**; here **Start** beside the heading goes through them all. The rows are grouped by
 reason (Agents asking, Went quiet, Nobody took it, Came back to you), the oldest
 three each, with "Show all N". The rows are a register: columns
 (Work, Project, With, Waiting) labelled once above unboxed rows; a row has its title with
@@ -25,13 +38,12 @@ opens the work, since both need reading first. On a phone the whole row opens th
 it, **Next steps** (2026-11-11): one card per reason below Next, saying how many wait and carrying
 the same act for the oldest of them (Reply, its options, I'll do this, or Open), so what to do now
 reads without the rows (wide screens only: below 1280px it would land under the list, repeating the
-rows just above it); then work finished this week with **Reopen** (which asks why).
+rows just above it). Finished work is on Home, as Done lately.
 An ink bar marks work with an unread notification on it; opening the work
 (`markSeen`) clears it. There is no Mark all seen (removed 2026-11-08: it cleared only the marks,
-never a row, so pressing it looked like nothing happened). Empty, it says nothing needs you
-and lists what closed in the last day; with no team it also offers the invite paste. Someone with
+never a row, so pressing it looked like nothing happened). Empty, it says nothing needs you. Someone with
 no team who never started setup is sent to `/hub/start` first (below), and while setup has steps
-left and is not put away a quiet "Finish setting up" line leads Needs you (`HubSetupNote`). The old
+left and is not put away a quiet "Finish setting up" line leads Home (`HubSetupNote`). The old
 Home (counter tiles, "How Passalong works", the activity feed) and the Activities page are gone.
 `/hub` used to be the Work page: a link to it carrying `?tab=`, `?q=`, `?follows=` or `?done=` goes
 on to `/hub/work` with its query.
@@ -71,8 +83,8 @@ on) and **Skip**. Where the person got to is `account.setup` (migration 0066,
 `apps/api/src/setup.ts`, `PUT /v1/me/setup`, read on `/v1/me`): steps done and skipped and whether
 it was put away; accounts already in a team when 0066 ran start with it put away, and an invited
 member is never offered it. `/hub`'s route middleware sends a teamless account that never touched
-setup there before Needs you renders (on the server with the session cookie on a first load; a
-redirect made during hydration left a blank page). On Needs you, setup is a short register of the
+setup there before Home renders (on the server with the session cookie on a first load; a
+redirect made during hydration left a blank page). On Home, setup is a short register of the
 seven steps, done ones checked, left ones linked, headed "You're set up." only when nothing is left
 and "Finish setting up" otherwise. The reader does not polish the three answers yet. `FirstRun` ("Get
 started") and the `ASKS`/`CONNECT`/`teamAsk` sentences it used are gone.
@@ -80,10 +92,10 @@ started") and the `ASKS`/`CONNECT`/`teamAsk` sentences it used are gone.
 ## The rail
 
 Every signed-in page sits beside a 240px solid ink rail (`HubSidebar`): the mark, **Go to id**,
-Needs you with its count, Projects (each top-level project, with its line colour, its open work and a
+Home, Needs you with its count, Projects (each top-level project, with its line colour, its open work and a
 light dot when something in it changed), Work, Support, **New** (the box at `/hub/new`), and
 Settings and the account menu at the foot. On a phone the places are docked along the bottom as
-in a phone app (`HubDock`, 2026-10-30, the author's call): Needs you with its count, Projects, New,
+in a phone app (`HubDock`, 2026-10-30, the author's call): Home with the Needs you count, Projects, New,
 Work and Support on a 56px ink bar that clears the home indicator (`viewport-fit=cover` on hub pages
 only); the current one is coral with a 2px coral bar along its top. The rest of the rail — Go to id,
 each project, Settings, you — is a drawer that slides in from the right, behind the menu at the top bar's right; the mark is at its left. Anything fixed
@@ -344,6 +356,6 @@ register; every destructive act asks in place and names what breaks. An old
 (work.md).
 
 ## Sources
-- `apps/web/app/pages/hub/index.vue` (Needs you), `components/hub/Sidebar.vue`, `utils/projects.ts`, `apps/api/src/needs.ts`, `pages/hub/work.vue`, `composables/useWorkLists.ts`, `pages/hub/w/[id].vue`, `pages/hub/projects/`, `components/hub/ProjectDocument.vue`, `apps/api/src/project.ts`, `pages/hub/settings/[[tab]].vue`
+- `apps/web/app/pages/hub/index.vue` (Home), `pages/hub/needs.vue` (Needs you), `utils/needs.ts`, `components/hub/Sidebar.vue`, `utils/projects.ts`, `apps/api/src/needs.ts`, `pages/hub/work.vue`, `composables/useWorkLists.ts`, `pages/hub/w/[id].vue`, `pages/hub/projects/`, `components/hub/ProjectDocument.vue`, `apps/api/src/project.ts`, `pages/hub/settings/[[tab]].vue`
 - `apps/web/app/components/hub/Board.vue`, `BoardCard.vue`, `BulkBar.vue`, `CardMenu.vue`, `app/composables/useWorkLists.ts`, `app/utils/progress.ts`, `app/composables/useHub.ts`, `useLive.ts`
 - [AGENTS.md](../../AGENTS.md): "A team's board is one board", "The hub shows a piece of work by framing it…", "The hub is live…"
