@@ -424,11 +424,13 @@ async function remove() {
 }
 
 // ---- work ---------------------------------------------------------------------------------------
+const nameOf = useColumnNames();
 /** The row's state, only where its action does not already say it. */
 function stateOf(w: ProjectWork): string {
-  if (w.stage === "draft") return "Draft";
+  const named = (id: "draft" | "todo") => nameOf(project.value?.team_slug, id);
+  if (w.stage === "draft") return named("draft");
   // With nobody, the With column already says it is nobody's.
-  if (w.stage === "todo") return w.with ? "Ready" : "";
+  if (w.stage === "todo") return w.with ? named("todo") : "";
   return w.health === "quiet" ? "Went quiet" : w.health === "asking" ? "" : "Working";
 }
 const verbOf = (w: ProjectWork) => (w.health === "asking" ? "Answer" : "Open");

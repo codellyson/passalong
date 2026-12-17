@@ -105,7 +105,7 @@ says Email in is not set up.
 
 | Channel | What goes | Notes |
 | --- | --- | --- |
-| **Feed** (Activity) | Everything | `GET /v1/notifications`, marked read by the reader. |
+| **Feed** (Notifications) | Everything | `GET /v1/notifications`, shown at `/hub/notifications` (2026-12-16), the latest 100, with the unread count on the rail. Opening the work, Mark read or Mark all read marks it read. |
 | **Email** | First occurrence of key events | Plain text written first, HTML from a fixed kit; `esc()` on anything typed. |
 | **Team channel** | Sent to the team, a person or a group, and passed on (`ANNOUNCED`) | Webhook; Google Chat gets a built card, never an unfurl, since the share key is the authorisation. |
 | **App channel** | Every move on the team's work: taken, progress, asked, handed in, passed, released, replied, done, reopened, status (`eventFor()` in `work-events.ts`) | A team channel of kind `app` (migration 0091): signed JSON with ids and status only, sent after the write by `tellApps()` in `index.ts`; the receiver reads the rest with its own token. Rooms (`kind = 'room'`) never get these, and apps never get a room's sentence. |

@@ -23,6 +23,8 @@ const PATHS = {
   check: "M5 12l5 5l10 -10",
   /** Add. */
   plus: "M12 5l0 14M5 12l14 0",
+  /** Change the words in place: a pencil. */
+  edit: "M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4M13.5 6.5l4 4",
   /** Puts something on the clipboard: two sheets, the back one showing at the corner. */
   copy: "M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667zM4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1",
   /** Goes somewhere: a box the arrow is leaving. */

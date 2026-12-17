@@ -27,13 +27,24 @@ const props = defineProps<{
   pickable?: boolean;
   picked?: boolean;
   picking?: boolean;
+  /** Its title is being edited, here on the card. */
+  renaming?: boolean;
 }>();
 const emit = defineEmits<{
   menu: [x: number, y: number];
   grab: [e: PointerEvent];
   pick: [];
+  renamed: [];
 }>();
 
+const titleLink = ref<{ $el: HTMLElement } | null>(null);
+async function renamed(byKey: boolean) {
+  emit("renamed");
+  await nextTick();
+  if (byKey) titleLink.value?.$el.focus();
+}
+
+const { onRename } = useHub();
 const g = computed(() => props.work);
 
 const done = computed(() => g.value.stage === "done");
@@ -100,13 +111,17 @@ function fromContext(e: MouseEvent) {
       @click.stop="emit('pick')"
     />
     <div class="flex items-start gap-2">
+      <!-- 16px on a touch screen: under that, an iPhone zooms the page into the field. -->
+      <HubTitleEdit v-if="renaming" :text="g.title || ''" :save="(t) => onRename(g.id, t)" class="min-w-0 grow text-sm font-medium [@media(hover:none)]:text-[1rem]" @done="renamed" />
       <NuxtLink
+        v-else
+        ref="titleLink"
         :to="`/hub/w/${g.id}`"
         class="line-clamp-3 min-w-0 grow font-ui text-sm font-medium text-pretty text-fg no-underline outline-none after:absolute after:inset-0 after:rounded-2 hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[var(--focus)] focus-visible:after:outline-solid"
       ><AppLinked :text="g.title || 'Untitled'" inert /></NuxtLink>
       <!-- No room taken while hidden, so a narrow column's title keeps its width. -->
       <input
-        v-if="pickable"
+        v-if="pickable && !renaming"
         type="checkbox"
         class="relative z-10 mt-1 -ml-2 h-4 w-0 shrink-0 cursor-pointer opacity-0 transition-[width,margin,opacity] duration-150 group-hover:ml-0 group-hover:w-4 group-hover:opacity-100 focus-visible:ml-0 focus-visible:w-4 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:none)]:ml-0 [@media(hover:none)]:w-4 [@media(hover:none)]:opacity-100"
         :class="picking || picked ? '!ml-0 !w-4 !opacity-100' : ''"
@@ -115,6 +130,18 @@ function fromContext(e: MouseEvent) {
         @change="emit('pick')"
       >
       <button
+        v-if="renaming"
+        type="button"
+        class="relative z-10 grid size-6 shrink-0 cursor-pointer place-items-center rounded-1 border-0 bg-transparent p-0 text-muted hover:bg-surface hover:text-fg max-md:-m-2.5 max-md:size-11"
+        aria-label="Keep the old title"
+        title="Keep the old title"
+        @pointerdown.prevent
+        @click.stop="renamed(true)"
+      >
+        <AppIcon name="x" />
+      </button>
+      <button
+        v-else
         type="button"
         class="relative z-10 grid size-6 shrink-0 cursor-pointer place-items-center rounded-1 border-0 bg-transparent p-0 text-muted hover:bg-surface hover:text-fg"
         aria-haspopup="menu"

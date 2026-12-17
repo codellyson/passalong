@@ -125,7 +125,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
                   <HubWorkTag v-if="x.kind !== 'unsure' && tab.id !== 'junk'" :tags="[x.kind]" class="relative -top-px inline-block" />
                 </p>
                 <p v-if="x.status === 'declined'" class="m-0 mt-1 truncate font-ui text-sm text-muted">{{ x.reason }}</p>
-                <p v-else-if="x.work" class="m-0 mt-1 flex items-center gap-2 font-ui text-sm text-muted"><HubStage :work="x.work" />{{ x.work.status === "done" ? (x.status === "shipped" ? "" : "Shipped yet?") : x.work.held_by[0] || x.work.to || (x.team ? "Anyone" : "") }}</p>
+                <p v-else-if="x.work" class="m-0 mt-1 flex items-center gap-2 font-ui text-sm text-muted"><HubStage :work="{ ...x.work, team: x.team }" />{{ x.work.status === "done" ? (x.status === "shipped" ? "" : "Shipped yet?") : x.work.held_by[0] || x.work.to || (x.team ? "Anyone" : "") }}</p>
                 <p v-else-if="x.said" class="m-0 mt-1 line-clamp-2 max-w-[65ch] font-ui text-sm text-muted @2xl:line-clamp-1">“{{ x.said }}”</p>
                 <p v-if="x.like" class="m-0 mt-1 truncate font-ui text-sm">Looks like {{ x.like.title }}</p>
                 <p v-else-if="x.status === 'received' && x.kind === 'unsure'" class="m-0 mt-1 font-ui text-sm">Not sure what this is</p>

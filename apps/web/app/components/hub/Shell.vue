@@ -52,7 +52,9 @@ const {
   api,
   json,
   prefetch,
+  notificationsQ,
 } = useHub();
+const unread = computed(() => notificationsQ.data.value?.unread ?? 0);
 
 /**
  * Whether this deployment takes money at all. The limit banners link to plans, and a link to a page
@@ -331,15 +333,29 @@ const nearLimit = computed(() => {
         class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-bg px-4 md:hidden"
       >
         <AppBrand to="/hub" />
+        <!-- What happened, a tap away, with how much of it is new: in the drawer alone nobody saw it. -->
+        <NuxtLink
+          v-if="signedIn"
+          to="/hub/notifications"
+          class="relative ml-auto grid size-11 place-items-center rounded-1 text-muted no-underline active:bg-surface aria-[current=page]:text-accent"
+        >
+          <AppIcon name="bell" :size="20" />
+          <span class="sr-only">Notifications</span>
+          <span
+            v-if="unread"
+            class="absolute top-1 left-6 grid h-4 min-w-4 place-items-center rounded-full bg-fg px-1 font-ui text-[0.625rem] leading-none font-semibold text-bg tabular-nums ring-2 ring-bg"
+          >{{ unread > 99 ? "99+" : unread }}<span class="sr-only"> unread</span></span>
+        </NuxtLink>
         <button
           type="button"
-          class="btn icon -mr-2 ml-auto"
+          class="-mr-3 grid size-11 cursor-pointer place-items-center rounded-1 border-0 bg-transparent p-0 text-muted active:bg-surface"
+          :class="signedIn ? '' : 'ml-auto'"
           aria-controls="hub-rail"
           :aria-expanded="drawer"
           aria-label="Open the menu"
           @click="openDrawer"
         >
-          <AppIcon name="menu" />
+          <AppIcon name="menu" :size="20" />
         </button>
       </div>
 

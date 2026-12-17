@@ -9,12 +9,19 @@ export interface Team {
   role: string;
   /** "free", "team" or "lapsed". A lapsed team is read-only — see apps/api/src/quota.ts. */
   plan: string;
+  /** Its own names for the board's columns, by stage; one it hasn't renamed is left out. */
+  columns?: ColumnNames;
   /** To its owners only, on a Team plan that won't renew: when it ends, given or cancelled. */
   plan_until?: string;
   plan_ends?: string;
 }
 
+/** Names for the board's columns, by stage; one nobody renamed is left out. */
+export type ColumnNames = Partial<Record<"draft" | "todo" | "working" | "review" | "done", string>>;
+
 export interface Me {
+  /** Its own, for work in no team. Absent from an older server. */
+  columns?: ColumnNames;
   account: string;
   handle: string | null;
   name: string | null;
@@ -419,4 +426,28 @@ export interface CodeChangeCard {
   };
   /** Work it is linked to that this reader may open. */
   work: { id: string; title: string; status: string; closes: boolean }[];
+}
+
+/** One thing that happened, addressed to you (`GET /v1/notifications`). */
+export interface Notification {
+  id: number;
+  kind: string;
+  /** The work it is about; '' for news about a team, a plan or the account. */
+  work: string;
+  /** That work's title, '' when there is none or it has been deleted. */
+  title: string;
+  at: string;
+  read: boolean;
+  /** Who did it, as a person reads them; '' when nobody did, or it was your own agent. */
+  actor_name: string;
+  /** What happened, in the server's sentence, and what to do next ('' when nothing). */
+  said: string;
+  next: string;
+  /** What was asked or given as the reason, also at the end of `said`. */
+  note: string;
+  project: { id: string; title: string; color: string } | null;
+}
+export interface Notifications {
+  notifications: Notification[];
+  unread: number;
 }

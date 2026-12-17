@@ -10,6 +10,7 @@
 -->
 <script setup lang="ts">
 import { useQuery } from "@tanstack/vue-query";
+import type { Stage } from "~/composables/useWorkLists";
 import {
   BOARD_VIEW_KEY,
   type BoardView,
@@ -25,7 +26,7 @@ usePage({
   noindex: true,
 });
 
-const { data, updating, scopeChanging, projectsQ, api, signedIn } = useHub();
+const { data, updating, scopeChanging, projectsQ, api, signedIn, onColumns } = useHub();
 
 const route = useRoute();
 const text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -111,6 +112,14 @@ const people = computed(() =>
         }))
     : null,
 );
+/** A team's columns are its admins' to name, and with no team they are yours (Settings has the same). */
+const boardTeam = useBoardTeam();
+const renameColumn = computed(() => {
+  const slug = boardTeam.value;
+  return !slug || data.value.me?.teams.find((t) => t.slug === slug)?.role === "owner"
+    ? (id: string, name: string) => onColumns(slug, { [id]: name })
+    : undefined;
+});
 /** The team's groups, for Ready's drop targets. The same query Give to… reads. */
 const teamSlug = computed(() => data.value.team?.slug ?? "");
 const groupsQ = useQuery({
@@ -138,11 +147,19 @@ const filtering = computed(() =>
 const changed = computed(
   () => columns.value.flatMap((c) => c.cards).filter((g) => g.changed).length,
 );
+/** A count in plain words, or under the team's own name for the column. */
+const nameOf = useColumnNames();
+const said = (id: Stage, plain: string) => {
+  const name = nameOf(boardTeam.value, id);
+  return name === STAGES.find((x) => x.id === id)?.label
+    ? `${count(id)} ${plain}`
+    : `${count(id)} in ${name}`;
+};
 /** The heading's one line: what is waiting and moving, and what changed. */
 const summary = computed(() =>
   [
-    count("todo") && `${count("todo")} to do`,
-    count("working") && `${count("working")} in progress`,
+    count("todo") && said("todo", "to do"),
+    count("working") && said("working", "in progress"),
     changed.value && `${changed.value} changed since you last looked`,
   ]
     .filter(Boolean)
@@ -355,6 +372,7 @@ function clearFilters() {
             :all-done="route.query.done === 'all'"
             :team="data.team?.name || data.team?.slug || ''"
             :by-person="byPerson && Boolean(people)"
+            :rename-column="renameColumn"
           />
         </section>
       </template>

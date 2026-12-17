@@ -86,7 +86,7 @@ function build(queryClient: QueryClient) {
       const extra = caughtUp.length - BURST;
       if (extra > 0)
         toast({
-          text: `${extra} more update${extra === 1 ? "" : "s"} in your activity`,
+          text: `${extra} more update${extra === 1 ? "" : "s"} in Notifications`,
           work: "",
           kind: "",
         });

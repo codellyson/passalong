@@ -30,6 +30,8 @@ test("an agent's words come through as it wrote them, and its own side is never 
 });
 
 test("what has no words of its own gets a sentence, and is quiet", () => {
+  assert.equal(messageOf(item("noted", { body: 'Renamed this from "Old".' })).quiet, true);
+  assert.equal(messageOf(item("noted", { body: "Renamed this from Old, sorry" })).quiet, false);
   assert.equal(messageOf(item("taken", { by: by({ agent: true }) })).text, "Taking this.");
   assert.equal(messageOf(item("taken", { by: by({ agent: true }) })).quiet, true);
   assert.equal(messageOf(item("released", { by: by({ you: true }) })).text, "Took this back.");

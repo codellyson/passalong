@@ -208,6 +208,16 @@ function work(t: TeamDetail) {
 
       <HubSettingsSection
         v-if="t.role === 'owner'"
+        :id="`team-${t.slug}-columns`"
+        :level="3"
+        title="Board columns"
+        blurb="What this team calls each column of its board. Leave one empty to go back to the original name."
+      >
+        <HubColumnNames :team="t" />
+      </HubSettingsSection>
+
+      <HubSettingsSection
+        v-if="t.role === 'owner'"
         :id="`team-${t.slug}-channels`"
         :level="3"
         title="Channels"

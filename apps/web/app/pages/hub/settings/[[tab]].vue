@@ -232,6 +232,10 @@ const sep = (i: number) =>
           <HubIdentity />
         </HubSettingsSection>
 
+        <HubSettingsSection id="columns" title="Board columns" blurb="What you call each column, for work that isn't in a team. Leave one empty to go back to the original name.">
+          <HubColumnNames />
+        </HubSettingsSection>
+
         <HubLinkedAccounts />
       </div>
 
