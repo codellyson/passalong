@@ -83,7 +83,7 @@ watch(
 );
 
 /** Open until an app is connected: before that, connecting one is all there is to do here. */
-const asked = ref<boolean | null>(null);
+const asked = ref<boolean | null>(route.query.connect ? true : null);
 const connecting = computed(
   () => asked.value ?? (listQ.isSuccess.value && products.value.length === 0),
 );

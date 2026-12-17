@@ -94,6 +94,8 @@ export interface RoomRow {
   old: number;
   /** 1 when `team` is paying now, so the work at hand is covered. */
   covered: number;
+  /** `team`'s own count when it is a Starter team, so the work at hand counts there; else null. */
+  team_used: number | null;
   own_plan: string;
   own_until: string;
 }
@@ -115,10 +117,11 @@ export async function roomOf(
     .prepare(
       `SELECT work_made AS used, sync_limit AS own, grandfathered AS old, plan AS own_plan,
               plan_until AS own_until,
-              (SELECT COUNT(*) FROM team t WHERE t.id = ? AND ${paying}) AS covered
+              (SELECT COUNT(*) FROM team t WHERE t.id = ? AND ${paying}) AS covered,
+              (SELECT t.work_made FROM team t WHERE t.id = ? AND t.plan = 'free') AS team_used
          FROM account WHERE id = ?`,
     )
-    .bind(team, at, account)
+    .bind(team, at, team, account)
     .first<RoomRow>();
 }
 
@@ -172,14 +175,29 @@ export function planNow(plan: string, until: unknown, at: string): string {
 export const acceptsNewWork = (plan: string): boolean => plan !== "lapsed";
 
 /**
- * Whether a team may bring in people. Only a team on a paid plan does (2026-11-20): the free plan
- * is one person trying Passalong, and a team of several is what is sold. Asked where an invite is
- * made and where one is accepted, so a link minted before the rule cannot get round it.
+ * How many people a Starter team (plan `free`) holds: you and three you invite (2026-12-17). Nobody
+ * runs agentic project management alone, so the free plan is a small team, not one person; the
+ * Team plan is what lifts it.
  */
-export const takesMembers = (plan: string): boolean => plan === "team";
+export const STARTER_SEATS = 4;
 
-/** Whether a team has room for one more member. Seats are only a limit on a paid plan. */
+/**
+ * How much work a Starter team may make, counted on the team (`team.work_made`, migration 0104):
+ * enough for four people to finish work many times over a few weeks, so the limit comes once the
+ * habit has (2026-12-17). One piece each was gone on the first day.
+ */
+export const STARTER_WORK = 100;
+
+/**
+ * Whether a team may bring in people: a Starter team up to its seats, a paying team up to its own.
+ * Asked where an invite is made and where one is accepted, so a link minted before the rule cannot
+ * get round it. A lapsed team takes nobody.
+ */
+export const takesMembers = (plan: string): boolean => plan === "team" || plan === "free";
+
+/** Whether a team has room for one more member. */
 export function seatsFull(plan: string, seats: unknown, members: unknown): boolean {
+  if (plan === "free") return Number(members) >= STARTER_SEATS;
   if (plan !== "team") return false;
   const paidFor = Math.trunc(Number(seats)) || 0;
   return paidFor > 0 && Number(members) >= paidFor;

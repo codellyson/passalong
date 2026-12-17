@@ -377,7 +377,7 @@ export async function notify(env: NotifyEnv, e: Event): Promise<void> {
       `INSERT INTO notification (account_id, kind, work_id, actor_id, team_id, at, note)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(account_id, kind, work_id, actor_id)
-         DO UPDATE SET at = excluded.at,
+         DO UPDATE SET at = excluded.at, team_id = excluded.team_id,
            times = CASE WHEN ? = 1 AND notification.read_at <> '' THEN 1 ELSE notification.times + 1 END, note = excluded.note,
            read_at = CASE WHEN ? = 1 THEN '' ELSE notification.read_at END
        RETURNING id, times, emailed_at`,
@@ -1182,13 +1182,18 @@ export function line(r: LineFacts): string {
       return `Nobody has taken ${title} yet. Give it to someone, take it, or archive it${note}`;
     // The note is "20 of 25". With an actor, it is a teammate's limit told to an owner of the team.
     // At the limit the count is not said: the free plan is a try (2026-11-20), and "1 of 1" says nothing.
+    // A team and no actor: a Starter team's own count, told to its owners and whoever reached it.
     case "near_limit": {
       const n = r.note ? `${r.note} ` : "";
+      if (!r.actor_id && team)
+        return `${team} is using ${n}pieces of work on Starter. The Team plan takes as much as you like`;
       return r.actor_id
         ? `${who} is using ${n}pieces of work on the free plan`
         : `You're using ${n}pieces of work on the free plan. Choose a plan before it fills up`;
     }
     case "at_limit": {
+      if (!r.actor_id && team)
+        return `${team} has made all of Starter's work. New work waits until its owner chooses the Team plan`;
       return r.actor_id
         ? `${who} has used their free try, so they can't send anything new. A Team plan${team ? ` for ${team}` : ""} would cover everything they send`
         : "You've used your free try. New work waits until you choose a plan";

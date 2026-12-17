@@ -102,7 +102,7 @@ always-pass test keys for `apps/web/.dev.vars`; the API accepts a test-key answe
 **The free tier is one piece of work to try.** `FREE_SIGNUP` is `"1"` and `FREE_SYNC_LIMIT` is `"1"` in
 `apps/web/wrangler.jsonc` (2026-11-20), so an account without a plan may make one piece of work,
 counted as work ever made (`account.work_made`, migration 0089): archiving or deleting it gives
-nothing back. Only a team on a paid plan may invite people. Setting `FREE_SIGNUP` to `"0"` removes
+nothing back. A Starter team (plan `free`) takes four people; a Team plan takes its seats. Setting `FREE_SIGNUP` to `"0"` removes
 the try for everyone not carrying `grandfathered` (migration 0016).
 
 **GitHub and GitLab (Settings → Integrations → Code).** Both off until their secrets are set; the

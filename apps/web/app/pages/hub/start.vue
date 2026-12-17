@@ -1,9 +1,10 @@
 <!--
-  Setting up (docs/LOOP.md §0, build order step 3): run once by whoever starts the team. Seven
-  steps — connecting your agent, the team, what you work on, what to know about each project, who's
-  on it, who does what, and where work comes in — each with one line of why, its controls, Continue
-  and Skip. The agent comes first since 2026-11-07 (utils/setup.ts says why); the numbered
-  sections below keep their original numbers.
+  Setting up (docs/LOOP.md §0, build order step 3): run once by whoever starts the team. Three
+  steps since 2026-12-17 (utils/setup.ts CHECKLIST): connect your agent, name your team, add what you
+  work on, each with one line of why, its controls, Continue and Skip. The other four — what to know,
+  who's on it, who does what, where work comes in — keep their sections here and are reached by
+  `?step=` from where they matter, not from the list; after one of them, Continue goes back to Home.
+  The numbered sections below keep their original numbers.
 
   A page of its own rather than a state of Needs you: it has an address, so "Finish setting up" on
   Needs you, a link in a chat and a second device all land on the same step (`?step=`), and Needs
@@ -19,6 +20,7 @@ import { useQuery } from "@tanstack/vue-query";
 import type { TeamDetail } from "~/types/hub";
 import { projectsFrom } from "~/utils/projects";
 import {
+  CHECKLIST,
   draftBody,
   type KnowDraft,
   NO_SETUP,
@@ -49,16 +51,20 @@ const step = computed<SetupStep>(() => {
   const q = route.query.step;
   return STEPS.some((s) => s.id === q) ? (q as SetupStep) : resumeAt(setup.value);
 });
-const index = computed(() => STEPS.findIndex((s) => s.id === step.value));
-const current = computed(() => STEPS[index.value]!);
-const doneCount = computed(() => setup.value.done.length);
+const current = computed(() => STEPS.find((s) => s.id === step.value)!);
+/** The checklist step this page is part of: bringing people in is the second half of the team's. */
+const onList = computed(() => (step.value === "people" ? "team" : step.value));
+/** Where the step is on the checklist; -1 for a step reached from elsewhere. */
+const index = computed(() => CHECKLIST.findIndex((s) => s.id === onList.value));
+const doneCount = computed(() => CHECKLIST.filter((s) => setup.value.done.includes(s.id)).length);
 
 /** The team setup is for: the one this person runs. Someone only invited has nothing to set up. */
 const team = computed(() => me.value?.teams.find((t) => t.role === "owner") ?? null);
 const invitedOnly = computed(() => !team.value && Boolean(me.value?.teams.length));
 const slug = computed(() => team.value?.slug ?? "");
-/** Only a team on a paid plan takes members (quota.ts takesMembers, 2026-11-20). */
-const invites = computed(() => team.value?.plan === "team");
+/** A Starter team takes three people, a paying team ten (quota.ts takesMembers, 2026-12-17). */
+const invites = computed(() => Boolean(team.value) && team.value?.plan !== "lapsed");
+const starter = computed(() => team.value?.plan === "free");
 const enc = (s: string) => encodeURIComponent(s);
 
 const busy = ref(false);
@@ -82,12 +88,12 @@ async function mark(as: "done" | "skipped") {
   const at = index.value;
   const got = await api<{ setup: SetupState }>(
     "/v1/me/setup",
-    json("PUT", { step: STEPS[at]!.id, as }),
+    json("PUT", { step: step.value, as }),
   );
   if (got && me.value) setMe({ ...me.value, setup: got.setup });
-  const next = STEPS[at + 1];
+  const next = step.value === "team" ? { id: "people" } : at < 0 ? undefined : CHECKLIST[at + 1];
   if (next) await router.push({ query: { step: next.id } });
-  else await navigateTo({ path: "/hub", query: { setup: "done" } });
+  else await navigateTo({ path: "/hub", query: at < 0 ? {} : { setup: "done" } });
 }
 /**
  * "Finish later": leave setup without answering a step. It has to say so to the server, because
@@ -138,7 +144,15 @@ watch([rail, step], () =>
 );
 
 // ---- 1. Your team ----------------------------------------------------------------------------
+// Sign-up made a Starter team named after you; this is where it gets its real name.
 const teamName = ref("");
+watch(
+  team,
+  (t) => {
+    if (t && !teamName.value) teamName.value = t.name;
+  },
+  { immediate: true },
+);
 const name = ref("");
 const handle = ref("");
 const handleTouched = ref(false);
@@ -160,7 +174,7 @@ watch(name, (typed) => {
 });
 const handleOk = computed(() => /^[a-z0-9][a-z0-9-]{1,30}$/.test(handle.value));
 const teamReady = computed(
-  () => (team.value || teamName.value.trim().length >= 2) && name.value.trim() && handleOk.value,
+  () => teamName.value.trim().length >= 2 && name.value.trim() && handleOk.value,
 );
 const saveTeam = () =>
   act(async () => {
@@ -168,6 +182,11 @@ const saveTeam = () =>
     if (name.value.trim() !== (me.value?.name || "")) patch.name = name.value.trim();
     if (handle.value !== (me.value?.handle || "")) patch.handle = handle.value;
     if (Object.keys(patch).length) await api("/v1/me", json("PATCH", patch));
+    if (team.value && teamName.value.trim() !== team.value.name)
+      await api(
+        `/v1/teams/${enc(team.value.slug)}`,
+        json("PATCH", { name: teamName.value.trim() }),
+      );
     if (!team.value) {
       const made = await api<{ slug: string }>(
         "/v1/teams",
@@ -457,7 +476,7 @@ const label = "font-ui text-sm font-medium text-fg";
         <div class="min-w-0">
           <h1 class="m-0 text-h2 font-medium tracking-tight">Set up {{ team?.name || "Passalong" }}</h1>
           <p class="m-0 mt-1 font-ui text-sm text-muted">
-            <span class="tabular-nums">{{ doneCount }} of {{ STEPS.length }}</span> done · skip anything, it's saved as you go
+            <span class="tabular-nums">{{ doneCount }} of {{ CHECKLIST.length }}</span> done · skip anything, it's saved as you go
           </p>
         </div>
         <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-ui text-sm text-muted hover:text-fg hover:underline" :disabled="leaving" @click="finishLater">Finish later</button>
@@ -475,15 +494,15 @@ const label = "font-ui text-sm font-medium text-fg";
         <!-- The steps: a side list from 768px, a row that scrolls sideways on a phone. -->
         <nav aria-label="Setup steps" class="min-w-0 md:sticky md:top-6">
           <ol ref="rail" class="setup-rail relative m-0 flex snap-x snap-mandatory list-none gap-1 overflow-x-auto border-b border-line p-0 pr-8 md:snap-none md:flex-col md:gap-0 md:overflow-visible md:border-b-0 md:border-l md:pr-0">
-            <li v-for="(s, i) in STEPS" :key="s.id" class="shrink-0 snap-start">
+            <li v-for="(s, i) in CHECKLIST" :key="s.id" class="shrink-0 snap-start">
               <NuxtLink
                 :to="{ query: { step: s.id } }"
-                :aria-current="s.id === step ? 'step' : undefined"
+                :aria-current="s.id === onList ? 'step' : undefined"
                 class="relative flex h-10 items-center gap-2 px-2 font-ui text-sm whitespace-nowrap no-underline md:h-8 md:pl-4"
-                :class="s.id === step ? 'font-medium text-fg' : stateOf(s.id) === 'done' ? 'text-fg hover:underline' : 'text-muted hover:text-fg'"
+                :class="s.id === onList ? 'font-medium text-fg' : stateOf(s.id) === 'done' ? 'text-fg hover:underline' : 'text-muted hover:text-fg'"
               >
                 <span
-                  v-if="s.id === step"
+                  v-if="s.id === onList"
                   class="absolute inset-x-0 bottom-0 h-[2px] bg-accent md:inset-x-auto md:inset-y-1 md:-left-px md:h-auto md:w-[2px]"
                   aria-hidden="true"
                 />
@@ -505,16 +524,13 @@ const label = "font-ui text-sm font-medium text-fg";
           <!-- 1 -->
           <template v-if="step === 'team'">
             <p class="m-0 mt-1 font-ui text-sm text-muted">
-              Your team is everyone you hand work to. People are called by their @name when work is sent to them.
+              Your team is everyone you hand work to, and their agents. People are called by their @name when work is sent to them.
             </p>
             <form id="step-form" class="mt-6 flex flex-col gap-5" @submit.prevent="teamReady && saveTeam()">
-              <div v-if="!team" class="flex flex-col gap-2">
+              <div class="flex flex-col gap-2">
                 <label :class="label" for="setup-team">Team name</label>
                 <input id="setup-team" v-model="teamName" class="w-full" placeholder="Acme" maxlength="60" autocomplete="organization">
               </div>
-              <p v-else class="m-0 font-ui text-sm">
-                <span class="text-muted">Team</span> <span class="font-medium text-fg">{{ team.name }}</span>
-              </p>
               <div class="flex flex-col gap-2">
                 <label :class="label" for="setup-name">Your name</label>
                 <input id="setup-name" v-model="name" class="w-full" placeholder="Leo Carter" autocomplete="name">
@@ -537,13 +553,9 @@ const label = "font-ui text-sm font-medium text-fg";
           <!-- 2 -->
           <template v-else-if="step === 'people'">
             <p class="m-0 mt-1 font-ui text-sm text-muted">
-              Work only reaches people in the team. Anyone with the link can join, and there's nothing to install.
+              Passalong works best as a team: hand work to anyone by their @name and their agent picks it up. Anyone with the link can join, and there's nothing to install.
             </p>
-            <p v-if="slug && !invites" class="m-0 mt-6 font-ui text-sm text-muted">
-              Inviting people needs a Team plan, $20 a month for up to 10 people.
-              <NuxtLink class="font-medium" to="/hub/settings/teams">Choose it in Settings</NuxtLink>, then come back to invite them.
-            </p>
-            <div v-else class="mt-6 flex flex-col">
+            <div v-if="invites" class="mt-6 flex flex-col">
               <HubSettingRow label="Invite link" hint="Each copy is a new link. Send it however you talk.">
                 <div>
                   <button class="btn tonal" type="button" :disabled="!slug" @click="copyInvite($event.currentTarget)">
@@ -569,6 +581,10 @@ const label = "font-ui text-sm font-medium text-fg";
                   Email isn't set up on this server, so nothing was sent. Each address has its own link: copy it and send it yourself.
                 </p>
               </HubSettingRow>
+            </div>
+            <div v-if="starter" class="mt-8 flex flex-col gap-2 rounded-3 border border-line bg-raised px-5 py-4">
+              <p class="m-0 font-ui text-sm font-semibold">Need more than four?</p>
+              <HubPlan :slug="slug" />
             </div>
           </template>
 
@@ -734,13 +750,13 @@ const label = "font-ui text-sm font-medium text-fg";
                   ? "Saving…"
                   : step === "agents" && !connected
                     ? "Continue without an agent"
-                    : index === STEPS.length - 1
+                    : index < 0 || index === CHECKLIST.length - 1
                       ? "Finish"
                       : "Continue"
               }}
             </button>
             <!-- With nothing connected, "Finish without an agent" is the skip: one control per act. -->
-            <button v-if="step !== 'agents' || connected" class="btn" type="button" :disabled="busy" @click="skip">Skip</button>
+            <button v-if="step !== 'agents' || connected" class="btn" type="button" :disabled="busy" @click="skip">{{ step === "people" ? "Just me for now" : "Skip" }}</button>
             <span v-if="step === 'agents' && !connected" class="font-ui text-sm text-muted">
               Connect one any time from Settings, Agents.
             </span>
@@ -749,7 +765,7 @@ const label = "font-ui text-sm font-medium text-fg";
             </span>
           </div>
           <!-- The one door for someone who was meant to join a team, not start one. -->
-          <div v-if="step === 'team' && !team" class="mt-10 flex flex-col gap-2 border-t border-line pt-5">
+          <div v-if="step === 'team'" class="mt-10 flex flex-col gap-2 border-t border-line pt-5">
             <p class="m-0 font-ui text-sm text-muted">Someone sent you an invite? Join their team instead.</p>
             <HubInvitePaste label="Invite link" />
           </div>

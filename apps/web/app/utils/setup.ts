@@ -23,28 +23,57 @@ export interface SetupState {
  */
 export const STEPS: { id: SetupStep; name: string }[] = [
   { id: "agents", name: "Connect your agent" },
-  { id: "team", name: "Your team" },
-  { id: "projects", name: "What you work on" },
+  { id: "team", name: "Bring your team" },
+  { id: "projects", name: "Add what you work on" },
   { id: "know", name: "What to know" },
-  { id: "people", name: "Who's on it" },
+  { id: "people", name: "Bring your team in" },
   { id: "groups", name: "Who does what" },
   { id: "inbox", name: "Where work comes in" },
 ];
 
+/**
+ * The checklist (2026-12-17): the three steps that get someone to their first useful moment, each
+ * with what it gets them and about how long it takes. Seven equal steps read as homework and people
+ * left. Order matters: a project made before the team stays personal. The other four still have
+ * their pages (`/hub/start?step=`) and turn up where they matter: What to know on a project with
+ * no README, Who's on it and Who does what in Settings, Teams, and Where work comes in as a tip on
+ * Home once work has arrived.
+ */
+export const CHECKLIST: { id: SetupStep; name: string; gain: string; time: string }[] = [
+  {
+    id: "agents",
+    name: "Connect your agent",
+    gain: "Your agent takes work and reads your projects.",
+    time: "2 min",
+  },
+  {
+    id: "team",
+    name: "Bring your team",
+    gain: "Hand work to anyone by their @name, and their agent picks it up.",
+    time: "2 min",
+  },
+  {
+    id: "projects",
+    name: "Add what you work on",
+    gain: "Work lands in the right project.",
+    time: "1 min",
+  },
+];
+
 export const NO_SETUP: SetupState = { done: [], skipped: [], dismissed: false, deferred: false };
 
-/** Where to pick up: the first step neither done nor skipped, else the first skipped one. */
+/** Where to pick up: the first checklist step neither done nor skipped, else the first skipped one. */
 export function resumeAt(s: SetupState): SetupStep {
-  const open = STEPS.find((x) => !s.done.includes(x.id) && !s.skipped.includes(x.id));
-  return (open ?? STEPS.find((x) => !s.done.includes(x.id)) ?? STEPS[0]!).id;
+  const open = CHECKLIST.find((x) => !s.done.includes(x.id) && !s.skipped.includes(x.id));
+  return (open ?? CHECKLIST.find((x) => !s.done.includes(x.id)) ?? CHECKLIST[0]!).id;
 }
 
-/** Every step answered, done or skipped. */
+/** Every checklist step answered, done or skipped. */
 export const answered = (s: SetupState) =>
-  STEPS.every((x) => s.done.includes(x.id) || s.skipped.includes(x.id));
+  CHECKLIST.every((x) => s.done.includes(x.id) || s.skipped.includes(x.id));
 
-/** Steps not done yet, in order: what "Finish setting up" names. */
-export const leftOf = (s: SetupState) => STEPS.filter((x) => !s.done.includes(x.id));
+/** Checklist steps not done yet, in order. */
+export const leftOf = (s: SetupState) => CHECKLIST.filter((x) => !s.done.includes(x.id));
 
 /**
  * A README from the three questions, in the person's own words: each answer under its heading, the
@@ -110,11 +139,12 @@ export function draftBody(title: string, d: KnowDraft, line = ""): string {
  * them straight back here and the only way out was to answer a step.
  */
 export const needsSetup = (
-  me: { teams: unknown[]; setup?: SetupState } | null | undefined,
+  me: { teams: { role?: string }[]; setup?: SetupState } | null | undefined,
 ): boolean =>
   Boolean(
     me?.setup &&
-      !me.teams.length &&
+      // No team, or only the Starter team made at sign-up (2026-12-17); someone invited is not sent.
+      me.teams.every((t) => t.role === "owner") &&
       !me.setup.dismissed &&
       !me.setup.deferred &&
       !me.setup.done.length &&
