@@ -1,8 +1,45 @@
 # Requests: what a team's customers ask for becomes work
 
-**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So are the public docs page, `/docs/api`, and events (`tellProducts`, migration 0102) and the classifier (`askSorted`, migration 0103). No decision is open.
+**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So are the public docs page, `/docs/api`, and events (`tellProducts`, migration 0102) and the classifier (`askSorted`, migration 0103). Support threads are next (§0, §9).
 
 A team's own app sends in what its customers ask for. The requests wait in one list, off the board, until a person decides. What they choose to build becomes work, and the app hears what was decided so it can tell its customers. These are requests about the team's products, never about Passalong.
+
+## 0. What Requests is not
+
+Requests is where a customer's ask meets the work. It must never become a CRM or a helpdesk like
+Zendesk, Freshdesk or Intercom. That is decided (2026-12-17) and holds for every feature after it.
+
+**The test.** Before building anything for Requests, ask: does it move this customer closer to an
+answer or a fix, or does it help run a support team? The first is in. The second is out, however
+often it is asked for.
+
+**In** (the customer gets an answer or a fix):
+
+- Threads with the customer on a request, both ways, and attachments on them.
+- Support states on a request: open, waiting on the customer, resolved.
+- Priority, so urgent work rises on the board.
+- The agent drafting a reply from the project's documents.
+- A request becoming work, and the customer told when it ships.
+- Telling the team when a customer replies.
+
+**Out** (it runs a support team or manages customers):
+
+- Contact or company records, deals, pipelines, lead scoring, customer histories kept for their
+  own sake. Passalong stores who asked (`from`), never a customer database.
+- SLAs, breach alerts, escalation rules, business hours.
+- Seats or pricing for support agents, shifts, round-robin assignment.
+- Canned replies and macro libraries.
+- CSAT surveys and agent performance reports.
+- Live chat widgets, phone, social inboxes, a shared support mailbox.
+- A public help centre or knowledge base.
+
+**Grey, decided case by case against the test:** replies going out by email are in; a shared inbox
+is out. Reporting on time from ask to fix is in; tickets per agent is out.
+
+**Holding the line.** Price per team, never per support seat. When a customer asks for something
+that is out, the answer is to connect their helpdesk or CRM through the webhook (§4): Requests stays
+where support meets the work, not the support desk. If asks start coming from support managers
+rather than the people who build, the product is drifting.
 
 ## 1. Words
 
@@ -195,7 +232,7 @@ The topic is claimed for its work before the work is made, only while it is stil
 
 ## 9. Left out
 
-Public voting, replies to customers, scores, a roadmap page, attachments, editing a sent request, an npm package. Add one when a customer asks.
+Public voting, scores, a roadmap page, editing a sent request, an npm package. Add one when a customer asks and it passes §0. Replies to customers and attachments are wanted (Khaime, 2026-12-17) and come next, as threads on a request; see §0 for where they stop.
 
 ## 10. Order to build
 
