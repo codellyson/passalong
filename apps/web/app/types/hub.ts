@@ -434,7 +434,9 @@ export interface Notification {
   kind: string;
   /** The work it is about; '' for news about a team, a plan or the account. */
   work: string;
-  /** That work's title, '' when there is none or it has been deleted. */
+  /** The hub page it opens, '' when there is none. */
+  page: string;
+  /** The title of what it is about, '' when there is none or it has been deleted. */
   title: string;
   at: string;
   read: boolean;

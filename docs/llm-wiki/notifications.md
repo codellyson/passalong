@@ -6,6 +6,11 @@ works with nothing else configured. `notify()` never throws — a notification i
 the action that caused it — and drops anything addressed to whoever caused it.
 
 - **Coalesced.** One row per (recipient, kind, work, actor): a repeat bumps `at` and `times`.
+- **Customer requests.** `requested` (2026-12-17, `requestArrived()`) tells a product's team that a
+  customer asked for something, after the reader has labelled it; junk is told to nobody. Its actor is the
+  project's id, so each product has one row, and `times` counts from when it was last read. Its note
+  is the topic's id: `FEED_SQL` reads the words from the topic, so a deleted request leaves none here.
+  A burst is one push (`about`). Room posts drop `<` and `>` from a stranger's words, and Discord is told to ping nobody.
 - **One sentence, and the next step.** `line()` in `notify.ts` is the only place wording lives. What
   reaches one person — the feed (CLI, MCP, hub), toasts and push — is `told()`: that sentence and
   then what to do next (`NEXT`, 2026-11-18). The team channel, the log and mail subjects keep

@@ -71,6 +71,6 @@ test("a phone has the bell in its top bar, and a way out of renaming without Esc
 test("the rail leads to Notifications with its unread count, and deleted work is not a link", () => {
   assert.match(read("../app/components/hub/Sidebar.vue"), /to="\/hub\/notifications"/);
   const page = read("../app/pages/hub/notifications.vue");
-  assert.match(page, /Boolean\(n\.work && n\.title\)/);
+  assert.match(page, /v-if="n\.page"/);
   assert.match(page, /Mark all read/);
 });

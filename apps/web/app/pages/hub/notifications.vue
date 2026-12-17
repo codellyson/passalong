@@ -3,7 +3,7 @@
   (`GET /v1/notifications`). Needs you is what waits on you; this is what happened. The sentence is
   the server's own, the one the toast and the push said, with the work's title set apart in it.
   Each row leads with who did it, or the news's own mark when nobody did; unread is an ink dot and
-  ink words. Grouped by day. Opening the work marks its news read.
+  ink words. Grouped by day. Opening the work, or the request, marks its news read.
 -->
 <script setup lang="ts">
 import type { Notification } from "~/types/hub";
@@ -34,7 +34,6 @@ const face = (n: Notification) =>
   n.actor_name || (n.said.startsWith("Your agent") ? "Your agent" : "");
 /** Only the sentence: centred on its face. With more under it, both start at the same height. */
 const plain = (n: Notification) => !n.project && !n.next && !newsParts(n).quote;
-const opens = (n: Notification) => Boolean(n.work && n.title);
 
 const now = ref(Date.now());
 let tick: ReturnType<typeof setInterval> | undefined;
@@ -93,7 +92,7 @@ onBeforeUnmount(() => clearInterval(tick));
               v-for="n in d.rows"
               :key="n.id"
               class="group relative m-0 flex items-start gap-4 border-b border-line py-3 pr-3 pl-5 font-ui text-sm max-md:-mx-4 max-md:px-4 max-md:py-4"
-              :class="[opens(n) ? 'hover:bg-surface active:bg-surface' : '', plain(n) ? 'md:items-center' : '']"
+              :class="[n.page ? 'hover:bg-surface active:bg-surface' : '', plain(n) ? 'md:items-center' : '']"
             >
               <span v-if="!n.read" class="absolute top-[1.5625rem] left-1.5 size-1.5 max-md:top-[1.8125rem] max-md:left-[0.3125rem] rounded-full bg-changed" :class="plain(n) ? 'md:top-1/2 md:-translate-y-1/2' : ''" role="img" aria-label="Unread" />
               <!-- Who did it, with what they did at its corner; nobody, the mark alone. -->
@@ -112,8 +111,8 @@ onBeforeUnmount(() => clearInterval(tick));
                 <p class="m-0 leading-5 text-pretty break-words">
                   <!-- Deleted work leaves the line and no page to open. The link covers the row. -->
                   <NuxtLink
-                    v-if="opens(n)"
-                    :to="`/hub/w/${n.work}`"
+                    v-if="n.page"
+                    :to="n.page"
                     class="text-inherit no-underline outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[var(--focus)] focus-visible:after:outline-solid"
                   >{{ newsParts(n).before }}<b class="font-semibold"><AppLinked :text="newsParts(n).title" inert /></b><AppLinked :text="newsParts(n).after" inert /></NuxtLink>
                   <AppLinked v-else :text="n.said" />
@@ -135,19 +134,19 @@ onBeforeUnmount(() => clearInterval(tick));
                    touch screen gets the tick only where there is no page to open. -->
               <div
                 class="relative grid h-5 w-8 shrink-0 place-items-center justify-items-end max-md:-my-1.5 max-md:-mr-3 max-md:size-11"
-                :class="n.read || opens(n) ? 'max-md:hidden' : ''"
+                :class="n.read || n.page ? 'max-md:hidden' : ''"
               >
                 <time
                   :datetime="n.at"
                   :title="new Date(n.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })"
                   class="text-xs text-muted tabular-nums max-md:hidden"
-                  :class="n.read ? '' : ['group-focus-within:opacity-0 [@media(hover:hover)]:group-hover:opacity-0', opens(n) ? '' : '[@media(hover:none)]:opacity-0']"
+                  :class="n.read ? '' : ['group-focus-within:opacity-0 [@media(hover:hover)]:group-hover:opacity-0', n.page ? '' : '[@media(hover:none)]:opacity-0']"
                 >{{ age(n.at, now) }}</time>
                 <button
                   v-if="!n.read"
                   type="button"
                   class="absolute -inset-y-1.5 max-md:inset-y-0 right-0 z-10 grid w-8 max-md:w-11 cursor-pointer place-items-center rounded-1 border-0 bg-transparent p-0 text-muted opacity-0 group-focus-within:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
-                  :class="opens(n) ? '[@media(hover:none)]:hidden' : '[@media(hover:none)]:opacity-100'"
+                  :class="n.page ? '[@media(hover:none)]:hidden' : '[@media(hover:none)]:opacity-100'"
                   aria-label="Mark read"
                   title="Mark read"
                   @click="markRead([n.id])"

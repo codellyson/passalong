@@ -29,7 +29,7 @@ async function choose(n: number) {
     // tap that makes its row vanish without a word reads as a tap that did nothing (2026-11-06).
     toast({
       text: `You chose ${c.label}. The agent carries on with it.`,
-      work: props.id,
+      page: `/hub/w/${props.id}`,
       kind: "task_finished",
     });
     await refresh(hubKeys.needs);

@@ -176,8 +176,14 @@ test("each channel is sent the field it accepts, not every field", () => {
   assert.ok(!("content" in chat));
 
   assert.deepEqual(channelBody("https://hooks.slack.com/services/T0/B0/x", text), { text });
-  assert.deepEqual(channelBody("https://discord.com/api/webhooks/1/a", text), { content: text });
-  assert.deepEqual(channelBody("https://discordapp.com/api/webhooks/1/a", text), { content: text });
+  assert.deepEqual(channelBody("https://discord.com/api/webhooks/1/a", text), {
+    content: text,
+    allowed_mentions: { parse: [] },
+  });
+  assert.deepEqual(channelBody("https://discordapp.com/api/webhooks/1/a", text), {
+    content: text,
+    allowed_mentions: { parse: [] },
+  });
 
   // Somewhere we do not recognise gets both spellings: the same gamble as before, but only where
   // there is nothing better to go on.
@@ -212,7 +218,10 @@ test("every channel a team has gets the line", async () => {
     // Each in its own dialect, decided per destination rather than sent to all three alike.
     assert.deepEqual(h.posts[0].body, { text: "it does not work" });
     assert.deepEqual(h.posts[1].body, { text: "it does not work" });
-    assert.deepEqual(h.posts[2].body, { content: "it does not work" });
+    assert.deepEqual(h.posts[2].body, {
+      content: "it does not work",
+      allowed_mentions: { parse: [] },
+    });
   } finally {
     h.restore();
   }
@@ -308,6 +317,7 @@ test("everywhere else is left alone: they unfurl, or they do not take cards", ()
   });
   assert.deepEqual(channelBody("https://discord.com/api/webhooks/1/x", "hi", facts()), {
     content: "hi",
+    allowed_mentions: { parse: [] },
   });
   // Google refuses a payload carrying a field it does not know, and a refused post is a silent
   // one — so nothing but Chat may ever be handed a cardsV2.
