@@ -100,7 +100,7 @@ const call = computed(
 
     <div v-if="fresh" class="flex flex-col gap-2 rounded-3 border border-fg p-4" role="status">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <b class="font-semibold">The key for {{ title }}</b>
+        <b class="font-semibold">API key for {{ title }}</b>
         <span class="font-medium">Copy it now. You won't be able to see it again.</span>
       </div>
       <div class="flex flex-wrap items-center gap-2">

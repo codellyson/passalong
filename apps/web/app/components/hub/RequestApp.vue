@@ -48,7 +48,7 @@ const save = () =>
   act("save", async () => {
     const got = await api<{ secret?: string }>(base.value, json("PUT", { url: url.value }));
     secret.value = got?.secret ?? "";
-    if (!secret.value) told.value = "Saved. The secret is the same as before.";
+    if (!secret.value) told.value = "Saved. The signing secret is unchanged.";
     url.value = mode.value = "";
   });
 const test = () =>
@@ -58,7 +58,7 @@ const test = () =>
       json("POST", {}),
     );
     if (got?.error) trouble.value = got.error;
-    else told.value = `It arrived. ${app.value?.host} answered ${got?.status}.`;
+    else told.value = `Test delivered. ${app.value?.host} returned ${got?.status}.`;
   });
 const remove = () =>
   act("remove", async () => {
@@ -70,31 +70,31 @@ const remove = () =>
 <template>
   <div class="flex flex-col gap-3 border-t border-line pt-4">
     <div class="flex flex-col gap-1">
-      <h3 class="m-0 font-ui text-sm font-semibold">Tell your app what you decide</h3>
-      <p class="m-0 max-w-[65ch] text-muted">Passalong calls this address about a minute after a request changes, so your app can tell the customer. <a href="/docs/api#follow" target="_blank">What it receives</a></p>
+      <h3 class="m-0 font-ui text-sm font-semibold">Webhook</h3>
+      <p class="m-0 max-w-[65ch] text-muted">Passalong sends a signed POST to this URL about a minute after a request's status changes. <a href="/docs/api#follow" target="_blank">Payload and signature</a></p>
     </div>
 
     <p v-if="appQ.isError.value" role="alert" class="m-0 text-danger">{{ appQ.error.value?.message }}</p>
     <template v-else-if="appQ.isSuccess.value">
       <div v-if="app && mode !== 'change'" class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <template v-if="mode === 'remove'">
-          <p class="m-0 min-w-0 grow basis-64" role="alert">Stop telling {{ app.host }}? Adding it again makes a new secret.</p>
+          <p class="m-0 min-w-0 grow basis-64" role="alert">Remove the webhook for {{ app.host }}? Adding one again creates a new signing secret.</p>
           <button class="btn sm outline danger" type="button" :disabled="Boolean(busy)" @click="remove">Remove</button>
           <button class="btn sm" type="button" @click="mode = ''">Keep it</button>
         </template>
         <template v-else>
-          <span class="min-w-0 grow break-words">{{ app.host }}<span v-if="!app.failures" class="text-muted"> · {{ app.last_sent ? `last told ${age(app.last_sent)} ago` : "nothing sent yet" }}</span></span>
-          <button class="btn sm" type="button" :disabled="Boolean(busy)" @click="test">{{ busy === "test" ? "Sending…" : "Send a test" }}</button>
+          <span class="min-w-0 grow break-words">{{ app.host }}<span v-if="!app.failures" class="text-muted"> · {{ app.last_sent ? `last delivery ${age(app.last_sent)} ago` : "no deliveries yet" }}</span></span>
+          <button class="btn sm" type="button" :disabled="Boolean(busy)" @click="test">{{ busy === "test" ? "Sending…" : "Send test event" }}</button>
           <button class="btn sm" type="button" @click="mode = 'change'">Change</button>
           <button class="btn sm" type="button" @click="mode = 'remove'">Remove…</button>
         </template>
       </div>
-      <p v-if="app?.failures && !mode && !trouble && !told" class="m-0 text-danger">{{ app.last_error }} Passalong keeps trying for 3 days.</p>
+      <p v-if="app?.failures && !mode && !trouble && !told" class="m-0 text-danger">{{ app.last_error }} Retries continue for 3 days.</p>
 
       <form v-if="!app || mode === 'change'" class="flex flex-wrap items-end gap-3" @submit.prevent="save">
-        <label class="m-0 flex min-w-0 flex-1 basis-72 flex-col gap-2 font-medium">Address in your app<input v-model="url" type="url" required maxlength="500" placeholder="https://your-app.example/passalong" autocomplete="off" class="w-full"></label>
-        <button class="btn" type="submit" :disabled="Boolean(busy)">{{ busy === "save" ? "Saving…" : "Save address" }}</button>
-        <button v-if="app" class="btn" type="button" @click="mode = ''">Cancel</button>
+        <label class="m-0 flex min-w-0 flex-1 basis-72 flex-col gap-2 font-medium">Webhook URL<input v-model="url" type="url" required maxlength="500" placeholder="https://your-app.example/passalong" autocomplete="off" class="w-full"></label>
+        <button class="btn" type="submit" :disabled="Boolean(busy)">{{ busy === "save" ? "Saving…" : "Save" }}</button>
+        <button v-if="app" class="btn" type="button" @click="mode = ''">Keep it</button>
       </form>
     </template>
 
@@ -103,14 +103,14 @@ const remove = () =>
 
     <div v-if="secret" class="flex flex-col gap-2 rounded-3 border border-fg p-4" role="status">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <b class="font-semibold">The secret for {{ title }}</b>
-        <span class="font-medium">Copy it now. You won't be able to see it again.</span>
+        <b class="font-semibold">Signing secret for {{ title }}</b>
+        <span class="font-medium">Copy it now. It won't be shown again.</span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <code class="flex h-[var(--control-h)] min-w-0 flex-1 basis-64 items-center overflow-x-auto rounded-2 border border-line-strong bg-field px-3 font-code text-sm whitespace-nowrap">{{ secret }}</code>
         <button class="btn primary" type="button" @click="copy(secret, $event.currentTarget)"><AppIcon name="copy" /><span data-label>Copy secret</span></button>
       </div>
-      <p class="m-0 text-muted">Your app uses it to check that an event really came from Passalong.</p>
+      <p class="m-0 text-muted">Use it to verify the <code>passalong-signature</code> header on each request.</p>
     </div>
   </div>
 </template>
