@@ -49,14 +49,38 @@ const REQUEST = {
   id: "81",
   status: "received",
   reason: "",
+  state: "",
   from: { id: "cus_42", name: "Maya Lindqvist" },
   title: "Can I get a dark mode?",
   created: "2026-12-16T15:04:00.000Z",
   changed: "2026-12-16T15:04:00.000Z",
 };
 const RECEIVED = JSON.stringify(REQUEST, null, 2);
+const ASKED = {
+  id: "8k9wazyjc6vx",
+  author: "requester",
+  text: "Still broken when I pick the last 90 days.",
+  at: "2026-12-17T10:12:00.000Z",
+};
 const SAMPLES: Record<string, string> = {
   listRequests: JSON.stringify({ requests: [REQUEST], next: "" }, null, 2),
+  sendMessage: JSON.stringify(ASKED, null, 2),
+  listMessages: JSON.stringify(
+    {
+      state: "waiting",
+      messages: [
+        ASKED,
+        {
+          id: "q2m7c0hd1rta",
+          author: "team",
+          text: "Thanks. Does 30 days work?",
+          at: "2026-12-17T10:20:00.000Z",
+        },
+      ],
+    },
+    null,
+    2,
+  ),
   getRequest: JSON.stringify(
     {
       ...REQUEST,
@@ -259,8 +283,13 @@ const open = ref(false);
               <li>In <b>Connect an app</b>, under the key, add an address on your server that starts with https://.</li>
               <li>Keep the secret it shows once. It is not the key.</li>
               <li>Check the signature with <code>fromPassalong</code>, save the new status, then tell the customer.</li>
-              <li>Press <b>Send a test</b>. Your app gets <code>{"event": "test"}</code> and has to answer 200.</li>
+              <li>Press <b>Send test event</b>. Your app gets <code>{"event": "test"}</code> and has to answer 200.</li>
             </ol>
+            <p>
+              When someone on your team replies to a customer, your app gets <code>request.message</code> with the
+              request's id, its <code>state</code> and the reply's <code>text</code>, and shows it to that customer. The
+              customer answers through <code>POST /v1/requests/:id/messages</code>.
+            </p>
             <p>
               Everyone who asked for the same thing is in one event, up to 100. More come in further events. It
               carries ids, not names or what anyone wrote, except your team's <code>reason</code>.

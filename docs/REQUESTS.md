@@ -1,6 +1,6 @@
 # Requests: what a team's customers ask for becomes work
 
-**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So are the public docs page, `/docs/api`, and events (`tellProducts`, migration 0102) and the classifier (`askSorted`, migration 0103). Support threads are next (§0, §9).
+**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So are the public docs page, `/docs/api`, and events (`tellProducts`, migration 0102) and the classifier (`askSorted`, migration 0103). Support threads are built too (§3, migration 0105). Attachments and priority are next (§9).
 
 A team's own app sends in what its customers ask for. The requests wait in one list, off the board, until a person decides. What they choose to build becomes work, and the app hears what was decided so it can tell its customers. These are requests about the team's products, never about Passalong.
 
@@ -68,7 +68,7 @@ Sent as `Authorization: Bearer pr_…`, from a server. The routes send no CORS h
   "id": "81",
   "text": "I do invoices after the kids are asleep and the page lights up the whole room. Dark mode please.",
   "title": "Dark mode",
-  "from": { "id": "cus_42", "name": "Maya Lindqvist" },
+  "from": { "id": "cus_42", "name": "Maya Lindqvist", "email": "maya@example.com" },
   "type": "feature",
   "url": "https://app.example.com/requests/81"
 }
@@ -79,13 +79,31 @@ Sent as `Authorization: Bearer pr_…`, from a server. The routes send no CORS h
 | `id` | required | The app's own id for it. 1 to 100 characters. |
 | `text` | required | The customer's own words, up to 8,000 characters. Never rewritten. |
 | `title` | optional | Up to 120 characters. Left out, the reader names it, or the first words of `text` do. |
-| `from` | optional | Who asked. `id` is the app's id for the customer; `name` is what the hub shows. Left out, the hub says "Someone". An email address is not a field: the team does not need it to decide, and the app already has it. |
+| `from` | optional | Who asked. `id` is the app's id for the customer; `name` is what the hub shows. Left out, the hub says "Someone". `email` is optional, shown to the team so they can follow up outside the app, and never sent back in an answer or an event. |
 | `type` | optional | `feature`, `bug` or `question`. When the app says, it is believed. |
 | `url` | optional | Where it is in the app. `http` or `https`. |
 
 Answers `201` with the request (below) as soon as it is stored. Sorting happens after, so a slow or failed model never slows or loses one.
 
 Sending the same `id` again answers `200` with the request as it is and changes nothing, so a timeout is always safe to retry.
+
+### The conversation: `/v1/requests/:id/messages`
+
+A customer and the team can write to each other on one request (§0). The thread belongs to that
+customer's request, not to the topic: everyone who asked for the same thing has their own.
+
+`POST /v1/requests/:id/messages` `{ "id": "m-1", "text": "Still broken on 90 days." }` is the customer
+writing. `text` is required, up to 8,000 characters; `id` is the app's own id for the message,
+optional, and makes a retry safe (`200` with the message as it was). Answers `201` with
+`{ id, author: "requester", text, at }`. It sets the request's `state` to `open` and tells the team.
+
+`GET /v1/requests/:id/messages` answers `{ state, messages: [{ id, author, text, at }] }`, oldest
+first, up to 500. `author` is `team` or `requester`. Who on the team wrote is never sent.
+
+`state` is the conversation, apart from the work's `status`: `""` until anyone writes, then `open`,
+`waiting` (on the customer) or `resolved`. The team sets it; a customer's message sets it back to
+`open`; **Shipped** resolves every open conversation in the topic. Every request the app reads
+carries it.
 
 ### Read one: `GET /v1/requests/:id`
 
@@ -155,6 +173,20 @@ Everyone who asked for the same thing is in one event, up to 100; more go in fur
 
 Sent by the every-minute tick, once a change is 30 seconds old, so an Undo never reaches a customer. Nothing is queued: each request keeps the `changed` its app was last told, and what is behind is sent. So an event that fails is simply still there, and is tried again after 1, 2, 4 and up to 60 minutes, for 3 days. (The first design sent each once. A missed **Shipped** would be a customer never told, and this way costs less code.) It can arrive twice, so an app compares the status with its own.
 
+A second event, `request.message`, is sent for each team reply, as soon as the tick runs, with the
+same retries:
+
+```json
+{
+  "event": "request.message",
+  "request": { "id": "81", "from": { "id": "cus_42" }, "state": "waiting" },
+  "message": { "id": "8k9wazyjc6vx", "author": "team", "text": "Which date range?", "at": "2026-12-17T19:40:02.000Z" }
+}
+```
+
+`request.changed` carries each request's `state` beside its `id`, and is also sent when only the
+conversation's state moved.
+
 Set in **Connect an app**, under the key, by whoever may hold the key. Changing the address keeps the secret and what is still to be sent; removing it and adding it again makes a new secret and starts from then.
 
 ## 5. The classifier
@@ -183,7 +215,9 @@ Everyone in the project's team, or whoever made the project when it has no team:
 page, as a toast and a push, and in the team's channels. There is no email. It is said once the request
 is labelled, or once labelling has failed, and junk is told to nobody. Until a person reads it, more
 requests for the same product become one line, such as "12 new requests in Invoices". Each person can
-turn it off as **Customer requests** in Settings → Notifications. The notification keeps the request's
+turn it off as **Customer requests** in Settings → Notifications. A customer writing on their
+request (`request_reply`) is told to whoever decided its topic, or to everyone who decides on the
+product while nobody has, in the same group. Not the team's room: it is one customer's. The notification keeps the request's
 id and not its words, so deleting the request removes the words there too. A channel post or a push
 that was already sent cannot be taken back.
 
@@ -193,7 +227,7 @@ For the signed-in hub only, and not in `openapi.json`. A token, an agent or a pr
 
 | Call | Does |
 |---|---|
-| `GET /v1/topics?project=&state=` | The list: `received`, `planned` (started included), `shipped`, `declined`. Most asked first. `junk` is its own list, and `received` leaves it out. |
+| `GET /v1/topics?project=&state=` | The list: `received`, `planned` (started included), `shipped`, `declined`. Most asked first. `junk` is its own list, and `received` leaves it out. `reply` is every topic where a customer wrote last on an `open` conversation, across the others: **Needs reply** in the hub. |
 | `GET /v1/topics/:id` | One, with every request in it, its sorting and its work. |
 | `POST /v1/topics/:id/build` `{ title, project, to, note }` | Makes the work in Ready, `planned`. What customers said is read from the topic whenever the work is, never copied in, so a deleted request is gone from the work too. |
 | `POST /v1/topics/:id/decline` `{ reason }` | `declined`. The reason is required. |
@@ -201,6 +235,9 @@ For the signed-in hub only, and not in `openapi.json`. A token, an agent or a pr
 | `POST /v1/topics/:id/split` `{ requests }` | Takes requests back out into a topic of their own, so a wrong join can be undone. |
 | `POST /v1/topics/:id/shipped` | `shipped`. See below. |
 | `POST /v1/topics/:id/reopen` | Back to deciding. `received`. |
+| `GET /v1/topics/:id/requests/:request/messages` | One customer's thread, with who on the team wrote each reply. |
+| `POST /v1/topics/:id/requests/:request/messages` `{ text, state }` | A team reply. `state` is `open` (default), `waiting` or `resolved`. Sent to the app as `request.message`. |
+| `PATCH /v1/topics/:id/requests/:request` `{ state }` | Changes the conversation's state without a reply. |
 | `PATCH /v1/topics/:id` `{ type }` | Corrects the label: `feature`, `bug`, `question` or `junk`. It wins over the app and the reader, and the app is not told. A title is corrected in **Build this**. |
 
 Deciding twice answers `409` with what was decided and by whom, so two people cannot make the same work twice.
@@ -220,7 +257,8 @@ Deciding twice answers `409` with what was decided and by whom, so two people ca
 
 - `product_key`: `id, project_id, name, hash, made_by, created, last_used, revoked`
 - `topic`: `id, project_id, title, status, reason, decided_by, decided_at, work_id, created`. `kind` is what a person said it is.
-- `request`: `id, project_id, sender_id, topic_id, from_id, from_name, title, text, type, url, created, changed`, unique on `(project_id, sender_id)`, which is what makes a retry safe
+- `request`: `id, project_id, sender_id, topic_id, from_id, from_name, from_email, title, text, type, url, state, created, changed`, unique on `(project_id, sender_id)`, which is what makes a retry safe
+- `request_message`: `id, request_id, author, account_id, sender_id, text, created, told`, unique on `(request_id, sender_id)` when the app gave an id. `told` is when a team reply was sent to the app (migration 0105)
 - `request` also keeps what the reader made of it: `kind, why, like_id`. `product_reads`: `project_id, day, n`, the day's count
 - `product_app`: `project_id, url, secret, since, failures, last_error, last_sent, next_at`, one for each project. `request.told` is the `changed` its app was last told
 
@@ -232,7 +270,7 @@ The topic is claimed for its work before the work is made, only while it is stil
 
 ## 9. Left out
 
-Public voting, scores, a roadmap page, editing a sent request, an npm package. Add one when a customer asks and it passes §0. Replies to customers and attachments are wanted (company Q, 2026-12-17) and come next, as threads on a request; see §0 for where they stop.
+Public voting, scores, a roadmap page, editing a sent request, an npm package. Add one when a customer asks and it passes §0. Threads are built (company Q, 2026-12-17). Attachments and priority come next; see §0 for where they stop.
 
 ## 10. Order to build
 

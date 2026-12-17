@@ -254,6 +254,7 @@ import {
   type PushMessage,
   post,
   requestArrived,
+  requestReplied,
   setNotifyOff,
   unreadCount,
   webhookAllowed,
@@ -9627,6 +9628,7 @@ app.route(
     sign: signature,
     reader: (c) => (readerReady(c.env as Env) ? (r) => askSorted(c.env as Env, r) : null),
     arrived: (c, topic) => requestArrived(c.env as Env, `${origin(c as never)}/hub`, topic),
+    replied: (c, request) => requestReplied(c.env as Env, request),
   }),
 );
 

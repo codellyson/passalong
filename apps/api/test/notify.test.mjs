@@ -89,6 +89,7 @@ test("every kind renders a sentence naming who did what", () => {
     "A new sender wants to email you work. Allow or block it in Settings",
     '"Add Paystack webhook verification" came in from a webhook',
     'A customer asked for "Add Paystack webhook verification"',
+    'A customer replied on "Add Paystack webhook verification"',
   ]);
 });
 

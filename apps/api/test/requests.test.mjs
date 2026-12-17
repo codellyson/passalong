@@ -11,6 +11,7 @@ import {
   flushNotices,
   markRead,
   requestArrived,
+  requestReplied,
   setNotifyOff,
   summary,
 } from "../src/notify.ts";
@@ -96,6 +97,7 @@ function world({ lapsed = false, refuse = null, reader = null } = {}) {
     sign: signature,
     reader: () => reader,
     arrived: (c, topic) => requestArrived(c.env, "https://passalong.dev/hub", topic),
+    replied: (c, request) => requestReplied(c.env, request),
     makeWork: async (c, w) => {
       if (refuse) return refuse;
       made.push(w);
@@ -797,4 +799,126 @@ test("a reader that fails still lets the team hear about the request", async () 
   );
   const [n] = (await feed({ DB: w.db }, "ben")).map(summary);
   assert.equal(n.said, 'A customer asked for "Dark mode please" in Invoices');
+});
+
+test("a customer and the team write to each other on one request, and the state follows", async () => {
+  const w = world();
+  const sent = await w.app("POST", "/v1/requests", {
+    ...ask("81", { type: "bug" }),
+    from: { id: "cus_42", name: "Maya Lindqvist", email: "maya@example.com" },
+  });
+  assert.equal(sent.body.state, "");
+  assert.equal(
+    (await w.app("POST", "/v1/requests", ask("82", { from: { id: "c", email: "nope" } }))).status,
+    400,
+  );
+  const [t] = await waiting(w);
+  let whole = (await w.hub("GET", `/v1/topics/${t.id}`)).body;
+  const r = whole.requests[0];
+  assert.equal(r.email, "maya@example.com");
+  assert.doesNotMatch(JSON.stringify(sent.body), /maya@example/, "the app is never sent the email");
+
+  const wrote = await w.app("POST", "/v1/requests/81/messages", {
+    id: "m1",
+    text: "Still broken.",
+  });
+  assert.equal(wrote.status, 201);
+  assert.equal(wrote.body.author, "requester");
+  const again = await w.app("POST", "/v1/requests/81/messages", { id: "m1", text: "Twice" });
+  assert.equal(again.status, 200, "the same message id twice is one message");
+  assert.equal((await w.app("POST", "/v1/requests/99/messages", { text: "x" })).status, 404);
+  assert.equal((await w.app("POST", "/v1/requests/81/messages", { text: " " })).status, 400);
+
+  whole = (await w.hub("GET", `/v1/topics/${t.id}`)).body;
+  assert.equal(whole.requests[0].state, "open");
+  assert.equal(whole.requests[0].needs_reply, true);
+  const list = (await w.hub("GET", "/v1/topics?state=reply")).body;
+  assert.equal(list.counts.reply, 1);
+  assert.equal(list.topics.length, 1);
+
+  const base = `/v1/topics/${t.id}/requests/${r.id}`;
+  w.as("ben", "token");
+  assert.equal((await w.hub("POST", `${base}/messages`, { text: "Hi" })).status, 403);
+  w.as("eve");
+  assert.equal((await w.hub("GET", `${base}/messages`)).status, 404, "another team's thread");
+  w.as("ada");
+  const replied = await w.hub("POST", `${base}/messages`, {
+    text: "Which date range?",
+    state: "waiting",
+  });
+  assert.equal(replied.status, 201);
+  assert.equal(replied.body.state, "waiting");
+  assert.deepEqual(
+    replied.body.messages.map((m) => `${m.author} ${m.by}: ${m.text}`),
+    ["requester Maya Lindqvist: Still broken.", "team You: Which date range?"],
+  );
+  assert.equal((await w.hub("GET", "/v1/topics?state=reply")).body.counts.reply, 0);
+
+  const read = (await w.app("GET", "/v1/requests/81/messages")).body;
+  assert.equal(read.state, "waiting");
+  assert.deepEqual(
+    read.messages.map((m) => m.author),
+    ["requester", "team"],
+  );
+  assert.doesNotMatch(
+    JSON.stringify(read),
+    /Ada|"by"/,
+    "the app never learns who on the team wrote",
+  );
+
+  await w.app("POST", "/v1/requests/81/messages", { text: "Only 90 days." });
+  assert.equal((await w.app("GET", "/v1/requests/81")).body.state, "open", "a reply reopens it");
+
+  const resolved = await w.hub("PATCH", base, { state: "resolved" });
+  assert.equal(resolved.body.state, "resolved");
+  assert.equal((await w.hub("PATCH", base, { state: "gone" })).status, 400);
+});
+
+test("shipping closes every open conversation in the topic", async () => {
+  const w = world();
+  await w.app("POST", "/v1/requests", ask("81"));
+  await w.app("POST", "/v1/requests/81/messages", { text: "Any news?" });
+  const [t] = await waiting(w);
+  await w.hub("POST", `/v1/topics/${t.id}/build`, {});
+  w.db.raw.exec("DELETE FROM claim; UPDATE work SET status = 'done', outcome = 'finished'");
+  assert.equal((await w.hub("POST", `/v1/topics/${t.id}/shipped`)).status, 200);
+  const one = (await w.app("GET", "/v1/requests/81")).body;
+  assert.equal(one.status, "shipped");
+  assert.equal(one.state, "resolved");
+});
+
+test("a customer's reply is told to whoever decided, and the app hears team replies", async (t) => {
+  const w = world();
+  const to = await receiver(t);
+  const secret = await listen(w, to.url);
+  await w.app("POST", "/v1/requests", ask("81"));
+  const [topic] = await waiting(w);
+  w.as("ben");
+  await w.hub("POST", `/v1/topics/${topic.id}/build`, {});
+  w.as("ada");
+  await w.app("POST", "/v1/requests/81/messages", { text: "Any news?" });
+  const ben = (await feed({ DB: w.db }, "ben")).map(summary);
+  const ada = (await feed({ DB: w.db }, "ada")).map(summary);
+  assert.ok(
+    ben.some((n) => n.kind === "request_reply" && n.page === `/hub/requests?id=${topic.id}`),
+  );
+  assert.ok(!ada.some((n) => n.kind === "request_reply"), "only whoever decided");
+
+  const r = (await w.hub("GET", `/v1/topics/${topic.id}`)).body.requests[0];
+  await w.hub("POST", `/v1/topics/${topic.id}/requests/${r.id}/messages`, { text: "Next week." });
+  await tell(w);
+  const message = to.got.find((g) => g.body.event === "request.message");
+  assert.ok(message, "a team reply is sent to the app");
+  assert.equal(message.body.request.id, "81");
+  assert.equal(message.body.message.text, "Next week.");
+  assert.ok(
+    await verify(secret, message.headers["passalong-signature"], message.raw, Date.now() / 1000),
+  );
+  const before = to.got.length;
+  await tell(w);
+  assert.equal(
+    to.got.filter((g) => g.body.event === "request.message").length,
+    to.got.slice(0, before).filter((g) => g.body.event === "request.message").length,
+    "sent once",
+  );
 });
