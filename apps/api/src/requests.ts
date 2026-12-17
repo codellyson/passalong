@@ -77,6 +77,8 @@ export type Deps = {
   sign: Sign;
   /** Asks the reader about one request, or null when there is no reader (reader.ts). */
   reader(c: C): ((input: SortInput) => Promise<Sorted | null>) | null;
+  /** Tell the product's people that a request arrived (notify.ts). */
+  arrived(c: C, topic: string): Promise<void>;
 };
 type SortInput = {
   product: string;
@@ -532,9 +534,11 @@ export function requestRoutes(deps: Deps) {
     const made = shown((await one(c.env.DB, by.project, sent.id))!);
     await after(
       c,
-      sort(c, { id, project: by.project, topic, title }, sent).catch((e) =>
-        console.error("sorting a request", (e as Error).message),
-      ),
+      // Told once it is labelled, so the news has its short name and junk is told to nobody.
+      sort(c, { id, project: by.project, topic, title }, sent)
+        .catch((e) => console.error("sorting a request", (e as Error).message))
+        .then(() => deps.arrived(c, topic))
+        .catch((e) => console.error("telling of a request", (e as Error).message)),
     );
     return c.json(made, 201);
   });

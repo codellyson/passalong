@@ -21,7 +21,8 @@ import type { QueryClient } from "@tanstack/vue-query";
 export interface Toast {
   key: number;
   text: string;
-  work: string;
+  /** The hub page it opens, '' for none. */
+  page: string;
   kind: string;
 }
 
@@ -87,7 +88,7 @@ function build(queryClient: QueryClient) {
       if (extra > 0)
         toast({
           text: `${extra} more update${extra === 1 ? "" : "s"} in Notifications`,
-          work: "",
+          page: "",
           kind: "",
         });
     }, 1500);
@@ -97,13 +98,20 @@ function build(queryClient: QueryClient) {
       for (const e of parse(value)) {
         if (e.id) cursor = e.id;
         if (e.event === "note") {
-          const n = JSON.parse(e.data) as { text: string; work: string; kind: string };
+          const n = JSON.parse(e.data) as {
+            text: string;
+            work: string;
+            page: string;
+            kind: string;
+          };
           refresh(n.work);
+          if (n.kind === "requested")
+            void queryClient.invalidateQueries({ queryKey: hubKeys.topics });
           if (!settled) {
             caughtUp.push(n.text);
             if (caughtUp.length > BURST) continue;
           }
-          toast({ text: n.text, work: n.work, kind: n.kind });
+          toast({ text: n.text, page: n.page, kind: n.kind });
           if (settled || !opening) chime();
         } else if (e.event === "change") {
           refresh((JSON.parse(e.data) as { work_id: string }).work_id);

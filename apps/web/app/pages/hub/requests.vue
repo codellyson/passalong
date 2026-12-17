@@ -14,7 +14,7 @@ usePage({
   noindex: true,
 });
 
-const { ready, reads } = useHub();
+const { ready, reads, notificationsQ, markRead } = useHub();
 const route = useRoute();
 const router = useRouter();
 
@@ -66,6 +66,21 @@ const rows = computed(() => listQ.data.value?.topics ?? []);
 const counts = computed(() => listQ.data.value?.counts);
 const products = computed(() => listQ.data.value?.products ?? []);
 const people = (n: number) => `${n} ${n === 1 ? "customer" : "customers"}`;
+
+/** Its news is read once you are where it leads; the bare list shows every product, so all of it. */
+watch(
+  () =>
+    (notificationsQ.data.value?.notifications ?? []).filter(
+      (n) =>
+        n.kind === "requested" &&
+        !n.read &&
+        (n.page === route.fullPath || route.fullPath === "/hub/requests"),
+    ),
+  (news) => {
+    if (news.length && document.visibilityState === "visible") void markRead(news.map((n) => n.id));
+  },
+  { immediate: import.meta.client },
+);
 
 /** Open until an app is connected: before that, connecting one is all there is to do here. */
 const asked = ref<boolean | null>(null);

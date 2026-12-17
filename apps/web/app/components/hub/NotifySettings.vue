@@ -21,6 +21,11 @@ const ROWS = [
   },
   { id: "code", label: "Code", hint: "Its pull or merge request merged, closed or waits" },
   { id: "talk", label: "Conversation", hint: "Replies to your agent, and team talk on your work" },
+  {
+    id: "requests",
+    label: "Customer requests",
+    hint: "A customer asked for something in your product",
+  },
   { id: "reminders", label: "Reminders", hint: "A draft left a day, or work back in the queue" },
   { id: "team", label: "Team", hint: "Someone joined, or your role in a team changed" },
 ] as const;

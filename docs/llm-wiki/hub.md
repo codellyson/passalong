@@ -46,7 +46,8 @@ under it. Lines are grouped by day; each leads with who did it and the mark of w
 dot and ink words. The rail shows how many are unread; on a phone a bell in the top bar does, rows run edge to edge, the
 day stays in view as you scroll, and only a line with no page to open has the tick. A line about
 work opens it, which marks its news read; pointing at an unread line turns its age into a tick that
-reads it, and **Mark all read** clears every unread line and the "Changed" marks that came from them.
+reads it. A line about a customer's request opens it on Requests, or that product's list when it counts
+several, and being there marks it read. **Mark all read** clears every unread line and the "Changed" marks that came from them.
 
 ## Setup
 
