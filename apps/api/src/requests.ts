@@ -360,6 +360,12 @@ export function failedSend(host: string, e: unknown): string {
   return `${host} couldn't be reached${why ? `: ${why}` : ""}.`;
 }
 
+/** A send that got a response other than 2xx. 530 is Cloudflare's own answer for an address it could not reach. */
+export const answeredBadly = (host: string, status: number) =>
+  status === 530
+    ? `${host} couldn't be reached. Check the address: it may not exist, or nothing is serving it.`
+    : `${host} answered ${status}, not 200.`;
+
 async function sendEvent(sign: Sign, app: Pick<App, "url" | "secret">, event: { event: string }) {
   const host = new URL(app.url).hostname;
   const body = JSON.stringify(event);
@@ -378,7 +384,7 @@ async function sendEvent(sign: Sign, app: Pick<App, "url" | "secret">, event: { 
     });
     await res.body?.cancel();
     if (res.ok) return { status: res.status, error: "" };
-    return { status: res.status, error: `${host} answered ${res.status}, not 200.` };
+    return { status: res.status, error: answeredBadly(host, res.status) };
   } catch (e) {
     return { status: 0, error: failedSend(host, e) };
   }

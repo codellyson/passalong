@@ -16,6 +16,7 @@ import {
   summary,
 } from "../src/notify.ts";
 import {
+  answeredBadly,
   FILES_MAX,
   failedSend,
   followWork,
@@ -983,4 +984,12 @@ test("a failed webhook says what went wrong, not always a timeout", () => {
     failedSend(h, new Error("Network connection lost.")),
     "hooks.example couldn't be reached: Network connection lost.",
   );
+});
+
+test("Cloudflare's 530 for an address it can't reach is not reported as the app's answer", () => {
+  assert.equal(
+    answeredBadly("nowhere.invalid", 530),
+    "nowhere.invalid couldn't be reached. Check the address: it may not exist, or nothing is serving it.",
+  );
+  assert.equal(answeredBadly("hooks.example", 500), "hooks.example answered 500, not 200.");
 });
