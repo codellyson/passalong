@@ -253,7 +253,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
     </nav>
 
     <header class="m-0 flex flex-col gap-2 border-b-0 p-0">
-      <p class="m-0 flex items-center gap-2 font-ui text-sm"><HubProjectChip :project="t.project" /><HubWorkTag v-if="t.status !== 'received'" :tags="[t.kind]" /></p>
+      <p class="m-0 flex items-center gap-2 font-ui text-sm"><HubProjectChip :project="t.project" /><HubWorkTag v-if="t.status !== 'received'" :tags="[t.kind]" /><HubPriority :priority="t.priority" /></p>
       <h1 class="m-0 break-words">{{ t.title }}</h1>
       <p class="m-0 font-ui text-base text-muted">
         <b class="font-medium text-fg">{{ people(t.customers) }}</b> asked for this in {{ t.project.title }}, first {{ age(t.first) }} ago
@@ -325,12 +325,13 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             <HubFace :name="who(x.name)" size="md" class="shrink-0" />
             <div class="min-w-0 grow">
               <p class="m-0 flex flex-wrap items-center gap-x-1.5 font-ui text-sm text-muted">
-                <b class="font-medium text-fg">{{ who(x.name) }}</b><template v-if="x.email"> · <a :href="`mailto:${x.email}`" class="text-muted hover:text-fg">{{ x.email }}</a></template> · {{ age(x.created) }} ago
+                <b class="font-medium text-fg">{{ who(x.name) }}</b><HubPriority :priority="x.priority" /><template v-if="x.email"> · <a :href="`mailto:${x.email}`" class="text-muted hover:text-fg">{{ x.email }}</a></template> · {{ age(x.created) }} ago
                 <template v-if="x.url"> · <a :href="x.url" target="_blank" rel="noopener nofollow noreferrer" class="text-muted hover:text-fg">Open in your app</a></template>
                 <span v-if="t.requests.length > 1" aria-hidden="true">·</span>
                 <button v-if="t.requests.length > 1" type="button" class="cursor-pointer border-0 bg-transparent p-0 font-ui text-sm text-muted underline decoration-line-strong underline-offset-4 hover:text-fg" :disabled="busy" :aria-label="`${who(x.name)} asked for something else: take it out`" @click="split({ requests: [x.id] })">Not the same</button>
               </p>
               <p class="m-0 mt-1 max-w-[60ch] font-ui text-base leading-relaxed break-words whitespace-pre-line text-pretty">{{ x.text }}</p>
+              <HubFileLinks :files="x.files" class="mt-2" />
               <HubRequestThread :topic="t.id" :request="x" />
             </div>
           </li>

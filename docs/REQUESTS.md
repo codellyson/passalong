@@ -1,6 +1,6 @@
 # Requests: what a team's customers ask for becomes work
 
-**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So are the public docs page, `/docs/api`, and events (`tellProducts`, migration 0102) and the classifier (`askSorted`, migration 0103). Support threads are built too (§3, migration 0105). Attachments and priority are next (§9).
+**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So are the public docs page, `/docs/api`, and events (`tellProducts`, migration 0102) and the classifier (`askSorted`, migration 0103). Support threads are built too (§3, migration 0105), and priority and attachments as links (migration 0106).
 
 A team's own app sends in what its customers ask for. The requests wait in one list, off the board, until a person decides. What they choose to build becomes work, and the app hears what was decided so it can tell its customers. These are requests about the team's products, never about Passalong.
 
@@ -82,6 +82,8 @@ Sent as `Authorization: Bearer pr_…`, from a server. The routes send no CORS h
 | `from` | optional | Who asked. `id` is the app's id for the customer; `name` is what the hub shows. Left out, the hub says "Someone". `email` is optional, shown to the team so they can follow up outside the app, and never sent back in an answer or an event. |
 | `type` | optional | `feature`, `bug` or `question`. When the app says, it is believed. |
 | `url` | optional | Where it is in the app. `http` or `https`. |
+| `priority` | optional | `low`, `normal` (default) or `urgent`, as the app or its customer says. A topic is as urgent as its most urgent request, and urgent topics come first in every list. Passalong does not judge it. |
+| `files` | optional | Up to 10 links to files the app keeps: `[{ "url": "https://…", "name": "shot.png" }]`, or plain `https://` strings. Passalong stores the links and never the bytes, so a customer's screenshot stays in the app's storage and under its rules. The hub shows them as links and never draws them. A message takes `files` too. |
 
 Answers `201` with the request (below) as soon as it is stored. Sorting happens after, so a slow or failed model never slows or loses one.
 
@@ -258,6 +260,7 @@ Deciding twice answers `409` with what was decided and by whom, so two people ca
 - `product_key`: `id, project_id, name, hash, made_by, created, last_used, revoked`
 - `topic`: `id, project_id, title, status, reason, decided_by, decided_at, work_id, created`. `kind` is what a person said it is.
 - `request`: `id, project_id, sender_id, topic_id, from_id, from_name, from_email, title, text, type, url, state, created, changed`, unique on `(project_id, sender_id)`, which is what makes a retry safe
+- `request.priority` and `request.files` (JSON links), and `request_message.files` (migration 0106)
 - `request_message`: `id, request_id, author, account_id, sender_id, text, created, told`, unique on `(request_id, sender_id)` when the app gave an id. `told` is when a team reply was sent to the app (migration 0105)
 - `request` also keeps what the reader made of it: `kind, why, like_id`. `product_reads`: `project_id, day, n`, the day's count
 - `product_app`: `project_id, url, secret, since, failures, last_error, last_sent, next_at`, one for each project. `request.told` is the `changed` its app was last told
@@ -270,7 +273,7 @@ The topic is claimed for its work before the work is made, only while it is stil
 
 ## 9. Left out
 
-Public voting, scores, a roadmap page, editing a sent request, an npm package. Add one when a customer asks and it passes §0. Threads are built (company Q, 2026-12-17). Attachments and priority come next; see §0 for where they stop.
+Public voting, scores, a roadmap page, editing a sent request, an npm package. Add one when a customer asks and it passes §0. Threads, attachments (as links) and priority are built (company Q, 2026-12-17). Uploading files to Passalong itself is left out: the app already stores them.
 
 ## 10. Order to build
 

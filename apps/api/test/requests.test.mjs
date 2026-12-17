@@ -16,6 +16,7 @@ import {
   summary,
 } from "../src/notify.ts";
 import {
+  FILES_MAX,
   followWork,
   READS_A_DAY,
   readRequest,
@@ -920,5 +921,49 @@ test("a customer's reply is told to whoever decided, and the app hears team repl
     to.got.filter((g) => g.body.event === "request.message").length,
     to.got.slice(0, before).filter((g) => g.body.event === "request.message").length,
     "sent once",
+  );
+});
+
+test("an urgent request goes first, and links to what the customer attached are kept, not their bytes", async () => {
+  const w = world();
+  const shot = { url: "https://app.example/files/shot.png", name: "shot.png" };
+  await w.app("POST", "/v1/requests", ask("81"));
+  const sent = await w.app("POST", "/v1/requests", {
+    ...ask("82", { text: "Checkout is down for everyone. Nobody can pay." }),
+    priority: "urgent",
+    files: [shot, "https://app.example/files/log.txt"],
+  });
+  assert.equal(sent.status, 201);
+  assert.equal(sent.body.priority, "urgent");
+  assert.deepEqual(sent.body.files, [shot, { url: "https://app.example/files/log.txt", name: "" }]);
+  assert.equal((await w.app("GET", "/v1/requests/81")).body.priority, "normal");
+
+  const refused = async (more) => (await w.app("POST", "/v1/requests", ask("90", more))).status;
+  assert.equal(await refused({ priority: "high" }), 400);
+  assert.equal(await refused({ files: [{ url: "http://app.example/a.png" }] }), 400, "https only");
+  assert.equal(await refused({ files: "https://app.example/a.png" }), 400);
+  assert.equal(await refused({ files: Array.from({ length: FILES_MAX + 1 }, () => shot) }), 400);
+
+  const list = await waiting(w);
+  assert.deepEqual(
+    list.map((t) => t.priority),
+    ["urgent", "normal"],
+    "urgent first, even with fewer customers",
+  );
+  const whole = (await w.hub("GET", `/v1/topics/${list[0].id}`)).body;
+  assert.deepEqual(whole.requests[0].files[0], shot);
+
+  const wrote = await w.app("POST", "/v1/requests/82/messages", {
+    text: "Here is the error.",
+    files: [shot],
+  });
+  assert.deepEqual(wrote.body.files, [shot]);
+  const thread = (
+    await w.hub("GET", `/v1/topics/${list[0].id}/requests/${whole.requests[0].id}/messages`)
+  ).body;
+  assert.deepEqual(thread.messages[0].files, [shot]);
+  assert.equal(
+    (await w.app("POST", "/v1/requests/82/messages", { text: "x", files: ["ftp://a"] })).status,
+    400,
   );
 });

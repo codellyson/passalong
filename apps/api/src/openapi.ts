@@ -216,17 +216,40 @@ const REQUEST = {
       properties: { id: { type: "string" }, name: { type: "string" } },
     },
     title: { type: "string" },
+    priority: { type: "string", enum: ["low", "normal", "urgent"] },
+    files: { type: "array", items: { type: "object" } },
     created: { type: "string", format: "date-time" },
     changed: { type: "string", format: "date-time" },
   },
 };
 const ONE_REQUEST = { $ref: "#/components/schemas/Request" };
+const FILES = {
+  type: "array",
+  maxItems: 10,
+  description:
+    "Links to files your app keeps, like a screenshot: `https://` only, up to 10. Passalong " +
+    "stores the links, never the files, so your team opens them from your app's storage.",
+  items: {
+    type: "object",
+    required: ["url"],
+    properties: {
+      url: { type: "string", maxLength: 2000 },
+      name: { type: "string", maxLength: 120, description: "Shown to your team." },
+    },
+  },
+};
+const PRIORITY = {
+  type: "string",
+  enum: ["low", "normal", "urgent"],
+  description: "How urgent it is to the customer. Urgent requests go first in your team's list.",
+};
 const MESSAGE = {
   type: "object",
   properties: {
     id: { type: "string" },
     author: { type: "string", enum: ["team", "requester"] },
     text: { type: "string" },
+    files: { type: "array", items: { type: "object" } },
     at: { type: "string", format: "date-time" },
   },
 };
@@ -347,6 +370,8 @@ export function openapi(origin: string) {
                       maxLength: 2000,
                       description: "A link back to the request in your app.",
                     },
+                    priority: PRIORITY,
+                    files: FILES,
                   },
                 },
               },
@@ -453,6 +478,7 @@ export function openapi(origin: string) {
                       maxLength: 8000,
                       description: "What the customer wrote.",
                     },
+                    files: FILES,
                   },
                 },
               },
