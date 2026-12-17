@@ -144,6 +144,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
                 <p class="m-0 break-words">
                   <NuxtLink :to="{ query: { id: x.id } }" class="mr-2 font-ui text-base font-medium text-fg no-underline after:absolute after:inset-0">{{ x.title }}</NuxtLink>
                   <HubWorkTag v-if="x.kind !== 'unsure' && tab.id !== 'junk'" :tags="[x.kind]" class="relative -top-px inline-block" />
+                  <HubPriority :priority="x.priority" class="relative -top-px ml-1 inline-block" />
                 </p>
                 <p v-if="x.status === 'declined'" class="m-0 mt-1 truncate font-ui text-sm text-muted">{{ x.reason }}</p>
                 <p v-else-if="x.work" class="m-0 mt-1 flex items-center gap-2 font-ui text-sm text-muted"><HubStage :work="{ ...x.work, team: x.team }" />{{ x.work.status === "done" ? (x.status === "shipped" ? "" : "Shipped yet?") : x.work.held_by[0] || x.work.to || (x.team ? "Anyone" : "") }}</p>

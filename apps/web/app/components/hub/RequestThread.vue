@@ -110,6 +110,7 @@ async function send(next: Exclude<RequestState, "">) {
             class="m-0 max-w-[85%] rounded-3 px-3 py-2 leading-snug break-words whitespace-pre-line shadow-edge"
             :class="m.author === 'team' ? 'bg-field' : 'bg-surface'"
           ><AppLinked :text="m.text" /></p>
+          <HubFileLinks :files="m.files" />
         </li>
       </ol>
       <p v-else class="m-0 text-muted">No messages yet. Your reply reaches {{ request.name || "the customer" }} through your app.</p>

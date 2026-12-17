@@ -48,6 +48,9 @@ type Request_ = {
   url: string;
   from_email: string;
   state: State;
+  priority: Priority;
+  /** JSON of `File[]`. */
+  files: string;
   created: string;
   changed: string;
 };
@@ -56,6 +59,36 @@ type Status = (typeof STATUSES)[number];
 /** The conversation on one customer's request, apart from the work's status on its topic. */
 const STATES = ["open", "waiting", "resolved"] as const;
 type State = "" | (typeof STATES)[number];
+const PRIORITIES = ["low", "normal", "urgent"] as const;
+type Priority = (typeof PRIORITIES)[number];
+/** A link to a file the app keeps. Passalong stores no bytes, so a screenshot stays the app's. */
+type File = { url: string; name: string };
+export const FILES_MAX = 10;
+const filesOf = (json: string): File[] => {
+  try {
+    return JSON.parse(json || "[]");
+  } catch {
+    return [];
+  }
+};
+
+/** Links the app sent, checked, or the sentence saying what is wrong. */
+export function readFiles(raw: unknown, field = "files"): File[] | string {
+  if (raw === undefined || raw === null) return [];
+  const shape = `\`${field}\` is a list of links, like [{"url": "https://…/shot.png", "name": "shot.png"}].`;
+  if (!Array.isArray(raw)) return shape;
+  if (raw.length > FILES_MAX) return `\`${field}\` has more than ${FILES_MAX} links. Send fewer.`;
+  const out: File[] = [];
+  for (const f of raw) {
+    const url = typeof f === "string" ? f : (f as Record<string, unknown> | null)?.url;
+    const name = typeof f === "string" ? "" : ((f as Record<string, unknown> | null)?.name ?? "");
+    if (typeof url !== "string" || typeof name !== "string") return shape;
+    if (!/^https:\/\/[^\s/]/i.test(url.trim()) || url.length > 2000)
+      return `Each link in \`${field}\` starts with https:// and is up to 2,000 characters.`;
+    out.push({ url: url.trim(), name: name.trim().slice(0, 120) });
+  }
+  return out;
+}
 
 export type NewWork = {
   id: string;
@@ -126,6 +159,8 @@ type Sent = {
   from_name: string;
   from_email: string;
   type: string;
+  priority: Priority;
+  files: File[];
   url: string;
 };
 
@@ -137,7 +172,8 @@ export function readRequest(raw: unknown): Sent | string {
   const from = (b.from ?? {}) as Record<string, unknown>;
   if (typeof from !== "object" || Array.isArray(from))
     return '`from` is who asked: {"id": "cus_42", "name": "Maya Lindqvist", "email": "maya@example.com"}.';
-  const fields: [keyof Sent, unknown, string, number][] = [
+  type Text = Exclude<keyof Sent, "priority" | "files">;
+  const fields: [Text, unknown, string, number][] = [
     ["id", b.id, "id", 100],
     ["text", b.text, "text", TEXT_MAX],
     ["title", b.title, "title", TITLE_MAX],
@@ -152,10 +188,18 @@ export function readRequest(raw: unknown): Sent | string {
     // An app's own ids are often numbers.
     const value = typeof given === "number" && /id$/.test(key) ? String(given) : (given ?? "");
     if (typeof value !== "string") return `\`${name}\` has to be text.`;
-    out[key] = value.trim();
-    if (out[key].length > max)
+    const trimmed = value.trim();
+    out[key] = trimmed;
+    if (trimmed.length > max)
       return `\`${name}\` is over ${max.toLocaleString("en")} characters. Send a shorter one.`;
   }
+  const priority = b.priority ?? "normal";
+  if (!PRIORITIES.includes(priority as Priority))
+    return "`priority` is low, normal or urgent. Leave it out for normal.";
+  out.priority = priority as Priority;
+  const files = readFiles(b.files);
+  if (typeof files === "string") return files;
+  out.files = files;
   if (!out.id) return "`id` is missing. Send your own id for this request, so a repeat is safe.";
   if (!out.text) return "`text` is missing. Send what the customer asked, in their words.";
   if (out.type && !TYPES.includes(out.type))
@@ -173,8 +217,10 @@ const shown = (r: Request_ & { status: Status; reason: string }) => ({
   status: r.status,
   reason: r.status === "declined" ? r.reason : "",
   state: r.state,
+  priority: r.priority,
   from: { id: r.from_id, name: r.from_name },
   title: r.title,
+  files: filesOf(r.files),
   created: r.created,
   changed: r.changed,
 });
@@ -191,6 +237,7 @@ type Message = {
   author: "team" | "requester";
   account_id: string;
   text: string;
+  files: string;
   created: string;
 };
 /** A thread, oldest first. shortcut: the first 500 messages; page them when a thread has more. */
@@ -204,7 +251,16 @@ const thread = (db: Db, request: string) =>
     .bind(request)
     .all<Message & { by: string }>();
 /** What the app is told about one message: never who on the team wrote it. */
-const said = (m: Message) => ({ id: m.id, author: m.author, text: m.text, at: m.created });
+const said = (m: Message) => ({
+  id: m.id,
+  author: m.author,
+  text: m.text,
+  files: filesOf(m.files),
+  at: m.created,
+});
+
+/** A topic is as urgent as its most urgent request: 0 low, 1 normal, 2 urgent. `r` is a request. */
+const URGENCY = `MAX(CASE r.priority WHEN 'urgent' THEN 2 WHEN 'low' THEN 0 ELSE 1 END)`;
 
 /** One customer who asked three times is one customer. */
 const PEOPLE = `COUNT(DISTINCT CASE WHEN r.from_id <> '' THEN 'f' || r.from_id ELSE 'r' || r.id END)`;
@@ -581,8 +637,8 @@ export function requestRoutes(deps: Deps) {
         ).bind(topic, by.project, title, at),
         c.env.DB.prepare(
           `INSERT INTO request (id, project_id, sender_id, topic_id, from_id, from_name, from_email,
-                                title, text, type, url, created, changed)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                title, text, type, url, priority, files, created, changed)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).bind(
           id,
           by.project,
@@ -595,6 +651,8 @@ export function requestRoutes(deps: Deps) {
           sent.text,
           sent.type,
           sent.url,
+          sent.priority,
+          JSON.stringify(sent.files),
           at,
           at,
         ),
@@ -681,6 +739,8 @@ export function requestRoutes(deps: Deps) {
       return err(c, 400, `\`text\` is over ${TEXT_MAX.toLocaleString("en")} characters.`);
     if (given !== undefined && (typeof given !== "string" || given.length > 100))
       return err(c, 400, "`id` is your own id for this message, as text of up to 100 characters.");
+    const files = readFiles(b?.files);
+    if (typeof files === "string") return err(c, 400, files);
     const sender = (given ?? "").trim();
     const repeat = () =>
       c.env.DB.prepare("SELECT * FROM request_message WHERE request_id = ? AND sender_id = ?")
@@ -693,14 +753,15 @@ export function requestRoutes(deps: Deps) {
       author: "requester",
       account_id: "",
       text,
+      files: JSON.stringify(files),
       created: now(),
     };
     try {
       await c.env.DB.batch([
         c.env.DB.prepare(
-          `INSERT INTO request_message (id, request_id, author, sender_id, text, created)
-           VALUES (?, ?, 'requester', ?, ?, ?)`,
-        ).bind(m.id, r.id, sender, m.text, m.created),
+          `INSERT INTO request_message (id, request_id, author, sender_id, text, files, created)
+           VALUES (?, ?, 'requester', ?, ?, ?, ?)`,
+        ).bind(m.id, r.id, sender, m.text, m.files, m.created),
         c.env.DB.prepare("UPDATE request SET state = 'open' WHERE id = ?").bind(r.id),
       ]);
     } catch (e) {
@@ -886,10 +947,11 @@ export function requestRoutes(deps: Deps) {
     like_id: string | null;
     like_title: string | null;
     like_people: number;
+    urgency: number | null;
   };
   /** `?1` is the reader. */
   const ROWS = `SELECT t.*, p.title AS project_title, p.color AS project_color, m.slug AS team_slug,
-      ${PEOPLE} AS people, COUNT(r.id) AS asked,
+      ${PEOPLE} AS people, COUNT(r.id) AS asked, ${URGENCY} AS urgency,
       COALESCE(MIN(r.created), t.created) AS first, COALESCE(MAX(r.created), t.created) AS latest,
       w.title AS work_title, w.status AS work_status, w.outcome AS work_outcome,
       (SELECT COALESCE(NULLIF(a.name, ''), NULLIF(a.handle, ''), 'Someone') FROM claim k
@@ -919,6 +981,7 @@ export function requestRoutes(deps: Deps) {
     why: t.why ?? "",
     like: t.like_id ? { id: t.like_id, title: t.like_title, customers: t.like_people } : null,
     customers: t.people,
+    priority: PRIORITIES[t.urgency ?? 1],
     asked: t.asked,
     first: t.first,
     latest: t.latest,
@@ -972,7 +1035,7 @@ export function requestRoutes(deps: Deps) {
         .first<{ n: number }>(),
       c.env.DB.prepare(
         `${ROWS} WHERE ${where} AND ${IN[state]}
-          GROUP BY t.id ORDER BY people DESC, latest DESC LIMIT 200`,
+          GROUP BY t.id ORDER BY urgency DESC, people DESC, latest DESC LIMIT 200`,
       )
         .bind(me, project)
         .all<Row>(),
@@ -1044,6 +1107,8 @@ export function requestRoutes(deps: Deps) {
         url: r.url,
         email: r.from_email,
         state: r.state,
+        priority: r.priority,
+        files: filesOf(r.files),
         messages: r.messages,
         needs_reply: Boolean(r.needs_reply),
         created: r.created,
