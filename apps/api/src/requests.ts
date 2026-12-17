@@ -350,6 +350,16 @@ const ago = (at: string, ms: number) => new Date(Date.parse(at) - ms).toISOStrin
 
 type App = { project_id: string; url: string; secret: string; since: string; failures: number };
 
+/** What went wrong sending to an app, in words its owner can act on. */
+export function failedSend(host: string, e: unknown): string {
+  const err = e as { name?: string; message?: string; cause?: { code?: string; message?: string } };
+  if (err?.name === "TimeoutError") return `${host} didn't answer within 5 seconds.`;
+  const why = (err?.cause?.code || err?.cause?.message || err?.message || "")
+    .slice(0, 200)
+    .replace(/\.+$/, "");
+  return `${host} couldn't be reached${why ? `: ${why}` : ""}.`;
+}
+
 async function sendEvent(sign: Sign, app: Pick<App, "url" | "secret">, event: { event: string }) {
   const host = new URL(app.url).hostname;
   const body = JSON.stringify(event);
@@ -369,8 +379,8 @@ async function sendEvent(sign: Sign, app: Pick<App, "url" | "secret">, event: { 
     await res.body?.cancel();
     if (res.ok) return { status: res.status, error: "" };
     return { status: res.status, error: `${host} answered ${res.status}, not 200.` };
-  } catch {
-    return { status: 0, error: `${host} didn't answer within 5 seconds.` };
+  } catch (e) {
+    return { status: 0, error: failedSend(host, e) };
   }
 }
 
