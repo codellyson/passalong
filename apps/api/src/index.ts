@@ -253,6 +253,7 @@ import {
   notifyCells,
   type PushMessage,
   post,
+  requestArrived,
   setNotifyOff,
   unreadCount,
   webhookAllowed,
@@ -4460,12 +4461,12 @@ async function deliverPush(
         {
           title: "Passalong",
           body: d.private ? "Something needs you in Passalong." : m.text,
-          url: m.work ? `/hub/w/${m.work}` : "/hub",
-          tag: m.work || m.kind,
+          url: m.page || (m.work ? `/hub/w/${m.work}` : "/hub"),
+          tag: m.about || m.work || m.kind,
         },
         vapid,
         {
-          topic: (m.work || m.kind).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32),
+          topic: (m.about || m.work || m.kind).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32),
           urgency: m.urgent || m.kind === "blocked" ? "high" : "normal",
         },
       );
@@ -9529,6 +9530,7 @@ app.route(
     addressAllowed: webhookAllowed,
     sign: signature,
     reader: (c) => (readerReady(c.env as Env) ? (r) => askSorted(c.env as Env, r) : null),
+    arrived: (c, topic) => requestArrived(c.env as Env, `${origin(c as never)}/hub`, topic),
   }),
 );
 

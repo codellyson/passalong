@@ -28,6 +28,7 @@ test("what needs you, and each step of the loop on work you sent, is pushed; the
     "reader_unsure",
     "reopened",
     "replied",
+    "requested",
     "review_closed",
     "review_waiting",
     "sent_to_you",

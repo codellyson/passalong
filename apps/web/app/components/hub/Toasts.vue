@@ -1,6 +1,6 @@
 <!--
   What just happened, in the corner: a notification as it arrives, from useLive(). One line each,
-  the server's own sentence, and a click opens the work. They leave on their own after a few
+  the server's own sentence, and a click opens the work or request. They leave on their own after a few
   seconds; the Notifications page keeps them. Polite, not assertive: news, not an alarm.
 -->
 <script setup lang="ts">
@@ -26,8 +26,8 @@ const { toasts, dismiss } = useLive();
       >
         <AppIcon :name="markOf(t.kind).icon" class="mt-0.5" :class="markOf(t.kind).tone" />
         <NuxtLink
-          v-if="t.work"
-          :to="`/hub/w/${t.work}`"
+          v-if="t.page"
+          :to="t.page"
           class="min-w-0 flex-1 text-fg no-underline hover:underline"
           @click="dismiss(t.key)"
         ><AppLinked :text="t.text" inert /></NuxtLink>
