@@ -15,6 +15,11 @@ People, agents and the code say the same four words — **work**, **project**, *
 `/v1/work/...` and `/v1/projects/...` routes, `fixtures/work/`, share links `/w/:id/:key` and
 `/p/:id/:key`. A status is `draft`, `ready` or `done`, and nothing else parses.
 
+**Requests is never a CRM or a helpdesk** (Zendesk, Freshdesk, Intercom). Before adding anything to
+Requests, read `docs/REQUESTS.md` §0 and apply its test: a feature that moves a customer closer to an
+answer or a fix is in; one that runs a support team or keeps customer records is out, however often
+it is asked for.
+
 This file is the **conventions**: the rules and the sharp edges, and it is what to read first.
 Reference material lives beside it — `DESIGN.md` at the root is the hub's look, decided one question
 at a time with exact values (2026-11-18); `docs/wiki/` has the schema, the `/v1` surface, the auth
