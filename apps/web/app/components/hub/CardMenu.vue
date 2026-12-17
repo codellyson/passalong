@@ -9,11 +9,14 @@
   elsewhere, scrolling or picking an item closes it. Reopen and Delete ask inside it, in place.
 -->
 <script setup lang="ts">
+import type { Stage } from "~/composables/useWorkLists";
 import type { Task, Work, Working } from "~/types/hub";
 
 const props = defineProps<{ work: Work; x: number; y: number; canGive: boolean }>();
-const emit = defineEmits<{ close: []; give: [] }>();
+const emit = defineEmits<{ close: []; give: []; rename: [] }>();
 const { onArchive, onRemove, onReopen, onTaskDraft, onTaskReady, onTakeBack } = useHub();
+const columnName = useColumnNames();
+const nameOf = (id: Stage) => columnName(g.value.team, id);
 
 const g = computed(() => props.work);
 const archived = computed(() => g.value.status === "done");
@@ -83,6 +86,11 @@ function reopen(form: HTMLFormElement) {
   const why = field(form, "why").trim();
   if (why) run(() => onReopen(g.value.id, why));
 }
+/** The title is edited on the card itself, at its own size. */
+function rename() {
+  emit("rename");
+  close();
+}
 function give() {
   emit("give");
   close();
@@ -113,14 +121,15 @@ function copyAndClose(text: string, e: Event) {
         class="menu-item"
         type="button"
         @click="ready"
-      >Ready</button>
+      >{{ nameOf("todo") === "Ready" ? "Ready" : `Move to ${nameOf("todo")}` }}</button>
       <button
         v-if="g.stage === 'todo' && !held"
         role="menuitem"
         class="menu-item"
         type="button"
         @click="draft"
-      >Move to Draft</button>
+      >Move to {{ nameOf("draft") }}</button>
+      <button role="menuitem" class="menu-item" type="button" @click.stop="rename"><AppIcon name="edit" />Rename</button>
       <button v-if="canGive" role="menuitem" class="menu-item" type="button" @click.stop="give">Give to…</button>
       <button v-if="held" role="menuitem" class="menu-item" type="button" @click="stop">Stop this agent</button>
       <button v-if="reopenable && !reopening" role="menuitem" class="menu-item" type="button" @click.stop="reopening = true">Reopen…</button>
@@ -147,7 +156,7 @@ function copyAndClose(text: string, e: Event) {
       <template v-if="g.manage">
         <div class="menu-rule" role="separator" />
         <button v-if="!archived" role="menuitem" class="menu-item" type="button" @click="archive">Archive</button>
-        <button v-else role="menuitem" class="menu-item" type="button" @click="unarchive">Unarchive to Draft</button>
+        <button v-else role="menuitem" class="menu-item" type="button" @click="unarchive">Unarchive to {{ nameOf("draft") }}</button>
         <button v-if="!confirming" role="menuitem" class="menu-item destructive" type="button" @click.stop="confirming = true">Delete…</button>
         <div v-else class="flex flex-col gap-2 px-2 py-2" role="alert">
           <p class="m-0 font-ui text-sm">Delete "<AppLinked :text="g.title" inert />" with its screenshots and files? This cannot be undone.</p>

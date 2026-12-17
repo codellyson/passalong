@@ -1210,4 +1210,7 @@ export const summary = (r: Row) => ({
   note: r.note,
   read: Boolean(r.read_at),
   text: told(r),
+  // The same sentence in its two halves, for a page that sets them apart.
+  said: line(r),
+  next: NEXT[r.kind] ?? "",
 });

@@ -33,6 +33,8 @@ check: the CLI and the MCP servers never meet one.
 | `POST /v1/teams` | account — creator becomes owner |
 | `GET /v1/teams` | account |
 | `GET /v1/teams/:slug` | **members only** |
+| `PATCH /v1/me/columns` | account — the same, for its own work in no team |
+| `PATCH /v1/teams/:slug/columns` | team **admin** — what the team calls its board's columns: `{ "todo": "Up next" }`, 24 characters at most, `""` for the column's own name. `GET /v1/me` lists them on each team. Only words: `stage` stays `draft`, `todo`, `working`, `review`, `done` |
 | `POST /v1/teams/:slug/invites` | members — `{ email? }`, mailed when an email is given |
 | `POST /v1/invites/:code/accept` | account — 402 when the team is `lapsed` or its seats are full; an existing member is never refused |
 
@@ -48,6 +50,7 @@ A row in `work` is one piece of work; the paths keep the old name, the words peo
 | `GET /v1/work/:id/parent?markdown=` | reader | The work this came out of, filtered on its own, clipped at 32 KB |
 | `GET /v1/work/:id/context` | reader | The hub's read; see below |
 | `GET /v1/work/:id/thread` | reader | The thread, from `task_event` alone |
+| `PATCH /v1/work/:id/title` | author or team | Rename it: `{ "title": "…" }`, 200 characters at most. The document's `title:` changes with it, and the thread says who renamed it. |
 | `PATCH /v1/work/:id/status` | team: `draft`/`ready`; author or admin: `done` | Ready, Move to Draft, archive. Held work cannot return to Draft until it is taken back. Any other status is refused (400). |
 | `DELETE /v1/work/:id` | author or team admin | |
 | `POST /v1/take` | account | `{ agent, id?, repo?, host?, worktree?, any? }` — hold work by id, or the next for `repo`. One holder. |

@@ -282,6 +282,16 @@ button is a shiny key**, and **no ink borders on cards and rows** — the 3px ch
   figures. Selected (bulk) is the recessed `--surface` fill and a ticked box, no ring.
 - **Register rows** (Needs you): flush, 1px `--line` between; hover and selected are the
   `--surface` fill, no border, no bar; the changed dot leads the reason line.
+- **News rows** (Notifications, 2026-12-16): grouped under the day, 1px `--line` between. A 32px face
+  with what they did as an 18px mark at its corner, or the mark alone on a 32px disc when nobody did
+  it. The work's title at 600 in the sentence; a question or reason quoted under it; then the project
+  line and the next step in `--muted`. Unread: the 6px ink dot in the left gutter and ink words; read
+  is `--muted`. On hover the age gives way to a tick that marks it read. On a phone: edge to edge, the dot
+  in the page margin, the age leading the line under the sentence, the next step on its own line, the
+  day sticky under the top bar.
+- **A title edited in place** (`.title-edit`, 2026-12-16): the same words at the same size and place,
+  with the field's ink edge and halo drawn around them. No Save; a quiet × takes the pencil's place to
+  keep the old title, and nothing around it moves.
 - **Empty state**: a quiet box (1px inner `--line`, no shadow), the state in 16px/600 and the
   next step under it in `--muted` (voice, section 9).
 - **Menu**: floating (ring + lift), 16px corners, 8px padding, 8px-cornered items with Tabler icons;

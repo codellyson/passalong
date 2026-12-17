@@ -18,10 +18,11 @@ import { projectsFrom } from "~/utils/projects";
 const props = defineProps<{ small?: boolean }>();
 const emit = defineEmits<{ toggle: [] }>();
 
-const { needsQ, projectsQ, signedIn } = useHub();
+const { needsQ, projectsQ, notificationsQ, signedIn } = useHub();
 const route = useRoute();
 
 const waiting = computed(() => needsQ.data.value?.rows.length ?? 0);
+const unread = computed(() => notificationsQ.data.value?.unread ?? 0);
 const projects = computed(() => projectsFrom(projectsQ.data.value?.projects ?? []));
 
 const item =
@@ -33,6 +34,7 @@ const tone = (on: boolean) =>
 
 const at = {
   needs: computed(() => route.path === "/hub"),
+  notifications: computed(() => route.path === "/hub/notifications"),
   work: computed(() => route.path === "/hub/work" || route.path.startsWith("/hub/w/")),
   projects: computed(() => route.path === "/hub/projects"),
   settings: computed(() => route.path.startsWith("/hub/settings")),
@@ -116,6 +118,17 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
               class="text-xs tabular-nums"
               :class="small ? 'md:absolute md:top-0 md:right-1 md:rounded-full md:bg-coral md:px-1 md:text-[10px] md:leading-4 md:text-accent-fg' : ''"
             >{{ waiting }}</span>
+          </NuxtLink>
+        </li>
+        <li class="m-0">
+          <NuxtLink to="/hub/notifications" :class="[item, tone(at.notifications.value), fold, 'relative']" :title="tip('Notifications')" :aria-current="at.notifications.value ? 'page' : undefined">
+            <AppIcon name="bell" />
+            <span class="grow" :class="hide">Notifications</span>
+            <span
+              v-if="signedIn && unread"
+              class="text-xs tabular-nums"
+              :class="small ? 'md:absolute md:top-0 md:right-1 md:rounded-full md:bg-rail-current md:px-1 md:text-[10px] md:leading-4 md:text-on-rail' : ''"
+            >{{ unread > 99 ? "99+" : unread }}<span class="sr-only"> unread</span></span>
           </NuxtLink>
         </li>
         <li class="m-0">

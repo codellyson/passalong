@@ -8,6 +8,7 @@
   does not move when you tick.
 -->
 <script setup lang="ts">
+import type { Stage } from "~/composables/useWorkLists";
 import type { Work } from "~/types/hub";
 
 type Person = { id: string; label: string; to: string };
@@ -20,6 +21,9 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ clear: []; said: [text: string] }>();
 const { onBulk } = useHub();
+const boardTeam = useBoardTeam();
+const columnName = useColumnNames();
+const nameOf = (id: Stage) => columnName(boardTeam.value, id);
 
 const givable = computed(() => props.picked.filter((g) => g.team && g.stage !== "done"));
 const toDraft = computed(() =>
@@ -73,14 +77,14 @@ function move(to: "draft" | "todo" | "working" | "done") {
     asking.value =
       to === "working"
         ? {
-            text: `Take ${n(ids.length)} yourself? They move to In progress, held by you.`,
+            text: `Take ${n(ids.length)} yourself? They move to ${nameOf("working")}, held by you.`,
             verb: "I'll do these",
             ids,
             act: { take: true },
             done: `Took ${n(ids.length)}. They're in progress.`,
           }
         : {
-            text: `Finish ${n(ids.length)}? They move to Done.`,
+            text: `Finish ${n(ids.length)}? They move to ${nameOf("done")}.`,
             verb: "Finish",
             ids,
             act: { finish: true },
@@ -92,24 +96,24 @@ function move(to: "draft" | "todo" | "working" | "done") {
   asking.value =
     to === "draft"
       ? {
-          text: `Move ${n(ids.length)} to Draft? Nobody is told until it is Ready again.`,
-          verb: "Move to Draft",
+          text: `Move ${n(ids.length)} to ${nameOf("draft")}? Nobody is told until it is ready again.`,
+          verb: `Move to ${nameOf("draft")}`,
           ids,
           act: { status: "draft" },
-          done: `Moved ${n(ids.length)} to Draft.`,
+          done: `Moved ${n(ids.length)} to ${nameOf("draft")}.`,
         }
       : {
-          text: `Mark ${n(ids.length)} Ready? Whoever each one is for is told.`,
-          verb: "Mark Ready",
+          text: `Move ${n(ids.length)} to ${nameOf("todo")}? Whoever each one is for is told.`,
+          verb: `Move to ${nameOf("todo")}`,
           ids,
           act: { status: "ready" },
-          done: `Marked ${n(ids.length)} Ready.`,
+          done: `Moved ${n(ids.length)} to ${nameOf("todo")}.`,
         };
 }
 function archive() {
   const ids = archivable.value.map((g) => g.id);
   asking.value = {
-    text: `Archive ${n(ids.length)}? They go to Done; nothing is deleted.`,
+    text: `Archive ${n(ids.length)}? They go to ${nameOf("done")}; nothing is deleted.`,
     verb: "Archive",
     ids,
     act: { status: "done" },
@@ -209,10 +213,10 @@ const solid = "btn sm !border-on-ink !bg-on-ink !text-ink";
     </div>
     <div v-else-if="step === 'move'" class="flex flex-wrap items-center gap-2 border-t border-on-ink/15 pt-3 font-ui text-sm" role="group" aria-label="Move to">
       <span class="mr-2 text-on-ink/70">Move to</span>
-      <button v-if="toReady.length" :class="choice" type="button" @click="move('todo')">Ready ({{ toReady.length }})</button>
-      <button v-if="toDraft.length" :class="choice" type="button" @click="move('draft')">Draft ({{ toDraft.length }})</button>
-      <button v-if="toWorking.length" :class="choice" type="button" @click="move('working')">In progress ({{ toWorking.length }})</button>
-      <button v-if="toDone.length" :class="choice" type="button" @click="move('done')">Done ({{ toDone.length }})</button>
+      <button v-if="toReady.length" :class="choice" type="button" @click="move('todo')">{{ nameOf("todo") }} ({{ toReady.length }})</button>
+      <button v-if="toDraft.length" :class="choice" type="button" @click="move('draft')">{{ nameOf("draft") }} ({{ toDraft.length }})</button>
+      <button v-if="toWorking.length" :class="choice" type="button" @click="move('working')">{{ nameOf("working") }} ({{ toWorking.length }})</button>
+      <button v-if="toDone.length" :class="choice" type="button" @click="move('done')">{{ nameOf("done") }} ({{ toDone.length }})</button>
     </div>
   </div>
 </template>

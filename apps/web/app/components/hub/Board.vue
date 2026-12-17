@@ -37,10 +37,10 @@
   than the page, so this board scrolls sideways.
 -->
 <script setup lang="ts">
-import type { STAGES } from "~/composables/useWorkLists";
+import type { Stage } from "~/composables/useWorkLists";
 import type { Task, Work, Working } from "~/types/hub";
 
-type Column = (typeof STAGES)[number] & { cards: Work[] };
+type Column = { id: Stage; label: string; hint: string; cards: Work[] };
 type Person = { id: string; label: string; to: string };
 type Group = { key: string; label: string; to: string; cards: Work[] };
 /** A column as drawn: one of the four stages, or (By person) one person's or group's waiting work. */
@@ -59,6 +59,8 @@ const props = defineProps<{
   team: string;
   /** A column per person and group with work waiting, rather than groups inside Ready. */
   byPerson?: boolean;
+  /** Renames a column; given only to the team's admins. "" gives it its own name back. */
+  renameColumn?: (id: string, name: string) => Promise<boolean>;
 }>();
 
 const DONE_SHOWN = 20;
@@ -78,6 +80,18 @@ const doneCards = computed(() => {
   );
   return props.allDone ? sorted : sorted.slice(0, DONE_SHOWN);
 });
+
+// ---- naming columns ------------------------------------------------------------------------
+
+const naming = ref("");
+/** A stage's own column: not a person's, nor the Anyone that stands in for Ready by person. */
+const nameable = (c: Shown) =>
+  Boolean(props.renameColumn) && c.lane === undefined && !(props.byPerson && c.id === "todo");
+async function named(id: string, byKey: boolean) {
+  naming.value = "";
+  await nextTick();
+  if (byKey) boardEl.value?.querySelector<HTMLElement>(`#col-${id}-h button`)?.focus();
+}
 
 // ---- Ready, by who it is for ---------------------------------------------------------------
 
@@ -247,17 +261,21 @@ function moveTo(g: Work, to: string): (() => void) | null {
   const name = `"${g.title || "That work"}"`;
   if (from === to) return null;
   if (from === "draft" && to === "todo")
-    return () => act(g, () => onTaskReady({ id: g.id } as Task), `${name} is Ready.`);
+    return () =>
+      act(g, () => onTaskReady({ id: g.id } as Task), `Moved ${name} to ${col("todo").label}.`);
   if (from === "todo" && to === "draft" && !holding(g))
-    return () => act(g, () => onTaskDraft({ id: g.id } as Task), `Moved ${name} to Draft.`);
+    return () =>
+      act(g, () => onTaskDraft({ id: g.id } as Task), `Moved ${name} to ${col("draft").label}.`);
   if ((from === "working" || from === "review") && to === "todo")
     return () => (asking.value = { kind: "stop", work: g });
   if (to === "done" && g.manage && g.status !== "done")
-    return () => act(g, () => onArchive(g, true), `Archived ${name}. It's in Done.`);
+    return () =>
+      act(g, () => onArchive(g, true), `Archived ${name}. It's in ${col("done").label}.`);
   if (from === "done" && to === "todo" && finished(g))
     return () => (asking.value = { kind: "reopen", work: g });
   if (from === "done" && to === "draft" && g.manage && g.status === "done")
-    return () => act(g, () => onArchive(g, false), `Unarchived ${name}. It's back in Draft.`);
+    return () =>
+      act(g, () => onArchive(g, false), `Unarchived ${name}. It's back in ${col("draft").label}.`);
   return null;
 }
 /** Waiting work given to a different group inside Ready. */
@@ -281,7 +299,7 @@ async function stopAgent() {
     await act(
       g,
       () => onTakeBack({ id: g.id } as Working),
-      `Stopped the agent on "${g.title}". It's Ready again.`,
+      `Stopped the agent on "${g.title}". It's back in ${col("todo").label}.`,
     );
 }
 async function reopen(form: HTMLFormElement) {
@@ -289,7 +307,11 @@ async function reopen(form: HTMLFormElement) {
   const why = field(form, "why").trim();
   if (!g || !why) return;
   asking.value = null;
-  await act(g, () => onReopen(g.id, why), `Reopened "${g.title}". It's Ready again.`);
+  await act(
+    g,
+    () => onReopen(g.id, why),
+    `Reopened "${g.title}". It's back in ${col("todo").label}.`,
+  );
 }
 const askField = ref<HTMLInputElement | null>(null);
 watch(asking, async (a) => {
@@ -327,7 +349,7 @@ let frame = 0;
 
 function grab(g: Work, e: PointerEvent) {
   if (e.button !== 0 || moving.value.has(g.id) || picks.value.size) return;
-  if ((e.target as HTMLElement).closest("button, input")) return;
+  if ((e.target as HTMLElement).closest("button, input, textarea")) return;
   const touch = e.pointerType === "touch";
   press = { g, el: e.currentTarget as HTMLElement, x: e.clientX, y: e.clientY, touch };
   // A finger scrolls unless it holds still first.
@@ -511,10 +533,12 @@ watch(
 
 // ---- menus ---------------------------------------------------------------------------------
 
-const menu = ref<{ work: Work; x: number; y: number } | null>(null);
+const menu = ref<{ work: Work; x: number; y: number; place: string } | null>(null);
+/** The card whose title is being edited, as `place:id`: work for several people is several cards. */
+const renaming = ref("");
 /** Not while a card is held: a long press on a touch screen is also a context menu. */
-function openMenu(work: Work, x: number, y: number) {
-  if (!lift.value) menu.value = { work, x, y };
+function openMenu(work: Work, x: number, y: number, place: string) {
+  if (!lift.value) menu.value = { work, x, y, place };
 }
 /** The card whose "Give to…" picker is open, and where it floats. */
 const givingTo = ref<{ work: Work; left: number; top: number } | null>(null);
@@ -577,7 +601,7 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
 
     <!-- A question the board asks before an act, in place: never a browser dialog. -->
     <div v-if="asking?.kind === 'stop'" class="flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-3" role="alert">
-      <p class="m-0 min-w-0 grow font-ui text-sm">Stop the agent working on "<AppLinked :text="asking.work.title" inert />"? It goes back to Ready.</p>
+      <p class="m-0 min-w-0 grow font-ui text-sm">Stop the agent working on "<AppLinked :text="asking.work.title" inert />"? It goes back to {{ col("todo").label }}.</p>
       <button class="btn sm outline danger" type="button" @click="stopAgent">Stop this agent</button>
       <button class="btn sm" type="button" @click="asking = null">Keep it</button>
     </div>
@@ -641,8 +665,27 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
         <!-- On a phone the tab above already names the column. -->
         <!-- Held at the top, so the names stay in view while the cards scroll under them. -->
         <div class="sticky top-0 z-20 flex items-baseline gap-2 bg-bg px-2 pt-2 pb-2 max-md:hidden">
-          <h2 :id="`col-${c.id}-h`" class="m-0 font-ui text-sm font-[550] tracking-normal">{{ c.label }}</h2>
-          <span class="font-ui text-xs text-muted tabular-nums">{{ c.cards.length }}</span>
+          <h2 :id="`col-${c.id}-h`" class="m-0 min-w-0 font-ui text-sm font-[550] tracking-normal" :class="naming === c.id ? 'grow' : ''">
+            <HubTitleEdit
+              v-if="naming === c.id"
+              :text="c.label"
+              :save="(t) => renameColumn!(c.id, t)"
+              label="Column name"
+              :max="24"
+              emptyable
+              @done="(byKey) => named(c.id, byKey)"
+            />
+            <!-- The name is the button, so it looks as it does to everyone else until you point at it. -->
+            <button
+              v-else-if="nameable(c)"
+              type="button"
+              class="-mx-1 -my-0.5 inline-flex cursor-text items-baseline rounded-1 border-0 bg-transparent px-1 py-0.5 text-left [font:inherit] text-inherit hover:bg-surface focus-visible:-outline-offset-2"
+              :title="`Rename ${c.label}`"
+              @click="naming = c.id"
+            >{{ c.label }}<span class="sr-only">, rename</span></button>
+            <template v-else>{{ c.label }}</template>
+          </h2>
+          <span v-if="naming !== c.id" class="font-ui text-xs text-muted tabular-nums">{{ c.cards.length }}</span>
         </div>
         <div
           class="board-scroll flex min-h-0 grow flex-col gap-4 rounded-3 bg-lane p-2 md:overflow-y-auto"
@@ -685,7 +728,9 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
                   :picking="picks.size > 0"
                   @pick="pick(g)"
                   @grab="grab(g, $event)"
-                  @menu="(x, y) => openMenu(g, x, y)"
+                  @menu="(x, y) => openMenu(g, x, y, t.key)"
+                  :renaming="renaming === `${t.key}:${g.id}`"
+                  @renamed="renaming = ''"
                 />
               </ul>
               <button
@@ -715,7 +760,9 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
               :picking="picks.size > 0"
               @pick="pick(g)"
               @grab="grab(g, $event)"
-              @menu="(x, y) => openMenu(g, x, y)"
+              @menu="(x, y) => openMenu(g, x, y, c.id)"
+              :renaming="renaming === `${c.id}:${g.id}`"
+              @renamed="renaming = ''"
             />
           </ul>
           <p v-if="c.id === 'done' && c.cards.length > DONE_SHOWN" class="m-0 font-ui text-xs text-muted">
@@ -750,6 +797,7 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
       :can-give="canGive(menu.work)"
       @close="menu = null"
       @give="openGive(menu!.work, menu!.x, menu!.y)"
+      @rename="renaming = `${menu!.place}:${menu!.work.id}`"
     />
     <Teleport to="body">
       <!-- The card in the air, following the pointer. -->

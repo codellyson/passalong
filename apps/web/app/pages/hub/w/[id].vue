@@ -16,6 +16,7 @@
 -->
 <script setup lang="ts">
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import type { Stage } from "~/composables/useWorkLists";
 import type { ContextClaim, Task, Working } from "~/types/hub";
 import { expiryLine } from "~/utils/expiry";
 import { toneOf } from "~/utils/projects";
@@ -42,7 +43,10 @@ const {
   onPass,
   needsQ,
   api,
+  onRename,
 } = useHub();
+const columnName = useColumnNames();
+const nameOf = (id: Stage) => columnName(g.value?.team, id);
 /**
  * The agent's question with options, when it is waiting on you: on this page, where you came to
  * look, with the cards to pick from, rather than only in the conversation behind Reply.
@@ -183,7 +187,7 @@ const standing = computed(() => {
   if (g.value.status === "draft") return "A draft. Nobody can take it until it is ready.";
   if (c.claims.some((k) => k.state === "review")) {
     const gitlab = c.code?.some((k) => k.closes && k.state === "open" && k.provider === "gitlab");
-    return `In review. It goes to Done when its ${gitlab ? "merge" : "pull"} request merges.`;
+    return `In review. It goes to ${nameOf("done")} when its ${gitlab ? "merge" : "pull"} request merges.`;
   }
   if (c.claims.length) return "Being worked on.";
   if (c.blocked_by.some((b) => b.status !== "done")) return "Waiting on the work it is blocked by.";
@@ -191,6 +195,27 @@ const standing = computed(() => {
     ? `Ready. The next agent working in ${c.target} will take it.`
     : "Ready, and nobody has taken it yet.";
 });
+
+/** The title, being edited in place. Stepping to other work leaves it. */
+const renaming = ref(false);
+const renameButton = ref<HTMLElement | null>(null);
+watch(id, () => {
+  renaming.value = false;
+});
+/** A click on the words, not on a link in them or to finish selecting some. On a touch screen a tap
+ *  there is most often a scroll that stopped, so only the pencil opens the keyboard. */
+function editTitle(e: MouseEvent) {
+  if (matchMedia("(hover: none)").matches) return;
+  if (renaming.value || (e.target as HTMLElement).closest("a")) return;
+  if (document.getSelection()?.isCollapsed === false) return;
+  renaming.value = true;
+}
+const rename = async (title: string) => (g.value ? onRename(g.value.id, title) : false);
+async function endRename(byKey: boolean) {
+  renaming.value = false;
+  await nextTick();
+  if (byKey) renameButton.value?.focus();
+}
 
 // ---- acting on it --------------------------------------------------------------------------
 
@@ -568,7 +593,37 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
                (2026-11-07). The server still records them for tracing a bad release. -->
           <span>· {{ rel(g.created) }}</span>
         </p>
-        <h1 class="m-0 break-words"><AppLinked :text="g.title || 'Untitled'" /></h1>
+        <!-- The title is the field: a click on it edits it where it stands, at its own size. The
+             pencil says so, and is the keyboard's and a touch screen's way in. -->
+        <div class="group flex items-start gap-2">
+          <h1 class="title-text min-w-0 break-words" :class="renaming ? 'm-0 grow' : 'can-edit'" @click="editTitle">
+            <HubTitleEdit v-if="renaming" :key="g.id" :text="g.title || ''" :save="rename" @done="endRename" />
+            <AppLinked v-else :text="g.title || 'Untitled'" />
+          </h1>
+          <!-- A phone has no Escape. Pressing it must not first leave the field, which saves. -->
+          <button
+            v-if="renaming"
+            class="mt-1.5 grid size-8 shrink-0 cursor-pointer place-items-center rounded-1 border-0 bg-transparent p-0 text-muted hover:bg-surface hover:text-fg max-md:-mt-0.5 max-md:-mr-3 max-md:size-11"
+            type="button"
+            aria-label="Keep the old title"
+            title="Keep the old title"
+            @pointerdown.prevent
+            @click="endRename(true)"
+          >
+            <AppIcon name="x" />
+          </button>
+          <button
+            v-else
+            ref="renameButton"
+            class="mt-1.5 grid size-8 max-md:-mt-0.5 max-md:-mr-3 max-md:size-11 shrink-0 cursor-pointer place-items-center rounded-1 border-0 bg-transparent p-0 text-muted opacity-0 transition-opacity group-hover:opacity-100 hover:bg-surface hover:text-fg focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100"
+            type="button"
+            aria-label="Rename"
+            title="Rename"
+            @click="renaming = true"
+          >
+            <AppIcon name="edit" />
+          </button>
+        </div>
         <!-- What it says to a person, first, when it says more than the title does. -->
         <p v-if="summary" class="m-0 font-reading text-lg leading-snug break-words text-fg"><AppLinked :text="summary" /></p>
         <p
@@ -616,7 +671,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             Reopen<AppIcon name="reveal" class="transition-transform" :class="panel === 'reopen' ? 'rotate-180' : ''" />
           </button>
           <button v-else-if="lead === 'unarchive'" class="btn primary" type="button" :disabled="Boolean(busy)" @click="unarchive">
-            {{ busy === "unarchive" ? "Unarchiving…" : "Unarchive to Draft" }}
+            {{ busy === "unarchive" ? "Unarchiving…" : `Unarchive to ${nameOf("draft")}` }}
           </button>
           <button
             v-if="lead === 'give' || beside === 'give'"
@@ -661,7 +716,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
               <button v-if="canGive && lead !== 'give' && beside !== 'give'" role="menuitem" class="menu-item" type="button" @click="open('give')">Give to…</button>
               <button v-if="mayFinish && beside !== 'finish'" role="menuitem" class="menu-item" type="button" @click="open('finish')">Finish…</button>
               <button v-if="g.status === 'ready' && !holding" role="menuitem" class="menu-item" type="button" @click="pick(taskDraft)">
-                <span class="flex flex-col"><span>Move to Draft</span><span class="text-xs text-muted">Nobody can take it until it is ready again.</span></span>
+                <span class="flex flex-col"><span>Move to {{ nameOf("draft") }}</span><span class="text-xs text-muted">Nobody can take it until it is ready again.</span></span>
               </button>
               <button v-if="holding" role="menuitem" class="menu-item" type="button" @click="pick(takeBack)">
                 <span class="flex flex-col"><span>Stop this agent</span><span class="text-xs text-muted">It goes back to waiting and the agent is told to stop. Nothing is deleted.</span></span>
@@ -669,11 +724,12 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
               <button v-if="mayArchive && g.status !== 'done'" role="menuitem" class="menu-item" type="button" @click="pick(archive)">
                 <span class="flex flex-col"><span>Archive</span><span class="text-xs text-muted">Off your board. You can unarchive it.</span></span>
               </button>
-              <button v-if="mayArchive && g.status === 'done' && lead !== 'unarchive'" role="menuitem" class="menu-item" type="button" @click="pick(unarchive)">Unarchive to Draft</button>
+              <button v-if="mayArchive && g.status === 'done' && lead !== 'unarchive'" role="menuitem" class="menu-item" type="button" @click="pick(unarchive)">Unarchive to {{ nameOf("draft") }}</button>
               <button v-if="recallable" role="menuitem" class="menu-item" type="button" @click="pick(recall)">
                 <span class="flex flex-col"><span>Make it private again</span><span class="text-xs text-muted">It leaves everyone's inbox. Anyone who opened it keeps what they read.</span></span>
               </button>
               <button v-if="g.team && g.status !== 'draft'" role="menuitem" class="menu-item" type="button" @click="open('ask')">Ask someone to check…</button>
+              <button role="menuitem" class="menu-item" type="button" @click="closeMore(); renaming = true">Rename</button>
               <button role="menuitem" class="menu-item" type="button" @click="open('move')">Move to project…</button>
               <!-- Hidden when nothing above it was offered. -->
               <div class="menu-rule first:hidden" role="separator" />
