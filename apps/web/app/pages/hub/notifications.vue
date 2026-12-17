@@ -52,7 +52,7 @@ onBeforeUnmount(() => clearInterval(tick));
           <p v-if="unread" class="m-0 mt-1 font-ui text-sm text-muted tabular-nums">{{ unread }} unread</p>
         </div>
         <!-- On a phone, words and an icon without their keys: two keys outweighed the title. -->
-        <div class="flex shrink-0 items-center gap-2 max-md:-mt-1 max-md:-mr-3 max-md:gap-0">
+        <div class="flex shrink-0 items-center gap-2 max-md:-mt-1 max-md:-mr-4 max-md:gap-0">
           <button v-if="unread" class="btn sm max-md:h-11 max-md:border-transparent max-md:bg-none max-md:bg-transparent max-md:px-2 max-md:shadow-none" type="button" @click="markRead()">Mark all read</button>
           <NuxtLink to="/hub/settings/notifications" class="btn icon max-md:size-11 max-md:border-transparent max-md:bg-none max-md:bg-transparent max-md:shadow-none" aria-label="Choose what reaches you" title="Choose what reaches you"><AppIcon name="gear" /></NuxtLink>
         </div>
