@@ -12,7 +12,6 @@ usePage({
 });
 
 const PRICING = {
-  solo: 5,
   team: 20,
   seats: 10,
   contact: "contact@passalong.dev",
@@ -61,13 +60,6 @@ const STRUCTURED = {
           name: "Starter",
           description: "A team of four and 100 pieces of work, every feature, to try Passalong.",
           price: 0,
-          priceCurrency: "USD",
-        },
-        {
-          "@type": "Offer",
-          name: "Solo",
-          description: "No limit on one person's own work.",
-          price: PRICING.solo,
           priceCurrency: "USD",
         },
         {
@@ -145,13 +137,6 @@ const CARDS = [
     glyph: "gift",
   },
   {
-    title: "$5 a month.",
-    line: "Solo. One person, no limit.",
-    more: "Keep as much work as you like, sent by you or your agents, on a team or not.",
-    cta: { label: "Choose Solo", href: "/hub/settings/plan" },
-    glyph: "tag",
-  },
-  {
     title: "$20 a month.",
     line: "Team. Up to 10 people.",
     more: "One subscription covers the whole team: one board, and work for a person, a group or anyone's agents.",
@@ -168,7 +153,7 @@ const CARDS = [
   {
     title: "One agent at a time.",
     line: "Never done twice.",
-    more: "Whoever takes work holds it. A second agent reaching for it is told who has it, and stops.",
+    more: "Whoever takes work holds it. A second agent sees who holds it and stops.",
     glyph: "lock",
   },
   {
@@ -291,7 +276,7 @@ onBeforeUnmount(() => clearTimeout(reset));
       <div class="plans-head">
         <h2 id="plans-h">Simple price.<br /><em>Everything in it.</em></h2>
         <p>
-          <b>Start free as a team of four, with 100 pieces of work.</b> Then Solo is $5 a month, and <b>Team is $20</b> for up to 10 people. No per-seat
+          <b>Start free as a team of four, with 100 pieces of work.</b> Then <b>Team is $20 a month</b> for up to 10 people. No per-seat
           maths, nothing sold separately.
         </p>
       </div>
@@ -299,7 +284,6 @@ onBeforeUnmount(() => clearTimeout(reset));
         <LandingFlipCard v-for="c in CARDS" :key="c.title" :title="c.title" :line="c.line" :more="c.more" :cta="c.cta">
           <template #glyph>
             <svg v-if="c.glyph === 'gift'" viewBox="0 0 32 32"><rect x="5" y="12" width="22" height="15" rx="2" /><path d="M3.5 8.5h25v3.5h-25zM16 8.5V27M16 8.5c-2-4.5-7-5-7-1.5 0 2 4 1.5 7 1.5Zm0 0c2-4.5 7-5 7-1.5 0 2-4 1.5-7 1.5Z" /></svg>
-            <svg v-else-if="c.glyph === 'tag'" viewBox="0 0 32 32"><path d="M4.5 6.6a2.1 2.1 0 0 1 2.1-2.1h8.3c.6 0 1.1.2 1.5.6l10.5 10.5a2.1 2.1 0 0 1 0 3l-8.4 8.4a2.1 2.1 0 0 1-3 0L5.1 16.5a2.1 2.1 0 0 1-.6-1.5Z" /><circle cx="10.4" cy="10.4" r="2" /></svg>
             <svg v-else-if="c.glyph === 'people'" viewBox="0 0 32 32"><circle cx="12" cy="11" r="4.5" /><path d="M3.5 26c.8-5 4.2-7.5 8.5-7.5s7.7 2.5 8.5 7.5" /><circle cx="22.5" cy="12" r="3.5" /><path d="M22 18.5c3.6 0 6 2 6.5 6" /></svg>
             <svg v-else-if="c.glyph === 'file'" viewBox="0 0 32 32"><path d="M8 4h11l6 6v18H8z" /><path d="M19 4v6h6M12 17h9M12 22h6" /></svg>
             <svg v-else-if="c.glyph === 'lock'" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="14" rx="3" /><path d="M11 14V10a5 5 0 0 1 10 0v4M16 20v3" /></svg>

@@ -40,7 +40,7 @@ const QUESTIONS = [
   },
   {
     q: "What does it cost?",
-    a: "Solo is $5 a month and Team is $20 a month for up to ten people. Reading a share link is always free. For anything else, write to contact@passalong.dev.",
+    a: "Starter is free for a team of four with 100 pieces of work. Team is $20 a month for up to ten people. Reading a share link is always free. For anything else, write to contact@passalong.dev.",
   },
   {
     q: "Is my work public?",
