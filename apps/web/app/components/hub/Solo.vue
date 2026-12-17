@@ -129,7 +129,7 @@ async function go(path: string, body: Record<string, unknown> = {}) {
     </HubSettingRow>
 
     <HubSettingRow label="Billing" hint="Paid through Bachs, on its own page: Passalong never sees your card.">
-      <p v-if="!available" class="m-0 text-muted">Paid plans aren't available yet. Check back later.</p>
+      <p v-if="!available" class="m-0 text-muted">Billing isn't enabled on this server.</p>
       <div v-else-if="paying" class="flex flex-wrap items-center gap-3">
         <button class="btn primary sm" type="button" :disabled="busy" @click="go('/v1/billing/portal')">Manage billing</button>
         <span class="text-muted">Card, invoices and cancelling.</span>

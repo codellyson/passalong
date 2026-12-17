@@ -550,6 +550,7 @@ interface AccountRow {
 }
 interface TeamRow {
   id: string;
+  work_made?: number;
   slug: string;
   name: string;
   created_by: string;
@@ -3056,6 +3057,8 @@ app.get("/v1/teams/:slug", async (c) => {
     work: n?.n ?? 0,
     channels: chCount?.n ?? 0,
     plan: team.plan,
+    // A Starter team's work made, against STARTER_WORK (migration 0104).
+    made: team.work_made ?? 0,
     // Zero seats on a free plan is not "no room" — seats are simply not what limits that team, so
     // the client reads the plan first. Never the subscription id: it is the provider's handle on a
     // paying customer and nothing in a browser needs it. Whether one exists is enough to offer

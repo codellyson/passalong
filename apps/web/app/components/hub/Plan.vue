@@ -61,28 +61,51 @@ const ownerName = computed(() => {
   return o ? o.display || personName(o.name, o.handle) : "";
 });
 
+/** What each Starter team may hold; mirrors STARTER_SEATS and STARTER_WORK in apps/api/src/quota.ts. */
+const STARTER_SEATS = 4;
+const STARTER_WORK = 100;
+
 interface PlanCopy {
   label: string;
+  price: string;
   says: string;
 }
 
 const FREE: PlanCopy = {
   label: "Starter",
-  says: "You and up to three others, and 100 pieces of work for the team. The Team plan takes ten people and as much work as you like.",
+  price: "Free",
+  says: `Up to ${STARTER_SEATS} members and ${STARTER_WORK} pieces of work.`,
 };
 
 const PLANS: Record<string, PlanCopy> = {
   free: FREE,
   team: {
     label: "Team",
-    says: "Everyone in the team can send as much work as they like.",
+    price: "$20 a month",
+    says: `Up to ${TEAM_SEATS} members. No limit on work.`,
   },
   lapsed: {
     label: "Read-only",
-    says: "The plan has lapsed. Everything in the team can still be read and answered; new work and new members have to wait until it's renewed.",
+    price: "Lapsed",
+    says: "Existing work stays readable. New work and new members are paused until the plan is renewed.",
   },
 };
 const plan = computed<PlanCopy>(() => (team.value ? (PLANS[team.value.plan] ?? FREE) : FREE));
+
+/** Usage against the plan's limits: members always, work only on Starter. */
+const usage = computed(() => {
+  const t = team.value;
+  if (!t) return [];
+  const rows = [
+    {
+      label: "Members",
+      used: members.value,
+      limit: t.plan === "team" ? t.seats || TEAM_SEATS : t.plan === "free" ? STARTER_SEATS : 0,
+    },
+  ];
+  if (t.plan === "free") rows.push({ label: "Work", used: t.made ?? 0, limit: STARTER_WORK });
+  return rows.filter((r) => r.limit > 0);
+});
 
 /** Leave for a hosted page: Bachs's checkout, or its billing page for a plan already paid for. */
 async function go(path: string, body: Record<string, unknown> = {}) {
@@ -105,62 +128,66 @@ async function go(path: string, body: Record<string, unknown> = {}) {
     <HubSettingRow label="Plan">
       <p class="m-0 flex flex-wrap items-center gap-x-3 gap-y-2">
         <span class="font-medium text-fg">{{ plan.label }}</span>
+        <span class="text-muted">{{ plan.price }}</span>
         <span v-if="testing" class="rounded-1 border border-warn px-1.5 font-ui text-xs font-medium text-warn">Test mode · no real money is charged</span>
       </p>
       <p class="m-0 max-w-[44rem] text-muted">{{ plan.says }}</p>
     </HubSettingRow>
 
-    <HubSettingRow label="Seats" hint="Counted when somebody joins.">
-      <p v-if="team.plan === 'team' && team.seats" class="m-0 text-fg tabular-nums">{{ members }} of {{ team.seats }} used</p>
-      <p v-else class="m-0 text-fg tabular-nums">
-        {{ members }} {{ members === 1 ? "person" : "people" }}
-        <span class="text-muted">· the Team plan covers up to {{ TEAM_SEATS }}</span>
+    <HubSettingRow v-for="u in usage" :key="u.label" :label="u.label" :hint="u.label === 'Work' ? 'Deleted work still counts.' : undefined">
+      <p class="m-0 flex max-w-sm justify-between text-muted tabular-nums">
+        <span><b class="font-medium text-fg">{{ u.used }}</b> of {{ u.limit }}</span>
+        <span>{{ Math.max(0, u.limit - u.used) }} left</span>
       </p>
+      <div
+        class="h-1 max-w-sm overflow-hidden rounded-1 bg-line"
+        role="meter"
+        :aria-valuenow="u.used"
+        aria-valuemin="0"
+        :aria-valuemax="u.limit"
+        :aria-label="`${u.label} used`"
+      >
+        <div
+          class="h-full"
+          :class="u.used >= u.limit ? 'bg-danger' : u.used >= u.limit * 0.8 ? 'bg-warn' : 'bg-fg'"
+          :style="{ width: `${Math.min(100, (u.used / Math.max(1, u.limit)) * 100)}%` }"
+        />
+      </div>
     </HubSettingRow>
 
     <HubSettingRow v-if="team.plan === 'team' && until" label="Given until">
       <p class="m-0 text-fg tabular-nums">{{ until }}</p>
-      <p class="m-0 max-w-[44rem] text-muted">
-        It was given, so it won't renew. After that the team is read-only until it subscribes.
-      </p>
+      <p class="m-0 max-w-[44rem] text-muted">A gifted plan doesn't renew. After this date the team becomes read-only until it subscribes.</p>
     </HubSettingRow>
     <HubSettingRow v-else-if="team.plan === 'team' && ends" label="Ends on">
       <p class="m-0 text-fg tabular-nums">{{ ends }}</p>
       <p class="m-0 max-w-[44rem] text-muted">
-        It was cancelled, so it won't renew. After that the team is read-only until it subscribes
-        again<template v-if="owner">; to keep it, open Manage billing</template>.
+        Cancelled. After this date the team becomes read-only<template v-if="owner">. To keep it, open Manage billing</template>.
       </p>
     </HubSettingRow>
 
-    <HubSettingRow label="Billing">
-      <p v-if="!available" class="m-0 text-muted">Paid plans aren't available yet. Check back later.</p>
+    <HubSettingRow :label="team.plan === 'team' && team.subscribed ? 'Billing' : 'Upgrade'">
+      <p v-if="!available" class="m-0 text-muted">Billing isn't enabled on this server.</p>
       <template v-else-if="owner">
         <div v-if="team.plan === 'team' && team.subscribed" class="flex flex-wrap items-center gap-3">
           <button class="btn primary sm" type="button" :disabled="busy" @click="go('/v1/billing/portal', { team: props.slug })">Manage billing</button>
-          <span class="text-muted">Card, invoices and cancelling.</span>
+          <span class="text-muted">Payment method, invoices and cancellation.</span>
         </div>
         <p v-else-if="members > TEAM_SEATS" class="m-0 max-w-[44rem] text-muted">
-          The Team plan covers {{ TEAM_SEATS }} people and {{ team.name }} has {{ members }}. Write to
-          <a href="mailto:support@passalong.dev">support@passalong.dev</a> and we'll set it up.
+          The Team plan covers {{ TEAM_SEATS }} members; {{ team.name }} has {{ members }}. Contact
+          <a href="mailto:support@passalong.dev">support@passalong.dev</a> for a larger plan.
         </p>
         <div v-else class="flex flex-wrap items-center gap-3">
           <button class="btn primary sm" type="button" :disabled="busy" @click="go(`/v1/teams/${encodeURIComponent(props.slug)}/subscribe`)">
-            {{ team.plan === "lapsed" ? "Renew the Team plan" : "Subscribe to Team" }}
+            {{ team.plan === "lapsed" ? "Renew Team" : "Upgrade to Team" }}
           </button>
-          <span class="text-muted tabular-nums">$20 a month for up to {{ TEAM_SEATS }} people.</span>
-          <template v-if="modesData?.yearly">
-            <button class="btn sm" type="button" :disabled="busy" @click="go(`/v1/teams/${encodeURIComponent(props.slug)}/subscribe`, { yearly: true })">
-              Pay yearly
-            </button>
-            <span class="text-muted tabular-nums">$200 a year, two months free.</span>
-          </template>
+          <span class="text-muted tabular-nums">$20 a month · up to {{ TEAM_SEATS }} members · no limit on work</span>
+          <button v-if="modesData?.yearly" class="btn sm" type="button" :disabled="busy" @click="go(`/v1/teams/${encodeURIComponent(props.slug)}/subscribe`, { yearly: true })">
+            Pay yearly · $200
+          </button>
         </div>
       </template>
-      <!-- Owner-only, and absent rather than disabled for everyone else, with who can say. -->
-      <p v-else class="m-0 text-muted">
-        Only {{ ownerName || `${team.name}'s owner` }} can change {{ team.name }}'s plan. Ask them if
-        it needs changing.
-      </p>
+      <p v-else class="m-0 text-muted">Managed by {{ ownerName || `${team.name}'s owner` }}.</p>
     </HubSettingRow>
   </div>
   <HubSkeleton v-else-if="loadingTeam" variant="lines" :rows="2" label="Loading the team's plan" />
