@@ -64,7 +64,12 @@ several, and being there marks it read. **Mark all read** clears every unread li
 ## Setup
 
 `/hub/start` (`pages/hub/start.vue`, 2026-10-30, docs/LOOP.md §0 step 3) is the first-run setup,
-run once by whoever starts the team: **Your team** (team name, your name and @name; the invite paste
+run once by whoever starts the team. Since 2026-12-17 its list is three steps (`CHECKLIST` in
+utils/setup.ts): **Connect your agent**, **Bring your team** (name the Starter team sign-up made, then
+a second screen, "Bring your team in", with the invite link and emails and the plan, its way out
+"Just me for now") and **Add what you work on**. Seven equal steps read as homework and people left.
+The other four keep their sections below and are reached by `?step=` from where they matter; after
+one of them Continue goes back to Home. The sections: **Your team** (team name, your name and @name; the invite paste
 for someone meant to join instead), **Who's on it** (copy an invite link, or invite by email —
 `POST /v1/teams/:slug/invites` mails when the server has a mailer and says "Not emailed" with the
 person's own link when it does not), **Who does what** (Developers, Support and Marketing as
@@ -82,11 +87,19 @@ a heading, one line of why, its controls, **Continue** (offered only when there 
 on) and **Skip**. Where the person got to is `account.setup` (migration 0066,
 `apps/api/src/setup.ts`, `PUT /v1/me/setup`, read on `/v1/me`): steps done and skipped and whether
 it was put away; accounts already in a team when 0066 ran start with it put away, and an invited
-member is never offered it. `/hub`'s route middleware sends a teamless account that never touched
-setup there before Home renders (on the server with the session cookie on a first load; a
-redirect made during hydration left a blank page). On Home, setup is a short register of the
-seven steps, done ones checked, left ones linked, headed "You're set up." only when nothing is left
-and "Finish setting up" otherwise. The reader does not polish the three answers yet. `FirstRun` ("Get
+member is never offered it. `/hub`'s route middleware sends an account that never touched setup and owns
+every team it is in (none, or the Starter team sign-up made) there before Home renders (on the server with the session cookie on a first load; a
+redirect made during hydration left a blank page). On Home, setup is a checklist card
+(`HubSetupNote`): a ring with "2 of 3 done", the current step open with what it gets you, about how
+long and Start, the others one line each, Dismiss in the "…" menu. A step ticks itself when the thing
+exists (an agent signed in or a CLI token, a project in the team) and is then saved as done, so the
+setup page agrees; a tick on screen pops its check and plays the card sound. The last says "You're
+set up." once, with New, and the card is gone on the next visit. **Where work comes in** is a tip
+on Home (`HubInboxTip`) once work has arrived and the checklist is done or dismissed, offering the
+person's own app (`/hub/requests?connect=1`), Sentry, PostHog and a webhook
+(`/hub/settings/integrations?source=…` opens that source); email forwarding is left out, as it
+easily turns into noise, and stays in Settings; What to know is
+the project page's own "No README yet"; who's on it and groups are in Settings, Teams. The reader does not polish the three answers yet. `FirstRun` ("Get
 started") and the `ASKS`/`CONNECT`/`teamAsk` sentences it used are gone.
 
 ## The rail

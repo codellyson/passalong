@@ -127,6 +127,7 @@ const heading =
         <HubNameNote />
         <HubRepoQuestions />
         <HubSetupNote />
+        <HubInboxTip />
         <HubPushNote />
       </div>
 

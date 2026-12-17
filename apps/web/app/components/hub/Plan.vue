@@ -67,8 +67,8 @@ interface PlanCopy {
 }
 
 const FREE: PlanCopy = {
-  label: "Free",
-  says: "Each member has one piece of work to try Passalong. Inviting people needs a Team plan.",
+  label: "Starter",
+  says: "You and up to three others, and 100 pieces of work for the team. The Team plan takes ten people and as much work as you like.",
 };
 
 const PLANS: Record<string, PlanCopy> = {

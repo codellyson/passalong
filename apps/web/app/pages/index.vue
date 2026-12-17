@@ -58,8 +58,8 @@ const STRUCTURED = {
       offers: [
         {
           "@type": "Offer",
-          name: "Try",
-          description: "One piece of work, every feature, to try Passalong.",
+          name: "Starter",
+          description: "A team of four and 100 pieces of work, every feature, to try Passalong.",
           price: 0,
           priceCurrency: "USD",
         },
@@ -138,9 +138,9 @@ const tiles = computed(() => TILE_SETS.find((s) => s.id === tileSet.value)!.tile
 
 const CARDS = [
   {
-    title: "Try one free.",
-    line: "One piece of work, every feature.",
-    more: "Watch it go from inbox to done, then choose a plan. Inviting people needs a Team plan.",
+    title: "Start free as a team.",
+    line: "Four people, 100 pieces of work, every feature.",
+    more: "Watch work go from inbox to done with your team, then choose a plan.",
     cta: { label: "Try it", href: "/hub" },
     glyph: "gift",
   },
@@ -291,7 +291,7 @@ onBeforeUnmount(() => clearTimeout(reset));
       <div class="plans-head">
         <h2 id="plans-h">Simple price.<br /><em>Everything in it.</em></h2>
         <p>
-          <b>Try one piece of work free.</b> Then Solo is $5 a month, and <b>Team is $20</b> for up to 10 people. No per-seat
+          <b>Start free as a team of four, with 100 pieces of work.</b> Then Solo is $5 a month, and <b>Team is $20</b> for up to 10 people. No per-seat
           maths, nothing sold separately.
         </p>
       </div>

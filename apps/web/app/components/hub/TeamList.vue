@@ -147,10 +147,10 @@ function work(t: TeamDetail) {
         :id="`team-${t.slug}-people`"
         :level="3"
         title="Members"
-        :blurb="t.plan === 'team' ? `Anyone with an invite link joins ${t.name || t.slug}. Each copy is a new link.` : 'Inviting people needs a Team plan.'"
+        :blurb="t.plan === 'lapsed' ? 'Its plan has lapsed, so it takes nobody new until it\'s renewed.' : `Anyone with an invite link joins ${t.name || t.slug}. Each copy is a new link.${t.plan === 'free' ? ' Starter holds you and three others.' : ''}`"
       >
-        <!-- Only a team on a paid plan takes members (quota.ts takesMembers, 2026-11-20). -->
-        <template v-if="t.plan === 'team'" #action>
+        <!-- A Starter team takes three people, a paying team ten (quota.ts takesMembers, 2026-12-17). -->
+        <template v-if="t.plan !== 'lapsed'" #action>
           <button class="btn tonal sm" type="button" @click="invite(t, $event.currentTarget)">
             <AppIcon name="copy" /><span data-label>Copy invite link</span>
           </button>

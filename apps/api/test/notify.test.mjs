@@ -235,6 +235,16 @@ test("time to pay is said to the person who can pay, in their terms", () => {
     me({ kind: "plan_ending", note: "in 7 days, on 10 Nov" }),
     "Your Solo plan ends in 7 days, on 10 Nov, and won't renew. After that, new work past the free limit waits",
   );
+  // A Starter team's own count: the team, and no one person (2026-12-17).
+  const starter = (over) => line(row({ actor_id: "", actor: "", ...over }));
+  assert.equal(
+    starter({ kind: "near_limit", note: "80 of 100" }),
+    "khaime is using 80 of 100 pieces of work on Starter. The Team plan takes as much as you like",
+  );
+  assert.equal(
+    starter({ kind: "at_limit", note: "100 of 100" }),
+    "khaime has made all of Starter's work. New work waits until its owner chooses the Team plan",
+  );
   // An owner hears a teammate's limit, named, and what they can buy to lift it.
   assert.equal(
     line(row({ kind: "at_limit", note: "1 of 1" })),

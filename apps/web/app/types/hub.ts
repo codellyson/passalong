@@ -35,6 +35,8 @@ export interface Me {
   limit: number;
   /** "unlimited" | "free" | "none" — a falsy `limit` cannot tell the first from the last. */
   sync: string;
+  /** `work` and `limit` are a Starter team's, counted on the team (quota.ts STARTER_WORK). */
+  starter?: boolean;
   /** This account's own subscription: "free", "solo" or "lapsed". `sync` follows from it: a paid
       team covers only the work sent to it, which `work` leaves out (apps/api/src/quota.ts). */
   plan: string;

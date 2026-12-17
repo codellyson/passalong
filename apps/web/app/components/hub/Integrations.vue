@@ -36,7 +36,12 @@ const ROWS = [
 ];
 const busy = ref("");
 const problem = ref("");
-const source = ref<"email" | "sentry" | "posthog" | "code">("email");
+type Source = "email" | "sentry" | "posthog" | "code";
+// Home's tip links straight to one source: `?source=sentry`.
+const asked = String(useRoute().query.source || "");
+const source = ref<Source>(
+  (["email", "sentry", "posthog", "code"] as const).find((s) => s === asked) ?? "email",
+);
 /**
  * The team a webhook files into, on its URL as `?team=`: the team in view, or the only one. Without
  * it the work stays the account's own and never reaches the team's board.
