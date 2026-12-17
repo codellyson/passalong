@@ -337,7 +337,7 @@ const nearLimit = computed(() => {
         <NuxtLink
           v-if="signedIn"
           to="/hub/notifications"
-          class="relative ml-auto grid size-11 place-items-center rounded-1 text-muted no-underline active:bg-surface aria-[current=page]:text-accent"
+          class="relative ml-auto -mr-2 grid h-11 w-9 place-items-center rounded-1 text-muted no-underline active:bg-surface aria-[current=page]:text-accent"
         >
           <AppIcon name="bell" :size="20" />
           <span class="sr-only">Notifications</span>
@@ -348,7 +348,7 @@ const nearLimit = computed(() => {
         </NuxtLink>
         <button
           type="button"
-          class="-mr-3 grid size-11 cursor-pointer place-items-center rounded-1 border-0 bg-transparent p-0 text-muted active:bg-surface"
+          class="-mr-[0.6875rem] grid h-11 w-9 cursor-pointer place-items-center rounded-1 border-0 bg-transparent p-0 text-muted active:bg-surface"
           :class="signedIn ? '' : 'ml-auto'"
           aria-controls="hub-rail"
           :aria-expanded="drawer"
