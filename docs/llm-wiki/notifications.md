@@ -10,6 +10,9 @@ the action that caused it — and drops anything addressed to whoever caused it.
   customer asked for something, after the reader has labelled it; junk is told to nobody. Its actor is the
   project's id, so each product has one row, and `times` counts from when it was last read. Its note
   is the topic's id: `FEED_SQL` reads the words from the topic, so a deleted request leaves none here.
+  `request_reply` (2026-12-17, `requestReplied()`) is a customer writing on their request's thread:
+  told to whoever decided the topic, or everyone who decides on the product while nobody has; never
+  to the team's room. Same actor and note as `requested`, and the same **Customer requests** group.
   A burst is one push (`about`). Room posts drop `<` and `>` from a stranger's words, and Discord is told to ping nobody.
 - **One sentence, and the next step.** `line()` in `notify.ts` is the only place wording lives. What
   reaches one person — the feed (CLI, MCP, hub), toasts and push — is `told()`: that sentence and

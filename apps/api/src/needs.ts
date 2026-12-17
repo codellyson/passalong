@@ -93,6 +93,7 @@ const CHANGE_WORDS: Record<string, string> = {
   review_waiting: "Waiting on review",
   code_changed: "Code change",
   requested: "New request",
+  request_reply: "Customer replied",
   asked: "New question",
   replied: "New reply",
   said: "Team talk",

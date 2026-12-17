@@ -5,7 +5,14 @@
  * What we promise to people outside, in the page's order. The description holds far more, for
  * agents: add a call here only when it is one we will not change under somebody's app.
  */
-export const PUBLIC_CALLS = ["sendRequest", "listRequests", "getRequest", "deleteRequest"];
+export const PUBLIC_CALLS = [
+  "sendRequest",
+  "listRequests",
+  "getRequest",
+  "sendMessage",
+  "listMessages",
+  "deleteRequest",
+];
 
 export interface ApiField {
   name: string;
@@ -62,6 +69,7 @@ const SAMPLES: Record<string, string> = {
   text: "Can I get a dark mode? The page is bright at night.",
   "from.id": "cus_42",
   "from.name": "Maya Lindqvist",
+  "from.email": "maya@example.com",
   changed_after: "2026-12-16T15:00:00Z",
 };
 const sample = (name: string) => SAMPLES[name] ?? "…";
@@ -86,6 +94,8 @@ const NAMES: Record<string, string> = {
   sendRequest: "Send a request",
   listRequests: "List requests",
   getRequest: "Get a request",
+  sendMessage: "Send a customer's message",
+  listMessages: "Read the conversation",
   deleteRequest: "Delete a request",
 };
 

@@ -1,7 +1,13 @@
 /** What a team's customers ask for, as `/v1/topics` gives it (apps/api/src/requests.ts). */
 export type TopicStatus = "received" | "planned" | "started" | "shipped" | "declined";
 /** The tabs: what is being built is one of them, taken or not, and junk waits in its own. */
-export type TopicTab = Exclude<TopicStatus, "started"> | "junk";
+export type TopicTab = Exclude<TopicStatus, "started"> | "junk" | "reply";
+/** One customer's conversation, apart from the work's status. "" until anyone writes. */
+export type RequestState = "" | "open" | "waiting" | "resolved";
+export interface ThreadView {
+  state: RequestState;
+  messages: { id: string; author: "team" | "requester"; by: string; text: string; at: string }[];
+}
 
 export interface Topic {
   id: string;
@@ -46,6 +52,10 @@ export interface TopicWhole extends Topic {
     text: string;
     type: string;
     url: string;
+    email: string;
+    state: RequestState;
+    messages: number;
+    needs_reply: boolean;
     created: string;
   }[];
 }

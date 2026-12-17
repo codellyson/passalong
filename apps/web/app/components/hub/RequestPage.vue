@@ -325,12 +325,13 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             <HubFace :name="who(x.name)" size="md" class="shrink-0" />
             <div class="min-w-0 grow">
               <p class="m-0 flex flex-wrap items-center gap-x-1.5 font-ui text-sm text-muted">
-                <b class="font-medium text-fg">{{ who(x.name) }}</b> · {{ age(x.created) }} ago
+                <b class="font-medium text-fg">{{ who(x.name) }}</b><template v-if="x.email"> · <a :href="`mailto:${x.email}`" class="text-muted hover:text-fg">{{ x.email }}</a></template> · {{ age(x.created) }} ago
                 <template v-if="x.url"> · <a :href="x.url" target="_blank" rel="noopener nofollow noreferrer" class="text-muted hover:text-fg">Open in your app</a></template>
                 <span v-if="t.requests.length > 1" aria-hidden="true">·</span>
                 <button v-if="t.requests.length > 1" type="button" class="cursor-pointer border-0 bg-transparent p-0 font-ui text-sm text-muted underline decoration-line-strong underline-offset-4 hover:text-fg" :disabled="busy" :aria-label="`${who(x.name)} asked for something else: take it out`" @click="split({ requests: [x.id] })">Not the same</button>
               </p>
               <p class="m-0 mt-1 max-w-[60ch] font-ui text-base leading-relaxed break-words whitespace-pre-line text-pretty">{{ x.text }}</p>
+              <HubRequestThread :topic="t.id" :request="x" />
             </div>
           </li>
         </ol>

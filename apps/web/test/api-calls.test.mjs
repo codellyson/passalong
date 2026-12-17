@@ -12,7 +12,14 @@ const curl = (c, values = samplesOf(c)) => curlOf(c, values, "https://passalong.
 test("/docs/api shows the calls a customer's app builds on, and none of an agent's", () => {
   assert.deepEqual(
     calls.map((c) => `${c.method} ${c.path}`),
-    ["POST /v1/requests", "GET /v1/requests", "GET /v1/requests/{id}", "DELETE /v1/requests/{id}"],
+    [
+      "POST /v1/requests",
+      "GET /v1/requests",
+      "GET /v1/requests/{id}",
+      "POST /v1/requests/{id}/messages",
+      "GET /v1/requests/{id}/messages",
+      "DELETE /v1/requests/{id}",
+    ],
   );
 });
 
@@ -31,12 +38,15 @@ test("every field and limit the page promises is the server's own", () => {
   const fields = { ...body.properties, ...body.properties.from.properties };
   const ok = { id: "81", text: "Dark mode please" };
   const sent = (name, v) =>
-    calls[0].inputs.some((i) => i.name === `from.${name}`) && name === "name"
-      ? { ...ok, from: { name: v } }
+    calls[0].inputs.some((i) => i.name === `from.${name}`) && (name === "name" || name === "email")
+      ? { ...ok, from: { [name]: v } }
       : { ...ok, [name]: v };
   for (const [name, f] of Object.entries(fields)) {
     if (!f.maxLength) continue;
-    const at = (n) => (name === "url" ? "https://a.example/" : "").padEnd(n, "a");
+    const at = (n) =>
+      name === "email"
+        ? "@a.example".padStart(n, "a")
+        : (name === "url" ? "https://a.example/" : "").padEnd(n, "a");
     assert.equal(typeof readRequest(sent(name, at(f.maxLength))), "object", name);
     assert.match(readRequest(sent(name, at(f.maxLength + 1))), /is over/, name);
   }
