@@ -6,6 +6,11 @@ works with nothing else configured. `notify()` never throws — a notification i
 the action that caused it — and drops anything addressed to whoever caused it.
 
 - **Coalesced.** One row per (recipient, kind, work, actor): a repeat bumps `at` and `times`.
+- **Customer requests.** `requested` (2026-12-17, `requestArrived()`) tells a product's team that a
+  customer asked for something, after the reader has labelled it; junk is told to nobody. Its actor is the
+  project's id, so each product has one row, and `times` counts from when it was last read. Its note
+  is the topic's id: `FEED_SQL` reads the words from the topic, so a deleted request leaves none here.
+  A burst is one push (`about`). Room posts drop `<` and `>` from a stranger's words, and Discord is told to ping nobody.
 - **One sentence, and the next step.** `line()` in `notify.ts` is the only place wording lives. What
   reaches one person — the feed (CLI, MCP, hub), toasts and push — is `told()`: that sentence and
   then what to do next (`NEXT`, 2026-11-18). The team channel, the log and mail subjects keep
@@ -105,7 +110,7 @@ says Email in is not set up.
 
 | Channel | What goes | Notes |
 | --- | --- | --- |
-| **Feed** (Activity) | Everything | `GET /v1/notifications`, marked read by the reader. |
+| **Feed** (Notifications) | Everything | `GET /v1/notifications`, shown at `/hub/notifications` (2026-12-16), the latest 100, with the unread count on the rail. Opening the work, Mark read or Mark all read marks it read. |
 | **Email** | First occurrence of key events | Plain text written first, HTML from a fixed kit; `esc()` on anything typed. |
 | **Team channel** | Sent to the team, a person or a group, and passed on (`ANNOUNCED`) | Webhook; Google Chat gets a built card, never an unfurl, since the share key is the authorisation. |
 | **App channel** | Every move on the team's work: taken, progress, asked, handed in, passed, released, replied, done, reopened, status (`eventFor()` in `work-events.ts`) | A team channel of kind `app` (migration 0091): signed JSON with ids and status only, sent after the write by `tellApps()` in `index.ts`; the receiver reads the rest with its own token. Rooms (`kind = 'room'`) never get these, and apps never get a room's sentence. |

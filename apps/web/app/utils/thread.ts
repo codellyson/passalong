@@ -135,7 +135,9 @@ export function messageOf(i: ThreadItem): Message {
       // A teammate to the team, in their own words. Marked as team only where it is drawn.
       break;
     case "noted":
-      // Left on the work before anybody took it: the author speaking to whoever does.
+      // Left on the work before anybody took it: the author speaking to whoever does. A rename is
+      // the server's own line (PATCH /v1/work/:id/title), so it is not drawn as something said.
+      quiet = /^Renamed this from "[^]*"\.$/.test(i.body);
       break;
   }
   // A file is a line of its own, `[name](…/v1/attachments/<id>)`, and is shown as something to

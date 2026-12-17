@@ -280,7 +280,8 @@ export function setField(markdown: string, key: string, value: string): string {
   if (!parts) return `---\n${key}: ${quote(value)}\n---\n\n${markdown}`;
   const re = new RegExp(`^${key}:.*$`, "m");
   const front = re.test(parts.front)
-    ? parts.front.replace(re, `${key}: ${quote(value)}`)
+    ? // A function, because `$&` and `$$` in a replacement string are patterns, and a title can say "$$".
+      parts.front.replace(re, () => `${key}: ${quote(value)}`)
     : `${parts.front}\n${key}: ${quote(value)}`;
   return `---\n${front}\n---\n${parts.body}`;
 }

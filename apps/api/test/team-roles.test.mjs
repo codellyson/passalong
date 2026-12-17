@@ -44,3 +44,8 @@ test("removing someone releases their holds and takes them out of the team's gro
 test("the team answer says who made it", () => {
   assert.match(index, /creator: m\.id === team\.created_by/);
 });
+
+test("only an admin renames the board's columns", () => {
+  const columns = route('app.patch("/v1/teams/:slug/columns"');
+  assert.match(columns, /team\.role !== "owner"\)\s+return err\(c, 403/);
+});

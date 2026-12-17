@@ -108,6 +108,10 @@ export const KINDS = [
   "email_sender",
   // A webhook (Sentry, PostHog, your own code) made a piece of work. The note says from where, and what.
   "hooked",
+  // A customer asked for something in a team's own product (requests.ts, `requestArrived`). Its actor is
+  // the product, by project id, so a product has one row; its note is the topic's id, and the
+  // customer's words are read from there, so deleting the request takes them out of here too.
+  "requested",
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -166,6 +170,10 @@ export interface Row {
   /** The team's slug, and its name. */
   team: string;
   team_name: string;
+  /** For `requested`: the product, who asked, and what kind of request it is. '' otherwise. */
+  product: string;
+  asker: string;
+  ask: string;
 }
 
 /**
@@ -186,7 +194,11 @@ const ALWAYS_UNREAD = new Set<Kind>([
   "near_limit",
   "at_limit",
   "plan_ending",
+  "requested",
 ]);
+
+/** Kinds whose `times` counts what came since the row was last read, not since it was first written. */
+const COUNTS_UNREAD = new Set<Kind>(["requested"]);
 
 /**
  * What reaches a device when the hub is not open: what needs you, and each step of the loop on work
@@ -226,6 +238,7 @@ export const PUSHED = new Set<Kind>([
   "emailed",
   "email_sender",
   "hooked",
+  "requested",
 ]);
 
 /**
@@ -249,6 +262,7 @@ export const NOTIFY_GROUPS = {
   ],
   code: ["code_merged", "code_changed", "review_closed", "review_waiting"],
   talk: ["replied", "said"],
+  requests: ["requested"],
   reminders: ["still_draft", "shelved", "requeued"],
   team: ["joined", "made_admin", "removed"],
 } satisfies Record<string, Kind[]>;
@@ -321,6 +335,10 @@ export interface PushMessage {
   work: string;
   kind: Kind | "batch";
   urgent?: boolean;
+  /** The hub page it opens, when that is not its work's. */
+  page?: string;
+  /** Pushes about the same thing: only the latest is said, and it replaces the one before. */
+  about?: string;
 }
 
 /**
@@ -359,7 +377,8 @@ export async function notify(env: NotifyEnv, e: Event): Promise<void> {
       `INSERT INTO notification (account_id, kind, work_id, actor_id, team_id, at, note)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(account_id, kind, work_id, actor_id)
-         DO UPDATE SET at = excluded.at, times = notification.times + 1, note = excluded.note,
+         DO UPDATE SET at = excluded.at,
+           times = CASE WHEN ? = 1 AND notification.read_at <> '' THEN 1 ELSE notification.times + 1 END, note = excluded.note,
            read_at = CASE WHEN ? = 1 THEN '' ELSE notification.read_at END
        RETURNING id, times, emailed_at`,
     )
@@ -371,6 +390,7 @@ export async function notify(env: NotifyEnv, e: Event): Promise<void> {
         e.team_id || "",
         at,
         e.note || "",
+        COUNTS_UNREAD.has(e.kind) ? 1 : 0,
         ALWAYS_UNREAD.has(e.kind) ? 1 : 0,
       )
       .first<{ id: number; times: number; emailed_at: string }>();
@@ -386,6 +406,7 @@ export async function notify(env: NotifyEnv, e: Event): Promise<void> {
           text: told(full),
           work: e.work_id || "",
           kind: e.kind,
+          ...(e.kind === "requested" ? { page: pageOf(full), about: e.actor_id } : {}),
         }).catch((err) => console.error("push", e.kind, (err as Error).message));
     }
     if (!row || !e.mail || off.has("email") || row.times !== 1 || row.emailed_at) return;
@@ -409,7 +430,7 @@ export async function notify(env: NotifyEnv, e: Event): Promise<void> {
  */
 // A decline is here because it is work that has stopped moving and somebody in the room has to
 // pick it up.
-const ANNOUNCED = new Set<Kind>(["shared", "sent_to_you", "passed"]);
+const ANNOUNCED = new Set<Kind>(["shared", "sent_to_you", "passed", "requested"]);
 
 export interface Announcement {
   kind: Kind;
@@ -476,7 +497,8 @@ export function channelBody(url: string, text: string, facts?: CardFacts): Recor
   }
   if (host.endsWith("slack.com")) return { text };
   if (host === "discord.com" || host === "discordapp.com" || host.endsWith(".discord.com")) {
-    return { content: text };
+    // A title may be a stranger's words, and nobody's title should ring the whole room.
+    return { content: text, allowed_mentions: { parse: [] } };
   }
   return { text, content: text };
 }
@@ -789,10 +811,12 @@ export const MAX_WAIT_MS = 3 * 60 * 1000;
 const BATCH_SHOWN = 10;
 
 /** The same event twice in one burst (a work passed, taken, passed) is said once, the latest. */
-function once<T extends { text: string; work?: string; url?: string }>(list: T[]): T[] {
+function once<T extends { text: string; work?: string; url?: string; about?: string }>(
+  list: T[],
+): T[] {
   const seen = new Map<string, T>();
   for (const x of list) {
-    const key = `${x.work ?? x.url ?? ""}|${x.text}`;
+    const key = x.about || `${x.work ?? x.url ?? ""}|${x.text}`;
     seen.delete(key);
     seen.set(key, x);
   }
@@ -906,19 +930,71 @@ export async function flushNotices(
   return { pushes, posts, notices };
 }
 
+/**
+ * A customer's request arrived and has been labelled (requests.ts): tell whoever decides on that
+ * product's requests, and the team's room. Junk is told to nobody.
+ */
+export async function requestArrived(env: NotifyEnv, hub: string, topic: string): Promise<void> {
+  const r = await env.DB.prepare(
+    `SELECT q.title, q.project_id, p.title AS product, p.team_id, p.created_by,
+            COALESCE(f.from_name, '') AS asker, ${ASK} AS ask
+       FROM topic q JOIN project p ON p.id = q.project_id ${FIRST} WHERE q.id = ?`,
+  )
+    .bind(topic)
+    .first<{
+      title: string;
+      project_id: string;
+      product: string;
+      team_id: string;
+      created_by: string;
+      asker: string;
+      ask: string;
+    }>();
+  if (!r || r.ask === "junk") return;
+  const { results } = r.team_id
+    ? await env.DB.prepare("SELECT account_id FROM membership WHERE team_id = ?")
+        .bind(r.team_id)
+        .all<{ account_id: string }>()
+    : { results: [{ account_id: r.created_by }] };
+  await notifyAll(
+    env,
+    results.map((m) => m.account_id),
+    { kind: "requested", actor_id: r.project_id, team_id: r.team_id, note: topic },
+  );
+  // Slack and Chat read <!channel> and <url|words> as commands, and these words are a stranger's.
+  const plain = (s: string) => s.replace(/[<>]/g, "");
+  const title = plain(r.title);
+  await announce(env, {
+    kind: "requested",
+    team_id: r.team_id,
+    text: line({ ...r, kind: "requested", times: 1, title, asker: plain(r.asker) }),
+    title,
+    url: `${hub}/requests?id=${topic}`,
+  });
+}
+
 /** Tell several people about the same thing (a team-wide share). */
 export async function notifyAll(env: NotifyEnv, tos: string[], e: Omit<Event, "to">) {
   for (const to of tos) await notify(env, { ...e, to });
 }
 
+/** A topic's first request, and what kind of request the topic is, as requests.ts reads them. */
+const FIRST = `LEFT JOIN request f ON f.id =
+  (SELECT id FROM request WHERE topic_id = q.id ORDER BY created, id LIMIT 1)`;
+const ASK = "COALESCE(NULLIF(q.kind, ''), NULLIF(f.type, ''), f.kind, '')";
+
 const FEED_SQL = `SELECT n.id, n.kind, n.work_id, n.actor_id, n.team_id, n.at, n.times, n.read_at, n.note,
-         COALESCE(g.title, '') AS title, COALESCE(a.handle, '') AS actor,
+         COALESCE(g.title, q.title, '') AS title, COALESCE(a.handle, '') AS actor,
          COALESCE(a.name, '') AS actor_real, COALESCE(t.slug, '') AS team,
-         COALESCE(t.name, '') AS team_name
+         COALESCE(t.name, '') AS team_name, COALESCE(p.title, '') AS product,
+         COALESCE(f.from_name, '') AS asker, ${ASK} AS ask
   FROM notification n
   LEFT JOIN work g ON g.id = n.work_id
   LEFT JOIN account a ON a.id = n.actor_id
   LEFT JOIN team t ON t.id = n.team_id
+  LEFT JOIN project p ON n.kind = 'requested' AND p.id = n.actor_id
+  LEFT JOIN topic q ON n.kind = 'requested' AND q.id = n.note
+  ${FIRST}
   WHERE n.account_id = ?`;
 
 /**
@@ -1038,6 +1114,10 @@ export interface LineFacts {
    * work sent there says who it went to rather than "you".
    */
   to?: string;
+  /** For `requested`: the product, who asked, and what kind of request it is. */
+  product?: string;
+  asker?: string;
+  ask?: string;
 }
 
 /**
@@ -1157,6 +1237,13 @@ export function line(r: LineFacts): string {
       return `An email became ${title}${note}`;
     case "hooked":
       return `${title} came in from ${r.note || "a webhook"}`;
+    case "requested": {
+      const where = r.product ? ` in ${r.product}` : "";
+      if (r.times > 1) return `${r.times} new requests${where}`;
+      if (!r.title) return `A customer asked for something${where}`;
+      const did = r.ask === "bug" ? "reported" : r.ask === "question" ? "asked about" : "asked for";
+      return `${r.asker || "A customer"} ${did} ${title}${where}`;
+    }
     case "email_sender":
       return `${r.note || "A new sender"} wants to email you work. Allow or block it in Settings`;
     default:
@@ -1193,13 +1280,27 @@ export function told(r: LineFacts): string {
 }
 
 /** The actor as a person reads them. '' only for an anonymous share-link reader. */
-const actorName = (r: Pick<Row, "actor_id" | "actor" | "actor_real">) =>
-  r.actor_id ? displayName({ id: r.actor_id, handle: r.actor, name: r.actor_real }) : "";
+const actorName = (r: Row) =>
+  r.kind === "requested"
+    ? r.times > 1
+      ? ""
+      : r.asker
+    : r.actor_id
+      ? displayName({ id: r.actor_id, handle: r.actor, name: r.actor_real })
+      : "";
+
+/** The hub page it opens, '' when there is none: deleted work leaves its line and no page. */
+const pageOf = (r: Row): string => {
+  if (r.kind !== "requested") return r.work_id && r.title ? `/hub/w/${r.work_id}` : "";
+  if (r.times === 1 && r.title) return `/hub/requests?id=${r.note}`;
+  return r.product ? `/hub/requests?product=${r.actor_id}` : "/hub/requests";
+};
 
 export const summary = (r: Row) => ({
   id: r.id,
   kind: r.kind,
   work: r.work_id,
+  page: pageOf(r),
   actor: r.actor,
   actor_name: actorName(r),
   team: r.team,
@@ -1207,7 +1308,10 @@ export const summary = (r: Row) => ({
   title: r.title,
   at: r.at,
   times: r.times,
-  note: r.note,
+  note: r.kind === "requested" ? "" : r.note,
   read: Boolean(r.read_at),
   text: told(r),
+  // The same sentence in its two halves, for a page that sets them apart.
+  said: line(r),
+  next: NEXT[r.kind] ?? "",
 });

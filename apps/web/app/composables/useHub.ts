@@ -14,9 +14,12 @@ import type {
   ApiToken,
   Board,
   CodeChangeCard,
+  ColumnNames,
   HubData,
   Me,
   Needs,
+  Notification,
+  Notifications,
   Task,
   TeamDetail,
   ThreadItem,
@@ -84,6 +87,9 @@ export const hubKeys = {
   topics: ["topics"] as const,
   topic: (id: string) => ["topic", id] as const,
 };
+
+/** How many notifications the list reads: the latest, as many as the page shows. */
+export const NOTIFICATIONS_SHOWN = 100;
 
 type WorkList = { work: Work[] };
 /** A hub-wide list that loads only once a page asks for it (`need`). */
@@ -203,6 +209,16 @@ function build(queryClient: QueryClient) {
     {
       queryKey: hubKeys.projects,
       queryFn: get<{ projects: ApiProject[] }>("/v1/projects"),
+      enabled,
+    },
+    queryClient,
+  );
+  // What happened, newest first, kept after its toast has gone. Read on every hub page: the rail
+  // counts the unread.
+  const notificationsQ = useQuery(
+    {
+      queryKey: hubKeys.notifications,
+      queryFn: get<Notifications>(`/v1/notifications?limit=${NOTIFICATIONS_SHOWN}`),
       enabled,
     },
     queryClient,
@@ -494,6 +510,42 @@ function build(queryClient: QueryClient) {
     }, [hubKeys.allWork, hubKeys.board, hubKeys.me]);
   };
 
+  const onRename = (id: string, title: string) =>
+    change(() => api(`/v1/work/${id}/title`, json("PATCH", { title })), () => {
+      patchOne(id, (g) => ({ ...g, title }));
+    }, [
+      hubKeys.allWork,
+      hubKeys.board,
+      hubKeys.tasks,
+      hubKeys.needs,
+      hubKeys.notifications,
+      hubKeys.context(id),
+      hubKeys.thread(id),
+      ["project-view"],
+      ["work-text", id],
+    ]);
+
+  /** A team's names for the board's columns, or with no team your own; "" restores the original. */
+  const onColumns = (slug: string, names: ColumnNames) =>
+    change(() =>
+      api(
+        slug ? `/v1/teams/${encodeURIComponent(slug)}/columns` : "/v1/me/columns",
+        json("PATCH", names),
+      ), () => {
+      const merged = <T extends { columns?: ColumnNames }>(x: T): T => ({
+        ...x,
+        columns: { ...x.columns, ...names },
+      });
+      queryClient.setQueryData<Me>(
+        hubKeys.me,
+        (me) =>
+          me &&
+          (slug
+            ? { ...me, teams: me.teams.map((t) => (t.slug === slug ? merged(t) : t)) }
+            : merged(me)),
+      );
+    }, [hubKeys.me]);
+
   const onRemove = (g: Work) =>
     change(() => api(`/v1/work/${g.id}`, { method: "DELETE" }), () => {
       queryClient.setQueriesData<WorkList>({ queryKey: hubKeys.allWork }, (old) =>
@@ -733,6 +785,19 @@ function build(queryClient: QueryClient) {
       await refresh(hubKeys.needs, hubKeys.projects, hubKeys.notifications, hubKeys.allWork);
   }
 
+  /** Mark these notifications read, or every one. The marks they leave elsewhere clear with them. */
+  const markRead = (ids?: number[]) =>
+    change(() => api("/v1/notifications/read", json("POST", ids ? { ids } : {})), () => {
+      queryClient.setQueryData<Notifications>(hubKeys.notifications, (old) => {
+        if (!old) return old;
+        const hit = (n: Notification) => !n.read && (!ids || ids.includes(n.id));
+        return {
+          notifications: old.notifications.map((n) => (hit(n) ? { ...n, read: true } : n)),
+          unread: ids ? Math.max(0, old.unread - old.notifications.filter(hit).length) : 0,
+        };
+      });
+    }, [hubKeys.notifications, hubKeys.needs, hubKeys.projects, hubKeys.allWork]);
+
   return {
     token,
     signedIn,
@@ -742,7 +807,9 @@ function build(queryClient: QueryClient) {
     prefetch,
     needsQ,
     projectsQ,
+    notificationsQ,
     markSeen,
+    markRead,
     maybe,
     expired,
     data,
@@ -763,6 +830,8 @@ function build(queryClient: QueryClient) {
     load,
     refresh,
     onArchive,
+    onRename,
+    onColumns,
     onRemove,
     onTaskReady,
     onTaskDraft,

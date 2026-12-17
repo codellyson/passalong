@@ -21,6 +21,8 @@ const topicQ = useQuery({
   retry: false,
 });
 const t = computed(() => topicQ.data.value);
+const nameOf = useColumnNames();
+const readyName = computed(() => nameOf(t.value?.team, "todo"));
 const people = (n: number) => `${n} ${n === 1 ? "customer" : "customers"}`;
 const who = (name: string) => name || "Someone";
 
@@ -142,7 +144,7 @@ const build = () =>
     void queryClient.invalidateQueries({ queryKey: hubKeys.tasks });
     void queryClient.invalidateQueries({ queryKey: hubKeys.board });
     void projectsQ.refetch();
-    return `It's in Ready${x.work?.to ? ` for ${x.work.to}` : ""}. ${x.project.title} can tell ${people(x.customers)} it's planned.`;
+    return `It's in ${readyName.value}${x.work?.to ? ` for ${x.work.to}` : ""}. ${x.project.title} can tell ${people(x.customers)} it's planned.`;
   });
 const turnDown = () =>
   decide(
@@ -286,7 +288,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
       </div>
       <label class="m-0 flex flex-col gap-2 font-medium">Anything they should know<textarea v-model="form.note" rows="2" maxlength="4000" class="font-normal" placeholder="What customers said goes with it already" /></label>
       <div class="flex flex-wrap items-center gap-3">
-        <button type="submit" class="btn primary" :disabled="busy">{{ busy ? "Putting it in Ready…" : "Put it in Ready" }}</button>
+        <button type="submit" class="btn primary" :disabled="busy">{{ busy ? `Putting it in ${readyName}…` : `Put it in ${readyName}` }}</button>
         <button type="button" class="btn" @click="panel = ''">Cancel</button>
       </div>
     </form>
@@ -335,7 +337,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
         <section v-if="t.work" :class="card" class="flex flex-col gap-3" aria-labelledby="work-h">
           <h2 id="work-h" :class="label">The work</h2>
           <NuxtLink :to="`/hub/w/${t.work.id}`" class="font-ui text-base font-medium text-fg">{{ t.work.title }}</NuxtLink>
-          <p class="m-0 flex items-center gap-2 font-ui text-sm text-muted"><HubStage :work="t.work" />{{ t.work.held_by[0] || t.work.to || (t.team && t.work.status !== "done" ? "Anyone in the team" : "") }}</p>
+          <p class="m-0 flex items-center gap-2 font-ui text-sm text-muted"><HubStage :work="{ ...t.work, team: t.team }" />{{ t.work.held_by[0] || t.work.to || (t.team && t.work.status !== "done" ? "Anyone in the team" : "") }}</p>
         </section>
         <section :class="card" class="flex flex-col gap-4" aria-labelledby="prog-h">
           <h2 id="prog-h" :class="label">Progress</h2>

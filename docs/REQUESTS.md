@@ -140,6 +140,16 @@ The reader (`reader.ts`) already turns a note into a title, tag and project. Req
 - A suggestion goes when the request it names is closed, and does not return once a person took the two apart.
 - At most 500 readings a product a day. After that, or with no model set up, requests arrive unsorted with the app's title.
 
+### Who hears that one arrived
+
+Everyone in the project's team, or whoever made the project when it has no team: on the Notifications
+page, as a toast and a push, and in the team's channels. There is no email. It is said once the request
+is labelled, or once labelling has failed, and junk is told to nobody. Until a person reads it, more
+requests for the same product become one line, such as "12 new requests in Invoices". Each person can
+turn it off as **Customer requests** in Settings → Notifications. The notification keeps the request's
+id and not its words, so deleting the request removes the words there too. A channel post or a push
+that was already sent cannot be taken back.
+
 ## 6. What the hub calls
 
 For the signed-in hub only, and not in `openapi.json`. A token, an agent or a product key gets `403`: deciding is a person's.

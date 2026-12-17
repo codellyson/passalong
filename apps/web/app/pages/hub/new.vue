@@ -155,19 +155,18 @@ interface Related {
   at: string;
 }
 const related = ref<Related[]>([]);
-const STAGE: Record<string, string> = {
-  draft: "Draft",
-  todo: "Ready",
-  working: "In progress",
-  done: "Done",
-};
+const nameOf = useColumnNames();
 const relatedOf = (g: Work): Related => {
   const h = g.held_by?.[0];
   return {
     id: g.id,
     title: g.title || "",
     project: g.project ?? null,
-    where: h ? `With ${byLine(h.name, h.agent ? "agent" : "")}` : STAGE[g.stage || ""] || "",
+    where: h
+      ? `With ${byLine(h.name, h.agent ? "agent" : "")}`
+      : g.stage
+        ? nameOf(g.team, g.stage)
+        : "",
     at: g.updated || g.created,
   };
 };

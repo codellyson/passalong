@@ -36,6 +36,19 @@ Home (counter tiles, "How Passalong works", the activity feed) and the Activitie
 `/hub` used to be the Work page: a link to it carrying `?tab=`, `?q=`, `?follows=` or `?done=` goes
 on to `/hub/work` with its query.
 
+## Notifications
+
+`/hub/notifications` (2026-12-16) lists what was said to you, newest first, so a missed toast can be
+read later. Needs you is what waits on you; this is what happened, in the server's own sentence
+taken apart by `newsParts()` (`utils/news.ts`) so the work's title stands out and a question is quoted
+under it. Lines are grouped by day; each leads with who did it and the mark of what they did
+(`markOf()`), or the mark alone when nobody did, then the project and the next step. Unread is an ink
+dot and ink words. The rail shows how many are unread; on a phone a bell in the top bar does, rows run edge to edge, the
+day stays in view as you scroll, and only a line with no page to open has the tick. A line about
+work opens it, which marks its news read; pointing at an unread line turns its age into a tick that
+reads it. A line about a customer's request opens it on Requests, or that product's list when it counts
+several, and being there marks it read. **Mark all read** clears every unread line and the "Changed" marks that came from them.
+
 ## Setup
 
 `/hub/start` (`pages/hub/start.vue`, 2026-10-30, docs/LOOP.md §0 step 3) is the first-run setup,
@@ -152,6 +165,17 @@ only from shots it still claims. The hub loads it from its own origin.
 Team admins can select, archive, unarchive and delete teammates' work in the same lists as the
 author.
 
+## Column names
+
+A team names its own board's columns (2026-12-16): an admin clicks a heading on the board, or sets all
+five in Settings → Teams → Board columns, which is also the way on a phone and for Ready, shown as
+Anyone while By person is on. 24 characters, no two alike, empty for the original name. Stored as
+`team.columns` (`apps/api/src/columns.ts`, `PATCH /v1/teams/:slug/columns`). Somebody in no team names
+their own the same way (`account.columns`, `PATCH /v1/me/columns`, Settings → Account); after joining
+one, those names stay on their work outside it. Across all teams the board has the original names. Only words change: `stage`,
+and what agents, mail and the API say, stay as they were. Anything in the hub that names a column asks
+`useColumnNames()`, never a literal.
+
 ## Requests — `/hub/requests`
 
 What the team's own customers ask for, sent in by the team's app, never requests about Passalong. Off
@@ -166,6 +190,10 @@ and sets the address the app is told at, with **Send a test** and the last failu
 
 ## The work page — `/hub/w/:id`
 
+- **The title** is its own field (`HubTitleEdit`, 2026-12-16): a click on it, or the pencil beside it,
+  edits it where it stands at its own size; Rename in a card's menu does the same on the card. Enter or
+  leaving it saves, Escape or the × beside it puts it back. On a touch screen only the pencil opens it. Anyone in the team may, as they may move it
+  (`PATCH /v1/work/:id/title`). The conversation keeps the old title as a quiet line.
 - **Acts** lead the header: one for the work's state (Ready, I'll do this, Give to…, Stop this agent,
   Reopen, Unarchive to Draft) and at most one beside it (Give to… or Archive). Everything else is under
   **More**: Not for me, Move to Draft, Make it private again (the author's recall), Ask someone to

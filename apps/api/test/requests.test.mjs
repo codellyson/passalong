@@ -7,6 +7,14 @@ import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
+  feed,
+  flushNotices,
+  markRead,
+  requestArrived,
+  setNotifyOff,
+  summary,
+} from "../src/notify.ts";
+import {
   followWork,
   READS_A_DAY,
   readRequest,
@@ -87,6 +95,7 @@ function world({ lapsed = false, refuse = null, reader = null } = {}) {
     addressAllowed: (url) => url.startsWith("https://"),
     sign: signature,
     reader: () => reader,
+    arrived: (c, topic) => requestArrived(c.env, "https://passalong.dev/hub", topic),
     makeWork: async (c, w) => {
       if (refuse) return refuse;
       made.push(w);
@@ -682,4 +691,110 @@ test("junk waits in its own list, and a person's label wins", async () => {
   assert.equal((await label("bug")).status, 403);
   w.as("eve");
   assert.equal((await label("bug")).status, 404);
+});
+
+test("a new request is told to the product's team, once for a burst, and junk to nobody", async () => {
+  const sorted = { kind: "feature", title: "", like: "", why: "" };
+  const w = world({ reader: async () => sorted });
+  const env = { DB: w.db };
+  const send = (id, title, from, extra = {}, product = "inv") =>
+    w.hub(
+      "POST",
+      "/v1/requests",
+      { id, title, text: `${title}, please.`, from: { id: from, name: from }, ...extra },
+      { authorization: `Bearer pr_${product}` },
+    );
+  const news = async (who) => (await feed(env, who)).map(summary);
+  w.db.raw.exec(
+    "INSERT INTO team_channel (id, team_id, url, created) VALUES ('c', 't', 'https://hooks.slack.com/x', '2026-12-01')",
+  );
+
+  await send("1", "Dark mode", "Maya");
+  const [first] = await news("ben");
+  assert.equal(first.said, 'Maya asked for "Dark mode" in Invoices');
+  assert.equal(first.actor_name, "Maya");
+  assert.match(first.page, /^\/hub\/requests\?id=/);
+  assert.equal(first.note, "");
+  assert.equal((await news("ada")).length, 1);
+  assert.equal((await news("eve")).length, 0);
+  await send("1", "Dark mode", "Maya");
+  assert.equal((await news("ben"))[0].times, 1, "the same one sent twice is told once");
+
+  await send("2", "Totals are wrong <!channel>", "Sam", { type: "bug" });
+  const [both] = await news("ben");
+  assert.equal(both.said, "2 new requests in Invoices");
+  assert.equal(both.page, "/hub/requests?product=inv");
+  assert.equal(both.actor_name, "");
+
+  sorted.kind = "junk";
+  await send("3", "Buy followers", "Spam");
+  assert.equal((await news("ben"))[0].times, 2);
+  sorted.kind = "feature";
+
+  // A burst is one push, and the room gets each one, with nothing a stranger wrote able to ring it.
+  const pushed = [];
+  const posted = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (_url, o) => {
+    posted.push(JSON.parse(o.body).text);
+    return new Response("ok");
+  };
+  try {
+    await flushNotices(
+      env,
+      async (to, m) => pushed.push([to, m.text, m.page]),
+      Date.now() + 60_000,
+    );
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(pushed.sort(), [
+    ["ada", "2 new requests in Invoices", "/hub/requests?product=inv"],
+    ["ben", "2 new requests in Invoices", "/hub/requests?product=inv"],
+  ]);
+  assert.equal(posted.length, 1);
+  assert.match(
+    posted[0],
+    /Maya asked for "Dark mode" in Invoices https:\/\/passalong\.dev\/hub\/requests\?id=/,
+  );
+  assert.match(posted[0], /Sam reported "Totals are wrong !channel"/);
+
+  // Read, then one more: it counts from there. Another product has its own line.
+  await markRead(env, "ben");
+  await send("4", "Export to CSV", "Lee", { type: "question" });
+  const [again] = await news("ben");
+  assert.equal(again.said, 'Lee asked about "Export to CSV" in Invoices');
+  assert.equal(again.read, false);
+  await send("1", "Two rooms at once", "Jo", {}, "book");
+  assert.equal((await news("ben")).length, 2);
+
+  // Deleted, its words leave the notification too.
+  await w.hub("DELETE", "/v1/requests/4", undefined, { authorization: "Bearer pr_inv" });
+  const left = (await news("ben")).find((n) => n.said.endsWith("in Invoices"));
+  assert.equal(left.said, "A customer asked for something in Invoices");
+  assert.equal(left.page, "/hub/requests?product=inv");
+
+  await setNotifyOff(w.db, "ben", "requests:feed");
+  await markRead(env, "ben");
+  await send("5", "Bigger text", "Maya");
+  assert.ok((await news("ben")).every((n) => n.read));
+  // Nobody's team: whoever made the project.
+  await send("1", "Night theme", "Kim", {}, "evep");
+  assert.equal((await news("eve"))[0].said, 'Kim asked for "Night theme" in Private');
+});
+
+test("a reader that fails still lets the team hear about the request", async () => {
+  const w = world({
+    reader: async () => {
+      throw new Error("down");
+    },
+  });
+  await w.hub(
+    "POST",
+    "/v1/requests",
+    { id: "1", text: "Dark mode please" },
+    { authorization: "Bearer pr_inv" },
+  );
+  const [n] = (await feed({ DB: w.db }, "ben")).map(summary);
+  assert.equal(n.said, 'A customer asked for "Dark mode please" in Invoices');
 });

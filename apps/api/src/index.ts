@@ -33,6 +33,7 @@
 //   GET    /v1/work/:id?peek=        work as markdown (owner or team member); records a pull unless peek=1
 //   GET    /v1/work/:id/context      everything around a piece of work, for the hub; records no pull
 //   GET    /v1/export?after=           every piece of work you can read, as markdown, a page at a time; no pull
+//   PATCH  /v1/work/:id/title        { title }   owner or team member
 //   PATCH  /v1/work/:id/status       { status }  owner: any; team member: draft/ready
 //   DELETE /v1/work/:id              owner only
 //   GET    /v1/tasks                   all work you can see, with its column and its claim
@@ -143,6 +144,7 @@ import {
   readRunChecks,
   refsOf,
 } from "./code.js";
+import { columnPatch, columnsOf } from "./columns.js";
 import { halfSet } from "./config.js";
 import {
   type CodeEnv,
@@ -251,6 +253,7 @@ import {
   notifyCells,
   type PushMessage,
   post,
+  requestArrived,
   setNotifyOff,
   unreadCount,
   webhookAllowed,
@@ -558,6 +561,8 @@ interface TeamRow {
   plan_ends: string;
   /** When a given plan stops; '' for a bought one (migration 0026). */
   plan_until?: string;
+  /** What it calls its board's columns, as JSON (migration 0100, columns.ts). */
+  columns?: string;
 }
 interface WorkRow {
   id: string;
@@ -2587,7 +2592,7 @@ app.get("/v1/unfurl", async (c) => {
 app.get("/v1/me", async (c) => {
   const account = c.get("account");
   const me = await c.env.DB.prepare(
-    "SELECT id, handle, name, email, email_verified, password_hash, plan, plan_until, plan_ends, role, news_mail_off, week_mail_off, notify_off FROM account WHERE id = ?",
+    "SELECT id, handle, name, email, email_verified, password_hash, plan, plan_until, plan_ends, role, news_mail_off, week_mail_off, notify_off, columns FROM account WHERE id = ?",
   )
     .bind(account)
     .first<
@@ -2601,6 +2606,7 @@ app.get("/v1/me", async (c) => {
         news_mail_off: string;
         week_mail_off: string;
         notify_off: string;
+        columns: string;
       }
     >();
   // A gift that has run out is `lapsed` here too, so the hub says what the ceiling already does.
@@ -2614,6 +2620,7 @@ app.get("/v1/me", async (c) => {
     name: t.name,
     role: t.role,
     plan: t.plan,
+    columns: columnsOf(t.columns),
     // When a plan that won't renew ends, for whoever can renew it: the hub's last-week banner.
     ...(t.role === "owner" && t.plan === "team"
       ? { plan_until: t.plan_until || "", plan_ends: t.plan_ends || "" }
@@ -2626,6 +2633,8 @@ app.get("/v1/me", async (c) => {
     display: displayName({ id: account, handle: me?.handle, name: me?.name }),
     email: me?.email || "",
     teams,
+    // Its names for the board's columns, for work in no team (columns.ts).
+    columns: columnsOf(me?.columns),
     // What is counted: every piece of work ever made, except what a paying team covered (`work_made`).
     work: room.used,
     limit: room.limit,
@@ -2880,6 +2889,22 @@ app.patch("/v1/me", async (c) => {
   return c.json(me);
 });
 
+/** What this account calls the board's columns, for its work in no team. As a team's, below. */
+app.patch("/v1/me/columns", async (c) => {
+  const account = c.get("account");
+  const had = await c.env.DB.prepare("SELECT columns FROM account WHERE id = ?")
+    .bind(account)
+    .first<{ columns: string }>();
+  const patch = columnPatch(await c.req.json().catch(() => null), columnsOf(had?.columns));
+  if (typeof patch === "string") return err(c, 400, patch);
+  const row = await c.env.DB.prepare(
+    "UPDATE account SET columns = json_patch(columns, ?) WHERE id = ? RETURNING columns",
+  )
+    .bind(JSON.stringify(patch), account)
+    .first<{ columns: string }>();
+  return c.json({ columns: columnsOf(row?.columns) });
+});
+
 // ---- teams ------------------------------------------------------------------------------
 
 function slugify(name: string): string {
@@ -2961,6 +2986,23 @@ app.get("/v1/teams/:slug", async (c) => {
     plan_until: team.plan_until || "",
     members_count: members.length,
   });
+});
+
+/** What the team calls its board's columns: `{ todo: "Up next" }`, "" for the column's own name. */
+app.patch("/v1/teams/:slug/columns", async (c) => {
+  const team = await teamBySlug(c, c.req.param("slug"));
+  if (!team) return err(c, 404, "You're not in that team any more, or it was deleted.");
+  if (team.role !== "owner")
+    return err(c, 403, "Only an admin of the team can rename its columns.");
+  const patch = columnPatch(await c.req.json().catch(() => null), columnsOf(team.columns));
+  if (typeof patch === "string") return err(c, 400, patch);
+  // Merged in the database, so two admins naming two columns at once both keep theirs.
+  const row = await c.env.DB.prepare(
+    "UPDATE team SET columns = json_patch(columns, ?) WHERE id = ? RETURNING columns",
+  )
+    .bind(JSON.stringify(patch), team.id)
+    .first<{ columns: string }>();
+  return c.json({ columns: columnsOf(row?.columns) });
 });
 
 /**
@@ -4361,8 +4403,14 @@ app.get("/v1/notifications", async (c) => {
     limit: Number(c.req.query("limit")) || 50,
     scope,
   });
+  const marks = await marksOf(c.env.DB, account, [
+    ...new Set(rows.map((r) => r.work_id).filter(Boolean)),
+  ]);
   return c.json({
-    notifications: rows.map(notifSummary),
+    notifications: rows.map((r) => ({
+      ...notifSummary(r),
+      project: marks.get(r.work_id)?.project ?? null,
+    })),
     unread: await unreadCount(c.env, account, scope),
   });
 });
@@ -4413,12 +4461,12 @@ async function deliverPush(
         {
           title: "Passalong",
           body: d.private ? "Something needs you in Passalong." : m.text,
-          url: m.work ? `/hub/w/${m.work}` : "/hub",
-          tag: m.work || m.kind,
+          url: m.page || (m.work ? `/hub/w/${m.work}` : "/hub"),
+          tag: m.about || m.work || m.kind,
         },
         vapid,
         {
-          topic: (m.work || m.kind).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32),
+          topic: (m.about || m.work || m.kind).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32),
           urgency: m.urgent || m.kind === "blocked" ? "high" : "normal",
         },
       );
@@ -5712,6 +5760,36 @@ app.patch("/v1/work/:id/status", async (c) => {
     });
   }
   return c.json({ id: found.row.id, status });
+});
+
+/** The longest title a person can give from the hub: a card and a row still hold it. */
+const TITLE_MAX = 200;
+
+/** Rename a piece of work: anyone in its team, as they may move it. */
+app.patch("/v1/work/:id/title", async (c) => {
+  const found = await readableWork(c, c.req.param("id"));
+  if (!found) return err(c, 404, WORK_GONE);
+  const sent = (await c.req.json().catch(() => null)) as { title?: unknown } | null;
+  const title = typeof sent?.title === "string" ? sent.title.replace(/\s+/g, " ").trim() : "";
+  if (!title) return err(c, 400, "It needs a title.");
+  if (title.length > TITLE_MAX)
+    return err(c, 400, `Keep the title to ${TITLE_MAX} characters or fewer.`);
+  const { row } = found;
+  if (title === row.title) return c.json({ id: row.id, title });
+  const at = now();
+  // Done is listed by `updated` as when it was finished, so renaming finished work leaves it alone.
+  await c.env.DB.prepare(
+    "UPDATE work SET title = ?, markdown = ?, updated = CASE WHEN status = 'done' THEN updated ELSE ? END WHERE id = ?",
+  )
+    .bind(title, setField(row.markdown, "title", title), at, row.id)
+    .run();
+  // On the thread, where its author and whoever holds it read what others changed.
+  await claims.event(c.env.DB, row.id, "noted", {
+    account: c.get("account"),
+    body: `Renamed this from "${row.title}".`,
+    at,
+  });
+  return c.json({ id: row.id, title });
 });
 
 /** The longest reason a "not me" keeps. */
@@ -9452,6 +9530,7 @@ app.route(
     addressAllowed: webhookAllowed,
     sign: signature,
     reader: (c) => (readerReady(c.env as Env) ? (r) => askSorted(c.env as Env, r) : null),
+    arrived: (c, topic) => requestArrived(c.env as Env, `${origin(c as never)}/hub`, topic),
   }),
 );
 

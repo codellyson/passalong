@@ -68,6 +68,11 @@ test("setField replaces an existing field in place", () => {
   assert.doesNotMatch(out, /status: ready/);
 });
 
+test("setField writes a value with dollar signs as it was typed", () => {
+  const title = 'Refund $$ and $& and $1: "why"';
+  assert.equal(parseMeta(setField(DOC, "title", title)).title, title);
+});
+
 test("setField appends a missing field and quotes what YAML would misread", () => {
   const out = setField(DOC, "url", "https://x.test/w/k3mq2xa7/abc");
   assert.match(out, /^url: "https:\/\/x\.test\/w\/k3mq2xa7\/abc"$/m);

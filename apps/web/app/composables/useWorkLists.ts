@@ -19,6 +19,28 @@ export const STAGES = [
 ] as const;
 export type Stage = (typeof STAGES)[number]["id"];
 
+/**
+ * What a column is called: the team's own name for it, or yours for work in no team, else ours.
+ * Work in a team you are not in has ours. Everything in the hub that names a column asks this.
+ */
+export function useColumnNames() {
+  const { data } = useHub();
+  return (team: string | null | undefined, id: Stage): string => {
+    const me = data.value.me;
+    const names = team ? me?.teams.find((t) => t.slug === team)?.columns : me?.columns;
+    return names?.[id] || (STAGES.find((s) => s.id === id)?.label ?? "");
+  };
+}
+
+/**
+ * Whose names the board in view has, as useColumnNames takes it: its team's, or "" (yours) for
+ * somebody in no team. Across several teams it is a scope no team has, so the names are ours.
+ */
+export function useBoardTeam() {
+  const { data, scope } = useHub();
+  return computed(() => (data.value.me?.teams.length ? scope.value : ""));
+}
+
 /** A card that is about you. Used as a filter only: it never moves a card. */
 export const aboutMe = (g: Work) =>
   g.mine || Boolean(g.for_me) || Boolean(g.held_by?.some((h) => h.you));
@@ -31,6 +53,8 @@ export function useWorkLists(
 ) {
   const { data, scope, loading, failed, need } = useHub();
   need("work", "board", "tasks");
+  const nameOf = useColumnNames();
+  const boardTeam = useBoardTeam();
 
   /** A failed list cannot be reported as an empty board. The shell offers Try again. */
   const unavailable = computed(() => failed.value.work || failed.value.board);
@@ -94,6 +118,7 @@ export function useWorkLists(
     const shown = work.value.filter(matches);
     return STAGES.map((s) => ({
       ...s,
+      label: nameOf(boardTeam.value, s.id),
       cards: shown.filter((g) => (g.stage ?? "todo") === s.id),
     }));
   });

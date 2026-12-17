@@ -22,7 +22,11 @@ async function send(form: HTMLFormElement) {
   try {
     await onReply(props.id, body);
     // Said in the corner: the row leaves as soon as the list is read again (as Choices does).
-    toast({ text: "Sent. The agent carries on with it.", work: props.id, kind: "task_finished" });
+    toast({
+      text: "Sent. The agent carries on with it.",
+      page: `/hub/w/${props.id}`,
+      kind: "task_finished",
+    });
     emit("done");
     await refresh(hubKeys.needs);
   } catch (e) {

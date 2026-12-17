@@ -62,7 +62,7 @@ self.addEventListener("push", (event) => {
       const url = m.url || "/hub";
       // In view, the hub says news about work with its own sound: one sound, not two.
       const hubSounds =
-        url.startsWith("/hub/w/") &&
+        /^\/hub\/(w\/|requests)/.test(url) &&
         windows.some(
           (w) => w.visibilityState === "visible" && new URL(w.url).pathname.startsWith("/hub"),
         );

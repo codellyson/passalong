@@ -5,9 +5,20 @@
 -->
 <script setup lang="ts">
 const props = defineProps<{
-  work: { status: string; outcome?: string; held_by?: unknown[]; stage?: string };
+  work: {
+    status: string;
+    outcome?: string;
+    held_by?: unknown[];
+    stage?: string;
+    team?: string | null;
+  };
 }>();
 const word = computed(() => workStage(props.work));
+const nameOf = useColumnNames();
+const shown = computed(() => {
+  const own = STAGES.find((s) => s.label === word.value);
+  return own ? nameOf(props.work.team, own.id) : word.value;
+});
 const TONE: Record<string, string> = {
   Draft: "stone",
   Ready: "blue",
@@ -19,5 +30,5 @@ const TONE: Record<string, string> = {
 </script>
 
 <template>
-  <span class="tint" :data-tone="TONE[word]">{{ word }}</span>
+  <span class="tint" :data-tone="TONE[word]">{{ shown }}</span>
 </template>
