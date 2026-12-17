@@ -468,7 +468,7 @@ const label = "font-ui text-sm font-medium text-fg";
         <p class="m-0 max-w-[36rem] font-ui text-sm text-muted">
           You're in {{ me?.teams[0]?.name }}. Work sent to you arrives on Needs you.
         </p>
-        <div><NuxtLink to="/hub" class="btn primary">Go to Needs you</NuxtLink></div>
+        <div><NuxtLink to="/hub/needs" class="btn primary">Go to Needs you</NuxtLink></div>
       </div>
 
       <div v-else class="grid grid-cols-[minmax(0,1fr)] items-start gap-x-12 gap-y-6 md:grid-cols-[13rem_minmax(0,1fr)]">

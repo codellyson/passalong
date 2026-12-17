@@ -5,16 +5,17 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
-const needs = read("../app/pages/hub/index.vue");
+const home = read("../app/pages/hub/index.vue");
+const needs = read("../app/pages/hub/needs.vue");
 const work = read("../app/pages/hub/w/[id].vue");
 const choices = read("../app/components/hub/Choices.vue");
 
-test("Needs you offers the options on the lead and on each row", () => {
+test("Home offers the options on Next, and Needs you on each row", () => {
   assert.match(
-    needs,
+    home,
     /<HubChoices v-if="lead\.choices\?\.length" :id="lead\.id" :choices="lead\.choices" \/>/,
   );
-  assert.match(needs, /v-if="r\.choices\?\.length && r !== lead"/);
+  assert.match(needs, /v-if="r\.choices\?\.length"/);
 });
 
 test("the work's page shows the question waiting on you, with its options", () => {
@@ -51,9 +52,9 @@ test("a question with options is not crowded: one quiet card each, and the rest 
   // twice in one box. Now the card is the button, and the lead's other ways on are links.
   assert.doesNotMatch(choices, /btn sm primary/);
   assert.match(choices, /:aria-label="`Choose \$\{n \+ 1\}: \$\{c\.label\}`"/);
-  assert.match(needs, /v-if="lead\.changed && !lead\.choices\?\.length"/);
-  assert.match(needs, />Answer in words<\/NuxtLink>/);
-  assert.match(needs, /<div v-else class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">/);
+  assert.match(home, /v-if="lead\.changed && !lead\.choices\?\.length"/);
+  assert.match(home, />Answer in words<\/NuxtLink>/);
+  assert.match(home, /<div v-else class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">/);
 });
 
 test("the cards say once that they are tapped, and show until one is", () => {
