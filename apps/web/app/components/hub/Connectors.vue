@@ -337,7 +337,7 @@ const tone = {
               Filled in for {{ app.name }}. Nothing to choose.
             </p>
             <div>
-              <label class="mb-2 block font-ui text-sm font-medium text-fg" :for="`callback-${app.id}`">Callback address</label>
+              <label class="mb-2 block font-ui text-sm font-medium text-fg" :for="`callback-${app.id}`">Callback URL</label>
               <input
                 :id="`callback-${app.id}`"
                 v-model="callback"

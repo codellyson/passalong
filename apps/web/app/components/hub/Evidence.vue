@@ -118,7 +118,7 @@ function step(by: number) {
         <!-- Screenshots are thumbnails in a row, 150 by 94, cut from the top and captioned with the
              name the writer gave; a click opens the viewer (DESIGN.md §10, 2026-11-18). -->
         <p v-else-if="gone.has(i)" class="my-3 font-ui text-xs text-muted first:mt-0 last:mb-0">
-          {{ p.alt || "A picture" }} · no longer available
+          {{ p.alt || "An image" }} · no longer available
         </p>
         <figure v-else class="my-3 mr-2 mb-1 ml-0 inline-block w-[150px] align-top">
           <a
@@ -176,8 +176,8 @@ function step(by: number) {
           <span class="text-muted">{{ zoomed.alt || "Screenshot" }}<template v-if="pictures.length > 1"> · {{ at + 1 }} of {{ pictures.length }}</template></span>
           <span class="flex gap-2">
             <template v-if="pictures.length > 1">
-              <button class="btn sm" type="button" aria-label="Previous picture" @click="step(-1)"><AppIcon name="back" /></button>
-              <button class="btn sm" type="button" aria-label="Next picture" @click="step(1)"><AppIcon name="give" /></button>
+              <button class="btn sm" type="button" aria-label="Previous image" @click="step(-1)"><AppIcon name="back" /></button>
+              <button class="btn sm" type="button" aria-label="Next image" @click="step(1)"><AppIcon name="give" /></button>
             </template>
             <a class="btn sm" :href="zoomed.url" target="_blank" rel="noopener">
               <AppIcon name="open" />Open in a tab

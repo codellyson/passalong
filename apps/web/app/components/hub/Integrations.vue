@@ -30,7 +30,7 @@ const state = ref<{
 const ROWS = [
   {
     id: "new" as const,
-    label: "Anything",
+    label: "Inbound email",
     note: "The agent sorts it and reads its pictures. On a phone, share a screenshot to Mail and send it here.",
   },
 ];
@@ -139,7 +139,7 @@ const choices = [
 
       <HubSettingRow v-else-if="!state.addresses" label="Addresses" hint="For email, Sentry, PostHog and your own code.">
         <button class="btn primary sm self-start" type="button" :disabled="Boolean(busy)" @click="make">
-          {{ busy === "make" ? "Making…" : "Get your addresses" }}
+          {{ busy === "make" ? "Generating…" : "Generate address and URL" }}
         </button>
       </HubSettingRow>
 
@@ -226,18 +226,18 @@ const choices = [
         </HubSettingRow>
 
         <!-- Replacing or removing the addresses breaks whatever uses them, so it asks in place. -->
-        <HubSettingRow label="Replace or turn off" hint="Whatever uses the current addresses stops reaching you.">
+        <HubSettingRow label="Replace or turn off" hint="Anything using the current address or URL stops delivering.">
           <div v-if="confirming" class="flex flex-wrap items-center gap-x-3 gap-y-2" role="alert">
             <p class="m-0 min-w-0 grow basis-64">
-              {{ confirming === "new" ? "Make new addresses? The old ones stop working at once." : "Turn them off? Email and webhooks sent to them stop arriving." }}
+              {{ confirming === "new" ? "Rotate the address and URL? The old ones stop working at once." : "Turn them off? Email and webhooks sent to them stop arriving." }}
             </p>
             <button class="btn outline danger sm" type="button" :disabled="Boolean(busy)" @click="confirming === 'new' ? make() : off()">
-              {{ confirming === "new" ? "Make new addresses" : "Turn off" }}
+              {{ confirming === "new" ? "Rotate" : "Turn off" }}
             </button>
             <button class="btn sm" type="button" @click="confirming = ''">Keep them</button>
           </div>
           <div v-else class="flex flex-wrap gap-2">
-            <button class="btn sm" type="button" @click="confirming = 'new'">New addresses…</button>
+            <button class="btn sm" type="button" @click="confirming = 'new'">Rotate…</button>
             <button class="btn sm" type="button" @click="confirming = 'off'">Turn off…</button>
           </div>
         </HubSettingRow>

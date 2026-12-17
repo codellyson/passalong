@@ -413,7 +413,7 @@ const inboxRows = computed(() =>
     ? [
         {
           id: "new",
-          label: "Anything",
+          label: "Inbound email",
           hint: "Forward an email, a note or a screenshot here, and the agent files it as work.",
           value: withTeam(inbound.value.addresses.new),
         },
@@ -556,7 +556,7 @@ const label = "font-ui text-sm font-medium text-fg";
               Passalong works best as a team: hand work to anyone by their @name and their agent picks it up. Anyone with the link can join, and there's nothing to install.
             </p>
             <div v-if="invites" class="mt-6 flex flex-col">
-              <HubSettingRow label="Invite link" hint="Each copy is a new link. Send it however you talk.">
+              <HubSettingRow label="Invite link" hint="Each copy is a new link. Share it on any channel.">
                 <div>
                   <button class="btn tonal" type="button" :disabled="!slug" @click="copyInvite($event.currentTarget)">
                     <AppIcon name="copy" /><span data-label>Copy invite link</span>
@@ -689,17 +689,17 @@ const label = "font-ui text-sm font-medium text-fg";
           <!-- 6 -->
           <template v-else-if="step === 'inbox'">
             <p class="m-0 mt-1 font-ui text-sm text-muted">
-              Your address takes work in from outside, so nothing that arrives by email gets dropped.
+              Email sent to your inbound address is filed as work.
             </p>
             <div class="mt-6 flex flex-col">
               <HubSkeleton v-if="!inbound && !problem" variant="lines" :rows="2" label="Loading your addresses" />
               <p v-else-if="inbound && !inbound.available" class="m-0 border-t border-line py-3 font-ui text-sm text-muted">
                 Email in isn't set up on this server yet, so there's no address to give you. Skip this step. Once it's set up, you'll find your address in Settings, Integrations.
               </p>
-              <HubSettingRow v-else-if="inbound && !inbound.addresses" label="Addresses" hint="One for anything.">
+              <HubSettingRow v-else-if="inbound && !inbound.addresses" label="Inbound email" hint="One address for every source.">
                 <div>
                   <button class="btn tonal" type="button" :disabled="busy" @click="makeAddresses">
-                    {{ busy ? "Making…" : "Get your addresses" }}
+                    {{ busy ? "Generating…" : "Generate address" }}
                   </button>
                 </div>
               </HubSettingRow>
@@ -715,7 +715,7 @@ const label = "font-ui text-sm font-medium text-fg";
                 </HubSettingRow>
                 <HubSettingRow label="From a phone">
                   <p class="m-0 text-muted">
-                    Share a screenshot to Mail and send it to the Anything address. The agent reads the picture.
+                    Share a screenshot to Mail and send it to your inbound address. The agent reads the picture.
                     On Android, add the hub to your home screen and it shows up in the Share menu.
                   </p>
                 </HubSettingRow>

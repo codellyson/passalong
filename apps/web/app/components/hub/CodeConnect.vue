@@ -230,7 +230,7 @@ const disconnect = (k: Connection) =>
   <HubSettingsSection
     id="code"
     title="Code"
-    blurb="Connect where your code lives. Pull and merge requests that name a piece of work show on it and start it. Say Fixes and the work's id, or use its branch name, and the merge moves it to Done. A build that fails on the default branch becomes work."
+    blurb="Connect where your code lives. Pull and merge requests that name a piece of work show on it and start it. Write "Fixes <id>" in the description, or use its branch name, and the merge moves it to Done. A build that fails on the default branch becomes work."
   >
     <div v-if="problem && !state" role="alert" class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3">
       <p class="m-0 min-w-0 grow font-ui text-sm text-danger">Code connections didn't load. {{ problem }}</p>
@@ -352,7 +352,7 @@ const disconnect = (k: Connection) =>
           <p v-else-if="!state.gitlab_com" class="m-0 text-muted">Signing in to gitlab.com isn't set up on this server yet. A self-managed GitLab connects with a token.</p>
 
           <form v-if="own" class="flex max-w-[32rem] flex-col gap-3 rounded-2 bg-field p-4" @submit.prevent="connectOwn">
-            <label class="flex flex-col gap-1">Your GitLab's address<input v-model="host" required placeholder="https://gitlab.example.com" autocomplete="url" /></label>
+            <label class="flex flex-col gap-1">GitLab instance URL<input v-model="host" required placeholder="https://gitlab.example.com" autocomplete="url" /></label>
             <label class="flex flex-col gap-1">
               Access token
               <input v-model="token" required type="password" autocomplete="off" placeholder="glpat-…" />

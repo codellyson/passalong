@@ -381,7 +381,7 @@ async function undo() {
     // Its unread feed lines go with it; mail and phone alerts already sent cannot be recalled.
     undone.value = `Deleted. Your words are still here.${
       told
-        ? ` ${told === 1 ? "1 person" : `${told} people`} may already have been told by email or on their phone.`
+        ? ` ${told === 1 ? "1 person" : `${told} people`} may already have been notified by email or push.`
         : ""
     }`;
     loadRecent();
@@ -511,11 +511,11 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
             <h1 id="box-h" class="m-0 text-h2 font-medium tracking-tight">What do you need?</h1>
             <p class="m-0 mt-1 max-w-[40rem] font-ui text-sm text-muted">
               <template v-if="offline">
-                Write it the way it comes. It's filed as you wrote it, and you can move it, send it to
+                Describe it in your own words. It's filed as you wrote it, and you can move it, send it to
                 someone or undo it after.
               </template>
               <template v-else>
-                Write it the way it comes. The agent names it, puts it in a project and sends it to
+                Describe it in your own words. The agent names it, puts it in a project and sends it to
                 whoever should act. You can move it or undo it after.
               </template>
             </p>

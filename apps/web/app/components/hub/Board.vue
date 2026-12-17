@@ -611,7 +611,7 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
       class="flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-3"
       @submit.prevent="reopen($event.target as HTMLFormElement)"
     >
-      <label for="board-why" class="m-0 font-ui text-sm">Reopen "{{ asking.work.title }}"? Whoever finished it is told why.</label>
+      <label for="board-why" class="m-0 font-ui text-sm">Reopen "{{ asking.work.title }}"? Whoever finished it is notified with your reason.</label>
       <input id="board-why" ref="askField" name="why" class="h-8 min-w-0 grow basis-48 text-sm" placeholder="What's still wrong" required @keydown.esc="asking = null" />
       <button class="btn sm primary" type="submit">Reopen</button>
       <button class="btn sm" type="button" @click="asking = null">Keep it</button>

@@ -108,8 +108,8 @@ async function test(id: string) {
       [id]: answer?.delivered
         ? channels.value.find((ch) => ch.id === id)?.kind === "app"
           ? "Sent a test event. Check your app received it."
-          : "Sent. Check the room."
-        : `It didn't go through: ${answer?.error || "no answer came back"}`,
+          : "Test message sent."
+        : `Delivery failed: ${answer?.error || "no response"}`,
     };
     await load();
   } catch (e) {
@@ -143,7 +143,7 @@ async function test(id: string) {
               <span v-if="said[channel.id]" class="block text-xs text-muted" role="status">{{ said[channel.id] }}</span>
             </span>
             <span class="flex basis-full flex-wrap gap-2 pt-1 @2xl:basis-auto @2xl:justify-end @2xl:pt-0">
-              <button class="btn sm" type="button" :disabled="busy" @click="test(channel.id)">{{ channel.kind === "app" ? "Send a test event" : "Send a test line" }}</button>
+              <button class="btn sm" type="button" :disabled="busy" @click="test(channel.id)">{{ channel.kind === "app" ? "Send test event" : "Send test message" }}</button>
               <button v-if="removing !== channel.id" class="btn sm" type="button" @click="removing = channel.id">Remove…</button>
             </span>
           </div>
@@ -156,7 +156,7 @@ async function test(id: string) {
       </ul>
     </template>
     <p v-else class="m-0 border-b border-line py-3 font-ui text-sm text-muted">
-      No channel yet. News reaches people by mail and in their feed, but not a room.
+      No channel yet. Notifications go to email and the in-app feed only.
     </p>
 
     <div v-if="secret" class="appears mt-3 flex flex-col gap-2 border-b border-line pb-3" role="status">
@@ -185,7 +185,7 @@ async function test(id: string) {
         <input id="channel-name" v-model="name" class="w-full" :placeholder="kind === 'app' ? 'Support desk' : 'QA space'" required>
       </div>
       <div class="grow basis-72">
-        <label class="mb-2 block font-ui text-sm font-medium text-fg" for="channel-url">{{ kind === "app" ? "Address it receives events at" : "Webhook URL" }}</label>
+        <label class="mb-2 block font-ui text-sm font-medium text-fg" for="channel-url">Webhook URL</label>
         <input id="channel-url" v-model="url" class="w-full" type="url" :placeholder="kind === 'app' ? 'https://your-app.example/passalong' : 'https://chat.googleapis.com/v1/spaces/…'" required>
       </div>
       <button class="btn primary" type="submit" :disabled="busy || !url.trim()">

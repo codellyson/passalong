@@ -128,7 +128,7 @@ async function test(d: Device) {
           <input type="checkbox" :checked="here.private" class="mt-1" @change="setPrivate(here, ($event.target as HTMLInputElement).checked)" />
           <span>
             Hide titles
-            <span class="block text-xs text-muted">The notice only says that something needs you. Useful if others can see your lock screen.</span>
+            <span class="block text-xs text-muted">Notifications show no titles, only that something needs you. Useful if others can see your lock screen.</span>
           </span>
         </label>
         <div class="flex flex-wrap items-center gap-2">
@@ -165,7 +165,7 @@ async function test(d: Device) {
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span class="min-w-0 grow text-fg">
               {{ d.label || "A device" }}
-              <span class="block text-xs text-muted tabular-nums">{{ d.last_ok ? `Last reached ${rel(d.last_ok)}` : `Added ${rel(d.created)}` }}{{ d.private ? " · titles hidden" : "" }}</span>
+              <span class="block text-xs text-muted tabular-nums">{{ d.last_ok ? `Last delivered ${rel(d.last_ok)}` : `Added ${rel(d.created)}` }}{{ d.private ? " · titles hidden" : "" }}</span>
             </span>
             <button v-if="removing !== d.id" class="btn sm" type="button" :disabled="Boolean(busy)" @click="removing = d.id">Remove…</button>
           </div>
