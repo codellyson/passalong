@@ -17,6 +17,7 @@ import {
 } from "../src/notify.ts";
 import {
   FILES_MAX,
+  failedSend,
   followWork,
   READS_A_DAY,
   readRequest,
@@ -965,5 +966,21 @@ test("an urgent request goes first, and links to what the customer attached are 
   assert.equal(
     (await w.app("POST", "/v1/requests/82/messages", { text: "x", files: ["ftp://a"] })).status,
     400,
+  );
+});
+
+test("a failed webhook says what went wrong, not always a timeout", () => {
+  const h = "hooks.example";
+  assert.equal(
+    failedSend(h, new DOMException("x", "TimeoutError")),
+    "hooks.example didn't answer within 5 seconds.",
+  );
+  assert.equal(
+    failedSend(h, new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } })),
+    "hooks.example couldn't be reached: ENOTFOUND.",
+  );
+  assert.equal(
+    failedSend(h, new Error("Network connection lost.")),
+    "hooks.example couldn't be reached: Network connection lost.",
   );
 });
