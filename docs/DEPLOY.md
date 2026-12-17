@@ -86,8 +86,10 @@ the hashed email and, for the first two, the browser's IP and user agent. Set `M
 few minutes to watch them arrive under Events Manager's Test events, then delete it. The privacy
 page says what goes; change both together.
 
-**Turnstile.** The sign-in screen's three forms (sign up, sign in, reset email) are behind
-Cloudflare Turnstile; see docs/wiki/auth.md. One widget in the Cloudflare dashboard (Turnstile →
+**Turnstile.** Off since 2026-12-17: the secret was deleted from production and the site key
+taken out of `apps/web/wrangler.jsonc`; the widget in the Cloudflare dashboard still exists. To
+turn it back on, set both again in one release. When on, the sign-in screen's three forms (sign
+up, sign in, reset email) are behind Cloudflare Turnstile; see docs/wiki/auth.md. One widget in the Cloudflare dashboard (Turnstile →
 Add widget), mode **Managed**, hostnames `passalong.dev`, `passalong.kreativekorna.com` and
 `passalong-web.codellyson.workers.dev`. Its two keys go in together, because a secret without the
 site key refuses every sign-in:
