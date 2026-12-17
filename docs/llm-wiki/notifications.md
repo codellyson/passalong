@@ -85,7 +85,7 @@ commits pushed to the default branch, never make work: they link to the work the
 finish it (`code.ts`, AGENTS.md "In review waits on code"). Through a connection, failure work also
 carries the end of the failed job's log as a file, and each linked change gets one Passalong
 comment saying where the work stands (2026-12-10).
-Settings shows it on its own page, **Integrations**: one Anything address and one
+Settings shows it on its own page, **Integrations**: one inbound email address and one
 webhook URL.
 
 **The reader** (`reader.ts`) sorts what comes in when `READER_PROVIDER`, `READER_KEY` and `READER_MODEL` are

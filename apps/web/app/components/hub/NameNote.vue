@@ -38,10 +38,10 @@ async function save() {
 <template>
   <section v-if="show" aria-labelledby="name-h" class="settle mb-8 flex flex-col gap-3 rounded-3 border border-line bg-raised px-4 py-4">
     <div>
-      <h2 id="name-h" class="m-0 font-ui text-base font-medium tracking-normal text-fg">What should people call you?</h2>
+      <h2 id="name-h" class="m-0 font-ui text-base font-medium tracking-normal text-fg">Set your display name</h2>
       <p class="m-0 mt-1 font-ui text-sm text-muted">
-        Your teammates see it on the work you send and on what your agent does. Until you say, they
-        see a random code.
+        Your teammates see it on the work you send and on what your agent does. Until it is set, they
+        see a generated ID.
       </p>
     </div>
     <form class="flex flex-wrap items-center gap-2" @submit.prevent="save">

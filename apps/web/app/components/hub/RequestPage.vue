@@ -144,16 +144,20 @@ const build = () =>
     void queryClient.invalidateQueries({ queryKey: hubKeys.tasks });
     void queryClient.invalidateQueries({ queryKey: hubKeys.board });
     void projectsQ.refetch();
-    return `It's in ${readyName.value}${x.work?.to ? ` for ${x.work.to}` : ""}. ${x.project.title} can tell ${people(x.customers)} it's planned.`;
+    return `It's in ${readyName.value}${x.work?.to ? ` for ${x.work.to}` : ""}. ${x.project.title} can notify ${people(x.customers)} that it's planned.`;
   });
 const turnDown = () =>
   decide(
     "decline",
     { reason: why.value },
-    (x) => `${x.project.title} can tell ${people(x.customers)}, with your reason.`,
+    (x) => `${x.project.title} can notify ${people(x.customers)}, with your reason.`,
   );
 const ship = () =>
-  decide("shipped", {}, (x) => `${x.project.title} can tell ${people(x.customers)} it's there.`);
+  decide(
+    "shipped",
+    {},
+    (x) => `${x.project.title} can notify ${people(x.customers)} that it shipped.`,
+  );
 const KINDS = ["feature", "bug", "question", "junk"].map((k) => ({
   value: k,
   label: k[0]!.toUpperCase() + k.slice(1),
@@ -207,8 +211,8 @@ const steps = computed(() => {
   const DID: Record<string, string> = {
     planned: "chose to build it",
     started: "chose to build it",
-    shipped: "said it shipped",
-    declined: "said not now",
+    shipped: "marked it shipped",
+    declined: "declined it",
   };
   return [
     ...(first ? [{ name: who(first.name), text: "asked first", when: first.created }] : []),
@@ -275,7 +279,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
       </div>
       <div v-else-if="finished" class="mt-2 flex flex-wrap items-center gap-3">
         <button type="button" class="btn primary" :disabled="busy" @click="ship">Shipped</button>
-        <span class="font-ui text-sm text-muted">The work is finished. Press this once customers have it, and {{ t.project.title }} can tell {{ people(t.customers) }}.</span>
+        <span class="font-ui text-sm text-muted">The work is finished. Press this once customers have it, and {{ t.project.title }} can notify {{ people(t.customers) }}.</span>
       </div>
       <div v-else-if="t.status === 'declined' || t.status === 'shipped'" class="mt-2"><button type="button" class="btn" :disabled="busy" @click="reopen">Decide again</button></div>
     </header>

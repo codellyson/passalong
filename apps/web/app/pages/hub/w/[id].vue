@@ -757,7 +757,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             type="button"
             :aria-pressed="following"
             :disabled="Boolean(busy)"
-            title="Hear when its code merges or closes, and when it is finished"
+            title="Get notified when its pull request merges or closes, and when it is finished"
             @click="follow"
           >
             <AppIcon :name="following ? 'check' : 'bell'" />{{ following ? "Following" : "Follow" }}
@@ -782,7 +782,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
                 <span class="flex flex-col"><span>Move to {{ nameOf("draft") }}</span><span class="text-xs text-muted">Nobody can take it until it is ready again.</span></span>
               </button>
               <button v-if="holding" role="menuitem" class="menu-item" type="button" @click="pick(takeBack)">
-                <span class="flex flex-col"><span>Stop this agent</span><span class="text-xs text-muted">It goes back to waiting and the agent is told to stop. Nothing is deleted.</span></span>
+                <span class="flex flex-col"><span>Stop this agent</span><span class="text-xs text-muted">It goes back to waiting and the agent is sent a stop signal. Nothing is deleted.</span></span>
               </button>
               <button v-if="mayArchive && g.status !== 'done'" role="menuitem" class="menu-item" type="button" @click="pick(archive)">
                 <span class="flex flex-col"><span>Archive</span><span class="text-xs text-muted">Off your board. You can unarchive it.</span></span>
@@ -858,7 +858,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
           <!-- Reopen asks why, and the reason goes at the top of the work for whoever takes it next. -->
           <form v-if="panel === 'reopen'" class="flex flex-wrap items-center gap-2" @submit.prevent="sendReopen($event.target as HTMLFormElement)">
             <label class="sr-only" for="reopen-why">Why reopen it?</label>
-            <input id="reopen-why" name="why" class="min-w-0 flex-1" required maxlength="280" placeholder="What's wrong? Whoever finished it is told." />
+            <input id="reopen-why" name="why" class="min-w-0 flex-1" required maxlength="280" placeholder="What's wrong? Whoever finished it is notified." />
             <button class="btn primary" type="submit" :disabled="Boolean(busy)">{{ busy === "reopen-why" ? "Reopening…" : "Reopen" }}</button>
           </form>
           <!-- Finish asks what was done, and never insists: it is kept as what it was finished with. -->
@@ -871,7 +871,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             </div>
           </form>
           <form v-if="panel === 'pass'" class="flex flex-col gap-2" @submit.prevent="sendPass($event.target as HTMLFormElement)">
-            <label class="font-ui text-sm" for="pass-why">Why isn't it yours? Whoever sent it is told.</label>
+            <label class="font-ui text-sm" for="pass-why">Why isn't it yours? Whoever sent it is notified.</label>
             <div class="flex flex-wrap items-center gap-2">
               <input id="pass-why" name="why" class="min-w-0 flex-1" required maxlength="280" placeholder="Not my area: the payments team owns this." />
               <button class="btn outline warn" type="submit" :disabled="Boolean(busy)">{{ busy === "pass" ? "Handing back…" : "Hand it back" }}</button>

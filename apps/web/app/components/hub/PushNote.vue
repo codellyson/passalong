@@ -89,7 +89,7 @@ async function turnOnHere() {
     </template>
     <template v-else>
       <div>
-        <h2 id="push-note-h" class="m-0 font-ui text-base font-medium tracking-normal text-fg">Hear when your work moves</h2>
+        <h2 id="push-note-h" class="m-0 font-ui text-base font-medium tracking-normal text-fg">Get notified when your work moves</h2>
         <p class="m-0 mt-1 max-w-[40rem] font-ui text-sm text-muted">
           A notification the moment an agent takes your work, asks you something, or hands it in
           with proof. You don't have to keep this tab open.
