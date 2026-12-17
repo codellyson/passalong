@@ -165,6 +165,8 @@ export interface TeamDetail extends Team {
   work: number;
   /** How many members the plan is paid for. Zero on a free plan, where seats are not the limit. */
   seats?: number;
+  /** Work made in a Starter team, counted against its 100 (migration 0104). */
+  made?: number;
   /** Paid for through Bachs, so there is a billing page to open. A given plan has none. */
   subscribed?: boolean;
   /** Set when the team's plan was cancelled: when it stops. It is paid until then. */

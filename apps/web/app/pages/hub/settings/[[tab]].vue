@@ -139,6 +139,7 @@ const summary = computed(() => {
   switch (tab.value) {
     case "plan":
       if (m.plan === "solo") return "Solo, with no limit on work.";
+      if (m.starter) return `Starter · ${m.work} of ${m.limit} pieces of work used`;
       // On a paid team, an ended Solo or a used-up free try only limits work outside the team.
       if (payingTeams(m).length && m.sync === "free")
         return `Your teams' plans cover their work · ${m.work} of ${m.limit} pieces of your own work used`;
@@ -164,6 +165,15 @@ const summary = computed(() => {
 
 const myTeams = computed(() => me.value?.teams ?? []);
 const ownedTeams = computed(() => myTeams.value.filter((t) => t.role === "owner"));
+/** Teams you own first: theirs is the plan you can change. */
+const planTeams = computed(() => [
+  ...ownedTeams.value,
+  ...myTeams.value.filter((t) => t.role !== "owner"),
+]);
+// Solo is shown to whoever bought it, and to an account in no team, which has nothing else here.
+const hasSolo = computed(
+  () => ["solo", "lapsed"].includes(me.value?.plan ?? "") || !myTeams.value.length,
+);
 /** What follows the i-th name in "Acme, Beta and Core". */
 const sep = (i: number) =>
   i < myTeams.value.length - 2 ? ", " : i === myTeams.value.length - 2 ? " and " : "";
@@ -267,21 +277,17 @@ const sep = (i: number) =>
       </div>
 
       <div v-else-if="tab === 'plan'" class="flex flex-col gap-10">
-        <!-- A team's plan is what an owner pays for, so it leads; Solo is only their own work outside it. -->
+        <!-- A team's plan covers its members and their work; Solo is shown only to whoever bought it (2026-12-17). -->
         <HubSettingsSection
-          v-for="t in ownedTeams"
+          v-for="t in planTeams"
           :id="`plan-${t.slug}`"
           :key="t.slug"
-          :title="`${t.name || t.slug}'s plan`"
-          blurb="Covers everyone in the team and all the work sent to it."
+          :title="t.name || t.slug"
+          blurb="Applies to every member and all work in the team."
         >
           <HubPlan :slug="t.slug" />
         </HubSettingsSection>
-        <HubSettingsSection
-          id="plan"
-          title="Your plan"
-          :blurb="ownedTeams.length ? 'Only for your own work outside your teams. You don\'t need it for work sent to a team on a plan.' : 'Your own plan, separate from any team you\'re in. A team\'s plan is under Teams.'"
-        >
+        <HubSettingsSection v-if="hasSolo" id="plan" title="Your plan" blurb="Your own work outside any team.">
           <HubSolo />
         </HubSettingsSection>
       </div>
