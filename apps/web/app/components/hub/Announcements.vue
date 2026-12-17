@@ -140,9 +140,7 @@ function sendAll(id: string, retry = false) {
     const p = progress.value;
     said.value =
       `Sent to ${p.sent} ${p.sent === 1 ? "person" : "people"}.` +
-      (p.failed
-        ? ` The mailer refused ${p.failed}; the server log says why, and you can try them again.`
-        : "");
+      (p.failed ? ` ${p.failed} failed to send; see the server log. You can retry them.` : "");
     progress.value = null;
     if (id === editing.value) edit(null);
   });
@@ -167,7 +165,7 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
     <div class="flex flex-wrap items-baseline gap-x-3">
       <h4 class="m-0 font-ui text-sm font-semibold text-fg">Product news</h4>
       <span class="font-ui text-xs text-muted">
-        An email about what's new, to everyone with a proven address who hasn't turned it off:
+        An email about what's new, to everyone with a verified email who hasn't turned it off:
         {{ loading ? "…" : people(reach) }} right now. Replies go to support@passalong.dev.
       </span>
     </div>
@@ -188,13 +186,13 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
         <input id="news-subject" v-model="subject" :class="field" maxlength="150" placeholder="What's new in Passalong: …" required />
       </div>
       <div>
-        <label :class="label" for="news-body">What to tell people</label>
+        <label :class="label" for="news-body">Body</label>
         <textarea id="news-body" v-model="body" :class="field" class="min-h-64 font-reading text-base" required />
         <p class="m-0 mt-1 font-ui text-xs text-muted">
           A blank line between paragraphs. <code class="font-code">## </code> starts a heading,
           <code class="font-code">- </code> a list item. Also <code class="font-code">`code`</code>,
           <code class="font-code">**bold**</code> and <code class="font-code">[words](https://…)</code>.
-          The way to stop these is added at the bottom for you.
+          An unsubscribe link is added automatically.
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -264,7 +262,7 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
             <button class="btn sm" type="button" @click="asking = ''">Not now</button>
           </span>
           <button v-else class="linkish font-medium" type="button" :disabled="Boolean(busy) || !mail" @click="asking = a.id">
-            {{ a.failed ? "Try the refused ones again" : "Send to anyone new…" }}
+            {{ a.failed ? "Retry failed" : "Send to anyone new…" }}
           </button>
         </li>
       </ul>
