@@ -134,6 +134,7 @@ const call = computed(
         <p class="m-0 max-w-[65ch] text-muted"><code class="font-code text-xs">id</code> is your own id for the request, so sending it twice is safe. <code class="font-code text-xs">from</code> is who asked. To read the status, call <code class="font-code text-xs">GET /v1/requests/81</code> with the same key. <a href="/docs/api" target="_blank">Read the API docs</a></p>
       </div>
       <HubRequestApp v-if="keysQ.isSuccess.value" :project="product" :title="title" />
+      <HubRequestEmail v-if="keysQ.isSuccess.value" :project="product" :title="title" />
     </template>
   </section>
 </template>

@@ -113,7 +113,8 @@ async function send(next: Exclude<RequestState, "">) {
           <HubFileLinks :files="m.files" />
         </li>
       </ol>
-      <p v-else class="m-0 text-muted">No messages yet. Your reply reaches {{ request.name || "the customer" }} through your app.</p>
+      <p v-else class="m-0 text-muted">No messages yet. {{ thread.email && !thread.email.stopped ? `Your reply is emailed to ${thread.email.to}.` : `Your reply reaches ${request.name || "the customer"} through your app.` }}</p>
+      <p v-if="thread?.email?.stopped" class="m-0 text-danger">Not emailed to {{ thread.email.to }}. {{ thread.email.stopped }}</p>
 
       <form class="flex flex-col gap-2" @submit.prevent="send('open')">
         <label class="sr-only" :for="`reply-${request.id}`">Reply to {{ request.name || "the customer" }}</label>

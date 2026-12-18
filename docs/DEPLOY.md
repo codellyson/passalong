@@ -513,6 +513,28 @@ read kreativekorna — the hazard of writing a tag by hand, separately from the 
 which is what `pnpm release` now prevents. `0.2.1` existed only as a local bump and was never
 tagged or published, so the shipped history is `0.1.0` then `0.2.2`.
 
+## Customer email (Amazon SES)
+
+Requests can email a product's customers from the team's own domain (docs/REQUESTS.md §4b). It runs
+on Amazon SES in eu-west-1, in the account that already sends for Kowa. Until the keys below are
+set, the hub says customer email isn't available and nothing is sent.
+
+1. **Production access.** Requested 2026-12-18. In the sandbox SES sends only to verified addresses.
+2. **IAM user** for the Worker, allowed `ses:CreateEmailIdentity`, `ses:GetEmailIdentity`,
+   `ses:DeleteEmailIdentity`, `ses:CreateTenant`, `ses:DeleteTenant`,
+   `ses:CreateTenantResourceAssociation` and `ses:SendEmail`, in eu-west-1 only.
+3. **Configuration set** with an event destination for Bounce and Complaint to an SNS topic.
+4. **Receiving**: an active receipt rule set with one rule, no recipient filter, whose action
+   publishes to the same SNS topic with Base64 encoding. SES receives only for verified domains,
+   so it takes mail for each team's `reply.<domain>` once that domain verifies.
+5. **SNS subscription**, HTTPS, to `https://sns:<SES_EVENTS_SECRET>@passalong.dev/v1/hooks/ses`.
+   The hook confirms the subscription itself.
+6. **Secrets** on the Worker: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ACCOUNT_ID`,
+   `SES_EVENTS_SECRET`, and the var `SES_CONFIGURATION_SET` (and `SES_REGION` if not eu-west-1).
+
+Locally, `SES_STAND_IN=1` in `apps/web/.dev.vars` plays SES: it prints each email, and a domain
+counts as verified 30 seconds after it was added. The reply MX is still checked in real DNS.
+
 ## Not yet in place
 - If the canonical host moves again, change the route, the `PUBLIC_ORIGIN` var, the `DEFAULT_API`
   constant, and `homepage` in the package together. `passalong.kreativekorna.com` is kept routed

@@ -1370,12 +1370,18 @@ export function requestRoutes(deps: Deps) {
   const conversation = async (c: C, r: Request_) => {
     const [{ results }, now_] = await Promise.all([
       thread(c.env.DB, r.id),
-      c.env.DB.prepare("SELECT state FROM request WHERE id = ?")
+      // Whether replies go out by email too (customer-email.ts), and why not when they stopped.
+      c.env.DB.prepare(
+        `SELECT r.state, r.mail_stopped, EXISTS (SELECT 1 FROM customer_email e
+            WHERE e.project_id = r.project_id AND e.verified_at <> '') AS emails
+           FROM request r WHERE r.id = ?`,
+      )
         .bind(r.id)
-        .first<{ state: State }>(),
+        .first<{ state: State; mail_stopped: string; emails: number }>(),
     ]);
     return {
       state: now_?.state ?? r.state,
+      email: now_?.emails && r.from_email ? { to: r.from_email, stopped: now_.mail_stopped } : null,
       messages: results.map((m) => ({
         ...said(m),
         by:
