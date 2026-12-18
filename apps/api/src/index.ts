@@ -182,6 +182,7 @@ import {
   seal,
   unseal,
 } from "./connect.js";
+import { customerEmailRoutes, emailCustomers } from "./customer-email.js";
 import { deleteAccount } from "./delete-account.js";
 import {
   type MailEnv,
@@ -435,6 +436,15 @@ type Env = MailEnv &
     PUBLIC_ORIGIN?: string;
     /** The domain Email Routing sends work to (inbound.ts). Unset: Settings says it is not set up. */
     INBOUND_DOMAIN?: string;
+    /** Customer email through Amazon SES (customer-email.ts). Without the keys, Requests offers none. */
+    AWS_ACCESS_KEY_ID?: string;
+    AWS_SECRET_ACCESS_KEY?: string;
+    AWS_ACCOUNT_ID?: string;
+    SES_REGION?: string;
+    SES_CONFIGURATION_SET?: string;
+    SES_STAND_IN?: string;
+    /** The password in the SNS subscription's URL for /v1/hooks/ses. */
+    SES_EVENTS_SECRET?: string;
     /** The reader (reader.ts): provider, its key (a secret), the model, and an address if needed. */
     READER_PROVIDER?: string;
     READER_URL?: string;
@@ -987,6 +997,9 @@ async function summaries(c: Ctx, rows: WorkRow[]) {
 // Open routes: creating an account, and the three that exist precisely because you cannot
 // authenticate yet.
 const PUBLIC = new Set([
+  // SES's replies, bounces and complaints through SNS (customer-email.ts): the subscription URL's
+  // password is the credential, checked there along with the topic.
+  "POST /v1/hooks/ses",
   // A question's option picked from its email (0074_choice_link.sql): the token in the body is the
   // credential, for that one question, once. No sign-in, as with a password reset.
   "POST /v1/choose/read",
@@ -1263,6 +1276,9 @@ app.use("/v1/*", async (c, next) => {
 
 /** Tell each product's app which of its customers' requests changed, from the every-minute tick. */
 export const tellRequestApps = (env: Env) => tellProducts(env.DB, signature);
+
+/** Email each customer the team's replies and decisions from their project's own address (customer-email.ts). */
+export const emailRequestCustomers = (env: Env) => emailCustomers(env, rid);
 
 /** The customer requests this work was made from follow it. Never fails the write that moved it. */
 const requestsFollow = (env: Env, work: string) =>
@@ -9629,6 +9645,16 @@ app.route(
     reader: (c) => (readerReady(c.env as Env) ? (r) => askSorted(c.env as Env, r) : null),
     arrived: (c, topic) => requestArrived(c.env as Env, `${origin(c as never)}/hub`, topic),
     replied: (c, request) => requestReplied(c.env as Env, request),
+  }),
+);
+app.route(
+  "/",
+  customerEmailRoutes({
+    rand: rid,
+    findVisible,
+    manages: (c, p) => manages(c as never, p as never),
+    parse: (raw, from) => parseEmail(raw.buffer as ArrayBuffer, from),
+    replied: (env, request) => requestReplied(env as Env, request),
   }),
 );
 

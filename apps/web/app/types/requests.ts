@@ -9,6 +9,8 @@ export type RequestPriority = "low" | "normal" | "urgent";
 export type RequestFiles = { url: string; name: string }[];
 export interface ThreadView {
   state: RequestState;
+  /** When the product emails its customers (customer-email.ts): who, and why it stopped if it did. */
+  email: { to: string; stopped: string } | null;
   messages: {
     id: string;
     author: "team" | "requester";

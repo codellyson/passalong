@@ -191,6 +191,51 @@ conversation's state moved.
 
 Set in **Connect an app**, under the key, by whoever may hold the key. Changing the address keeps the secret and what is still to be sent; removing it and adding it again makes a new secret and starts from then.
 
+## 4b. Emailing the customer
+
+A product can email its customers from the team's own address, so a customer who asked inside the
+app hears back in their inbox and can answer there. Set in **Connect an app**, under the webhook, by
+whoever may hold the key. Built for company Q (2026-12-18). Sent through Amazon SES, because
+Cloudflare Email Service sends only from domains on Passalong's own account
+(`apps/api/src/customer-email.ts`).
+
+**What goes out.** Only to requests sent with `from.email`, and only what happens after the address
+is verified, never a backlog:
+
+- Each team reply, signed with the writer's name and the sender name, and a line saying when the
+  customer asked.
+- **Shipped**: "This is now live: …". **Not now**: the reason the team wrote. Each once.
+- Internal notes never go out. Resolved and waiting send nothing.
+
+Sent by the every-minute tick once a reply or decision is 30 seconds old, as the webhook is. An
+email SES refuses for good is marked failed and not retried; throttling waits for the next run.
+
+**How it looks.** From `"Acme Support" <support@acme.com>`, subject `Re: <request title>`, with
+`In-Reply-To` and `References` so each mail client keeps one conversation. Decisions carry
+`Auto-Submitted: auto-generated`. One line at the bottom says **Powered by Passalong**, linking to
+`passalong.dev/?ref=customer-email`; no Passalong address appears anywhere. Paying customers will
+not accept more than that line.
+
+**How replies come back.** Reply-To is `<token>@reply.<domain>`, one random token per request. The
+team points `reply.<domain>`'s MX at SES receiving, a receipt rule posts each message to SNS, and SNS
+posts it to `POST /v1/hooks/ses`. A reply is kept only when SPF or DKIM passed, it is from the
+request's own `from.email`, and no machine wrote it. Quoted history is cut, the message joins the
+thread, the request goes back to **Needs reply** and the team is told, as a reply through the API
+is. The team's own mailbox is never touched, which keeps this on the right side of §0: no shared
+inbox, and email to any other address is dropped, never bounced.
+
+**Setting it up.** The team enters the address and a sender name. Passalong registers the domain
+with SES as the project's own tenant (`prj-<project>`, so one project sending badly is paused on its
+own) and shows four records: three DKIM CNAMEs and the reply MX. **Check now** asks SES about DKIM and
+DNS about the MX. Emails start when both pass. One project per domain, and a domain SES already
+knows from elsewhere (Passalong's own, or another product's) is refused.
+
+**Bounces and complaints.** SES's configuration set reports them to the same hook. A hard bounce or a
+spam complaint stops emails to that customer, and the thread says why.
+
+Left out for now: attachments on emailed replies (the thread keeps text only), a customer's own SES
+account (Kowa's role-based sender ports over when one asks), and choosing which events are emailed.
+
 ## 5. The classifier
 
 The reader (`reader.ts`) already turns a note into a title, tag and project. Requests give it one more prompt, run after the answer is sent:
@@ -264,6 +309,7 @@ Deciding twice answers `409` with what was decided and by whom, so two people ca
 - `request_message`: `id, request_id, author, account_id, sender_id, text, created, told`, unique on `(request_id, sender_id)` when the app gave an id. `told` is when a team reply was sent to the app (migration 0105)
 - `request` also keeps what the reader made of it: `kind, why, like_id`. `product_reads`: `project_id, day, n`, the day's count
 - `product_app`: `project_id, url, secret, since, failures, last_error, last_sent, next_at`, one for each project. `request.told` is the `changed` its app was last told
+- `customer_email`: `project_id, address, name, domain, records, dkim, replies, checked, verified_at, created`, one for each project, unique on `domain`. `request.reply_token, mailed_status, mail_ids, mail_stopped` and `request_message.mailed` track what was emailed (migration 0107)
 
 The topic is claimed for its work before the work is made, only while it is still `received`, and given back if the work is refused. The topic then follows its work after every write to it, and hourly for what moves by no route (`followWork`).
 
