@@ -16,6 +16,7 @@
     "@ai-sdk/openai-compatible": "3.0.80",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "ai": "7.0.156",
+    "aws4fetch": "^1.0.20",
     "hono": "^4.6.0",
     "postal-mime": "^4.0.5",
     "workers-og": "^0.0.27",

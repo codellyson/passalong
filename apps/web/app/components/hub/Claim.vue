@@ -86,7 +86,7 @@ async function submit(e: Event) {
       <span class="mt-1.5 size-1.5 shrink-0 rounded-pill bg-warn" aria-hidden="true" />
       <span class="min-w-0 grow">
         <b class="text-fg">You're only signed in on this browser.</b> Add a password to sign in
-        anywhere else, and to get back in if this browser forgets you.
+        anywhere else, and to sign back in if this browser's session is cleared.
       </span>
       <button v-if="!open" class="linkish shrink-0 font-medium" type="button" @click="open = true">
         Add a password

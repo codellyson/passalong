@@ -159,7 +159,7 @@ const head =
 
       <HubSkeleton v-if="loading" variant="lines" :rows="2" label="Loading plans given away" />
       <p v-else-if="!gifts.length" class="m-0 font-ui text-sm text-muted">
-        No plans given yet. Give one to comp a design partner, or to put a support problem right.
+        No plans given yet. Give one to comp a design partner, or to resolve a support issue.
       </p>
       <table v-else class="w-full border-collapse">
         <thead>

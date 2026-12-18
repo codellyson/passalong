@@ -20,6 +20,6 @@ test("signing up stays busy until the hub replaces the form, and never sticks", 
 test("an account with no name is asked for one on Needs you, and only then", () => {
   const note = read("components/hub/NameNote.vue");
   assert.match(note, /!me\.value\?\.name\?\.trim\(\)/);
-  assert.match(note, /What should people call you\?/);
+  assert.match(note, /Set your display name/);
   assert.match(read("pages/hub/index.vue"), /<HubNameNote \/>/);
 });

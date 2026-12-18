@@ -16,6 +16,7 @@ const MARK: Record<string, Mark> = {
   untaken: { icon: "inbox", tone: "text-warn" },
   sent_to_you: { icon: "inbox", tone: "text-changed" },
   requested: { icon: "asking", tone: "text-changed" },
+  request_reply: { icon: "asking", tone: "text-changed" },
   task_claimed: { icon: "take", tone: "text-changed" },
   task_finished: { icon: "check", tone: "text-ok" },
   child_done: { icon: "check", tone: "text-ok" },

@@ -105,8 +105,11 @@ function build(queryClient: QueryClient) {
             kind: string;
           };
           refresh(n.work);
-          if (n.kind === "requested")
+          if (n.kind === "requested" || n.kind === "request_reply") {
             void queryClient.invalidateQueries({ queryKey: hubKeys.topics });
+            void queryClient.invalidateQueries({ queryKey: ["topic"] });
+            void queryClient.invalidateQueries({ queryKey: ["request-thread"] });
+          }
           if (!settled) {
             caughtUp.push(n.text);
             if (caughtUp.length > BURST) continue;

@@ -112,6 +112,8 @@ export const KINDS = [
   // the product, by project id, so a product has one row; its note is the topic's id, and the
   // customer's words are read from there, so deleting the request takes them out of here too.
   "requested",
+  // A customer wrote on their request's thread (requests.ts). Actor and note as `requested`.
+  "request_reply",
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -195,10 +197,13 @@ const ALWAYS_UNREAD = new Set<Kind>([
   "at_limit",
   "plan_ending",
   "requested",
+  "request_reply",
 ]);
 
 /** Kinds whose `times` counts what came since the row was last read, not since it was first written. */
-const COUNTS_UNREAD = new Set<Kind>(["requested"]);
+const COUNTS_UNREAD = new Set<Kind>(["requested", "request_reply"]);
+/** About a customer's request, not a piece of work: the actor is the product, the note the topic. */
+const ABOUT_REQUEST = new Set<string>(["requested", "request_reply"]);
 
 /**
  * What reaches a device when the hub is not open: what needs you, and each step of the loop on work
@@ -239,6 +244,7 @@ export const PUSHED = new Set<Kind>([
   "email_sender",
   "hooked",
   "requested",
+  "request_reply",
 ]);
 
 /**
@@ -262,7 +268,7 @@ export const NOTIFY_GROUPS = {
   ],
   code: ["code_merged", "code_changed", "review_closed", "review_waiting"],
   talk: ["replied", "said"],
-  requests: ["requested"],
+  requests: ["requested", "request_reply"],
   reminders: ["still_draft", "shelved", "requeued"],
   team: ["joined", "made_admin", "removed"],
 } satisfies Record<string, Kind[]>;
@@ -406,7 +412,7 @@ export async function notify(env: NotifyEnv, e: Event): Promise<void> {
           text: told(full),
           work: e.work_id || "",
           kind: e.kind,
-          ...(e.kind === "requested" ? { page: pageOf(full), about: e.actor_id } : {}),
+          ...(ABOUT_REQUEST.has(e.kind) ? { page: pageOf(full), about: e.actor_id } : {}),
         }).catch((err) => console.error("push", e.kind, (err as Error).message));
     }
     if (!row || !e.mail || off.has("email") || row.times !== 1 || row.emailed_at) return;
@@ -973,6 +979,42 @@ export async function requestArrived(env: NotifyEnv, hub: string, topic: string)
   });
 }
 
+/**
+ * A customer wrote on their request (requests.ts): tell whoever decided on its topic, or everyone
+ * who decides on the product's requests while nobody has. Not the team's room: it is one person's.
+ */
+export async function requestReplied(env: NotifyEnv, request: string): Promise<void> {
+  const r = await env.DB.prepare(
+    `SELECT q.topic_id, t.decided_by, p.id AS project_id, p.team_id, p.created_by
+       FROM request q JOIN topic t ON t.id = q.topic_id JOIN project p ON p.id = q.project_id
+      WHERE q.id = ?`,
+  )
+    .bind(request)
+    .first<{
+      topic_id: string;
+      decided_by: string;
+      project_id: string;
+      team_id: string;
+      created_by: string;
+    }>();
+  if (!r) return;
+  const tos = r.decided_by
+    ? [r.decided_by]
+    : r.team_id
+      ? (
+          await env.DB.prepare("SELECT account_id FROM membership WHERE team_id = ?")
+            .bind(r.team_id)
+            .all<{ account_id: string }>()
+        ).results.map((m) => m.account_id)
+      : [r.created_by];
+  await notifyAll(env, tos, {
+    kind: "request_reply",
+    actor_id: r.project_id,
+    team_id: r.team_id,
+    note: r.topic_id,
+  });
+}
+
 /** Tell several people about the same thing (a team-wide share). */
 export async function notifyAll(env: NotifyEnv, tos: string[], e: Omit<Event, "to">) {
   for (const to of tos) await notify(env, { ...e, to });
@@ -992,8 +1034,8 @@ const FEED_SQL = `SELECT n.id, n.kind, n.work_id, n.actor_id, n.team_id, n.at, n
   LEFT JOIN work g ON g.id = n.work_id
   LEFT JOIN account a ON a.id = n.actor_id
   LEFT JOIN team t ON t.id = n.team_id
-  LEFT JOIN project p ON n.kind = 'requested' AND p.id = n.actor_id
-  LEFT JOIN topic q ON n.kind = 'requested' AND q.id = n.note
+  LEFT JOIN project p ON n.kind IN ('requested', 'request_reply') AND p.id = n.actor_id
+  LEFT JOIN topic q ON n.kind IN ('requested', 'request_reply') AND q.id = n.note
   ${FIRST}
   WHERE n.account_id = ?`;
 
@@ -1249,6 +1291,11 @@ export function line(r: LineFacts): string {
       const did = r.ask === "bug" ? "reported" : r.ask === "question" ? "asked about" : "asked for";
       return `${r.asker || "A customer"} ${did} ${title}${where}`;
     }
+    case "request_reply": {
+      const where = r.product ? ` in ${r.product}` : "";
+      if (r.times > 1) return `${r.times} customer replies${where}`;
+      return `A customer replied on ${title || "their request"}${where}`;
+    }
     case "email_sender":
       return `${r.note || "A new sender"} wants to email you work. Allow or block it in Settings`;
     default:
@@ -1286,8 +1333,8 @@ export function told(r: LineFacts): string {
 
 /** The actor as a person reads them. '' only for an anonymous share-link reader. */
 const actorName = (r: Row) =>
-  r.kind === "requested"
-    ? r.times > 1
+  ABOUT_REQUEST.has(r.kind)
+    ? r.times > 1 || r.kind === "request_reply"
       ? ""
       : r.asker
     : r.actor_id
@@ -1296,7 +1343,7 @@ const actorName = (r: Row) =>
 
 /** The hub page it opens, '' when there is none: deleted work leaves its line and no page. */
 const pageOf = (r: Row): string => {
-  if (r.kind !== "requested") return r.work_id && r.title ? `/hub/w/${r.work_id}` : "";
+  if (!ABOUT_REQUEST.has(r.kind)) return r.work_id && r.title ? `/hub/w/${r.work_id}` : "";
   if (r.times === 1 && r.title) return `/hub/requests?id=${r.note}`;
   return r.product ? `/hub/requests?product=${r.actor_id}` : "/hub/requests";
 };
@@ -1313,7 +1360,7 @@ export const summary = (r: Row) => ({
   title: r.title,
   at: r.at,
   times: r.times,
-  note: r.kind === "requested" ? "" : r.note,
+  note: ABOUT_REQUEST.has(r.kind) ? "" : r.note,
   read: Boolean(r.read_at),
   text: told(r),
   // The same sentence in its two halves, for a page that sets them apart.

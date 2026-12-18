@@ -486,10 +486,10 @@ const nearLimit = computed(() => {
             <template v-if="data.me?.starter">
               <b v-if="full" class="text-fg">Your team has made all {{ data.me?.limit }} pieces of Starter's work.</b>
               <b v-else class="text-fg">Your team has made {{ data.me?.work }} of Starter's {{ data.me?.limit }} pieces of work.</b>
-              The Team plan takes as much as you like.
+              The Team plan has no work limit.
             </template>
             <template v-else>
-              <b v-if="full" class="text-fg">You've used your free try.</b>
+              <b v-if="full" class="text-fg">You've reached the free plan limit.</b>
               <b v-else class="text-fg">You're using {{ data.me?.work }} of {{ data.me?.limit }} pieces of work on the free plan.</b>
               New work needs a plan.
             </template>

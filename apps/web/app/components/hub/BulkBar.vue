@@ -96,14 +96,14 @@ function move(to: "draft" | "todo" | "working" | "done") {
   asking.value =
     to === "draft"
       ? {
-          text: `Move ${n(ids.length)} to ${nameOf("draft")}? Nobody is told until it is ready again.`,
+          text: `Move ${n(ids.length)} to ${nameOf("draft")}? No one is notified until it is ready again.`,
           verb: `Move to ${nameOf("draft")}`,
           ids,
           act: { status: "draft" },
           done: `Moved ${n(ids.length)} to ${nameOf("draft")}.`,
         }
       : {
-          text: `Move ${n(ids.length)} to ${nameOf("todo")}? Whoever each one is for is told.`,
+          text: `Move ${n(ids.length)} to ${nameOf("todo")}? Whoever each one is for is notified.`,
           verb: `Move to ${nameOf("todo")}`,
           ids,
           act: { status: "ready" },

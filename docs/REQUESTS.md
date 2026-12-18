@@ -1,8 +1,45 @@
 # Requests: what a team's customers ask for becomes work
 
-**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So are the public docs page, `/docs/api`, and events (`tellProducts`, migration 0102) and the classifier (`askSorted`, migration 0103). No decision is open.
+**Version:** 0.1  **Date:** 2026-12-16  **Status:** Step 1 of §10 is built (`apps/api/src/requests.ts`, migration 0101, `/hub/requests`). So are the public docs page, `/docs/api`, and events (`tellProducts`, migration 0102) and the classifier (`askSorted`, migration 0103). Support threads are built too (§3, migration 0105), and priority and attachments as links (migration 0106).
 
 A team's own app sends in what its customers ask for. The requests wait in one list, off the board, until a person decides. What they choose to build becomes work, and the app hears what was decided so it can tell its customers. These are requests about the team's products, never about Passalong.
+
+## 0. What Requests is not
+
+Requests is where a customer's ask meets the work. It must never become a CRM or a helpdesk like
+Zendesk, Freshdesk or Intercom. That is decided (2026-12-17) and holds for every feature after it.
+
+**The test.** Before building anything for Requests, ask: does it move this customer closer to an
+answer or a fix, or does it help run a support team? The first is in. The second is out, however
+often it is asked for.
+
+**In** (the customer gets an answer or a fix):
+
+- Threads with the customer on a request, both ways, and attachments on them.
+- Support states on a request: open, waiting on the customer, resolved.
+- Priority, so urgent work rises on the board.
+- The agent drafting a reply from the project's documents.
+- A request becoming work, and the customer told when it ships.
+- Telling the team when a customer replies.
+
+**Out** (it runs a support team or manages customers):
+
+- Contact or company records, deals, pipelines, lead scoring, customer histories kept for their
+  own sake. Passalong stores who asked (`from`), never a customer database.
+- SLAs, breach alerts, escalation rules, business hours.
+- Seats or pricing for support agents, shifts, round-robin assignment.
+- Canned replies and macro libraries.
+- CSAT surveys and agent performance reports.
+- Live chat widgets, phone, social inboxes, a shared support mailbox.
+- A public help centre or knowledge base.
+
+**Grey, decided case by case against the test:** replies going out by email are in; a shared inbox
+is out. Reporting on time from ask to fix is in; tickets per agent is out.
+
+**Holding the line.** Price per team, never per support seat. When a customer asks for something
+that is out, the answer is to connect their helpdesk or CRM through the webhook (§4): Requests stays
+where support meets the work, not the support desk. If asks start coming from support managers
+rather than the people who build, the product is drifting.
 
 ## 1. Words
 
@@ -31,7 +68,7 @@ Sent as `Authorization: Bearer pr_…`, from a server. The routes send no CORS h
   "id": "81",
   "text": "I do invoices after the kids are asleep and the page lights up the whole room. Dark mode please.",
   "title": "Dark mode",
-  "from": { "id": "cus_42", "name": "Maya Lindqvist" },
+  "from": { "id": "cus_42", "name": "Maya Lindqvist", "email": "maya@example.com" },
   "type": "feature",
   "url": "https://app.example.com/requests/81"
 }
@@ -42,13 +79,33 @@ Sent as `Authorization: Bearer pr_…`, from a server. The routes send no CORS h
 | `id` | required | The app's own id for it. 1 to 100 characters. |
 | `text` | required | The customer's own words, up to 8,000 characters. Never rewritten. |
 | `title` | optional | Up to 120 characters. Left out, the reader names it, or the first words of `text` do. |
-| `from` | optional | Who asked. `id` is the app's id for the customer; `name` is what the hub shows. Left out, the hub says "Someone". An email address is not a field: the team does not need it to decide, and the app already has it. |
+| `from` | optional | Who asked. `id` is the app's id for the customer; `name` is what the hub shows. Left out, the hub says "Someone". `email` is optional, shown to the team so they can follow up outside the app, and never sent back in an answer or an event. |
 | `type` | optional | `feature`, `bug` or `question`. When the app says, it is believed. |
 | `url` | optional | Where it is in the app. `http` or `https`. |
+| `priority` | optional | `low`, `normal` (default) or `urgent`, as the app or its customer says. A topic is as urgent as its most urgent request, and urgent topics come first in every list. Passalong does not judge it. |
+| `files` | optional | Up to 10 links to files the app keeps: `[{ "url": "https://…", "name": "shot.png" }]`, or plain `https://` strings. Passalong stores the links and never the bytes, so a customer's screenshot stays in the app's storage and under its rules. The hub shows them as links and never draws them. A message takes `files` too. |
 
 Answers `201` with the request (below) as soon as it is stored. Sorting happens after, so a slow or failed model never slows or loses one.
 
 Sending the same `id` again answers `200` with the request as it is and changes nothing, so a timeout is always safe to retry.
+
+### The conversation: `/v1/requests/:id/messages`
+
+A customer and the team can write to each other on one request (§0). The thread belongs to that
+customer's request, not to the topic: everyone who asked for the same thing has their own.
+
+`POST /v1/requests/:id/messages` `{ "id": "m-1", "text": "Still broken on 90 days." }` is the customer
+writing. `text` is required, up to 8,000 characters; `id` is the app's own id for the message,
+optional, and makes a retry safe (`200` with the message as it was). Answers `201` with
+`{ id, author: "requester", text, at }`. It sets the request's `state` to `open` and tells the team.
+
+`GET /v1/requests/:id/messages` answers `{ state, messages: [{ id, author, text, at }] }`, oldest
+first, up to 500. `author` is `team` or `requester`. Who on the team wrote is never sent.
+
+`state` is the conversation, apart from the work's `status`: `""` until anyone writes, then `open`,
+`waiting` (on the customer) or `resolved`. The team sets it; a customer's message sets it back to
+`open`; **Shipped** resolves every open conversation in the topic. Every request the app reads
+carries it.
 
 ### Read one: `GET /v1/requests/:id`
 
@@ -118,7 +175,66 @@ Everyone who asked for the same thing is in one event, up to 100; more go in fur
 
 Sent by the every-minute tick, once a change is 30 seconds old, so an Undo never reaches a customer. Nothing is queued: each request keeps the `changed` its app was last told, and what is behind is sent. So an event that fails is simply still there, and is tried again after 1, 2, 4 and up to 60 minutes, for 3 days. (The first design sent each once. A missed **Shipped** would be a customer never told, and this way costs less code.) It can arrive twice, so an app compares the status with its own.
 
+A second event, `request.message`, is sent for each team reply, as soon as the tick runs, with the
+same retries:
+
+```json
+{
+  "event": "request.message",
+  "request": { "id": "81", "from": { "id": "cus_42" }, "state": "waiting" },
+  "message": { "id": "8k9wazyjc6vx", "author": "team", "text": "Which date range?", "at": "2026-12-17T19:40:02.000Z" }
+}
+```
+
+`request.changed` carries each request's `state` beside its `id`, and is also sent when only the
+conversation's state moved.
+
 Set in **Connect an app**, under the key, by whoever may hold the key. Changing the address keeps the secret and what is still to be sent; removing it and adding it again makes a new secret and starts from then.
+
+## 4b. Emailing the customer
+
+A product can email its customers from the team's own address, so a customer who asked inside the
+app hears back in their inbox and can answer there. Set in **Connect an app**, under the webhook, by
+whoever may hold the key. Built for company Q (2026-12-18). Sent through Amazon SES, because
+Cloudflare Email Service sends only from domains on Passalong's own account
+(`apps/api/src/customer-email.ts`).
+
+**What goes out.** Only to requests sent with `from.email`, and only what happens after the address
+is verified, never a backlog:
+
+- Each team reply, signed with the writer's name and the sender name, and a line saying when the
+  customer asked.
+- **Shipped**: "This is now live: …". **Not now**: the reason the team wrote. Each once.
+- Internal notes never go out. Resolved and waiting send nothing.
+
+Sent by the every-minute tick once a reply or decision is 30 seconds old, as the webhook is. An
+email SES refuses for good is marked failed and not retried; throttling waits for the next run.
+
+**How it looks.** From `"Acme Support" <support@acme.com>`, subject `Re: <request title>`, with
+`In-Reply-To` and `References` so each mail client keeps one conversation. Decisions carry
+`Auto-Submitted: auto-generated`. One line at the bottom says **Powered by Passalong**, linking to
+`passalong.dev/?ref=customer-email`; no Passalong address appears anywhere. Paying customers will
+not accept more than that line.
+
+**How replies come back.** Reply-To is `<token>@reply.<domain>`, one random token per request. The
+team points `reply.<domain>`'s MX at SES receiving, a receipt rule posts each message to SNS, and SNS
+posts it to `POST /v1/hooks/ses`. A reply is kept only when SPF or DKIM passed, it is from the
+request's own `from.email`, and no machine wrote it. Quoted history is cut, the message joins the
+thread, the request goes back to **Needs reply** and the team is told, as a reply through the API
+is. The team's own mailbox is never touched, which keeps this on the right side of §0: no shared
+inbox, and email to any other address is dropped, never bounced.
+
+**Setting it up.** The team enters the address and a sender name. Passalong registers the domain
+with SES as the project's own tenant (`prj-<project>`, so one project sending badly is paused on its
+own) and shows four records: three DKIM CNAMEs and the reply MX. **Check now** asks SES about DKIM and
+DNS about the MX. Emails start when both pass. One project per domain, and a domain SES already
+knows from elsewhere (Passalong's own, or another product's) is refused.
+
+**Bounces and complaints.** SES's configuration set reports them to the same hook. A hard bounce or a
+spam complaint stops emails to that customer, and the thread says why.
+
+Left out for now: attachments on emailed replies (the thread keeps text only), a customer's own SES
+account (Kowa's role-based sender ports over when one asks), and choosing which events are emailed.
 
 ## 5. The classifier
 
@@ -146,7 +262,9 @@ Everyone in the project's team, or whoever made the project when it has no team:
 page, as a toast and a push, and in the team's channels. There is no email. It is said once the request
 is labelled, or once labelling has failed, and junk is told to nobody. Until a person reads it, more
 requests for the same product become one line, such as "12 new requests in Invoices". Each person can
-turn it off as **Customer requests** in Settings → Notifications. The notification keeps the request's
+turn it off as **Customer requests** in Settings → Notifications. A customer writing on their
+request (`request_reply`) is told to whoever decided its topic, or to everyone who decides on the
+product while nobody has, in the same group. Not the team's room: it is one customer's. The notification keeps the request's
 id and not its words, so deleting the request removes the words there too. A channel post or a push
 that was already sent cannot be taken back.
 
@@ -156,7 +274,7 @@ For the signed-in hub only, and not in `openapi.json`. A token, an agent or a pr
 
 | Call | Does |
 |---|---|
-| `GET /v1/topics?project=&state=` | The list: `received`, `planned` (started included), `shipped`, `declined`. Most asked first. `junk` is its own list, and `received` leaves it out. |
+| `GET /v1/topics?project=&state=` | The list: `received`, `planned` (started included), `shipped`, `declined`. Most asked first. `junk` is its own list, and `received` leaves it out. `reply` is every topic where a customer wrote last on an `open` conversation, across the others: **Needs reply** in the hub. |
 | `GET /v1/topics/:id` | One, with every request in it, its sorting and its work. |
 | `POST /v1/topics/:id/build` `{ title, project, to, note }` | Makes the work in Ready, `planned`. What customers said is read from the topic whenever the work is, never copied in, so a deleted request is gone from the work too. |
 | `POST /v1/topics/:id/decline` `{ reason }` | `declined`. The reason is required. |
@@ -164,6 +282,9 @@ For the signed-in hub only, and not in `openapi.json`. A token, an agent or a pr
 | `POST /v1/topics/:id/split` `{ requests }` | Takes requests back out into a topic of their own, so a wrong join can be undone. |
 | `POST /v1/topics/:id/shipped` | `shipped`. See below. |
 | `POST /v1/topics/:id/reopen` | Back to deciding. `received`. |
+| `GET /v1/topics/:id/requests/:request/messages` | One customer's thread, with who on the team wrote each reply. |
+| `POST /v1/topics/:id/requests/:request/messages` `{ text, state }` | A team reply. `state` is `open` (default), `waiting` or `resolved`. Sent to the app as `request.message`. |
+| `PATCH /v1/topics/:id/requests/:request` `{ state }` | Changes the conversation's state without a reply. |
 | `PATCH /v1/topics/:id` `{ type }` | Corrects the label: `feature`, `bug`, `question` or `junk`. It wins over the app and the reader, and the app is not told. A title is corrected in **Build this**. |
 
 Deciding twice answers `409` with what was decided and by whom, so two people cannot make the same work twice.
@@ -183,9 +304,12 @@ Deciding twice answers `409` with what was decided and by whom, so two people ca
 
 - `product_key`: `id, project_id, name, hash, made_by, created, last_used, revoked`
 - `topic`: `id, project_id, title, status, reason, decided_by, decided_at, work_id, created`. `kind` is what a person said it is.
-- `request`: `id, project_id, sender_id, topic_id, from_id, from_name, title, text, type, url, created, changed`, unique on `(project_id, sender_id)`, which is what makes a retry safe
+- `request`: `id, project_id, sender_id, topic_id, from_id, from_name, from_email, title, text, type, url, state, created, changed`, unique on `(project_id, sender_id)`, which is what makes a retry safe
+- `request.priority` and `request.files` (JSON links), and `request_message.files` (migration 0106)
+- `request_message`: `id, request_id, author, account_id, sender_id, text, created, told`, unique on `(request_id, sender_id)` when the app gave an id. `told` is when a team reply was sent to the app (migration 0105)
 - `request` also keeps what the reader made of it: `kind, why, like_id`. `product_reads`: `project_id, day, n`, the day's count
 - `product_app`: `project_id, url, secret, since, failures, last_error, last_sent, next_at`, one for each project. `request.told` is the `changed` its app was last told
+- `customer_email`: `project_id, address, name, domain, records, dkim, replies, checked, verified_at, created`, one for each project, unique on `domain`. `request.reply_token, mailed_status, mail_ids, mail_stopped` and `request_message.mailed` track what was emailed (migration 0107)
 
 The topic is claimed for its work before the work is made, only while it is still `received`, and given back if the work is refused. The topic then follows its work after every write to it, and hourly for what moves by no route (`followWork`).
 
@@ -195,7 +319,7 @@ The topic is claimed for its work before the work is made, only while it is stil
 
 ## 9. Left out
 
-Public voting, replies to customers, scores, a roadmap page, attachments, editing a sent request, an npm package. Add one when a customer asks.
+Public voting, scores, a roadmap page, editing a sent request, an npm package. Add one when a customer asks and it passes §0. Threads, attachments (as links) and priority are built (company Q, 2026-12-17). Uploading files to Passalong itself is left out: the app already stores them.
 
 ## 10. Order to build
 

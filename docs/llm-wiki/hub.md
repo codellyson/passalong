@@ -78,7 +78,7 @@ name, one line, repo — `project.repo`, migration 0067 — each row's line mark
 named, in the colour it is made with), **What to know** (per project: with a repo the sentence to
 paste into the person's own agent, `readmeAsk()` naming the repo; without, three questions or pasted
 docs, all written as READMEs by Continue in the person's own words, `draftBody()`; Skip with words
-typed asks first), **Where work comes in** (the Anything address from
+typed asks first), **Where work comes in** (the inbound email address from
 `/v1/inbound`, breaking only between its parts, with the phone tip) and **Connect your agents**
 (`HubConnectors`, opened on Claude Code; the last button says "Finish without an agent" when nothing
 can act as the person, which leaves that step left). A page of its own rather than a state of Needs

@@ -7,11 +7,11 @@ const STEPS = [
   },
   {
     say: "It's sorted to the right person.",
-    note: "Passalong's agent titles it, sums it up and sends it to who should act.",
+    note: "Passalong's agent titles it, summarizes it and routes it to whoever should act.",
   },
   {
     say: "Your agent reads the product first.",
-    note: "Each project's documents tell any agent what it needs before it starts.",
+    note: "Each project's documents give any agent the context it needs before it starts.",
   },
   {
     say: "It comes back done, with proof.",

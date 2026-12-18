@@ -147,7 +147,7 @@ function work(t: TeamDetail) {
         :id="`team-${t.slug}-people`"
         :level="3"
         title="Members"
-        :blurb="t.plan === 'lapsed' ? 'Its plan has lapsed, so it takes nobody new until it\'s renewed.' : `Anyone with an invite link joins ${t.name || t.slug}. Each copy is a new link.${t.plan === 'free' ? ' Starter holds you and three others.' : ''}`"
+        :blurb="t.plan === 'lapsed' ? 'Its plan has lapsed, so it takes nobody new until it\'s renewed.' : `Anyone with an invite link joins ${t.name || t.slug}. Each copy is a new link.${t.plan === 'free' ? ' Starter includes up to 4 members.' : ''}`"
       >
         <!-- A Starter team takes three people, a paying team ten (quota.ts takesMembers, 2026-12-17). -->
         <template v-if="t.plan !== 'lapsed'" #action>

@@ -1,7 +1,25 @@
 /** What a team's customers ask for, as `/v1/topics` gives it (apps/api/src/requests.ts). */
 export type TopicStatus = "received" | "planned" | "started" | "shipped" | "declined";
 /** The tabs: what is being built is one of them, taken or not, and junk waits in its own. */
-export type TopicTab = Exclude<TopicStatus, "started"> | "junk";
+export type TopicTab = Exclude<TopicStatus, "started"> | "junk" | "reply";
+/** One customer's conversation, apart from the work's status. "" until anyone writes. */
+export type RequestState = "" | "open" | "waiting" | "resolved";
+export type RequestPriority = "low" | "normal" | "urgent";
+/** Links to files the customer's app keeps. */
+export type RequestFiles = { url: string; name: string }[];
+export interface ThreadView {
+  state: RequestState;
+  /** When the product emails its customers (customer-email.ts): who, and why it stopped if it did. */
+  email: { to: string; stopped: string } | null;
+  messages: {
+    id: string;
+    author: "team" | "requester";
+    by: string;
+    text: string;
+    files: RequestFiles;
+    at: string;
+  }[];
+}
 
 export interface Topic {
   id: string;
@@ -16,6 +34,8 @@ export interface Topic {
   /** One it may be the same as. A person joins them, or not. */
   like: { id: string; title: string; customers: number } | null;
   customers: number;
+  /** The most urgent of its requests. */
+  priority: RequestPriority;
   asked: number;
   first: string;
   latest: string;
@@ -46,6 +66,12 @@ export interface TopicWhole extends Topic {
     text: string;
     type: string;
     url: string;
+    email: string;
+    state: RequestState;
+    priority: RequestPriority;
+    files: RequestFiles;
+    messages: number;
+    needs_reply: boolean;
     created: string;
   }[];
 }

@@ -143,11 +143,11 @@ const summary = computed(() => {
       // On a paid team, an ended Solo or a used-up free try only limits work outside the team.
       if (payingTeams(m).length && m.sync === "free")
         return `Your teams' plans cover their work · ${m.work} of ${m.limit} pieces of your own work used`;
-      if (m.plan === "lapsed") return "Your Solo plan has lapsed. Nothing has been taken away.";
+      if (m.plan === "lapsed") return "Your Solo plan has lapsed. Existing work stays readable.";
       if (m.sync === "free")
         return m.work >= m.limit
-          ? "Free try used, so new work needs a plan."
-          : `Free try · ${m.work} of ${m.limit} pieces of work used`;
+          ? "Free plan limit reached. New work needs a plan."
+          : `Free plan · ${m.work} of ${m.limit} pieces of work used`;
       return "No plan yet, so new work can't be sent.";
     case "teams":
       // With teams, the template writes the line itself so each name links to its block.

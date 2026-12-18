@@ -204,16 +204,55 @@ const REQUEST = {
     id: { type: "string", description: "Your own id for it." },
     status: { type: "string", enum: ["received", "planned", "started", "shipped", "declined"] },
     reason: { type: "string", description: "Why, when it is `declined`. Empty otherwise." },
+    state: {
+      type: "string",
+      enum: ["", "open", "waiting", "resolved"],
+      description:
+        "The conversation with this customer, apart from `status`. Empty until anyone writes; " +
+        "`waiting` means your team is waiting on the customer.",
+    },
     from: {
       type: "object",
       properties: { id: { type: "string" }, name: { type: "string" } },
     },
     title: { type: "string" },
+    priority: { type: "string", enum: ["low", "normal", "urgent"] },
+    files: { type: "array", items: { type: "object" } },
     created: { type: "string", format: "date-time" },
     changed: { type: "string", format: "date-time" },
   },
 };
 const ONE_REQUEST = { $ref: "#/components/schemas/Request" };
+const FILES = {
+  type: "array",
+  maxItems: 10,
+  description:
+    "Links to files your app keeps, like a screenshot: `https://` only, up to 10. Passalong " +
+    "stores the links, never the files, so your team opens them from your app's storage.",
+  items: {
+    type: "object",
+    required: ["url"],
+    properties: {
+      url: { type: "string", maxLength: 2000 },
+      name: { type: "string", maxLength: 120, description: "Shown to your team." },
+    },
+  },
+};
+const PRIORITY = {
+  type: "string",
+  enum: ["low", "normal", "urgent"],
+  description: "How urgent it is to the customer. Urgent requests go first in your team's list.",
+};
+const MESSAGE = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    author: { type: "string", enum: ["team", "requester"] },
+    text: { type: "string" },
+    files: { type: "array", items: { type: "object" } },
+    at: { type: "string", format: "date-time" },
+  },
+};
 const productKey = [{ productKey: [] }];
 const REQUEST_ID = {
   name: "id",
@@ -312,6 +351,12 @@ export function openapi(origin: string) {
                           maxLength: 120,
                           description: "Their name, shown to your team.",
                         },
+                        email: {
+                          type: "string",
+                          maxLength: 200,
+                          description:
+                            "Shown to your team so they can follow up outside your app. Never sent back.",
+                        },
                       },
                     },
                     type: {
@@ -325,6 +370,8 @@ export function openapi(origin: string) {
                       maxLength: 2000,
                       description: "A link back to the request in your app.",
                     },
+                    priority: PRIORITY,
+                    files: FILES,
                   },
                 },
               },
@@ -404,6 +451,61 @@ export function openapi(origin: string) {
           parameters: [REQUEST_ID],
           responses: {
             204: { description: "It is gone. Deleting it twice answers the same." },
+            ...KEY_REFUSED,
+          },
+        },
+      },
+      "/v1/requests/{id}/messages": {
+        post: {
+          operationId: "sendMessage",
+          summary: "The customer writes on their request. Your team sees it under Needs reply.",
+          description:
+            "It sets the request's `state` to `open`. Your team's replies come to your app as " +
+            "`request.message` events. To make a retry safe, add `id` to the body: your own id for " +
+            "the message, up to 100 characters. Sent twice, it answers 200 with the first.",
+          security: productKey,
+          parameters: [REQUEST_ID],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["text"],
+                  properties: {
+                    text: {
+                      type: "string",
+                      maxLength: 8000,
+                      description: "What the customer wrote.",
+                    },
+                    files: FILES,
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            201: json200("Received.", MESSAGE),
+            200: json200("You already sent this message `id`. Nothing changed.", MESSAGE),
+            400: { description: "`text` is missing or too long." },
+            404: { description: "No request with that id in this product." },
+            ...KEY_REFUSED,
+          },
+        },
+        get: {
+          operationId: "listMessages",
+          summary: "The conversation on one request, oldest first.",
+          security: productKey,
+          parameters: [REQUEST_ID],
+          responses: {
+            200: json200("The state and the messages.", {
+              type: "object",
+              properties: {
+                state: REQUEST.properties.state,
+                messages: { type: "array", items: MESSAGE },
+              },
+            }),
+            404: { description: "No request with that id in this product." },
             ...KEY_REFUSED,
           },
         },

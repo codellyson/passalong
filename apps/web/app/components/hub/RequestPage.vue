@@ -144,16 +144,20 @@ const build = () =>
     void queryClient.invalidateQueries({ queryKey: hubKeys.tasks });
     void queryClient.invalidateQueries({ queryKey: hubKeys.board });
     void projectsQ.refetch();
-    return `It's in ${readyName.value}${x.work?.to ? ` for ${x.work.to}` : ""}. ${x.project.title} can tell ${people(x.customers)} it's planned.`;
+    return `It's in ${readyName.value}${x.work?.to ? ` for ${x.work.to}` : ""}. ${x.project.title} can notify ${people(x.customers)} that it's planned.`;
   });
 const turnDown = () =>
   decide(
     "decline",
     { reason: why.value },
-    (x) => `${x.project.title} can tell ${people(x.customers)}, with your reason.`,
+    (x) => `${x.project.title} can notify ${people(x.customers)}, with your reason.`,
   );
 const ship = () =>
-  decide("shipped", {}, (x) => `${x.project.title} can tell ${people(x.customers)} it's there.`);
+  decide(
+    "shipped",
+    {},
+    (x) => `${x.project.title} can notify ${people(x.customers)} that it shipped.`,
+  );
 const KINDS = ["feature", "bug", "question", "junk"].map((k) => ({
   value: k,
   label: k[0]!.toUpperCase() + k.slice(1),
@@ -207,8 +211,8 @@ const steps = computed(() => {
   const DID: Record<string, string> = {
     planned: "chose to build it",
     started: "chose to build it",
-    shipped: "said it shipped",
-    declined: "said not now",
+    shipped: "marked it shipped",
+    declined: "declined it",
   };
   return [
     ...(first ? [{ name: who(first.name), text: "asked first", when: first.created }] : []),
@@ -249,7 +253,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
     </nav>
 
     <header class="m-0 flex flex-col gap-2 border-b-0 p-0">
-      <p class="m-0 flex items-center gap-2 font-ui text-sm"><HubProjectChip :project="t.project" /><HubWorkTag v-if="t.status !== 'received'" :tags="[t.kind]" /></p>
+      <p class="m-0 flex items-center gap-2 font-ui text-sm"><HubProjectChip :project="t.project" /><HubWorkTag v-if="t.status !== 'received'" :tags="[t.kind]" /><HubPriority :priority="t.priority" /></p>
       <h1 class="m-0 break-words">{{ t.title }}</h1>
       <p class="m-0 font-ui text-base text-muted">
         <b class="font-medium text-fg">{{ people(t.customers) }}</b> asked for this in {{ t.project.title }}, first {{ age(t.first) }} ago
@@ -275,7 +279,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
       </div>
       <div v-else-if="finished" class="mt-2 flex flex-wrap items-center gap-3">
         <button type="button" class="btn primary" :disabled="busy" @click="ship">Shipped</button>
-        <span class="font-ui text-sm text-muted">The work is finished. Press this once customers have it, and {{ t.project.title }} can tell {{ people(t.customers) }}.</span>
+        <span class="font-ui text-sm text-muted">The work is finished. Press this once customers have it, and {{ t.project.title }} can notify {{ people(t.customers) }}.</span>
       </div>
       <div v-else-if="t.status === 'declined' || t.status === 'shipped'" class="mt-2"><button type="button" class="btn" :disabled="busy" @click="reopen">Decide again</button></div>
     </header>
@@ -321,12 +325,14 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             <HubFace :name="who(x.name)" size="md" class="shrink-0" />
             <div class="min-w-0 grow">
               <p class="m-0 flex flex-wrap items-center gap-x-1.5 font-ui text-sm text-muted">
-                <b class="font-medium text-fg">{{ who(x.name) }}</b> · {{ age(x.created) }} ago
+                <b class="font-medium text-fg">{{ who(x.name) }}</b><HubPriority :priority="x.priority" /><template v-if="x.email"> · <a :href="`mailto:${x.email}`" class="text-muted hover:text-fg">{{ x.email }}</a></template> · {{ age(x.created) }} ago
                 <template v-if="x.url"> · <a :href="x.url" target="_blank" rel="noopener nofollow noreferrer" class="text-muted hover:text-fg">Open in your app</a></template>
                 <span v-if="t.requests.length > 1" aria-hidden="true">·</span>
                 <button v-if="t.requests.length > 1" type="button" class="cursor-pointer border-0 bg-transparent p-0 font-ui text-sm text-muted underline decoration-line-strong underline-offset-4 hover:text-fg" :disabled="busy" :aria-label="`${who(x.name)} asked for something else: take it out`" @click="split({ requests: [x.id] })">Not the same</button>
               </p>
               <p class="m-0 mt-1 max-w-[60ch] font-ui text-base leading-relaxed break-words whitespace-pre-line text-pretty">{{ x.text }}</p>
+              <HubFileLinks :files="x.files" class="mt-2" />
+              <HubRequestThread :topic="t.id" :request="x" />
             </div>
           </li>
         </ol>

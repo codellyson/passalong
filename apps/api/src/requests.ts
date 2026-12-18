@@ -46,11 +46,49 @@ type Request_ = {
   text: string;
   type: string;
   url: string;
+  from_email: string;
+  state: State;
+  priority: Priority;
+  /** JSON of `File[]`. */
+  files: string;
   created: string;
   changed: string;
 };
 const STATUSES = ["received", "planned", "started", "shipped", "declined"] as const;
 type Status = (typeof STATUSES)[number];
+/** The conversation on one customer's request, apart from the work's status on its topic. */
+const STATES = ["open", "waiting", "resolved"] as const;
+type State = "" | (typeof STATES)[number];
+const PRIORITIES = ["low", "normal", "urgent"] as const;
+type Priority = (typeof PRIORITIES)[number];
+/** A link to a file the app keeps. Passalong stores no bytes, so a screenshot stays the app's. */
+type File = { url: string; name: string };
+export const FILES_MAX = 10;
+const filesOf = (json: string): File[] => {
+  try {
+    return JSON.parse(json || "[]");
+  } catch {
+    return [];
+  }
+};
+
+/** Links the app sent, checked, or the sentence saying what is wrong. */
+export function readFiles(raw: unknown, field = "files"): File[] | string {
+  if (raw === undefined || raw === null) return [];
+  const shape = `\`${field}\` is a list of links, like [{"url": "https://…/shot.png", "name": "shot.png"}].`;
+  if (!Array.isArray(raw)) return shape;
+  if (raw.length > FILES_MAX) return `\`${field}\` has more than ${FILES_MAX} links. Send fewer.`;
+  const out: File[] = [];
+  for (const f of raw) {
+    const url = typeof f === "string" ? f : (f as Record<string, unknown> | null)?.url;
+    const name = typeof f === "string" ? "" : ((f as Record<string, unknown> | null)?.name ?? "");
+    if (typeof url !== "string" || typeof name !== "string") return shape;
+    if (!/^https:\/\/[^\s/]/i.test(url.trim()) || url.length > 2000)
+      return `Each link in \`${field}\` starts with https:// and is up to 2,000 characters.`;
+    out.push({ url: url.trim(), name: name.trim().slice(0, 120) });
+  }
+  return out;
+}
 
 export type NewWork = {
   id: string;
@@ -79,6 +117,8 @@ export type Deps = {
   reader(c: C): ((input: SortInput) => Promise<Sorted | null>) | null;
   /** Tell the product's people that a request arrived (notify.ts). */
   arrived(c: C, topic: string): Promise<void>;
+  /** Tell the team that a customer wrote on their request (notify.ts). */
+  replied(c: C, request: string): Promise<void>;
 };
 type SortInput = {
   product: string;
@@ -117,7 +157,10 @@ type Sent = {
   title: string;
   from_id: string;
   from_name: string;
+  from_email: string;
   type: string;
+  priority: Priority;
+  files: File[];
   url: string;
 };
 
@@ -128,13 +171,15 @@ export function readRequest(raw: unknown): Sent | string {
   const b = raw as Record<string, unknown>;
   const from = (b.from ?? {}) as Record<string, unknown>;
   if (typeof from !== "object" || Array.isArray(from))
-    return '`from` is who asked: {"id": "cus_42", "name": "Maya Lindqvist"}.';
-  const fields: [keyof Sent, unknown, string, number][] = [
+    return '`from` is who asked: {"id": "cus_42", "name": "Maya Lindqvist", "email": "maya@example.com"}.';
+  type Text = Exclude<keyof Sent, "priority" | "files">;
+  const fields: [Text, unknown, string, number][] = [
     ["id", b.id, "id", 100],
     ["text", b.text, "text", TEXT_MAX],
     ["title", b.title, "title", TITLE_MAX],
     ["from_id", from.id, "from.id", 100],
     ["from_name", from.name, "from.name", TITLE_MAX],
+    ["from_email", from.email, "from.email", 200],
     ["type", b.type, "type", 20],
     ["url", b.url, "url", 2000],
   ];
@@ -143,14 +188,24 @@ export function readRequest(raw: unknown): Sent | string {
     // An app's own ids are often numbers.
     const value = typeof given === "number" && /id$/.test(key) ? String(given) : (given ?? "");
     if (typeof value !== "string") return `\`${name}\` has to be text.`;
-    out[key] = value.trim();
-    if (out[key].length > max)
+    const trimmed = value.trim();
+    out[key] = trimmed;
+    if (trimmed.length > max)
       return `\`${name}\` is over ${max.toLocaleString("en")} characters. Send a shorter one.`;
   }
+  const priority = b.priority ?? "normal";
+  if (!PRIORITIES.includes(priority as Priority))
+    return "`priority` is low, normal or urgent. Leave it out for normal.";
+  out.priority = priority as Priority;
+  const files = readFiles(b.files);
+  if (typeof files === "string") return files;
+  out.files = files;
   if (!out.id) return "`id` is missing. Send your own id for this request, so a repeat is safe.";
   if (!out.text) return "`text` is missing. Send what the customer asked, in their words.";
   if (out.type && !TYPES.includes(out.type))
     return "`type` is feature, bug or question. Leave it out if you don't know.";
+  if (out.from_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.from_email))
+    return "`from.email` doesn't look like an email address. Leave it out if you don't have one.";
   if (out.url && !/^https?:\/\/[^\s/]/i.test(out.url))
     return "`url` has to start with http:// or https://.";
   return out;
@@ -161,14 +216,51 @@ const shown = (r: Request_ & { status: Status; reason: string }) => ({
   id: r.sender_id,
   status: r.status,
   reason: r.status === "declined" ? r.reason : "",
+  state: r.state,
+  priority: r.priority,
   from: { id: r.from_id, name: r.from_name },
   title: r.title,
+  files: filesOf(r.files),
   created: r.created,
   changed: r.changed,
 });
 
 const ONE = `SELECT r.*, t.status, t.reason FROM request r JOIN topic t ON t.id = r.topic_id
               WHERE r.project_id = ? AND r.sender_id = ?`;
+
+/** A request whose customer wrote last and is waiting on the team. `q` is the request. */
+const NEEDS_REPLY = `q.state = 'open' AND (SELECT m.author FROM request_message m WHERE m.request_id = q.id
+  ORDER BY m.created DESC, m.rowid DESC LIMIT 1) = 'requester'`;
+
+type Message = {
+  id: string;
+  author: "team" | "requester";
+  account_id: string;
+  text: string;
+  files: string;
+  created: string;
+};
+/** A thread, oldest first. shortcut: the first 500 messages; page them when a thread has more. */
+const thread = (db: Db, request: string) =>
+  db
+    .prepare(
+      `SELECT m.*, COALESCE(NULLIF(a.name, ''), NULLIF(a.handle, ''), '') AS by FROM request_message m
+         LEFT JOIN account a ON a.id = m.account_id
+        WHERE m.request_id = ? ORDER BY m.created, m.rowid LIMIT 500`,
+    )
+    .bind(request)
+    .all<Message & { by: string }>();
+/** What the app is told about one message: never who on the team wrote it. */
+const said = (m: Message) => ({
+  id: m.id,
+  author: m.author,
+  text: m.text,
+  files: filesOf(m.files),
+  at: m.created,
+});
+
+/** A topic is as urgent as its most urgent request: 0 low, 1 normal, 2 urgent. `r` is a request. */
+const URGENCY = `MAX(CASE r.priority WHEN 'urgent' THEN 2 WHEN 'low' THEN 0 ELSE 1 END)`;
 
 /** One customer who asked three times is one customer. */
 const PEOPLE = `COUNT(DISTINCT CASE WHEN r.from_id <> '' THEN 'f' || r.from_id ELSE 'r' || r.id END)`;
@@ -258,6 +350,22 @@ const ago = (at: string, ms: number) => new Date(Date.parse(at) - ms).toISOStrin
 
 type App = { project_id: string; url: string; secret: string; since: string; failures: number };
 
+/** What went wrong sending to an app, in words its owner can act on. */
+export function failedSend(host: string, e: unknown): string {
+  const err = e as { name?: string; message?: string; cause?: { code?: string; message?: string } };
+  if (err?.name === "TimeoutError") return `${host} didn't answer within 5 seconds.`;
+  const why = (err?.cause?.code || err?.cause?.message || err?.message || "")
+    .slice(0, 200)
+    .replace(/\.+$/, "");
+  return `${host} couldn't be reached${why ? `: ${why}` : ""}.`;
+}
+
+/** A send that got a response other than 2xx. 530 is Cloudflare's own answer for an address it could not reach. */
+export const answeredBadly = (host: string, status: number) =>
+  status === 530
+    ? `${host} couldn't be reached. Check the address: it may not exist, or nothing is serving it.`
+    : `${host} answered ${status}, not 200.`;
+
 async function sendEvent(sign: Sign, app: Pick<App, "url" | "secret">, event: { event: string }) {
   const host = new URL(app.url).hostname;
   const body = JSON.stringify(event);
@@ -276,9 +384,9 @@ async function sendEvent(sign: Sign, app: Pick<App, "url" | "secret">, event: { 
     });
     await res.body?.cancel();
     if (res.ok) return { status: res.status, error: "" };
-    return { status: res.status, error: `${host} answered ${res.status}, not 200.` };
-  } catch {
-    return { status: 0, error: `${host} didn't answer within 5 seconds.` };
+    return { status: res.status, error: answeredBadly(host, res.status) };
+  } catch (e) {
+    return { status: 0, error: failedSend(host, e) };
   }
 }
 
@@ -291,11 +399,17 @@ export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<numb
   // A request is not news to the app that just sent it: `changed` starts as `created`.
   const UNTOLD = `r.project_id = a.project_id AND r.changed > a.since AND r.changed > r.told
     AND r.changed <> r.created AND r.changed <= ?1 AND r.changed > ?2`;
+  // A team reply the app has not been sent yet. `a` is the app, `?2` the oldest worth sending.
+  const REPLIES = `SELECT m.id, m.text, m.created, r.sender_id, r.from_id, r.state
+    FROM request_message m JOIN request r ON r.id = m.request_id
+   WHERE r.project_id = a.project_id AND m.author = 'team' AND m.told = ''
+     AND m.created > a.since AND m.created > ?2`;
   const window = [ago(at, SETTLE_MS), ago(at, GIVE_UP_MS)];
   const { results: apps } = await db
     .prepare(
       `SELECT a.* FROM product_app a WHERE a.next_at <= ?3
-          AND EXISTS (SELECT 1 FROM request r WHERE ${UNTOLD}) ORDER BY a.next_at LIMIT 50`,
+          AND (EXISTS (SELECT 1 FROM request r WHERE ${UNTOLD}) OR EXISTS (${REPLIES} LIMIT 1))
+        ORDER BY a.next_at LIMIT 50`,
     )
     .bind(...window, at)
     .all<App>();
@@ -308,7 +422,7 @@ export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<numb
       if (!meta.changes) return 0;
       const { results: rows } = await db
         .prepare(
-          `SELECT r.id, r.sender_id, r.from_id, r.changed, r.topic_id, t.status, t.reason
+          `SELECT r.id, r.sender_id, r.from_id, r.state, r.changed, r.topic_id, t.status, t.reason
              FROM product_app a JOIN request r ON ${UNTOLD} JOIN topic t ON t.id = r.topic_id
             WHERE a.project_id = ?3 ORDER BY r.changed LIMIT 2000`,
         )
@@ -323,19 +437,21 @@ export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<numb
       }
       let sent = 0;
       let error = "";
+      let down = false;
       for (const of of events.slice(0, EVENTS_A_RUN)) {
         const { status, reason } = of[0]!;
         const got = await sendEvent(sign, app, {
           event: "request.changed",
           status,
           reason: status === "declined" ? reason : "",
-          requests: of.map((r) => ({ id: r.sender_id, from: { id: r.from_id } })),
+          requests: of.map((r) => ({ id: r.sender_id, from: { id: r.from_id }, state: r.state })),
           at: of.at(-1)!.changed,
         } as { event: string });
         if (got.error) {
           error = got.error;
           // Refusing one event says nothing about the next. Not answering does.
-          if (!got.status) break;
+          down = !got.status;
+          if (down) break;
           continue;
         }
         sent++;
@@ -347,6 +463,35 @@ export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<numb
           )
           .bind(JSON.stringify(of.map((r) => [r.id, r.changed])))
           .run();
+      }
+      const { results: replies } = down
+        ? { results: [] }
+        : await db
+            .prepare(
+              `${REPLIES.replace("a.project_id", "?1").replace("a.since", "?3")} ORDER BY m.created LIMIT ${EVENTS_A_RUN}`,
+            )
+            .bind(app.project_id, window[1], app.since)
+            .all<{
+              id: string;
+              text: string;
+              created: string;
+              sender_id: string;
+              from_id: string;
+              state: State;
+            }>();
+      for (const m of replies) {
+        const got = await sendEvent(sign, app, {
+          event: "request.message",
+          request: { id: m.sender_id, from: { id: m.from_id }, state: m.state },
+          message: { id: m.id, author: "team", text: m.text, at: m.created },
+        } as { event: string });
+        if (got.error) {
+          error = got.error;
+          if (!got.status) break;
+          continue;
+        }
+        sent++;
+        await db.prepare("UPDATE request_message SET told = ? WHERE id = ?").bind(at, m.id).run();
       }
       const failures = error ? app.failures + 1 : 0;
       await db
@@ -507,9 +652,9 @@ export function requestRoutes(deps: Deps) {
           "INSERT INTO topic (id, project_id, title, created) VALUES (?, ?, ?, ?)",
         ).bind(topic, by.project, title, at),
         c.env.DB.prepare(
-          `INSERT INTO request (id, project_id, sender_id, topic_id, from_id, from_name, title, text,
-                                type, url, created, changed)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO request (id, project_id, sender_id, topic_id, from_id, from_name, from_email,
+                                title, text, type, url, priority, files, created, changed)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).bind(
           id,
           by.project,
@@ -517,10 +662,13 @@ export function requestRoutes(deps: Deps) {
           topic,
           sent.from_id,
           sent.from_name,
+          sent.from_email,
           title,
           sent.text,
           sent.type,
           sent.url,
+          sent.priority,
+          JSON.stringify(sent.files),
           at,
           at,
         ),
@@ -582,6 +730,66 @@ export function requestRoutes(deps: Deps) {
     if (by instanceof Response) return by;
     const r = await one(c.env.DB, by.project, c.req.param("id"));
     return r ? c.json(shown(r)) : err(c, 404, "No request with that id in this product.");
+  });
+
+  app.get("/v1/requests/:id/messages", async (c) => {
+    const by = await keyed(c);
+    if (by instanceof Response) return by;
+    const r = await one(c.env.DB, by.project, c.req.param("id"));
+    if (!r) return err(c, 404, "No request with that id in this product.");
+    const { results } = await thread(c.env.DB, r.id);
+    return c.json({ state: r.state, messages: results.map(said) });
+  });
+
+  // The customer writes on their own request. It reopens the conversation, and the team is told.
+  app.post("/v1/requests/:id/messages", async (c) => {
+    const by = await keyed(c);
+    if (by instanceof Response) return by;
+    const r = await one(c.env.DB, by.project, c.req.param("id"));
+    if (!r) return err(c, 404, "No request with that id in this product.");
+    const b = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    const text = typeof b?.text === "string" ? b.text.trim() : "";
+    const given = typeof b?.id === "number" ? String(b.id) : b?.id;
+    if (!text) return err(c, 400, "`text` is missing. Send what the customer wrote.");
+    if (text.length > TEXT_MAX)
+      return err(c, 400, `\`text\` is over ${TEXT_MAX.toLocaleString("en")} characters.`);
+    if (given !== undefined && (typeof given !== "string" || given.length > 100))
+      return err(c, 400, "`id` is your own id for this message, as text of up to 100 characters.");
+    const files = readFiles(b?.files);
+    if (typeof files === "string") return err(c, 400, files);
+    const sender = (given ?? "").trim();
+    const repeat = () =>
+      c.env.DB.prepare("SELECT * FROM request_message WHERE request_id = ? AND sender_id = ?")
+        .bind(r.id, sender)
+        .first<Message>();
+    const had = sender ? await repeat() : null;
+    if (had) return c.json(said(had), 200);
+    const m: Message = {
+      id: deps.rand(12),
+      author: "requester",
+      account_id: "",
+      text,
+      files: JSON.stringify(files),
+      created: now(),
+    };
+    try {
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          `INSERT INTO request_message (id, request_id, author, sender_id, text, files, created)
+           VALUES (?, ?, 'requester', ?, ?, ?, ?)`,
+        ).bind(m.id, r.id, sender, m.text, m.files, m.created),
+        c.env.DB.prepare("UPDATE request SET state = 'open' WHERE id = ?").bind(r.id),
+      ]);
+    } catch (e) {
+      const first = sender ? await repeat() : null;
+      if (first) return c.json(said(first), 200);
+      throw e;
+    }
+    await after(
+      c,
+      deps.replied(c, r.id).catch((e) => console.error("telling of a reply", (e as Error).message)),
+    );
+    return c.json(said(m), 201);
   });
 
   app.delete("/v1/requests/:id", async (c) => {
@@ -755,10 +963,11 @@ export function requestRoutes(deps: Deps) {
     like_id: string | null;
     like_title: string | null;
     like_people: number;
+    urgency: number | null;
   };
   /** `?1` is the reader. */
   const ROWS = `SELECT t.*, p.title AS project_title, p.color AS project_color, m.slug AS team_slug,
-      ${PEOPLE} AS people, COUNT(r.id) AS asked,
+      ${PEOPLE} AS people, COUNT(r.id) AS asked, ${URGENCY} AS urgency,
       COALESCE(MIN(r.created), t.created) AS first, COALESCE(MAX(r.created), t.created) AS latest,
       w.title AS work_title, w.status AS work_status, w.outcome AS work_outcome,
       (SELECT COALESCE(NULLIF(a.name, ''), NULLIF(a.handle, ''), 'Someone') FROM claim k
@@ -788,6 +997,7 @@ export function requestRoutes(deps: Deps) {
     why: t.why ?? "",
     like: t.like_id ? { id: t.like_id, title: t.like_title, customers: t.like_people } : null,
     customers: t.people,
+    priority: PRIORITIES[t.urgency ?? 1],
     asked: t.asked,
     first: t.first,
     latest: t.latest,
@@ -821,9 +1031,11 @@ export function requestRoutes(deps: Deps) {
       planned: "t.status IN ('planned', 'started')",
       shipped: "t.status = 'shipped'",
       declined: "t.status = 'declined'",
+      // Across the others: any customer here waiting on the team.
+      reply: `EXISTS (SELECT 1 FROM request q WHERE q.topic_id = t.id AND ${NEEDS_REPLY})`,
     };
     if (!Object.hasOwn(IN, state)) return err(c, 400, "There's no list by that name.");
-    const [counts, rows, products] = await Promise.all([
+    const [counts, waiting, rows, products] = await Promise.all([
       c.env.DB.prepare(
         `SELECT CASE WHEN ${IN.junk} THEN 'junk' ELSE t.status END AS list, COUNT(*) AS n
            FROM topic t JOIN project p ON p.id = t.project_id ${FIRST}
@@ -832,8 +1044,14 @@ export function requestRoutes(deps: Deps) {
         .bind(me, project)
         .all<{ list: string; n: number }>(),
       c.env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM topic t JOIN project p ON p.id = t.project_id
+          WHERE ${where} AND ${IN.reply}`,
+      )
+        .bind(me, project)
+        .first<{ n: number }>(),
+      c.env.DB.prepare(
         `${ROWS} WHERE ${where} AND ${IN[state]}
-          GROUP BY t.id ORDER BY people DESC, latest DESC LIMIT 200`,
+          GROUP BY t.id ORDER BY urgency DESC, people DESC, latest DESC LIMIT 200`,
       )
         .bind(me, project)
         .all<Row>(),
@@ -869,6 +1087,7 @@ export function requestRoutes(deps: Deps) {
         planned: (n.planned ?? 0) + (n.started ?? 0),
         shipped: n.shipped ?? 0,
         declined: n.declined ?? 0,
+        reply: waiting?.n ?? 0,
       },
       products: products.results,
       topics: rows.results.map((t) => {
@@ -888,10 +1107,12 @@ export function requestRoutes(deps: Deps) {
     const t = await rowOf(c, id);
     if (!t) return null;
     const { results } = await c.env.DB.prepare(
-      "SELECT * FROM request WHERE topic_id = ? ORDER BY created DESC LIMIT 500",
+      `SELECT q.*, (SELECT COUNT(*) FROM request_message m WHERE m.request_id = q.id) AS messages,
+              ${NEEDS_REPLY} AS needs_reply
+         FROM request q WHERE q.topic_id = ? ORDER BY q.created DESC LIMIT 500`,
     )
       .bind(id)
-      .all<Request_>();
+      .all<Request_ & { messages: number; needs_reply: number }>();
     return {
       ...view(c, t),
       requests: results.map((r) => ({
@@ -900,6 +1121,12 @@ export function requestRoutes(deps: Deps) {
         text: r.text,
         type: r.type,
         url: r.url,
+        email: r.from_email,
+        state: r.state,
+        priority: r.priority,
+        files: filesOf(r.files),
+        messages: r.messages,
+        needs_reply: Boolean(r.needs_reply),
         created: r.created,
       })),
     };
@@ -1034,7 +1261,13 @@ export function requestRoutes(deps: Deps) {
         return err(c, 409, "Its work isn't finished yet.");
       return already(c, t.id);
     }
-    await touch(c.env.DB, t.id, at).run();
+    // Shipped answers everyone who asked: their conversations close. A reply opens one again.
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "UPDATE request SET state = 'resolved' WHERE topic_id = ? AND state IN ('open', 'waiting')",
+      ).bind(t.id),
+      touch(c.env.DB, t.id, at),
+    ]);
     return c.json(await whole(c, t.id));
   });
 
@@ -1120,6 +1353,89 @@ export function requestRoutes(deps: Deps) {
       ).bind(id, t.status === "received" ? 0 : 1, at, t.id, ids),
     ]);
     return c.json(await whole(c, id));
+  });
+
+  // ---- the thread with one customer ------------------------------------------------------------
+
+  /** One customer's request in a topic the reader can see, or the answer refusing them. */
+  async function customer(c: C, writing: boolean): Promise<Request_ | Response> {
+    const t = writing ? await deciding(c) : await rowOf(c, c.req.param("id") || "");
+    if (t instanceof Response) return t;
+    if (!t) return err(c, 404, GONE);
+    const r = await c.env.DB.prepare("SELECT * FROM request WHERE id = ? AND topic_id = ?")
+      .bind(c.req.param("request") || "", t.id)
+      .first<Request_>();
+    return r ?? err(c, 404, GONE);
+  }
+  const conversation = async (c: C, r: Request_) => {
+    const [{ results }, now_] = await Promise.all([
+      thread(c.env.DB, r.id),
+      // Whether replies go out by email too (customer-email.ts), and why not when they stopped.
+      c.env.DB.prepare(
+        `SELECT r.state, r.mail_stopped, EXISTS (SELECT 1 FROM customer_email e
+            WHERE e.project_id = r.project_id AND e.verified_at <> '') AS emails
+           FROM request r WHERE r.id = ?`,
+      )
+        .bind(r.id)
+        .first<{ state: State; mail_stopped: string; emails: number }>(),
+    ]);
+    return {
+      state: now_?.state ?? r.state,
+      email: now_?.emails && r.from_email ? { to: r.from_email, stopped: now_.mail_stopped } : null,
+      messages: results.map((m) => ({
+        ...said(m),
+        by:
+          m.author === "requester"
+            ? r.from_name
+            : m.account_id === c.get("account")
+              ? "You"
+              : m.by || "Someone",
+      })),
+    };
+  };
+  /** Set a conversation's state. The app hears it as `request.changed` when it actually moved. */
+  const setState = (db: Db, r: Request_, state: State, at: string) =>
+    db
+      .prepare(
+        "UPDATE request SET state = ?1, changed = CASE WHEN state = ?1 THEN changed ELSE ?2 END WHERE id = ?3",
+      )
+      .bind(state, at, r.id);
+
+  app.get("/v1/topics/:id/requests/:request/messages", async (c) => {
+    const r = await customer(c, false);
+    if (r instanceof Response) return r;
+    return c.json(await conversation(c, r));
+  });
+
+  // A team reply, sent to the app as `request.message`. `state` waits on the customer or resolves.
+  app.post("/v1/topics/:id/requests/:request/messages", async (c) => {
+    const r = await customer(c, true);
+    if (r instanceof Response) return r;
+    const b = await body(c);
+    const text = words(b.text, TEXT_MAX);
+    const state = (b.state ?? "open") as State;
+    if (!text) return err(c, 400, "Write a reply first.");
+    if (!STATES.includes(state as (typeof STATES)[number]))
+      return err(c, 400, "`state` is open, waiting or resolved.");
+    const at = now();
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO request_message (id, request_id, author, account_id, text, created)
+         VALUES (?, ?, 'team', ?, ?, ?)`,
+      ).bind(deps.rand(12), r.id, c.get("account"), text, at),
+      setState(c.env.DB, r, state, at),
+    ]);
+    return c.json(await conversation(c, r), 201);
+  });
+
+  app.patch("/v1/topics/:id/requests/:request", async (c) => {
+    const r = await customer(c, true);
+    if (r instanceof Response) return r;
+    const state = (await body(c)).state as State;
+    if (!STATES.includes(state as (typeof STATES)[number]))
+      return err(c, 400, "`state` is open, waiting or resolved.");
+    await setState(c.env.DB, r, state, now()).run();
+    return c.json(await conversation(c, r));
   });
 
   return app;

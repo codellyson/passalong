@@ -26,6 +26,12 @@ const TABS: { id: TopicTab; label: string; none: string; next: string }[] = [
     next: "When a customer asks for something in your app, it shows here first.",
   },
   {
+    id: "reply",
+    label: "Needs reply",
+    none: "No one is waiting on a reply.",
+    next: "When a customer writes on their request from your app, it shows here until you answer.",
+  },
+  {
     id: "planned",
     label: "Planned",
     none: "Nothing planned.",
@@ -72,7 +78,7 @@ watch(
   () =>
     (notificationsQ.data.value?.notifications ?? []).filter(
       (n) =>
-        n.kind === "requested" &&
+        (n.kind === "requested" || n.kind === "request_reply") &&
         !n.read &&
         (n.page === route.fullPath || route.fullPath === "/hub/requests"),
     ),
@@ -116,7 +122,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
       <template v-else-if="products.length">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap gap-2" role="group" aria-label="Which requests">
-            <button v-for="t in TABS.filter((x) => x.id !== 'junk' || counts?.junk || tab.id === 'junk')" :key="t.id" type="button" class="btn sm" :class="tab.id === t.id ? 'primary' : ''" :aria-pressed="tab.id === t.id" @click="router.replace({ query: { ...route.query, state: t.id === 'received' ? undefined : t.id } })">
+            <button v-for="t in TABS.filter((x) => (x.id !== 'junk' && x.id !== 'reply') || counts?.[x.id] || tab.id === x.id)" :key="t.id" type="button" class="btn sm" :class="tab.id === t.id ? 'primary' : ''" :aria-pressed="tab.id === t.id" @click="router.replace({ query: { ...route.query, state: t.id === 'received' ? undefined : t.id } })">
               {{ t.label }} <span class="font-normal tabular-nums opacity-70">{{ counts?.[t.id] ?? 0 }}</span>
             </button>
           </div>
@@ -138,6 +144,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
                 <p class="m-0 break-words">
                   <NuxtLink :to="{ query: { id: x.id } }" class="mr-2 font-ui text-base font-medium text-fg no-underline after:absolute after:inset-0">{{ x.title }}</NuxtLink>
                   <HubWorkTag v-if="x.kind !== 'unsure' && tab.id !== 'junk'" :tags="[x.kind]" class="relative -top-px inline-block" />
+                  <HubPriority :priority="x.priority" class="relative -top-px ml-1 inline-block" />
                 </p>
                 <p v-if="x.status === 'declined'" class="m-0 mt-1 truncate font-ui text-sm text-muted">{{ x.reason }}</p>
                 <p v-else-if="x.work" class="m-0 mt-1 flex items-center gap-2 font-ui text-sm text-muted"><HubStage :work="{ ...x.work, team: x.team }" />{{ x.work.status === "done" ? (x.status === "shipped" ? "" : "Shipped yet?") : x.work.held_by[0] || x.work.to || (x.team ? "Anyone" : "") }}</p>

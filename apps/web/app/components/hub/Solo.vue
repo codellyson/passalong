@@ -71,16 +71,14 @@ async function go(path: string, body: Record<string, unknown> = {}) {
         <span v-if="testing" class="rounded-1 border border-warn px-1.5 font-ui text-xs font-medium text-warn">Test mode · no real money is charged</span>
       </p>
       <p v-if="plan === 'solo'" class="m-0 max-w-[44rem] text-muted">
-        You can keep as much work as you like, on every device you use, and connect your own
-        assistants.
+        No limit on work, on every device, plus your own assistants.
       </p>
       <!-- On a paid team, Solo is for their own work outside it: the team's plan covers the rest. -->
       <p v-else-if="covered" class="m-0 max-w-[44rem] text-muted">
         {{ covered }} Get Solo if you want no limit on your own work too.
       </p>
       <p v-else-if="plan === 'lapsed'" class="m-0 max-w-[44rem] text-muted">
-        Nothing has been taken away: all your work is still here and still yours. New work past the
-        free limit has to wait until you renew.
+        Existing work stays readable. New work past the free limit waits until you renew.
       </p>
       <!-- Careful with the tense: an account reaches this state by a plan lapsing as well as by
            arriving without one, so it may well have work already synced. -->

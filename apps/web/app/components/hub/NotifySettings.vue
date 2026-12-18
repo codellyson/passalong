@@ -20,7 +20,11 @@ const ROWS = [
     hint: "Opened, taken, handed in, passed back, reopened",
   },
   { id: "code", label: "Code", hint: "Its pull or merge request merged, closed or waits" },
-  { id: "talk", label: "Conversation", hint: "Replies to your agent, and team talk on your work" },
+  {
+    id: "talk",
+    label: "Conversation",
+    hint: "Replies to your agent, and team comments on your work",
+  },
   {
     id: "requests",
     label: "Customer requests",
