@@ -517,7 +517,7 @@ tagged or published, so the shipped history is `0.1.0` then `0.2.2`.
 
 Requests can email a product's customers from the team's own domain (docs/REQUESTS.md §4b). It runs
 on Amazon SES in eu-west-1, in the account that already sends for Kowa. Until the keys below are
-set, the hub says customer email isn't available and nothing is sent.
+set, the hub hides the Customer email card and nothing is sent.
 
 1. **Production access.** Requested 2026-12-18. In the sandbox SES sends only to verified addresses.
 2. **IAM user** for the Worker, allowed `ses:CreateEmailIdentity`, `ses:GetEmailIdentity`,

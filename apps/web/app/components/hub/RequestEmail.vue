@@ -87,14 +87,13 @@ const showRecords = computed(
 </script>
 
 <template>
-  <div class="flex flex-col gap-3 border-t border-line pt-4">
+  <div v-if="emailQ.data.value?.available" class="flex flex-col gap-3 border-t border-line pt-4">
     <div class="flex flex-col gap-1">
       <h3 class="m-0 font-ui text-sm font-semibold">Customer email</h3>
       <p class="m-0 max-w-[65ch] text-muted">Team replies, and the news when a request ships or is declined, are emailed to the customer from your own address. Their replies come back to the request. Only requests sent with <code class="font-code text-xs">from.email</code> are emailed.</p>
     </div>
 
     <p v-if="emailQ.isError.value" role="alert" class="m-0 text-danger">{{ emailQ.error.value?.message }}</p>
-    <p v-else-if="emailQ.isSuccess.value && !emailQ.data.value?.available" class="m-0 text-muted">Customer email isn't available on this server yet.</p>
     <template v-else-if="emailQ.isSuccess.value">
       <div v-if="email && mode !== 'change'" class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <template v-if="mode === 'remove'">
