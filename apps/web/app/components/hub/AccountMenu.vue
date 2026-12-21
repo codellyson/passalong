@@ -43,7 +43,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocument));
       <AppIcon name="reveal" class="shrink-0" :class="props.small ? 'md:hidden' : ''" />
     </button>
     <!-- Opens upward: it sits at the foot of the rail. -->
-    <div v-if="open" class="menu top-auto right-auto bottom-full left-0 mb-1 w-full min-w-[15rem]" role="menu">
+    <div v-if="open" class="menu top-auto right-auto bottom-full left-0 mb-1 w-full md:min-w-[15rem]" role="menu">
       <p v-if="data.me?.email" class="menu-note mt-0 mb-1 break-words">{{ data.me.email }}</p>
       <NuxtLink v-if="data.me?.role === 'super'" class="menu-item" to="/admin" @click="open = false">
         Admin
