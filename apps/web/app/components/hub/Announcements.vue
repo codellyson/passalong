@@ -186,8 +186,8 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
         <input id="news-subject" v-model="subject" :class="field" maxlength="150" placeholder="What's new in Passalong: …" required />
       </div>
       <div>
-        <label :class="label" for="news-body">Body</label>
-        <textarea id="news-body" v-model="body" :class="field" class="min-h-64 font-reading text-base" required />
+        <span :class="label">Body</span>
+        <LazyHubWriter v-model="body" plain class="compact tall" label="Body" :maxlength="20000" />
         <p class="m-0 mt-1 font-ui text-xs text-muted">
           A blank line between paragraphs. <code class="font-code">## </code> starts a heading,
           <code class="font-code">- </code> a list item. Also <code class="font-code">`code`</code>,

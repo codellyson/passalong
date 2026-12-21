@@ -774,7 +774,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             >
               <AppIcon name="more" />More
             </button>
-            <div v-if="moreOpen" id="work-more" ref="moreMenu" class="menu" role="menu" aria-label="More for this work">
+            <div v-if="moreOpen" id="work-more" v-fit ref="moreMenu" class="menu" role="menu" aria-label="More for this work">
               <button v-if="mayPass" role="menuitem" class="menu-item" type="button" @click="open('pass')">Not for me…</button>
               <button v-if="canGive && lead !== 'give' && beside !== 'give'" role="menuitem" class="menu-item" type="button" @click="open('give')">Give to…</button>
               <button v-if="mayFinish && beside !== 'finish'" role="menuitem" class="menu-item" type="button" @click="open('finish')">Finish…</button>

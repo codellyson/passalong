@@ -48,7 +48,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocument));
       {{ current }}
       <AppIcon name="reveal" class="text-muted" />
     </button>
-    <div v-if="open" class="menu left-0 right-auto" role="menu">
+    <div v-if="open" v-fit class="menu left-0 right-auto" role="menu">
       <button
         v-for="o in options"
         :key="o.value"
