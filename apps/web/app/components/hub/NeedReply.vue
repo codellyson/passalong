@@ -11,11 +11,10 @@ const { onReply, refresh } = useHub();
 const { toast } = useLive();
 const busy = ref(false);
 const trouble = ref("");
-const box = ref<HTMLTextAreaElement | null>(null);
-onMounted(() => box.value?.focus());
+const text = ref("");
 
-async function send(form: HTMLFormElement) {
-  const body = field(form, "body").trim();
+async function send() {
+  const body = text.value.trim();
   if (!body || busy.value) return;
   busy.value = true;
   trouble.value = "";
@@ -38,25 +37,25 @@ async function send(form: HTMLFormElement) {
 </script>
 
 <template>
-  <form class="flex flex-col gap-2" @submit.prevent="send($event.target as HTMLFormElement)">
-    <label class="sr-only" :for="`reply-${id}`">Your answer</label>
+  <form class="flex flex-col gap-2" @submit.prevent="send">
     <!-- The server cuts a reply at 1000 characters; refusing here keeps it whole. -->
-    <textarea
-      :id="`reply-${id}`"
-      ref="box"
-      name="body"
-      rows="2"
-      maxlength="1000"
-      required
-      class="min-h-16 w-full text-sm"
+    <LazyHubWriter
+      v-model="text"
+      plain
+      autofocus
+      class="compact"
+      :maxlength="1000"
+      label="Your answer"
       placeholder="Your answer"
-      @keydown.meta.enter="($event.target as HTMLTextAreaElement).form?.requestSubmit()"
-      @keydown.ctrl.enter="($event.target as HTMLTextAreaElement).form?.requestSubmit()"
-    />
+      @submit="send"
+    >
+      <template #footer>
+        <span class="ml-auto flex items-center gap-2">
+          <button class="btn sm" type="button" @click="emit('done')">Cancel</button>
+          <button class="btn primary sm" type="submit" :disabled="busy || !text.trim()">{{ busy ? "Sending…" : "Send" }}</button>
+        </span>
+      </template>
+    </LazyHubWriter>
     <p v-if="trouble" role="alert" class="m-0 font-ui text-xs text-danger">{{ trouble }}</p>
-    <div class="flex items-center gap-2">
-      <button class="btn primary sm" type="submit" :disabled="busy">{{ busy ? "Sending…" : "Send" }}</button>
-      <button class="btn sm" type="button" @click="emit('done')">Cancel</button>
-    </div>
   </form>
 </template>

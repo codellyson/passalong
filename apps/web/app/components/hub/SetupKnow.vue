@@ -55,7 +55,6 @@ function copyPrompt(el: EventTarget | null) {
 }
 
 const uid = computed(() => `know-${props.project.id}`);
-const field = "w-full resize-none [field-sizing:content]";
 </script>
 
 <template>
@@ -105,25 +104,25 @@ const field = "w-full resize-none [field-sizing:content]";
       </div>
 
       <template v-if="draft.how === 'questions'">
-        <label class="flex flex-col gap-2 font-ui text-sm">
+        <div class="flex flex-col gap-2 font-ui text-sm">
           <span class="font-medium text-fg">What is it?</span>
-          <textarea v-model="draft.what" :class="field" class="min-h-[4.5rem]" :placeholder="project.description || 'The app our customers pay us through'" />
-        </label>
-        <label class="flex flex-col gap-2 font-ui text-sm">
+          <LazyHubWriter v-model="draft.what" plain class="compact" label="What is it?" :placeholder="project.description || 'The app our customers pay us through'" />
+        </div>
+        <div class="flex flex-col gap-2 font-ui text-sm">
           <span class="font-medium text-fg">Who uses it?</span>
-          <textarea v-model="draft.who" :class="field" class="min-h-[4.5rem]" placeholder="Shop owners, mostly on their phones; our support team answers them" />
-        </label>
-        <label class="flex flex-col gap-2 font-ui text-sm">
+          <LazyHubWriter v-model="draft.who" plain class="compact" label="Who uses it?" placeholder="Shop owners, mostly on their phones; our support team answers them" />
+        </div>
+        <div class="flex flex-col gap-2 font-ui text-sm">
           <span class="font-medium text-fg">Words you use</span>
           <span class="text-xs text-muted">One per line, with what it means, so a new person or agent says it your way.</span>
-          <textarea v-model="draft.words" :class="field" class="min-h-[5.5rem]" placeholder="Plan: what a customer pays for each month" />
-        </label>
+          <LazyHubWriter v-model="draft.words" plain class="compact" label="Words you use" placeholder="Plan: what a customer pays for each month" />
+        </div>
       </template>
-      <label v-else class="flex flex-col gap-2 font-ui text-sm">
+      <div v-else class="flex flex-col gap-2 font-ui text-sm">
         <span class="font-medium text-fg">What you already have</span>
         <span class="text-xs text-muted">A doc, a pitch, notes. Kept as you paste it; Markdown works.</span>
-        <textarea v-model="draft.pasted" :class="field" class="min-h-[10rem]" />
-      </label>
+        <LazyHubWriter v-model="draft.pasted" plain class="compact tall" label="What you already have" />
+      </div>
     </div>
 
     <div v-if="problem" role="alert" class="flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3">

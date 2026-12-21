@@ -34,7 +34,7 @@ const close = () => {
     >
       <slot name="button"><AppIcon name="more" /></slot>
     </button>
-    <div v-if="open" class="menu" :class="props.menuClass" role="menu" :aria-label="props.label">
+    <div v-if="open" v-fit class="menu" :class="props.menuClass" role="menu" :aria-label="props.label">
       <slot :close="close" />
     </div>
   </div>
