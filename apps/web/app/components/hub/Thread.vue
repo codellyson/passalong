@@ -77,7 +77,7 @@ onMounted(() => watch(() => [props.id, props.stamp], load, { immediate: true }))
 // In a panel it is a chat: it opens on the latest message, and a person who leaves it open hears
 // the agent without reloading. Quiet, and only while it is on screen.
 const scroller = ref<HTMLElement | null>(null);
-const box = ref<HTMLTextAreaElement | null>(null);
+const box = ref<{ focus: () => void } | null>(null);
 watch(items, async (now, before) => {
   if (!props.fill) return;
   await nextTick();
@@ -224,14 +224,6 @@ async function download(f: { name: string; url: string }) {
     trouble.value = e instanceof Error ? e.message : "That file didn't download. Try again.";
   }
 }
-/** A picture pasted into the box is attached, the way it is in a chat. Text pastes are untouched. */
-function pasted(e: ClipboardEvent) {
-  const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
-  if (!file) return;
-  e.preventDefault();
-  attach(file);
-}
-
 async function send() {
   if (!canSend.value) return;
   sending.value = true;
@@ -376,12 +368,14 @@ async function send() {
       :class="fill ? 'border-t border-line bg-raised px-5 py-4' : 'mt-5'"
       @submit.prevent="send"
     >
-      <label class="sr-only" :for="`reply-${id}`">{{ noting ? "Leave a note on the work" : talking ? "Write to the team" : "Write to the agent" }}</label>
-      <textarea
-        :id="`reply-${id}`"
+      <!-- A picture pasted into the box is attached, the way it is in a chat. -->
+      <LazyHubWriter
         ref="box"
         v-model="draft"
-        rows="2"
+        plain
+        class="compact"
+        :autofocus="focus"
+        :label="noting ? 'Leave a note on the work' : talking ? 'Write to the team' : 'Write to the agent'"
         :placeholder="
           noting
             ? 'Add a note or a file for whoever takes this'
@@ -389,11 +383,19 @@ async function send() {
               ? 'Say something to the team'
               : 'Answer, or add something for the agent'
         "
-        class="block w-full resize-y rounded-1 border border-line-strong bg-raised p-2 text-sm text-fg"
-        @keydown.meta.enter.prevent="send"
-        @keydown.ctrl.enter.prevent="send"
-        @paste="pasted"
-      />
+        @submit="send"
+        @file="attach"
+      >
+        <template #footer>
+          <button
+            class="btn sm"
+            type="button"
+            :disabled="uploading || attached.length >= REPLY_ATTACHMENTS"
+            @click="picker?.click()"
+          >{{ uploading ? "Uploading…" : "Attach" }}</button>
+          <button class="btn primary sm" type="submit" :disabled="!canSend">Send</button>
+        </template>
+      </LazyHubWriter>
       <ul v-if="attached.length" class="m-0 flex list-none flex-wrap items-center gap-2 p-0">
         <li v-for="(a, i) in attached" :key="a.url" class="relative">
           <img
@@ -419,13 +421,6 @@ async function send() {
         </li>
       </ul>
       <div class="flex flex-wrap items-center gap-3">
-        <button class="btn primary sm" type="submit" :disabled="!canSend">Send</button>
-        <button
-          class="btn sm"
-          type="button"
-          :disabled="uploading || attached.length >= REPLY_ATTACHMENTS"
-          @click="picker?.click()"
-        >{{ uploading ? "Uploading…" : "Attach" }}</button>
         <input
           ref="picker"
           type="file"

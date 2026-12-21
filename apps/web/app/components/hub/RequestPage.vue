@@ -290,7 +290,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
         <div class="flex flex-col gap-2 font-medium">Project<AppSelect v-model="form.project" class="w-full" label="Project" :options="projects" /></div>
         <div v-if="t.team" class="flex flex-col gap-2 font-medium">Who<AppSelect v-model="form.to" class="w-full" label="Who" :options="teammates" :disabled="team.isPending.value" /></div>
       </div>
-      <label class="m-0 flex flex-col gap-2 font-medium">Anything they should know<textarea v-model="form.note" rows="2" maxlength="4000" class="font-normal" placeholder="What customers said goes with it already" /></label>
+      <div class="flex flex-col gap-2 font-medium">Anything they should know<LazyHubWriter v-model="form.note" class="compact font-normal" :maxlength="4000" label="Anything they should know" placeholder="What customers said goes with it already" @problem="trouble = $event" @submit="form.title.trim() && build()" /></div>
       <div class="flex flex-wrap items-center gap-3">
         <button type="submit" class="btn primary" :disabled="busy">{{ busy ? `Putting it in ${readyName}…` : `Put it in ${readyName}` }}</button>
         <button type="button" class="btn" @click="panel = ''">Cancel</button>
@@ -309,14 +309,14 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
     </section>
 
     <form v-else-if="panel === 'no'" :class="card" class="flex flex-col gap-4 font-ui text-sm" @submit.prevent="turnDown">
-      <label class="m-0 flex flex-col gap-2 font-medium">Why not now?<textarea v-model="why" rows="2" required maxlength="500" class="font-normal" :placeholder="`${t.project.title} can show this to the customers who asked`" /></label>
+      <div class="flex flex-col gap-2 font-medium">Why not now?<LazyHubWriter v-model="why" plain class="compact font-normal" :maxlength="500" label="Why not now?" :placeholder="`${t.project.title} can show this to the customers who asked`" @submit="why.trim() && turnDown()" /></div>
       <div class="flex flex-wrap items-center gap-3">
         <button type="submit" class="btn primary" :disabled="busy || !why.trim()">Not now</button>
         <button type="button" class="btn" @click="panel = ''">Cancel</button>
       </div>
     </form>
 
-    <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+    <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
       <section :class="card" aria-labelledby="said-h">
         <h2 id="said-h" :class="label">What customers said</h2>
         <p v-if="!t.requests.length" class="m-0 mt-3 font-ui text-sm text-muted">Everyone who asked has had their request deleted.</p>

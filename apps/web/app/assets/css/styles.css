@@ -861,11 +861,6 @@ button.primary[disabled],
   list-style: none;
   margin-top: var(--s-1);
 }
-/* From its field's right edge, for a field near the right of the page. */
-.menu.under-field.at-end {
-  right: 0;
-  left: auto;
-}
 /* Above its field, for a field near the bottom of the page: a list that opens into the fold shows
    one suggestion, and choosing from it means scrolling the field out from under the cursor. */
 .menu.under-field.above {
@@ -2609,6 +2604,24 @@ table.rows thead th {
   padding: 0 2px;
   background: var(--surface);
   font-weight: 500;
+}
+.writer-plain > * + * {
+  margin-top: 0;
+}
+.writer p {
+  margin-bottom: 0;
+}
+/* In a form or under a conversation: two lines to start, and it grows with what is written. */
+.writer-shell.compact .writer {
+  min-height: 4.5rem;
+  max-height: 24rem;
+  overflow-y: auto;
+  padding: var(--s-3) var(--s-4);
+  font-size: 0.9375rem;
+}
+.writer-shell.compact.tall .writer {
+  min-height: 12rem;
+  max-height: 60vh;
 }
 /* A project document in the editor (components/hub/DocEditor.vue): set as it reads — in the serif
    at 18px, as a work's page sets its text — its headings below the page's own. Mono only inside
