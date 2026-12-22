@@ -412,6 +412,10 @@ change. Its README says how.
   <id>` closes; `Part of/Refs <id>`, `Passalong <id>`, its hub link or its share link only link. A
   mention starts work when the change opens and never finishes it (`moveForChange()`), for the
   change's author, or for whoever the work was sent to when the author is linked to nobody here.
+  A hand-in links its own (2026-12-22): the open change sent as `pr`, or as the whole evidence, is
+  read through a connection covering its repo and linked as closing (`linkHandedIn()` in index.ts),
+  so it waits even when the change never names the work. With no such connection nothing would
+  report the merge, so the hand-in finishes as before.
   Raise `CODE_MATCH_VERSION` when `refsOf()` reads more: each connection's last 14 days are then
   linked once, quietly (`linkPastChanges()`). A commit pushed to the default branch is read by its
   message the same way (`code.ts readPush()`, Linear's commit linking), already merged; a merge or
@@ -434,7 +438,8 @@ change. Its README says how.
   username checked through a team connection. A proven identity moves from whoever claimed it
   before; a typed one never takes a proven one. As Linear does (`claims.moveForChange()`): a
   change opened by a linked author on Ready, unheld work takes it for them; ready for review moves
-  their claim to In review and back to draft returns it; a merge finishes their claim with the
+  their claim to In review (as does opening it as no draft, for a person's hold only: an agent opens its
+  change before it is finished) and back to draft returns it; a merge finishes their claim with the
   change as proof. It is never a hand-in. "Changes requested" and line comments
   (`code.ts readReview()`, `claims.reviewChange()`) go on the thread and send In review back to In
   progress; approvals go on the thread; plain comments are ignored. A merge that finishes work no
