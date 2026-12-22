@@ -53,7 +53,7 @@ const long = (d: string) =>
       <p v-if="post.draft" class="mt-3 mb-0 inline-block rounded-pill bg-warn-soft px-3 py-1 font-ui text-xs text-warn">
         Draft: not listed, not indexed
       </p>
-      <h1 class="mt-4 mb-4 text-[clamp(2rem,1.4rem+2.6vw,3rem)] leading-[1.08]">{{ post.title }}</h1>
+      <h1 class="mt-4 mb-4 text-[clamp(2.25rem,1.4rem+3vw,3.5rem)] leading-[1.02] font-[550]">{{ post.title }}</h1>
       <p v-if="post.description" class="lede !mx-0 !mb-10 text-left">{{ post.description }}</p>
       <!-- eslint-disable-next-line vue/no-v-html -- our own markdown, rendered on the server, on a
            page whose policy runs no script -->

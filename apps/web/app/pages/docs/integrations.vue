@@ -68,12 +68,9 @@ const TOC = [
     <AppMasthead />
     <DocsNav />
 
-    <header class="hero">
-      <h1>
-        Errors, alerts and email,
-        <span class="turn">arriving as work an agent can take.</span>
-      </h1>
-      <p class="dlede">
+    <header class="hero on-rust">
+      <h1>Errors, alerts and email arrive as work.</h1>
+      <p>
         Each one arrives Ready, quoted in full, with a title, a summary and a label, sent to the group that should act.
       </p>
     </header>

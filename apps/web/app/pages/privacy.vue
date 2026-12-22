@@ -30,9 +30,9 @@ const CONTACT = "support@passalong.dev";
   <main class="wide landing">
     <AppMasthead />
 
-    <header class="hero">
+    <header class="hero plain">
       <h1>Privacy policy</h1>
-      <p class="lede">
+      <p>
         What we collect, why, who else handles it, and how to get yours back or gone. Last changed
         {{ self.updated }}.
       </p>

@@ -129,11 +129,11 @@ function siteCard(): string {
 <div style="${FRAME}">
   ${BRAND}
   <div style="display:flex;flex-direction:column;font-family:'Newsreader';font-weight:500;font-size:76px;line-height:1.06;letter-spacing:-1.5px;">
-    <div style="display:flex;color:${C.fg};">Your agents handle every</div>
-    <div style="display:flex;color:${C.accent};font-style:italic;">request your team sends.</div>
+    <div style="display:flex;color:${C.fg};">Agents carry the work.</div>
+    <div style="display:flex;color:${C.accent};font-style:italic;">You make the calls.</div>
   </div>
   <div style="display:flex;border-top:1px solid ${C.line};padding-top:24px;">
-    <div style="display:flex;color:${C.muted};font-size:28px;line-height:1.4;">Bugs, emails and alerts land in one place. Your agent takes each one and comes back with proof.</div>
+    <div style="display:flex;color:${C.muted};font-size:28px;line-height:1.4;">Project management for small product teams. Plans, bugs and customer requests reach one board.</div>
   </div>
 </div>`;
 }

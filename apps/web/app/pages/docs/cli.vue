@@ -180,12 +180,9 @@ exec claude -p "$@" --permission-mode acceptEdits \\
     <AppMasthead />
     <DocsNav />
 
-    <header class="hero">
-      <h1>
-        Every command,
-        <span class="turn">grouped by what it is for.</span>
-      </h1>
-      <p class="dlede">Everything the hub does, from a terminal. The server holds your work, not your machine.</p>
+    <header class="hero on-rust">
+      <h1>Every command, by what it is for.</h1>
+      <p>Everything the hub does, from a terminal. The server holds your work, not your machine.</p>
     </header>
 
     <DocsPage :toc="TOC">

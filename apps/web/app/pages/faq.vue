@@ -16,9 +16,9 @@ import { publicPage } from "#shared/pages";
 const self = publicPage("/faq");
 
 usePage({
-  title: "Passalong FAQ: your team and its agents in one place",
+  title: "Passalong FAQ: project management for teams with agents",
   description:
-    "What Passalong does with the bugs, emails and alerts that come in, which agents it works with, how proof of finished work is kept, and what it costs.",
+    "What Passalong is, whether it replaces your tracker, which agents it works with, how finished work is proved, and what it costs.",
   url: `${APEX}${self.path}`,
   image: `${APEX}/og.png`,
   noindex: self.draft,
@@ -28,7 +28,11 @@ usePage({
 const QUESTIONS = [
   {
     q: "What is Passalong?",
-    a: "Passalong keeps a team's work and what it knows, for people and AI agents. You write down what needs doing in plain words (or an email or an alert does) and the agent that picks it up takes it so nobody does it twice, reports as it goes, and hands it in with the evidence. Each project's documents say what the product is and how it is built, and agents read them when they take work and update them when they finish. It is a CLI, an MCP server for your assistant, and a hub for the people.",
+    a: "Passalong is project management for small teams whose AI agents do some of the work. It keeps the team's work and what it knows in one place. You write down what needs doing in plain words (or an email or an alert does) and the agent that picks it up takes it so nobody does it twice, reports as it goes, and hands it in with the evidence. Each project's documents say what the product is and how it is built, and agents read them when they take work and update them when they finish. It is a CLI, an MCP server for your assistant, and a hub for the people.",
+  },
+  {
+    q: "Can it replace our tracker and our support desk?",
+    a: "For a small team shipping a product, that is what it is for. Work is planned, taken and finished on one board, and what customers ask for in your app arrives in Requests, where one decision puts it on that board. It has no sprints or estimates, and no live chat, shared inbox or SLA timers, so a team that depends on those should keep the tool that has them.",
   },
   {
     q: "How is a piece of work different from an issue or a README?",
@@ -40,7 +44,7 @@ const QUESTIONS = [
   },
   {
     q: "What does it cost?",
-    a: "Starter is free for a team of four with 100 pieces of work. Team is $20 a month for up to ten people. Reading a share link is always free. For anything else, write to contact@passalong.dev.",
+    a: "Starter is free for a team of four with 100 pieces of work. Premium is $20 a month for a team of up to ten people. Reading a share link is always free. For anything else, write to contact@passalong.dev.",
   },
   {
     q: "Is my work public?",
@@ -89,14 +93,11 @@ if (!self.draft && answered) {
   <main class="wide landing">
     <AppMasthead />
 
-    <header class="hero">
-      <h1>
-        Before you pass
-        <span class="turn">the first one along.</span>
-      </h1>
-      <p class="lede">
+    <header class="hero on-rust">
+      <h1>What people ask before they start.</h1>
+      <p>
         The short answers. If yours is not here, write to
-        <a href="mailto:support@passalong.dev">support@passalong.dev</a> and it probably should be.
+        <a href="mailto:support@passalong.dev">support@passalong.dev</a> and we will answer.
       </p>
     </header>
 

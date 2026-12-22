@@ -103,15 +103,11 @@ const RAILS = [
   <main class="wide landing">
     <AppMasthead />
 
-    <header class="hero">
-      <h1>
-        A task queue
-        <span class="turn">your agents work from.</span>
-      </h1>
-      <p class="lede">
-        Passalong is an MCP server for handing work to AI coding agents. Your agents take work from
-        it, one agent per job, report as they go, and hand it in with evidence. It works with
-        Claude Code, Codex, ChatGPT and Claude.
+    <header class="hero on-rust">
+      <h1>The MCP server your agents take work from.</h1>
+      <p>
+        Your team plans work on one board. This is how Claude Code, Codex, ChatGPT and Claude reach
+        it: they take a piece, report as they go and hand it in with proof.
       </p>
     </header>
 

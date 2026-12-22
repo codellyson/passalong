@@ -26,10 +26,9 @@ const { active, go } = useScrollSpy(() => props.toc.map((t) => t.id));
 /* Shared by the docs reference pages: what their sections, rows and code look like. */
 .dpage {
   display: grid;
-  grid-template-columns: 11rem minmax(0, 1fr);
-  gap: var(--s-7);
-  max-width: 60rem;
-  margin: var(--s-8) auto var(--s-8);
+  grid-template-columns: 14rem minmax(0, 52rem);
+  gap: var(--s-8);
+  margin: var(--s-8) 0;
   text-align: left;
 }
 .dtoc {
@@ -75,8 +74,8 @@ const { active, go } = useScrollSpy(() => props.toc.map((t) => t.id));
 }
 .dbody h2 {
   margin: 0 0 var(--s-2);
-  font: 600 1.375rem / 1.3 var(--font-sans);
-  letter-spacing: -0.01em;
+  font: 550 1.75rem / 1.2 var(--font-sans);
+  letter-spacing: -0.03em;
 }
 .dbody p {
   margin: var(--s-2) 0 0;
@@ -86,21 +85,6 @@ const { active, go } = useScrollSpy(() => props.toc.map((t) => t.id));
 .dbody p b {
   color: var(--fg);
   font-weight: 600;
-}
-.dbody pre {
-  margin: var(--s-4) 0 0;
-  padding: var(--s-4) var(--s-5);
-  border: 0;
-  border-radius: var(--r-2);
-  background: light-dark(#1d1c1a, #0f0e0d);
-  color: #f4efe9;
-  font: 0.8125rem / 1.7 var(--font-mono);
-  overflow-x: auto;
-}
-.dbody pre code {
-  padding: 0;
-  background: none;
-  color: inherit;
 }
 /* Rows: a name in mono on the left, one line about it on the right, ruled between. */
 .drows {
@@ -201,12 +185,6 @@ const { active, go } = useScrollSpy(() => props.toc.map((t) => t.id));
   border-radius: var(--r-2);
   background: var(--surface);
   font-size: var(--t-sm);
-}
-.dlede {
-  max-width: 34rem;
-  margin: 0 auto;
-  font-size: var(--t-lede);
-  color: var(--muted);
 }
 @media (max-width: 52rem) {
   .dpage {

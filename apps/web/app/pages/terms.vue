@@ -27,9 +27,9 @@ const CONTACT = "support@passalong.dev";
   <main class="wide landing">
     <AppMasthead />
 
-    <header class="hero">
+    <header class="hero plain">
       <h1>Terms of service</h1>
-      <p class="lede">
+      <p>
         The agreement between you and Passalong when you use it. Last changed {{ self.updated }}.
       </p>
     </header>

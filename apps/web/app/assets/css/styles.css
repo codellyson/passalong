@@ -249,9 +249,9 @@
   --edge-shadow-hover: 0 0 0 1px var(--edge-ring-hover), var(--edge-depth-hover);
 }
 
-/* A choice a reader made, carried in a cookie and stamped on the root by the server. Without the
-   attribute the root keeps `light dark` and the operating system decides, which is the default and
-   the right one for anyone who has never asked. Setting `color-scheme` is the whole switch: every
+/* A choice a reader made, carried in a cookie and stamped on the root by the server. Dark is
+   the default (shared/theme.ts). Without the attribute the root keeps `light dark` and the operating
+   system decides, which is what "System" asks for. Setting `color-scheme` is the whole switch: every
    token above reads it, and so do the form controls and scrollbars the browser draws itself. */
 :root[data-theme="light"] {
   color-scheme: light;
@@ -437,10 +437,16 @@ main {
   margin: 0 auto;
   padding: var(--s-7) var(--s-5) var(--s-9);
 }
-/* The landing runs wider than a reading column: it holds a hero and side-by-side panels. */
+/* The public pages run wider than a reading column: they hold a hero and side-by-side panels. */
+main.wide,
+main.lp {
+  /* The warm panel cards and steps sit on. */
+  --panel: light-dark(#f4f1ee, #23211e);
+}
 main.wide {
-  max-width: 67.5rem;
-  padding-top: var(--s-2);
+  --pad: clamp(1rem, 4vw, 2.5rem);
+  max-width: 80rem;
+  padding: 0 var(--pad) var(--s-9);
 }
 
 /* ---- type ---------------------------------------------------------------------------------- */
@@ -518,13 +524,6 @@ header {
   padding-bottom: var(--s-5);
   margin-bottom: var(--s-6);
 }
-/* The hero draws its own separation, so it drops the rule. */
-header.hero {
-  border-bottom: 0;
-  padding-bottom: 0;
-  margin-bottom: var(--s-7);
-}
-
 .meta {
   display: flex;
   flex-wrap: wrap;
@@ -1450,18 +1449,9 @@ form.join label {
   white-space: pre;
 }
 
-/* ---- landing --------------------------------------------------------------------------------
-   One page, and its whole design is typography and space. It has no images, no embed and no
-   script — the route rule is `noScripts` with `default-src 'none'` — which is a constraint only
-   until you notice it is also the brief: what this product makes is written prose, so the page
-   that sells it should be able to carry its claim in type alone.
-
-   What went: a drawn browser window with traffic-light dots and a fake address bar around a piece of work
-   by a person who does not exist. A picture of software that was never photographed is the tell of
-   a template. The artifact is shown as the file it is instead.
-
-   The rhythm is one section per idea with a lot of air between them, and one accent per screen —
-   the line that turns. Anything that needs a second accent is two ideas. */
+/* ---- public pages ---------------------------------------------------------------------------
+   Every public page opens the way the landing does: a rust panel holding one plain claim in the
+   sans, set left, and the page's own content under it on the same left edge. */
 
 .landing {
   /* Sections set their own top margin, so the page has one rhythm rather than each block
@@ -1495,40 +1485,49 @@ form.join label {
   color: var(--fg);
 }
 
-.hero {
-  padding: clamp(var(--s-7), 9vh, var(--s-9)) 0 0;
-  text-align: center;
+/* The brand's rust as the ground, the same in both themes; the one filled action on it is ink. */
+.on-rust {
+  --primary: #141414;
+  --on-primary: #fff;
+  --focus: #fff;
+  --fg: #fff;
+  --muted: #ffece3;
+  --line-strong: rgb(255 255 255 / 0.5);
+  --surface: rgb(0 0 0 / 0.12);
+  background: #b8481f;
+  color: var(--fg);
+}
+/* The panel reaches past the page's column by all but `--edge`, as the landing's does. */
+header.hero {
+  --edge: clamp(0.5rem, 1.5vw, 1.25rem);
+  margin: 0 calc(var(--edge) - var(--pad)) var(--s-8);
+  padding: clamp(2.5rem, 6vw, 5rem) clamp(1rem, 4vw, 4rem);
+  border: 0;
+  border-radius: clamp(1rem, 2.5vw, 2rem);
 }
 .hero h1 {
-  /* Sans at 480, tracked in hard: a soft, compact display line rather than a blunt one. The serif
-     is kept for the turn alone, where it is an accent — the face work are read in, arriving in
-     the one phrase that says what is wrong. */
-  font-family: var(--font-sans);
-  font-size: var(--t-display);
-  line-height: 1.04;
-  letter-spacing: -0.04em;
-  font-weight: 480;
-  margin: 0 auto var(--s-5);
-  max-width: 15em;
-  text-wrap: balance;
+  max-width: 20ch;
+  margin: 0;
+  font-size: clamp(2.25rem, 1.2rem + 4vw, 4.75rem);
+  font-weight: 550;
+  line-height: 1;
+  letter-spacing: -0.045em;
 }
-/* The turn: the line before it states the situation, this one says what is wrong with it. Italic
-   is the turn; the colour is separate and belongs to the hero alone. Three accent lines down one
-   page is three places to look, which is none — so the claim gets it and the sections that follow
-   make the same move in type only. */
-/* Serif italic, in every place a line turns: the sans has no italic of its own, and a slanted
-   grotesque is a browser guess. The serif is the page's one editorial accent, and this is it. */
-.turn {
-  display: block;
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: -0.025em;
+.hero p {
+  max-width: 48ch;
+  margin: var(--s-5) 0 0;
+  font-size: clamp(1.125rem, 1rem + 0.4vw, 1.25rem);
+  line-height: 1.5;
+  color: var(--muted);
+  text-wrap: pretty;
 }
-.hero .turn {
-  /* Berry red, from the mark: display-sized, so it needs 3:1 rather than the 4.5:1 body text does,
-     and it clears that where the plain coral (2.6:1) would not. */
-  color: light-dark(#ed5a31, var(--coral));
+/* The policy and the terms: the same type, without the colour. */
+header.hero.plain {
+  margin: 0;
+  padding-inline: 0;
+}
+.hero.plain p {
+  color: var(--muted);
 }
 .lede {
   font-size: var(--t-lede);
@@ -1994,25 +1993,32 @@ form.join label {
    stopped two-thirds across, and the section below was centred on the page — so the eye had three
    axes to choose from and settled on none. Blocks may differ in width; they may not differ in
    where their middle is. */
+/* One idea a row: its name on the left, what it means on the right. */
 .rails {
-  max-width: 46rem;
-  margin: var(--gap) auto 0;
+  margin: 0;
 }
 .rails section {
-  padding: var(--s-7) 0;
-  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--s-3) var(--s-8);
+  padding: var(--s-6) 0;
+  border-top: 1px solid var(--line-strong);
 }
 .rails section:first-child {
   border-top: 0;
-  padding-top: 0;
 }
 .rails h2 {
-  margin: 0 0 var(--s-4);
-  font-family: var(--font-sans);
-  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
-  font-weight: 480;
-  letter-spacing: -0.035em;
+  margin: 0;
+  max-width: 22ch;
+  font-size: clamp(1.375rem, 1.2rem + 0.7vw, 1.75rem);
+  font-weight: 550;
+  letter-spacing: -0.03em;
   line-height: 1.2;
+}
+@media (max-width: 48rem) {
+  .rails section {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .rails .say p {
   color: var(--muted);
@@ -2022,13 +2028,9 @@ form.join label {
 .rails .say pre:last-child {
   margin-bottom: 0;
 }
-/* The privacy policy and terms: many short sections, so the headings step down a size and the
-   lists read like the prose around them. */
+/* The privacy policy and terms: many short sections, so the headings step down a size. */
 .rails.legal h2 {
-  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
-}
-.rails.legal section {
-  padding: var(--s-6) 0;
+  font-size: clamp(1.125rem, 1.05rem + 0.4vw, 1.375rem);
 }
 .rails .say ul {
   margin: 0 0 var(--s-4);

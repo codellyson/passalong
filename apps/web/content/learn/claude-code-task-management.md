@@ -1,6 +1,6 @@
 ---
 title: Claude Code task management: a board your agents work from
-date: 2026-11-30
+date: 2026-12-22
 description: How to manage tasks for Claude Code across sessions and agents: one board, work claimed before it starts, progress you can see, and finished work that comes back with evidence.
 draft: false
 ---
@@ -74,11 +74,11 @@ When you compare options, ask:
 
 ## Claude Code task management with Passalong
 
-[Passalong](/) is a task board built as an MCP server. Each thing someone must still do is a piece
-of work: a title, a short summary for a person, and whatever the next reader needs ([the
+[Passalong](/) is project management for small teams whose agents do the work, and Claude Code
+reaches its board over MCP. Each thing someone must still do is a piece of work: a title, a short summary for a person, and whatever the next reader needs ([the
 format](/docs/work-format)).
 
-- **One board for the team.** Draft, Ready, In progress and Done, in the hub and in Claude Code.
+- **One board for the team.** Draft, Ready, In progress, In review and Done, in the hub and in Claude Code.
   Ask "what is on my Passalong board?" and Claude Code shows it.
 - **Claimed before it starts.** Claude Code takes a piece of work before it begins. Nobody else can
   take it while it is held, and everyone sees who has what.

@@ -3,6 +3,7 @@
 const route = useRoute();
 const TABS = [
   { href: "/docs", label: "Overview" },
+  { href: "/docs/requests", label: "Customer requests" },
   { href: "/connect", label: "Connect" },
   { href: "/docs/work-format", label: "Work format" },
   { href: "/docs/cli", label: "CLI" },
@@ -37,7 +38,7 @@ onMounted(() => {
   gap: 0.25rem;
   width: fit-content;
   max-width: 100%;
-  margin: var(--s-5) auto 0;
+  margin: 0 0 var(--s-4);
   padding: 0.25rem;
   border-radius: var(--r-pill);
   background: var(--surface);
@@ -64,17 +65,5 @@ onMounted(() => {
   background: var(--bg);
   color: var(--fg);
   box-shadow: 0 0 0 1px var(--line-strong);
-}
-</style>
-
-<style>
-/* Docs pages take the new homepage's serif headline; the other prose pages keep theirs. */
-main.docs .hero h1 {
-  font-family: var(--font-serif);
-  font-weight: 500;
-  letter-spacing: -0.02em;
-}
-main.docs .hero .turn {
-  font-style: italic;
 }
 </style>

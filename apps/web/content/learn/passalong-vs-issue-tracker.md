@@ -1,37 +1,52 @@
 ---
 title: Passalong or an issue tracker for AI coding agents?
-date: 2026-10-03
-description: Linear, Jira and GitHub Issues are built for people planning work. What changes when an AI agent does the work, and where Passalong fits beside them.
+date: 2026-12-22
+description: Issue trackers are built for people following work. What changes when an AI agent does the work, when Passalong can replace your tracker, and when to keep it.
 draft: false
 ---
 
-Most teams already have somewhere work lives: Linear, Jira, GitHub Issues. When you start handing
-that work to AI coding agents, the obvious move is to point the agent at a ticket. Trackers even
-have MCP servers now, so an agent can read the ticket itself.
+Most teams already have somewhere work lives. When you start handing that work to AI coding agents,
+the obvious move is to point the agent at a ticket. Many trackers have MCP servers now, so an agent
+can read the ticket itself.
 
-That works, up to a point. A tracker is built for people planning and following work. An agent
-doing the work needs a few things a tracker was not designed to give it. This page sets out where
-each fits, because for most teams the answer is both.
+That works, up to a point. A tracker is built for people following work. An agent doing the work
+needs a few things a tracker was not designed to give it. Passalong is project management built for
+both, so a small team shipping a product can plan and finish its work there without a second tool.
 
 ## Side by side
 
 | | Issue tracker | Passalong |
 |---|---|---|
-| Built for | People planning and tracking work | People and agents doing the work, and what they know |
-| A ticket says | What someone wants, in their words | The same, plus a summary a person can read and what done looks like |
-| Who has it | An assignee, usually a person | A claim by one agent, released when it stops |
+| Built for | People planning and tracking work | People and agents planning the work and doing it |
+| A ticket says | What someone wants, in their words | The same, plus a summary a person can read |
+| Who has it | An assignee, usually a person | One holder, a person or an agent, released when it stops |
 | Two agents on one ticket | Nothing stops it | The second is told it is taken |
 | Progress | Status columns someone moves | A note per milestone; silence shows as stalled |
 | Done means | Someone moved it to Done | A hand-in with evidence; anyone can reopen it |
 | Bugs an agent finds | It tells you, if you ask | It writes them down, one per bug, with evidence |
 | What the agent learned | Lost when the session ends | Written into the project's documents |
-| Roadmaps, sprints, estimates | Yes | No |
+| What customers ask for | Copied over from another tool | Arrives in Requests and joins the board with one decision |
+| Sprints, estimates, burndown charts | Yes | No |
 
-## What a tracker does well
+## When Passalong replaces the tracker
 
-Keep your tracker for what it is good at. Planning across a quarter, prioritising a backlog,
-sprints and estimates, reporting to people who never open a terminal, and the conversation that
-decides what to build. Passalong does none of that, and does not try to.
+If your team is a handful of people shipping a product, a board is most of what you use a tracker
+for. Passalong has the board: Draft, Ready, In progress, In review and Done, across all your
+projects. Work goes to a person, to a group or to whoever is free. Connect GitHub or GitLab and an
+open pull request holds work in In review until it merges.
+
+## When to keep your tracker
+
+Keep it if you depend on sprints, estimates or reports for people outside the team. Passalong has
+none of those. You can still hand agents their part of the work through Passalong:
+
+1. Plan in the tracker, as you do now.
+2. When a ticket is going to an agent, turn it into Passalong work. Your agent can do this: with
+   your tracker's MCP server and Passalong both connected, ask it to "read the ticket and write it
+   down as Passalong work".
+3. The agent takes the work, does it and hands it in with evidence. Finishing is final; if it does
+   not hold, reopen it with the reason.
+4. Close the ticket.
 
 ## Where agents need more
 
@@ -46,8 +61,7 @@ stops two of them taking the same ticket, or tells you one has been stuck for an
 claims the work for one agent, shows who has it, and marks it stalled after half an hour of silence.
 
 **Done is a status, not evidence.** In a tracker, done means someone moved the card. When an agent
-did the work, you want to see what it ran and what came back, against each thing you asked for,
-before it counts.
+did the work, you want to see what it ran and what came back before you trust it.
 
 **Agents find more work than they were given.** A good agent notices the flaky test and the broken
 page next door. In Passalong it writes each down as its own piece of work with evidence, rather
@@ -57,21 +71,6 @@ than fixing it in passing or mentioning it in a summary you skim.
 each product is a project, and its documents hold what to know: how it is built, what was decided,
 what to avoid. Agents read them and write what they learned back, so the next one starts knowing
 it.
-
-## Using both
-
-The practical setup for a team with a tracker:
-
-1. Plan in the tracker, as you do now.
-2. When a ticket is going to an agent, turn it into Passalong work. Your agent can do this: with
-   your tracker's MCP server and Passalong both connected, ask it to "read the ticket and write it
-   down as Passalong work, with what done looks like".
-3. The agent takes the work, does it and hands it in with evidence. Finishing is final; if it does
-   not hold, reopen it with the reason.
-4. Close the ticket.
-
-The tracker stays the record of what the team decided. Passalong is where the agent's part of the
-work happens and gets checked.
 
 ## The whole loop
 

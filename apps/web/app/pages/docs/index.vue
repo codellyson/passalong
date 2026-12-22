@@ -48,24 +48,25 @@ if (!self.draft) {
   });
 }
 
-const START = [
+// Two ways in, one for each side of the team.
+const DOORS = [
   {
-    n: "01",
-    h: "Connect your agent",
-    p: "One click for Cursor, VS Code and Claude. One command for Claude Code and Codex.",
-    href: "/connect",
+    h: "You talk to customers",
+    p: "Read what they ask for, decide with the team, and follow it until it ships. Nothing to install.",
+    links: [
+      { t: "Work with customer requests", href: "/docs/requests" },
+      { t: "Join your team's board", href: "/connect#team" },
+      { t: "Turn an email into work", href: "/docs/integrations#email" },
+    ],
   },
   {
-    n: "02",
-    h: "The work format",
-    p: "A title, a summary for a person, and whatever the next reader needs. No templates.",
-    href: "/docs/work-format",
-  },
-  {
-    n: "03",
-    h: "Every command",
-    p: "The `passalong` CLI, grouped by what each command is for.",
-    href: "/docs/cli",
+    h: "You build the product",
+    p: "Connect the agent you already use, then give it work from the board.",
+    links: [
+      { t: "Connect your agent", href: "/connect" },
+      { t: "Every command", href: "/docs/cli" },
+      { t: "Send in what customers ask for, from your app", href: "/docs/api" },
+    ],
   },
 ];
 
@@ -98,10 +99,10 @@ const TOPICS = [
     link: "Set up Claude Code",
   },
   {
-    h: "The HTTP API",
-    p: "Send in what your customers ask for, from your own app, and tell each of them when theirs ships.",
-    href: "/docs/api",
-    link: "The API",
+    h: "The work format",
+    p: "A title, a summary for a person, and whatever the next reader needs. No templates.",
+    href: "/docs/work-format",
+    link: "The format",
   },
   {
     h: "For agents",
@@ -112,8 +113,8 @@ const TOPICS = [
   {
     h: "Reading work sent to you",
     p: "Needs nothing installed. Work opens in the hub, signed in; a public link, when its author made one, opens in any browser, and an agent adds `.md` to it to read the work itself.",
-    href: "/docs/work-format",
-    link: "The format",
+    href: "/docs/work-format#links",
+    link: "Public links",
   },
 ];
 
@@ -141,30 +142,22 @@ const GUIDES = [
     <AppMasthead />
     <DocsNav />
 
-    <header class="hero">
-      <h1>
-        Write it once,
-        <span class="turn">and have the next agent act on it.</span>
-      </h1>
-      <p class="d-lede">How to connect your agent, write work down, and see what comes back.</p>
+    <header class="hero on-rust">
+      <h1>Set up your team and its agents.</h1>
+      <p>Talk to customers or build the product: start with your side. You meet on the same board.</p>
     </header>
 
     <section class="d-section" aria-labelledby="start-h">
       <h2 id="start-h" class="d-h">Start here</h2>
       <div class="start">
-        <a v-for="s in START" :key="s.h" class="d-card big" :href="s.href">
-          <span class="n">{{ s.n }}</span>
-          <b>{{ s.h }}</b>
-          <span class="p">
-            <template v-for="(part, k) in codeParts(s.p)" :key="k"
-              ><code v-if="part.code">{{ part.text }}</code
-              ><template v-else>{{ part.text }}</template></template
-            >
-          </span>
-          <span class="arrow" aria-hidden="true">→</span>
-        </a>
+        <div v-for="d in DOORS" :key="d.h" class="door">
+          <h3>{{ d.h }}</h3>
+          <p>{{ d.p }}</p>
+          <ul>
+            <li v-for="l in d.links" :key="l.href"><a :href="l.href">{{ l.t }} <span aria-hidden="true">→</span></a></li>
+          </ul>
+        </div>
       </div>
-      <LandingCommand class="d-cmd" />
     </section>
 
     <section class="d-section" aria-labelledby="loop-h">
@@ -210,20 +203,13 @@ const GUIDES = [
 </template>
 
 <style scoped>
-.d-lede {
-  max-width: 32rem;
-  margin: 0 auto;
-  font-size: var(--t-lede);
-  color: var(--muted);
-}
 .d-section {
-  max-width: 60rem;
-  margin: var(--s-8) auto 0;
+  margin: var(--s-8) 0 0;
 }
 .d-h {
   margin: 0 0 var(--s-4);
-  font: 500 clamp(1.75rem, 1.4rem + 1.2vw, 2.25rem) / 1.15 var(--font-serif);
-  letter-spacing: -0.02em;
+  font: 550 clamp(1.75rem, 1.4rem + 1.2vw, 2.5rem) / 1.1 var(--font-sans);
+  letter-spacing: -0.04em;
   text-wrap: balance;
   color: var(--fg);
 }
@@ -240,17 +226,13 @@ const GUIDES = [
   gap: var(--s-2);
   padding: var(--s-5);
   border-radius: 1.25rem;
-  background: var(--surface-raised);
-  box-shadow: 0 0 0 1px var(--line);
+  background: var(--panel);
   color: var(--fg);
   text-decoration: none;
-  transition:
-    box-shadow 0.2s ease,
-    background-color 0.2s ease;
+  transition: background-color 0.2s ease;
 }
 .d-card:hover {
-  box-shadow: 0 0 0 1px var(--line-strong);
-  background: color-mix(in oklab, var(--surface-raised) 70%, var(--surface));
+  background: color-mix(in oklab, var(--panel) 94%, var(--fg));
 }
 .d-card:focus-visible {
   outline: 2px solid var(--focus);
@@ -269,38 +251,49 @@ const GUIDES = [
 }
 .start {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s-3);
 }
-.big {
-  padding-bottom: var(--s-7);
+.door {
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+  border-radius: 1.25rem;
+  background: var(--panel);
 }
-.n {
-  font: 600 0.75rem / 1 var(--font-mono);
-  color: var(--accent);
+.door h3 {
+  margin: 0;
+  font: 550 1.75rem / 1.2 var(--font-sans);
+  letter-spacing: -0.03em;
 }
-.arrow {
-  position: absolute;
-  right: var(--s-5);
-  bottom: var(--s-5);
-  font-size: var(--t-h3);
+.door p {
+  max-width: 44ch;
+  margin: var(--s-2) 0 var(--s-5);
   color: var(--muted);
-  transition:
-    translate 0.2s var(--ease-out),
-    color 0.2s ease;
 }
-.d-card:hover .arrow {
-  translate: 3px 0;
+.door ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.door li {
+  margin: 0;
+  border-top: 1px solid var(--line-strong);
+}
+.door a {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-4) 0;
+  font-weight: 500;
   color: var(--fg);
+  text-decoration: none;
+}
+.door a:hover {
+  color: var(--accent);
 }
 .go-to {
   margin-top: auto;
   padding-top: var(--s-2);
   font: 600 var(--t-sm) / 1 var(--font-sans);
-}
-
-.d-cmd {
-  margin-top: var(--s-6);
 }
 
 .verbs {
@@ -310,7 +303,6 @@ const GUIDES = [
   margin: 0;
   padding: 0;
   list-style: none;
-  counter-reset: v;
 }
 .verbs li {
   display: flex;
@@ -319,7 +311,7 @@ const GUIDES = [
   margin: 0;
   padding: var(--s-4);
   border-radius: 1rem;
-  background: var(--surface);
+  background: var(--panel);
   font-size: var(--t-sm);
   color: var(--muted);
 }

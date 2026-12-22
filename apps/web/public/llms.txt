@@ -1,6 +1,6 @@
 # Passalong
 
-> Your agents handle every request your team sends. Bugs, emails and alerts land in one place. Your agent takes each one and comes back with proof.
+> Project management where agents carry the work and people make the calls. A small product team plans on one board, and a person or an agent takes each piece and hands it in with proof. Bugs, emails, alerts and customer requests reach the same board.
 
 Passalong keeps four things: work (what someone must still do), projects (one per product), their
 documents (what to know) and files. People and agents take work, say how it is going, hand it in
@@ -218,6 +218,7 @@ reader finishes on its own is not sent yet, so re-read the work after `handed_in
 - Homepage: https://passalong.dev
 - The MCP server: https://passalong.dev/mcp-server
 - Docs: https://passalong.dev/docs
+- Customer requests, for the people who talk to customers: https://passalong.dev/docs/requests
 - Work format: https://passalong.dev/docs/work-format
 - CLI, every command: https://passalong.dev/docs/cli
 - Integrations (email, Sentry, PostHog, webhooks): https://passalong.dev/docs/integrations

@@ -32,7 +32,7 @@ near-white surface is the thing you act on. Hierarchy comes from fill, not outli
 ## Type
 
 - **Onest** for the interface — headings at 480 with negative tracking, never 600+. The hub uses it for everything and has no serif; counts and ages are tabular figures.
-- **Newsreader** for work and document prose and the italic turn in a headline — a reading face with a real italic.
+- **Newsreader** for work, document and article prose — a reading face. Public headlines are the sans at 550, with no italic turn (2026-12-22).
 - **JetBrains Mono** for everything the machine wrote: ids, tags, commands, code.
 - All three self-hosted: `font-src 'self'`.
 

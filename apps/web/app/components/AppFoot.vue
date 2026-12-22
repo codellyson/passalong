@@ -18,7 +18,7 @@ const learn = PUBLIC_PAGES.filter((p) => p.footer && !p.draft);
   <footer class="site-foot">
     <div class="who">
       <AppBrand />
-      <p>Everything your team gets, sorted and closed.<br>Your agents know the product. Nothing gets dropped.</p>
+      <p>Agents carry the work. You make the calls.</p>
     </div>
     <nav aria-label="Product">
       <a href="/hub">Open your hub</a>

@@ -21,7 +21,6 @@ const VSCODE_LINK = `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ na
 // Claude's documented install link: opens "Add custom connector" with the name and address filled in.
 const CLAUDE_LINK = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Passalong&connectorUrl=${encodeURIComponent(MCP_URL)}`;
 
-type Mode = "terminal" | "editor" | "chat" | "none";
 type Code = {
   code: string;
   kind?: "terminal" | "paste" | "file" | "prompt";
@@ -38,21 +37,21 @@ type Step = {
   tip?: string;
   warn?: string;
 };
-/** The fastest way in, shown above the steps: one command, one click, or one address. */
+/** The fastest way in, taken apart: what you run, paste or click, and what each piece does. */
 type Quick = {
-  title: string;
   text: string;
-  code?: Code;
+  kind: "command" | "address" | "click";
+  parts: { do: string; note?: string }[];
   button?: Step["button"];
-  link?: Step["link"];
+  /** The steps finish what this starts, so they are open from the beginning. */
+  more?: true;
 };
 type Guide = {
   id: string;
   name: string;
-  mode: Mode;
   tile?: Tile;
-  icon?: "mcp" | "team";
-  quick?: Quick;
+  icon?: "mcp";
+  quick: Quick;
   steps: Step[];
   check?: string;
   trouble: { q: string; a: string }[];
@@ -95,12 +94,15 @@ const GUIDES: Guide[] = [
   {
     id: "claude-code",
     name: "Claude Code",
-    mode: "terminal",
     tile: tile("claude"),
     quick: {
-      title: "One command does it all",
-      text: "Installs Passalong, connects it to Claude Code, then opens your browser to sign in. Needs Node.js 22 or newer.",
-      code: { code: "npm i -g passalong && passalong setup && passalong login" },
+      text: "One command, in your terminal. Needs Node.js 22 or newer.",
+      kind: "command",
+      parts: [
+        { do: "npm i -g passalong", note: "Installs Passalong." },
+        { do: "passalong setup", note: "Connects it to Claude Code." },
+        { do: "passalong login", note: "Opens your browser to sign in." },
+      ],
     },
     steps: [
       NODE,
@@ -132,14 +134,15 @@ const GUIDES: Guide[] = [
   {
     id: "codex",
     name: "Codex",
-    mode: "terminal",
     tile: tile("openai"),
     quick: {
-      title: "One command does it all",
-      text: "Installs Passalong, adds it to Codex, then opens your browser to sign in. Needs Node.js 22 or newer.",
-      code: {
-        code: "npm i -g passalong && codex mcp add passalong -- passalong mcp && passalong login",
-      },
+      text: "One command, in your terminal. Needs Node.js 22 or newer.",
+      kind: "command",
+      parts: [
+        { do: "npm i -g passalong", note: "Installs Passalong." },
+        { do: "codex mcp add passalong -- passalong mcp", note: "Adds it to Codex." },
+        { do: "passalong login", note: "Opens your browser to sign in." },
+      ],
     },
     steps: [
       NODE,
@@ -184,11 +187,15 @@ const GUIDES: Guide[] = [
   {
     id: "cursor",
     name: "Cursor",
-    mode: "editor",
     tile: tile("cursor"),
     quick: {
-      title: "One click. Nothing to install.",
-      text: "Cursor opens and asks to add Passalong. Say yes, then sign in when your browser opens.",
+      text: "One click. Nothing to install.",
+      kind: "click",
+      parts: [
+        { do: "Cursor opens and asks to add Passalong." },
+        { do: "Say yes." },
+        { do: "Sign in when your browser opens." },
+      ],
       button: { label: "Add to Cursor", href: CURSOR_LINK, tile: tile("cursor") },
     },
     steps: [
@@ -226,11 +233,15 @@ const GUIDES: Guide[] = [
   {
     id: "vscode",
     name: "VS Code",
-    mode: "editor",
     tile: tile("vscode"),
     quick: {
-      title: "One click. Nothing to install.",
-      text: "VS Code opens and asks to install Passalong. Say yes, then sign in when your browser opens.",
+      text: "One click. Nothing to install.",
+      kind: "click",
+      parts: [
+        { do: "VS Code opens and asks to add Passalong." },
+        { do: "Say yes." },
+        { do: "Sign in when your browser opens." },
+      ],
       button: { label: "Add to VS Code", href: VSCODE_LINK, tile: tile("vscode") },
     },
     steps: [
@@ -264,8 +275,16 @@ const GUIDES: Guide[] = [
   {
     id: "other",
     name: "Another editor",
-    mode: "editor",
     icon: "mcp",
+    quick: {
+      text: "One command, in your terminal, then one settings file. Needs Node.js 22 or newer.",
+      kind: "command",
+      more: true,
+      parts: [
+        { do: "npm i -g passalong", note: "Installs Passalong." },
+        { do: "passalong login", note: "Opens your browser to sign in." },
+      ],
+    },
     steps: [
       NODE,
       INSTALL,
@@ -294,12 +313,12 @@ const GUIDES: Guide[] = [
   {
     id: "chatgpt",
     name: "ChatGPT",
-    mode: "chat",
     tile: tile("openai"),
     quick: {
-      title: "It all starts with one address",
-      text: "Copy it, then follow the steps below. ChatGPT needs one extra thing from your hub, a client ID.",
-      code: { kind: "paste", label: "Server address", code: MCP_URL },
+      text: "Copy the address, then follow the steps below. ChatGPT also needs a client ID from your hub.",
+      kind: "address",
+      more: true,
+      parts: [{ do: MCP_URL, note: "Passalong's server address." }],
     },
     steps: [
       HUB,
@@ -352,11 +371,15 @@ const GUIDES: Guide[] = [
   {
     id: "claude",
     name: "Claude",
-    mode: "chat",
     tile: tile("claude"),
     quick: {
-      title: "One click. Nothing to install.",
-      text: "Claude opens with Passalong already filled in. Click Add, then approve Passalong in the window that opens.",
+      text: "One click. Nothing to install.",
+      kind: "click",
+      parts: [
+        { do: "Claude opens with Passalong filled in." },
+        { do: "Click Add." },
+        { do: "Approve Passalong in the window that opens." },
+      ],
       button: { label: "Add to Claude", href: CLAUDE_LINK, tile: tile("claude") },
     },
     steps: [
@@ -407,39 +430,38 @@ const GUIDES: Guide[] = [
   {
     id: "team",
     name: "Your teammates",
-    mode: "none",
-    icon: "team",
-    steps: [
-      {
-        tag: "Join",
-        title: "Open your invite",
-        text: "Someone on your team sends an invite link. Open it, pick a name, and you're on the board.",
-      },
-      {
-        tag: "Write",
-        title: "Write it in the hub",
-        text: "Type what needs doing in your own words. Passalong gives it a title and sends it to the right person.",
-        link: { label: "Open your hub", href: "/hub" },
-      },
-      {
-        tag: "Send",
-        title: "Or send it from anywhere",
-        text: "Forward an email to your team's Passalong address, shown in your hub. On Android, add the hub to your home screen and share a screenshot to it. On iPhone, email the screenshot.",
-      },
-      {
-        tag: "Watch",
-        title: "See it get done",
-        text: "Your hub shows who took it and how it's going, and it comes back with proof: a screenshot or a passing test.",
-      },
-    ],
-    trouble: [
-      {
-        q: "I don't have an invite",
-        a: "Ask whoever set up your team's Passalong to send you one.",
-      },
-    ],
+    quick: {
+      text: "Nothing to install. No invite yet? Ask whoever set up Passalong for your team.",
+      kind: "click",
+      parts: [
+        {
+          do: "Open your invite",
+          note: "Someone on your team sends you a link. Open it, pick a name, and you're on the board.",
+        },
+        {
+          do: "Write it in the hub",
+          note: "Type what needs doing in your own words. Passalong gives it a title and sends it to the right person.",
+        },
+        {
+          do: "Or send it from anywhere",
+          note: "Forward an email to your team's Passalong address, shown in your hub. On Android, add the hub to your home screen and share a screenshot to it. On iPhone, email the screenshot.",
+        },
+        {
+          do: "See it get done",
+          note: "Your hub shows who took it and how it's going, and it comes back with proof: a screenshot or a passing test.",
+        },
+      ],
+      button: { label: "Open your hub", href: "/hub" },
+    },
+    steps: [],
+    trouble: [],
   },
 ];
+
+const titleOf = (g: Guide) =>
+  g.id === "team"
+    ? "Get your team on board"
+    : `Set up ${g.id === "other" ? "another editor" : g.name}`;
 
 useHead({
   script: [
@@ -452,11 +474,14 @@ useHead({
         description:
           "One command for coding agents, one click for editors, one address for chat assistants.",
         url: `${APEX}/connect`,
-        step: GUIDES.filter((g) => g.quick).map((g, i) => ({
+        step: GUIDES.map((g, i) => ({
           "@type": "HowToStep",
           position: i + 1,
-          name: `${g.name}: ${g.quick!.title}`,
-          text: g.quick!.text,
+          name: titleOf(g),
+          text: [
+            g.quick.text,
+            ...g.quick.parts.map((p) => (p.note ? `${p.do}: ${p.note}` : p.do)),
+          ].join(" "),
           url: `${APEX}/connect#${g.id}`,
         })),
       }),
@@ -464,61 +489,53 @@ useHead({
   ],
 });
 
-const MODES: { id: Mode; title: string; line: string }[] = [
-  { id: "terminal", title: "Terminal", line: "Claude Code, Codex" },
-  { id: "editor", title: "Editor", line: "Cursor, VS Code: one click" },
-  { id: "chat", title: "Chat", line: "ChatGPT, Claude" },
-  { id: "none", title: "No AI", line: "Just sending work" },
-];
-
 const TRY = [
   {
-    tag: "01 / Take work",
+    tag: "Take work",
     say: "Your agent picks up what's waiting and does it.",
     prompt: "Take the next Passalong work and do it.",
   },
   {
-    tag: "02 / Write it down",
+    tag: "Write it down",
     say: "Turn a plan, a bug or a chat into work someone can take.",
     prompt: "Write this down as Passalong work, and say what done looks like.",
   },
   {
-    tag: "03 / Catch up",
+    tag: "Catch up",
     say: "See what needs you and who is on what.",
     prompt: "What needs me on Passalong, and who is on what?",
   },
 ];
 
-const mode = ref<Mode>("terminal");
 const current = ref(GUIDES[0]!.id);
 const guide = computed(() => GUIDES.find((g) => g.id === current.value)!);
-const apps = computed(() => GUIDES.filter((g) => g.mode === mode.value));
 const done = ref<Set<number>>(new Set());
 const total = computed(() => guide.value.steps.length);
 const progress = computed(() => done.value.size / total.value);
-const fire = ref(0);
 const quickUsed = ref(false);
 const tried = ref(false);
 const quickNext = computed(() =>
-  guide.value.quick?.button
-    ? guide.value.mode === "chat"
-      ? `In the ${guide.value.name} tab that opened, click Add, then approve Passalong.`
-      : `Say yes in ${guide.value.name}, then sign in when your browser opens.`
-    : guide.value.mode === "chat"
-      ? "Copied. Now paste it where the steps below say."
-      : "Copied. Paste it into your terminal and press Enter.",
+  guide.value.quick.kind === "command"
+    ? `Paste it into your terminal and press Enter.${guide.value.quick.more ? " Then do the last step below." : ""}`
+    : guide.value.quick.kind === "address"
+      ? "Paste it where the steps below say."
+      : `Finish in ${guide.value.name}.`,
 );
-const panel = ref<HTMLElement | null>(null);
+const partsEl = ref<HTMLElement | null>(null);
+const askEl = ref<HTMLElement | null>(null);
+const { state: quickState, copy: copyQuick } = useCopy();
+const { state: askState, copy: copyAsk } = useCopy();
+async function takeQuick() {
+  const text = guide.value.quick.parts.map((p) => p.do).join(" && ");
+  if (await copyQuick(text, partsEl.value)) quickUsed.value = true;
+}
 const usesTerminal = computed(() =>
-  [guide.value.quick?.code, ...guide.value.steps.map((s) => s.code)].some(
-    (c) => c && (c.kind ?? "terminal") === "terminal",
-  ),
+  guide.value.steps.some((s) => s.code && (s.code.kind ?? "terminal") === "terminal"),
 );
 
 function open(id: string) {
   const g = GUIDES.find((x) => x.id === id);
   if (!g) return;
-  mode.value = g.mode;
   current.value = id;
   done.value = new Set();
   quickUsed.value = false;
@@ -527,14 +544,6 @@ function open(id: string) {
 // Web links open beside this page; app links (cursor:, vscode:) hand off to the app.
 const newTab = (href: string) =>
   href.startsWith("https:") ? { target: "_blank", rel: "noopener" } : {};
-function pickMode(m: Mode) {
-  open(GUIDES.find((g) => g.mode === m)!.id);
-  history.replaceState(null, "", `#${current.value}`);
-  nextTick(() => {
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    panel.value?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
-  });
-}
 function pickApp(id: string) {
   open(id);
   history.replaceState(null, "", `#${id}`);
@@ -545,10 +554,10 @@ function reach(i: number) {
   for (let j = 0; j <= i; j++) next.add(j);
   done.value = next;
 }
-// Copying the first message is the finish line: everything is ticked and the confetti goes.
-function tryIt() {
+// Copying the first message is the finish line: every step is ticked.
+async function tryIt() {
+  if (!(await copyAsk(guide.value.check!, askEl.value))) return;
   done.value = new Set(guide.value.steps.map((_, i) => i));
-  if (!tried.value) fire.value++;
   tried.value = true;
 }
 
@@ -573,97 +582,65 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", fromHash));
   <main class="wide v2">
     <AppMasthead />
 
-    <header class="top">
-      <p class="kicker">Connect</p>
-      <h1>How do you<br /><em>work with AI?</em></h1>
-      <p class="top-line">Pick yours. Every way ends the same: your agent can take work, and you get proof back.</p>
+    <header class="hero on-rust">
+      <h1>Connect the agent you already use.</h1>
+      <p>Every way ends the same: your agent takes work from the board, and you get proof back.</p>
     </header>
 
-    <nav class="door-row" aria-label="How you work">
-      <LandingConnectDoor
-        v-for="m in MODES"
-        :key="m.id"
-        :kind="m.id"
-        :title="m.title"
-        :line="m.line"
-        :on="mode === m.id"
-        @pick="pickMode(m.id)"
-      />
-    </nav>
-
-    <section ref="panel" class="guide" :aria-labelledby="`g-${guide.id}`">
-      <div v-if="apps.length > 1" class="apps" role="tablist" aria-label="Your app">
-        <button
-          v-for="a in apps"
-          :key="a.id"
-          type="button"
-          role="tab"
-          :aria-selected="a.id === current"
-          :class="{ on: a.id === current }"
-          @click="pickApp(a.id)"
-        >
+    <section class="guide" :aria-labelledby="`g-${guide.id}`">
+      <div class="apps" role="group" aria-label="What you use">
+        <button v-for="a in GUIDES" :key="a.id" type="button" :aria-pressed="a.id === current" @click="pickApp(a.id)">
           <LandingTile v-if="a.tile" class="at" flat :tile="a.tile" />
-          <LandingTile v-else class="at" flat><span class="word">MCP</span></LandingTile>
+          <LandingTile v-else-if="a.icon" class="at" flat><span class="word">MCP</span></LandingTile>
           {{ a.name }}
         </button>
       </div>
 
       <Transition :name="animate ? 'swap' : 'none'" :mode="animate ? 'out-in' : 'default'" :css="animate">
         <div :key="guide.id" class="guide-in">
-          <h2 :id="`g-${guide.id}`" class="g-title">
-            {{ guide.id === "team" ? "Get your team on board" : `Set up ${guide.name}` }}
-          </h2>
-
-          <div v-if="guide.quick" class="quick">
-            <p class="q-badge">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>
-              Fastest way
-            </p>
-            <h3>{{ guide.quick.title }}</h3>
-            <p class="q-text">{{ guide.quick.text }}</p>
-            <a
-              v-if="guide.quick.button"
-              class="oneclick big"
-              :href="guide.quick.button.href"
-              v-bind="newTab(guide.quick.button.href)"
-              @click="quickUsed = true"
-            >
-              <LandingTile v-if="guide.quick.button.tile" class="ot" flat :tile="guide.quick.button.tile" />
-              {{ guide.quick.button.label }}
-            </a>
-            <LandingCode
-              v-if="guide.quick.code"
-              :code="guide.quick.code.code"
-              :kind="guide.quick.code.kind"
-              :label="guide.quick.code.label"
-              @copied="quickUsed = true"
-            />
-            <a v-if="guide.quick.link" class="step-link" :href="guide.quick.link.href" target="_blank" rel="noopener">
-              {{ guide.quick.link.label }} <span aria-hidden="true">↗</span>
-            </a>
-            <Transition name="nudge">
-              <p v-if="quickUsed" class="q-next" aria-live="polite">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
-                {{ quickNext }}
-              </p>
-            </Transition>
-          </div>
-
-          <div v-if="guide.check && guide.quick" class="finish" :class="{ won: tried }">
-            <LandingConfetti :fire="fire" />
-            <span class="medal" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z" /></svg>
-            </span>
-            <div>
-              <h3>{{ tried ? "You're connected." : "Then try it" }}</h3>
-              <p>{{ tried ? "Paste it into a new chat. Your Passalong board shows up." : "Send this in a new chat or session." }}</p>
+          <div class="set">
+            <div class="row">
+              <div class="say">
+                <h2 :id="`g-${guide.id}`" class="g-title">{{ titleOf(guide) }}</h2>
+                <p>{{ guide.quick.text }}</p>
+                <a
+                  v-if="guide.quick.button"
+                  class="oneclick"
+                  :href="guide.quick.button.href"
+                  v-bind="newTab(guide.quick.button.href)"
+                  @click="quickUsed = !!guide.quick.button.tile"
+                >
+                  <LandingTile v-if="guide.quick.button.tile" class="ot" flat :tile="guide.quick.button.tile" />
+                  {{ guide.quick.button.label }}
+                </a>
+                <button v-else type="button" class="btn primary lg" @click="takeQuick">
+                  {{ quickState === "copied" ? "Copied" : quickState === "manual" ? "Selected, now copy" : `Copy the ${guide.quick.kind}` }}
+                </button>
+                <p v-if="quickUsed" class="next" role="status">{{ quickNext }}</p>
+              </div>
+              <ol ref="partsEl" class="parts">
+                <li v-for="(part, i) in guide.quick.parts" :key="part.do">
+                  <code v-if="guide.quick.kind !== 'click'"><span v-if="i" class="and">&amp;&amp; </span>{{ part.do }}</code>
+                  <template v-else>{{ part.do }}</template>
+                  <span v-if="part.note" class="note">{{ part.note }}</span>
+                </li>
+              </ol>
             </div>
-            <LandingCode class="finish-code" kind="prompt" :code="guide.check" @copied="tryIt" />
+            <div v-if="guide.check" class="row">
+              <div class="say">
+                <h3>Then ask it this</h3>
+                <p>{{ tried ? "Paste it into a new chat. Your board comes back." : guide.quick.more ? "Once the steps below are done, send it in a new chat." : "Send it in a new chat or session." }}</p>
+                <button type="button" class="btn lg" @click="tryIt">
+                  {{ askState === "copied" ? "Copied" : askState === "manual" ? "Selected, now copy" : "Copy the message" }}
+                </button>
+              </div>
+              <p ref="askEl" class="ask">{{ guide.check }}</p>
+            </div>
           </div>
 
-          <details class="sbs" :open="!guide.quick">
+          <details v-if="total" class="sbs" :open="guide.quick.more">
             <summary>
-              <span class="sbs-title">{{ guide.quick ? "Prefer step by step?" : "Step by step" }}</span>
+              <span class="sbs-title">Step by step</span>
               <span class="sbs-meta">
                 <span class="track"><span class="fill" :style="animate ? { width: `${progress * 100}%` } : undefined" /></span>
                 <span class="count">{{ done.size }}/{{ total }}</span>
@@ -710,20 +687,22 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", fromHash));
             </ol>
           </details>
 
-          <div class="trouble">
+          <div v-if="guide.trouble.length" class="trouble split">
             <h3>If something's off</h3>
-            <details v-for="t in guide.trouble" :key="t.q">
-              <summary>{{ t.q }}</summary>
-              <p>{{ t.a }}</p>
-            </details>
-            <p v-if="guide.more" class="more"><a :href="guide.more">The full guide</a></p>
+            <div>
+              <details v-for="t in guide.trouble" :key="t.q">
+                <summary>{{ t.q }}</summary>
+                <p>{{ t.a }}</p>
+              </details>
+              <p v-if="guide.more" class="more"><a :href="guide.more">The full guide</a></p>
+            </div>
           </div>
         </div>
       </Transition>
     </section>
 
-    <section v-if="guide.mode !== 'none'" class="try" aria-labelledby="try-h">
-      <h2 id="try-h">Then let it<br /><em>do the work.</em></h2>
+    <section v-if="guide.check" class="try" aria-labelledby="try-h">
+      <h2 id="try-h">Then let it do the work.</h2>
       <div class="chapters">
         <article v-for="t in TRY" :key="t.tag">
           <p class="st-tag">{{ t.tag }}</p>
@@ -733,12 +712,14 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", fromHash));
       </div>
     </section>
 
-    <section class="dev" aria-labelledby="dev-h">
+    <section class="dev split" aria-labelledby="dev-h">
+      <div>
       <h2 id="dev-h">Writing a script?</h2>
       <p>
         Anything that speaks HTTP can use the API. Make a token in <a href="/hub/settings">your hub's settings</a>;
         <a href="/v1/openapi.json">the API document</a> describes every call.
       </p>
+      </div>
       <LandingCode
         kind="paste"
         label="Terminal"
@@ -751,112 +732,68 @@ onBeforeUnmount(() => window.removeEventListener("hashchange", fromHash));
 </template>
 
 <style scoped>
-.top,
-.try,
-.dev {
-  text-align: center;
+/* One pair of columns down the page: --right is where the panel's second column starts, so the steps,
+   the help and the script line up under it. */
+.v2 {
+  --in: clamp(1.5rem, 3.5vw, 3rem);
+  --right: calc(var(--in) + (100% - 2 * var(--in) - var(--s-8)) * 5 / 12 + var(--s-8));
 }
-h1,
+.split {
+  display: grid;
+  grid-template-columns: calc(var(--right) - var(--s-8)) minmax(0, 1fr);
+  gap: var(--s-4) var(--s-8);
+  align-items: start;
+}
 .try h2 {
   margin: 0;
-  font-family: var(--font-serif);
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-h1 em,
-.try h2 em {
-  color: var(--accent);
-}
-.top {
-  margin: 0;
-  border: 0;
-  padding: var(--s-8) 0 var(--s-6);
-}
-.kicker {
-  margin: 0 0 var(--s-4);
-  font: 600 var(--t-xs) / 1 var(--font-sans);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-h1 {
-  font-size: var(--t-display);
-  line-height: 1.04;
-}
-.top-line {
-  margin: var(--s-5) auto 0;
-  max-width: 34rem;
-  font-size: var(--t-lede);
-  color: var(--muted);
-}
-
-.door-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--s-3);
-  max-width: 56rem;
-  margin-inline: auto;
+  max-width: 18ch;
+  font-size: clamp(2rem, 1.2rem + 3vw, 3.5rem);
+  font-weight: 550;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
 }
 
 .guide {
-  max-width: 46rem;
-  margin: var(--s-8) auto 0;
   scroll-margin-top: var(--s-5);
 }
-/* One segmented pill: a rounded track, each option a pill inside it, the chosen one lifted. */
 .apps {
-  display: inline-flex;
-  max-width: 100%;
-  gap: 0.25rem;
-  margin-bottom: var(--s-6);
-  padding: 0.25rem;
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
-  overflow-x: auto;
-  scrollbar-width: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-bottom: var(--s-5);
 }
 .apps button {
   display: inline-flex;
-  flex: none;
   align-items: center;
   gap: var(--s-2);
-  height: 2.5rem;
-  padding: 0 var(--s-4) 0 0.3125rem;
+  height: 2.75rem;
+  padding: 0 var(--s-4);
   border: 0;
-  border-radius: var(--r-pill);
-  background: none;
-  color: var(--muted);
+  border-radius: 0.625rem;
+  background: var(--panel);
+  color: var(--fg);
   font: 500 var(--t-sm) / 1 var(--font-sans);
   white-space: nowrap;
   cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease,
-    box-shadow 0.2s ease;
+  transition: background-color 0.2s ease;
+}
+.apps button:has(.at) {
+  padding-left: var(--s-2);
 }
 .apps button:hover {
-  color: var(--fg);
+  background: color-mix(in oklab, var(--panel) 92%, var(--fg));
 }
-.apps button:active {
-  scale: 0.96;
+.apps button[aria-pressed="true"] {
+  background: var(--fg);
+  color: var(--bg);
 }
-.apps button.on {
-  background: var(--bg);
-  color: var(--fg);
-  box-shadow:
-    0 0 0 1px var(--line-strong),
-    0 2px 8px -2px rgb(0 0 0 / 0.35);
+.apps button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .apps .at {
-  width: 1.875rem;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
-}
-.apps button:not(.on) .at {
-  filter: saturate(0.6);
-  opacity: 0.85;
+  width: 1.75rem;
+  border-radius: 0.4375rem;
 }
 .word {
   position: relative;
@@ -867,50 +804,105 @@ h1 {
 
 .g-title {
   margin: 0;
-  font: 500 var(--t-h1) / 1.15 var(--font-serif);
+  font: 550 var(--t-h1) / 1.15 var(--font-sans);
+  letter-spacing: -0.04em;
+}
+/* The setup, said on the left and shown on the right, set as type on the page's warm panel. */
+.set {
+  border-radius: 1.25rem;
+  background: var(--panel);
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--s-6) var(--s-8);
+  padding: var(--in);
+}
+.row + .row {
+  border-top: 1px solid var(--line-strong);
+}
+.say {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.say h3 {
+  margin: 0;
+  font: 550 clamp(1.375rem, 1.2rem + 0.7vw, 1.75rem) / 1.2 var(--font-sans);
+  letter-spacing: -0.03em;
+}
+.say p {
+  max-width: 34ch;
+  margin: var(--s-3) 0 0;
+  color: var(--muted);
+}
+.say .btn,
+.say .oneclick {
+  margin-top: var(--s-5);
+}
+.say .btn {
+  min-width: 13rem;
+  border-radius: 0.625rem;
+}
+.say .next {
+  color: var(--fg);
+}
+.parts {
+  align-self: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.parts li {
+  margin: 0;
+  padding: var(--s-4) 0;
+  font: 550 clamp(1.125rem, 1rem + 0.6vw, 1.5rem) / 1.35 var(--font-sans);
   letter-spacing: -0.02em;
 }
-.q-next {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
+.parts li + li {
+  border-top: 1px solid var(--line-strong);
+}
+.parts code {
+  display: block;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: 500 clamp(1rem, 0.85rem + 0.7vw, 1.375rem) / 1.4 var(--font-mono);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.and {
+  color: var(--accent);
+}
+/* Left out of a hand-made selection, so what is copied still runs. */
+.note {
+  display: block;
+  margin-top: var(--s-1);
+  font: 400 var(--t-body) / 1.5 var(--font-sans);
+  letter-spacing: 0;
+  color: var(--muted);
+  user-select: none;
+}
+.ask {
+  align-self: center;
   margin: 0;
-  font: 500 var(--t-sm) / 1.4 var(--font-sans);
-  color: var(--ok);
-}
-.q-next svg {
-  width: 1rem;
-  height: 1rem;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.nudge-enter-active {
-  transition:
-    opacity 0.3s ease,
-    translate 0.3s var(--ease-out);
-}
-.nudge-enter-from {
-  opacity: 0;
-  translate: 0 -4px;
+  max-width: 16ch;
+  font: 550 clamp(1.75rem, 1.2rem + 2.2vw, 3rem) / 1.08 var(--font-sans);
+  letter-spacing: -0.04em;
+  text-wrap: balance;
 }
 
 /* Step by step, folded away under the fast way. */
 .sbs {
-  margin-top: var(--s-5);
-  border-radius: 1.25rem;
-  background: var(--surface-raised);
-  box-shadow: 0 0 0 1px var(--line);
+  margin-top: var(--s-6);
+  border-block: 1px solid var(--line-strong);
 }
 .sbs > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-4);
-  padding: var(--s-4) var(--s-5);
+  padding: var(--s-4) 0;
   list-style: none;
   cursor: pointer;
 }
@@ -972,66 +964,8 @@ h1 {
   color: var(--muted);
 }
 
-/* The fastest way in: the one bordered card, set apart by its line rather than a glow. */
-.quick {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  margin-top: var(--s-5);
-  padding: var(--s-5);
-  border-radius: 1.25rem;
-  background: var(--surface-raised);
-  box-shadow: 0 0 0 1px var(--line-strong);
-}
-.q-badge {
-  display: inline-flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: var(--s-1);
-  margin: 0;
-  padding: 0.25rem 0.625rem 0.25rem 0.5rem;
-  border-radius: var(--r-pill);
-  background: var(--coral);
-  color: #1a1410;
-  font: 700 0.6875rem / 1 var(--font-sans);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.q-badge svg {
-  width: 0.75rem;
-  height: 0.75rem;
-  fill: currentColor;
-}
-.quick h3 {
-  margin: 0;
-  font: 600 var(--t-h2) / 1.2 var(--font-sans);
-  letter-spacing: -0.01em;
-}
-.quick .q-text {
-  margin: 0;
-  color: var(--muted);
-}
-.or {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  margin: var(--s-6) 0 0;
-  font: 600 0.6875rem / 1 var(--font-sans);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.or::before,
-.or::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
-
 .help {
-  margin: 0 var(--s-5);
+  margin-left: var(--right);
   border-radius: var(--r-2);
   background: var(--surface);
 }
@@ -1069,8 +1003,8 @@ h1 {
 
 /* The rail: a number per step that turns green on its own as you copy your way down. */
 .steps {
-  margin: 0;
-  padding: var(--s-5) var(--s-5) var(--s-2);
+  margin: 0 0 0 var(--right);
+  padding: var(--s-5) 0 var(--s-2);
   list-style: none;
 }
 .steps li {
@@ -1166,10 +1100,6 @@ h1 {
   background: var(--warn-soft);
   color: var(--fg);
 }
-.step-link {
-  align-self: flex-start;
-  font-weight: 600;
-}
 .oneclick {
   align-self: flex-start;
   display: inline-flex;
@@ -1177,7 +1107,7 @@ h1 {
   gap: var(--s-3);
   height: 3rem;
   padding: 0 var(--s-5) 0 0.375rem;
-  border-radius: var(--r-pill);
+  border-radius: 0.625rem;
   background: var(--fg);
   color: var(--bg);
   font: 600 var(--t-body) / 1 var(--font-sans);
@@ -1186,79 +1116,26 @@ h1 {
     background-color 0.2s ease,
     scale 0.15s ease-out;
 }
+.oneclick:not(:has(.ot)) {
+  padding-left: var(--s-5);
+}
 .oneclick:hover {
   background: color-mix(in oklab, var(--fg) 88%, var(--bg));
 }
 .oneclick:active {
   scale: 0.97;
 }
-.oneclick.big {
-  height: 3.5rem;
-  padding: 0 var(--s-6) 0 0.4375rem;
-  font-size: 1.0625rem;
-}
-.oneclick.big .ot {
-  width: 2.625rem;
-}
 .oneclick .ot {
   width: 2.25rem;
+  border-radius: 0.4375rem;
 }
-.finish {
-  position: relative;
-  margin-top: var(--s-4);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--s-4);
-  align-items: center;
-  padding: var(--s-5);
-  border-radius: 1.25rem;
-  background: var(--surface-raised);
-  box-shadow: 0 0 0 1px var(--line);
-  transition:
-    background-color 0.5s ease,
-    box-shadow 0.5s ease;
-}
-.finish.won {
-  background: color-mix(in oklab, var(--ok) 12%, var(--surface-raised));
-  box-shadow: 0 0 0 2px var(--ok);
-}
-.medal {
-  display: grid;
-  place-items: center;
-  width: 3rem;
-  height: 3rem;
-  border-radius: var(--r-pill);
-  background: var(--coral);
-  color: #1a1410;
-  transition: background-color 0.4s ease;
-}
-.won .medal {
-  background: var(--ok);
-  color: #fff;
-  animation: pop 0.5s cubic-bezier(0.34, 1.6, 0.64, 1);
-}
-.medal svg {
-  width: 1.375rem;
-  fill: currentColor;
-}
-.finish h3 {
-  margin: 0;
-  font: 600 var(--t-h3) / 1.3 var(--font-sans);
-}
-.finish p {
-  margin: var(--s-1) 0 0;
-  color: var(--muted);
-}
-.finish-code {
-  grid-column: 1 / -1;
-}
-
 .trouble {
   margin-top: var(--s-6);
 }
 .trouble h3 {
-  margin: 0 0 var(--s-2);
-  font: 600 var(--t-body) / 1.3 var(--font-sans);
+  margin: 0;
+  padding: var(--s-3) 0;
+  font: 600 var(--t-body) / 1.5 var(--font-sans);
 }
 .trouble details {
   border-bottom: 1px solid var(--line);
@@ -1294,16 +1171,11 @@ h1 {
 .dev {
   margin-top: var(--s-9);
 }
-.try h2 {
-  font-size: var(--t-section);
-  line-height: 1.08;
-}
 .chapters {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--s-5);
   margin-top: var(--s-7);
-  text-align: left;
 }
 .chapters article {
   display: flex;
@@ -1318,8 +1190,6 @@ h1 {
   font: 500 var(--t-h3) / 1.35 var(--font-sans);
 }
 .dev {
-  max-width: 40rem;
-  margin-inline: auto;
   padding-bottom: var(--s-8);
 }
 .dev h2 {
@@ -1349,26 +1219,19 @@ h1 {
 }
 
 @media (max-width: 60rem) {
-  .door-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .row,
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps,
+  .help {
+    margin-left: 0;
   }
   .chapters {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 36rem) {
-  .door-row {
-    gap: var(--s-3);
-  }
-  .sbs > summary {
-    padding: var(--s-3) var(--s-4);
-  }
-  .steps {
-    padding: var(--s-4) var(--s-3) var(--s-1);
-  }
-  .help {
-    margin: 0 var(--s-3);
-  }
   .track {
     width: 3rem;
   }
@@ -1379,8 +1242,7 @@ h1 {
     translate: none;
     filter: none;
   }
-  .done .num,
-  .won .medal {
+  .done .num {
     animation: none;
   }
 }
