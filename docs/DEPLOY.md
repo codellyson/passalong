@@ -361,7 +361,8 @@ actually usable again.
 
 `staging.passalong.dev` is its own Worker, `passalong-web-staging`, with its own D1
 (`passalong-staging`), R2 bucket (`passalong-shots-staging`) and rate-limit namespaces.
-`apps/web/wrangler.staging.jsonc` mirrors its settings: no email binding, no Turnstile, and the
+`apps/web/wrangler.staging.jsonc` mirrors its settings: an email binding that
+sends website chat emails and refuses every other sender, no Turnstile, and the
 reader keys kept as secrets on the Worker. It follows the **`staging` branch**, the repo's default
 (see Continuous deploy): a push to it runs
 the checks and then the `deploy-staging` job in `.github/workflows/ci.yml`, which applies staging's
@@ -510,6 +511,14 @@ deleted on 2026-09-05: it never published, and it pointed at a commit whose `DEF
 read kreativekorna — the hazard of writing a tag by hand, separately from the bump it describes,
 which is what `pnpm release` now prevents. `0.2.1` existed only as a local bump and was never
 tagged or published, so the shipped history is `0.1.0` then `0.2.2`.
+
+## Website chat email
+
+Customers who left a website chat are emailed through the same `EMAIL` binding (docs/REQUESTS.md §4c).
+They leave from `CHAT_FROM`, `chat@mail.passalong.dev`, so a complaint about a business does not count
+against sign-in email. `mail.passalong.dev` was added on 2026-12-22 with
+`wrangler email sending enable mail.passalong.dev`, which also makes its DNS records. Without
+`CHAT_FROM` they leave from `EMAIL_FROM`.
 
 ## Customer email (Amazon SES)
 

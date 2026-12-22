@@ -27,6 +27,8 @@
     { "name": "CHAT_START_LIMIT", "namespace_id": "1012", "simple": { "limit": 5, "period": 60 } }
   ],
   "triggers": { "crons": ["17 * * * *", "* * * * *"] },
+  // For website chat emails only: any other sender is refused, so staging mails nobody about work.
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["chat@mail.passalong.dev"] }],
   "r2_buckets": [{ "binding": "SHOTS", "bucket_name": "passalong-shots-staging" }],
   "d1_databases": [
     {
@@ -39,6 +41,7 @@
   "vars": {
     "PUBLIC_ORIGIN": "https://staging.passalong.dev",
     "ENVIRONMENT": "staging",
+    "CHAT_FROM": "chat@mail.passalong.dev",
     "FREE_SIGNUP": "1",
     "FREE_SYNC_LIMIT": "25",
     "INBOUND_DOMAIN": "in.staging.passalong.dev"

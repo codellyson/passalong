@@ -160,6 +160,11 @@ const CONTACT = "support@passalong.dev";
             conversation. Clearing the site's data removes it. The chat does not follow you to other
             websites.
           </p>
+          <p>
+            If you leave a website chat before the company answers, we email you its answer on its
+            behalf. The link in that email opens your conversation for 30 days, so do not forward it
+            to anyone who should not read it. Every one of these emails has a link to stop them.
+          </p>
         </div>
       </section>
 

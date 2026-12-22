@@ -12,7 +12,7 @@
 import { alertAdmins, alertPeople, mailUntaken, mailWeek } from "#api/alerts";
 import { sweepAttachments } from "#api/attachments";
 import { modeOf } from "#api/billing";
-import { sweepPhotos } from "#api/chat";
+import { sweepLinks, sweepPhotos } from "#api/chat";
 import {
   DRAFT_NUDGE_MS,
   fileUnfiled,
@@ -154,6 +154,11 @@ export default defineNitroPlugin((nitro) => {
         if (swept) console.log(`swept ${swept} chat photo${swept === 1 ? "" : "s"}`);
       } catch (err) {
         console.error("chat photo sweep failed", err);
+      }
+      try {
+        await sweepLinks(env as Parameters<typeof sweepLinks>[0]);
+      } catch (err) {
+        console.error("chat link sweep failed", err);
       }
       // Proof on work closed more than PROOF_DAYS ago: the screenshots somebody attached to say it
       // works. They were for the review, and the review is over. See sweepProof in shots.ts.

@@ -8,12 +8,21 @@ import { test } from "node:test";
 import {
   CHATS_A_DAY,
   chatRoutes,
+  EMAILS_A_DAY,
+  emailVisitors,
   onSite,
   readCustomer,
   siteHost,
+  sweepLinks,
   sweepPhotos,
 } from "../src/chat.ts";
-import { customerWrites, requestRoutes, startRequest, tellProducts } from "../src/requests.ts";
+import {
+  customerWrites,
+  requestRoutes,
+  startRequest,
+  tellProducts,
+  titleFrom,
+} from "../src/requests.ts";
 
 const MIGRATIONS = new URL("../migrations/", import.meta.url);
 const AT = "2026-12-01T09:00:00.000Z";
@@ -102,6 +111,7 @@ async function world() {
   app.route(
     "/",
     chatRoutes({
+      titleFrom,
       ...deps,
       start: (c, ...a) => startRequest(deps, c, ...a),
       write: (c, ...a) => customerWrites(deps, c, ...a),
@@ -249,7 +259,10 @@ test("a conversation goes both ways, closes, is rated once, and opens again", as
   await w.hub("POST", `${team}/typing`, {});
   assert.equal((await w.web("GET", at)).body.typing, true);
   await w.hub("POST", `${team}/messages`, { text: "Would three levels do?" });
+  // The classifier's title is for the team. The customer keeps their own words.
+  w.db.raw.exec("UPDATE request SET title = 'Asks for a dimmer'");
   const list = (await w.web("GET", "")).body.conversations;
+  assert.notEqual(list[0].title, "Asks for a dimmer");
   assert.deepEqual(
     [list[0].unread, list[0].by, list[0].text],
     [true, "Ada", "Would three levels do?"],
@@ -401,6 +414,7 @@ test("photos go with the message of whoever added them, and are swept when nobod
   assert.deepEqual([...w.bytes.keys()], [`chat/${mine}.png`]);
   assert.equal((await w.call("GET", `/v1/chat/photos/${spare}`)).status, 404);
   w.db.raw.exec("DELETE FROM request");
+  assert.equal((await w.call("GET", `/v1/chat/photos/${mine}`)).status, 404, "gone at once");
   assert.equal(await sweepPhotos({ DB: w.db, SHOTS: w.bucket }), 1);
   assert.equal(w.bytes.size, 0);
 });
@@ -441,4 +455,143 @@ test("setting it up is for whoever manages the project, signed in to the hub", a
   assert.equal((await w.hub("GET", path)).status, 404);
   w.as("ada", "token");
   assert.equal((await w.hub("PUT", path, good)).status, 403);
+});
+
+/** The world with email on, and a run of the every-minute tick `min` minutes from now. */
+async function mailed() {
+  const w = await world();
+  w.db.raw.exec("UPDATE account SET email_verified = 'x'");
+  const out = [];
+  let refuse = "";
+  let n = 0;
+  return {
+    ...w,
+    out,
+    refuse: (code) => {
+      refuse = code;
+    },
+    tick: (min) =>
+      emailVisitors(
+        { DB: w.db, EMAIL: {} },
+        {
+          rand: (len) => (++n).toString(36).padStart(len, "z"),
+          sha256: async (s) => sha(s),
+          titleFrom,
+          origin: "https://passalong.dev",
+          send: async (m) => {
+            if (!refuse) out.push(m);
+            return refuse;
+          },
+        },
+        Date.now() + min * 60_000,
+      ),
+  };
+}
+const codeIn = (m) => /#website-chat=([a-z0-9]{40})/.exec(m.lines.join("\n"))[1];
+const stopIn = (m) => /\/v1\/chat\/stop\/[a-z0-9]{40}/.exec(m.lines.join("\n"))[0];
+
+test("a customer who left is emailed once, with replies close together in one", async () => {
+  const w = await mailed();
+  const { id } = (await w.start()).body;
+  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
+  const thread = `/v1/topics/${topic_id}/requests/${request}/messages`;
+  await w.hub("POST", thread, { text: "Yes, <b>it</b> does." });
+  await w.hub("POST", thread, { text: "In brass too." });
+  assert.equal(await w.tick(1), 0, "they may still be there");
+  assert.equal(await w.tick(4), 1);
+  assert.equal(await w.tick(5), 0, "once");
+  const [m] = w.out;
+  assert.equal(m.to, "maya@example.com");
+  assert.match(m.subject, /^Ada replied: /);
+  assert.match(m.lines.join("\n"), /Yes, <b>it<\/b> does\.[^]*In brass too\./);
+  assert.match(m.html, /&lt;b&gt;it/);
+  assert.match(m.headers["List-Unsubscribe"], /^<https:\/\/passalong\.dev\/v1\/chat\/stop\//);
+  assert.ok((await w.hub("GET", thread)).body.emailed, "the team sees it went");
+
+  await w.hub("POST", thread, { text: "Anything else?" });
+  await w.web("GET", `/conversations/${id}?reading=1`);
+  assert.equal(await w.tick(9), 0, "they read it in the chat");
+  // Later than what they read: a test does both in one millisecond.
+  await new Promise((done) => setTimeout(done, 2));
+  await w.hub("POST", `/v1/topics/${topic_id}/decline`, { reason: "We are out of brass." });
+  assert.equal(await w.tick(13), 1);
+  assert.match(w.out[1].lines.join("\n"), /not to do this for now[^]*out of brass/);
+});
+
+test("nobody is emailed for a team that has not confirmed its address, or past the day's limit", async () => {
+  const w = await mailed();
+  await w.start();
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Yes." });
+  w.db.raw.exec("UPDATE account SET email_verified = ''");
+  assert.equal(await w.tick(4), 0);
+  assert.equal((await w.web("GET", "")).body.emails, false, "and the chat does not promise it");
+  w.db.raw.exec("UPDATE account SET email_verified = 'x'");
+  w.db.raw.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${EMAILS_A_DAY})
+    INSERT INTO chat_link SELECT 'h' || i, 's' || i, 'gone', 'lamps', '${new Date(Date.now() + 4 * 60_000).toISOString()}' FROM n`);
+  assert.equal(await w.tick(4), 0);
+  w.db.raw.exec("DELETE FROM chat_link");
+  assert.equal(await w.tick(4), 1);
+});
+
+test("the link in an email opens that conversation elsewhere, and nothing else", async () => {
+  const w = await mailed();
+  const { id } = (await w.start()).body;
+  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
+  const other = (await w.start({ id: "second", text: "Something private" })).body.id;
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${request}/messages`, { text: "Yes." });
+  await w.tick(4);
+  const code = codeIn(w.out[0]);
+  assert.equal((await w.web("GET", `/conversations/${id}`, undefined, EVE)).status, 404);
+  assert.equal((await w.web("POST", "/open", { code: "z".repeat(40) }, EVE)).status, 404);
+  assert.equal((await w.web("POST", "/open", { code }, EVE)).body.id, id);
+  assert.equal((await w.web("POST", "/open", { code }, EVE)).status, 200, "and again");
+  assert.equal((await w.web("GET", `/conversations/${id}?reading=1`, undefined, EVE)).status, 200);
+  assert.equal((await w.web("GET", `/conversations/${other}`, undefined, EVE)).status, 404);
+  assert.deepEqual(
+    (await w.web("GET", "", undefined, EVE)).body.conversations.map((x) => x.id),
+    [id],
+  );
+  assert.equal((await w.web("GET", "")).body.conversations.length, 2, "still theirs");
+  assert.ok(!JSON.stringify(w.db.raw.prepare("SELECT * FROM chat_link").all()).includes(code));
+
+  w.db.raw.exec("UPDATE chat_link SET created = '2026-01-01T00:00:00.000Z'");
+  assert.equal((await w.web("POST", "/open", { code }, token("n"))).status, 404, "expired");
+  await sweepLinks({ DB: w.db });
+  assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS n FROM chat_link").get().n, 0);
+  w.db.raw.exec("DELETE FROM request");
+  assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS n FROM chat_access").get().n, 0);
+});
+
+test("opening the stop link asks, and pressing it stops the emails", async () => {
+  const w = await mailed();
+  await w.start();
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  const thread = `/v1/topics/${topic_id}/requests/${id}/messages`;
+  await w.hub("POST", thread, { text: "Yes." });
+  await w.tick(4);
+  const stopped = () => w.db.raw.prepare("SELECT mail_stopped AS s FROM request").get().s;
+  assert.equal((await w.call("GET", stopIn(w.out[0]))).status, 200);
+  assert.equal(stopped(), "", "a mail scanner opens links");
+  assert.equal((await w.call("POST", stopIn(w.out[0]))).status, 200);
+  assert.ok(stopped());
+  await w.hub("POST", thread, { text: "Still there?" });
+  assert.equal(await w.tick(30), 0);
+  assert.match((await w.hub("GET", thread)).body.email.stopped, /stopped/);
+});
+
+test("an email refused for now is tried again, and an address refused for good is not", async () => {
+  const w = await mailed();
+  await w.start();
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Yes." });
+  w.refuse("E_DAILY_LIMIT_EXCEEDED");
+  assert.equal(await w.tick(4), 0);
+  w.refuse("");
+  assert.equal(await w.tick(5), 1);
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "More." });
+  w.refuse("E_RECIPIENT_SUPPRESSED");
+  assert.equal(await w.tick(9), 0);
+  w.refuse("");
+  assert.equal(await w.tick(10), 0);
 });

@@ -88,7 +88,8 @@ async function act(what: "save" | "off" | "secret", run: () => Promise<ChatSetup
   const at = key.value;
   try {
     const got = await run();
-    if (got) queryClient.setQueryData(at, { people: got.people, chat: got.chat });
+    if (got)
+      queryClient.setQueryData(at, { people: got.people, emails: got.emails, chat: got.chat });
     sure.value = "";
   } catch (e) {
     trouble.value = (e as Error).message;
@@ -218,6 +219,12 @@ watch(
               <span v-if="chat.visited" class="inline-flex items-center gap-1.5 text-ok" role="status"><AppIcon name="check" />Running on {{ chat.site }}</span>
               <span v-else class="text-muted" role="status">Waiting for the first visit from {{ chat.site }}</span>
             </div>
+          </div>
+
+          <div v-if="chatQ.data.value?.emails !== 'off'" class="flex flex-col gap-1">
+            <h2 class="m-0 font-ui text-base font-semibold">Email replies</h2>
+            <p v-if="chatQ.data.value?.emails === 'on'" class="m-0 text-muted">A customer who leaves before you reply gets your reply by email, with a link back to the conversation.</p>
+            <p v-else class="m-0 text-muted">Off until you or a team owner confirms their email address. Then a customer who leaves before you reply gets your reply by email.</p>
           </div>
 
           <details class="rounded-3 px-5 py-4 shadow-edge" :open="Boolean(secret)">

@@ -21,6 +21,8 @@ export type ChatEnv = {
   CHAT_LIMIT?: Limiter;
   CHAT_SEND_LIMIT?: Limiter;
   CHAT_START_LIMIT?: Limiter;
+  /** Email Service. Without it nobody is emailed, and nothing says they will be. */
+  EMAIL?: unknown;
 };
 type Context = { Bindings: ChatEnv; Variables: { account: string; client: string; chat: Chat } };
 type C = HonoContext<Context>;
@@ -61,6 +63,7 @@ export type ChatDeps = {
   findVisible(db: Db, account: string, project: string): Promise<Project | null>;
   manages(c: C, project: Project): Promise<boolean>;
   writable(c: C, project: Project): Promise<boolean>;
+  titleFrom(text: string): string;
   /** Store a request, and have it labelled and the team told (requests.ts). */
   start(
     c: C,
@@ -204,6 +207,23 @@ async function peopleOn(db: Db, project: string): Promise<string[]> {
   return results.map((p) => first(p.name ?? "")).filter(Boolean);
 }
 const first = (name: string) => name.trim().split(/\s+/)[0]!.slice(0, 40);
+/** Whether whoever made the project, or an owner of its team, proved their own address: `p` is the project. */
+const CONFIRMED = `EXISTS (SELECT 1 FROM account a WHERE a.email_verified <> '' AND a.suspended_at = ''
+  AND (a.id = p.created_by OR a.id IN (SELECT account_id FROM membership WHERE team_id = p.team_id AND role = 'owner')))`;
+/** The project emails from its own address (customer-email.ts), which sends every reply itself. */
+const OWN_ADDRESS =
+  "EXISTS (SELECT 1 FROM customer_email e WHERE e.project_id = p.id AND e.verified_at <> '')";
+
+/** Whether customers who left are emailed: `confirm` when nobody on the team has confirmed their email. */
+async function emailing(env: ChatEnv, project: string): Promise<"on" | "confirm" | "off"> {
+  const p = await env.DB.prepare(
+    `SELECT ${OWN_ADDRESS} AS own, ${CONFIRMED} AS confirmed FROM project p WHERE p.id = ?`,
+  )
+    .bind(project)
+    .first<{ own: number; confirmed: number }>();
+  if (p?.own) return "on";
+  return !env.EMAIL ? "off" : p?.confirmed ? "on" : "confirm";
+}
 const filesOf = (json: string): File[] => {
   try {
     return JSON.parse(json || "[]");
@@ -211,6 +231,231 @@ const filesOf = (json: string): File[] => {
     return [];
   }
 };
+
+// ---- emailing a customer who left the page, from the every-minute tick --------------------------
+
+/** Sent once the team has been quiet this long, so replies close together are one email… */
+const QUIET_MS = 3 * 60_000;
+/** …and no later than this after the first of them. */
+const LONGEST_MS = 15 * 60_000;
+/** Past this, an email is stale news and is never sent. */
+const STALE_MS = 3 * 24 * 3600_000;
+/** How long the link in an email opens the conversation. The one that stops emails works for twice that. */
+const LINK_MS = 30 * 24 * 3600_000;
+/** Per product. They leave from our own address, which everyone's sign-in email depends on. */
+export const EMAILS_A_DAY = 200;
+
+export type ChatMail = {
+  to: string;
+  fromName: string;
+  subject: string;
+  lines: string[];
+  html: string;
+  headers: Record<string, string>;
+};
+export type ChatMailDeps = {
+  rand(n: number): string;
+  sha256(s: string): Promise<string>;
+  titleFrom(text: string): string;
+  origin: string;
+  /** "" when it went out, else the service's error code or "unknown". */
+  send(m: ChatMail): Promise<string>;
+};
+
+const esc = (s: string) =>
+  s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+const and = (names: string[]) =>
+  names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!;
+
+/** What a customer who left gets: the replies and the decision, and one button back. */
+export function chatMail(o: {
+  to: string;
+  customer: string;
+  business: string;
+  site: string;
+  color: string;
+  title: string;
+  replies: { by: string; text: string }[];
+  decision: string;
+  reason: string;
+  open: string;
+  stop: string;
+  origin: string;
+}): ChatMail {
+  const by = and([...new Set(o.replies.map((m) => m.by || o.business))]);
+  const shipped = o.decision === "shipped";
+  const declined = o.decision === "declined";
+  const said = o.replies.map((m) => m.text || "Sent a photo");
+  const news = shipped
+    ? "What you asked for is ready. You can use it from today."
+    : declined
+      ? "We've decided not to do this for now."
+      : "";
+  const lead = [
+    o.customer ? `Hello ${o.customer},` : "Hello,",
+    ...(news ? [news, ...(declined && o.reason ? [o.reason] : [])] : []),
+    ...(said.length ? [`${by} replied:`] : []),
+  ];
+  const why = `You're getting this because you wrote to ${o.business} on ${o.site}. To answer, open the conversation: replies to this email aren't read.`;
+  const home = `${o.origin}/?ref=chat-email`;
+  const p = (s: string, style = "") =>
+    `<p style="margin:0 0 16px;${style}">${esc(s).replace(/\n/g, "<br>")}</p>`;
+  const small = "font-size:13px;color:#5b6075;";
+  const link = (url: string, text: string) =>
+    `<a href="${esc(url)}" style="color:#5b6075">${text}</a>`;
+  return {
+    to: o.to,
+    fromName: o.business,
+    subject: shipped
+      ? `It is ready: ${o.title}`
+      : declined
+        ? `About your request: ${o.title}`
+        : `${by} replied: ${o.title}`,
+    lines: [
+      ...lead.flatMap((s) => [s, ""]),
+      ...said.flatMap((s) => [s, ""]),
+      `Open the conversation: ${o.open}`,
+      "",
+      "--",
+      why,
+      `Stop these emails: ${o.stop}`,
+      `Powered by Passalong: ${home}`,
+    ],
+    html: `<!doctype html><html lang="en"><body style="margin:0;padding:24px;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1b1f33;background:#ffffff"><div style="max-width:560px;margin:0 auto">${lead.map((s) => p(s)).join("")}${said
+      .map((s) => p(s, "padding:12px 16px;border-radius:14px;background:#f3f4f8;"))
+      .join(
+        "",
+      )}<p style="margin:24px 0 32px"><a href="${esc(o.open)}" style="display:inline-block;padding:12px 20px;border-radius:12px;font-weight:600;text-decoration:none;background:${o.color};color:${o.color === "#f6b941" ? "#111318" : "#ffffff"}">Open the conversation</a></p>${p(why, small)}<p style="margin:0;${small}">${link(o.stop, "Stop these emails")} &middot; Powered by ${link(home, "Passalong")}</p></div></body></html>`,
+    // The header takes only https, so a local server leaves it out.
+    headers: {
+      "Auto-Submitted": "auto-generated",
+      ...(o.stop.startsWith("https://") && {
+        "List-Unsubscribe": `<${o.stop}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      }),
+    },
+  };
+}
+
+/**
+ * Email customers what they have not seen: the team's replies, and shipped or declined. Read from the
+ * conversations rather than queued, so nothing that writes a reply can forget to. A project that
+ * emails from its own address does it there instead (customer-email.ts).
+ */
+export async function emailVisitors(
+  env: ChatEnv,
+  deps: ChatMailDeps,
+  at = Date.now(),
+): Promise<number> {
+  const before = (ms: number) => new Date(at - ms).toISOString();
+  const { results } = await env.DB.prepare(
+    `WITH news AS (
+       SELECT request_id, created AS at FROM request_message
+        WHERE author = 'team' AND mailed = '' AND created > ?1
+       UNION ALL
+       SELECT r.id, t.decided_at FROM request r JOIN topic t ON t.id = r.topic_id
+        WHERE r.chat <> '' AND t.status IN ('shipped', 'declined') AND t.decided_at > ?1)
+     SELECT r.id, r.project_id, r.text, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed,
+            t.status, t.reason, t.decided_at, w.name, w.site, w.color,
+            MIN(n.at) AS since, MAX(n.at) AS latest
+       FROM news n JOIN request r ON r.id = n.request_id JOIN topic t ON t.id = r.topic_id
+       JOIN project p ON p.id = r.project_id JOIN website_chat w ON w.project_id = p.id
+      WHERE r.chat <> '' AND r.from_email <> '' AND r.mail_stopped = ''
+        AND n.at > MAX(r.chat_read, r.chat_mailed)
+        AND ${CONFIRMED} AND NOT ${OWN_ADDRESS}
+        AND (SELECT COUNT(*) FROM chat_link l WHERE l.project_id = p.id AND l.created >= ?4) < ${EMAILS_A_DAY}
+      GROUP BY r.id HAVING latest <= ?2 OR since <= ?3
+      ORDER BY since LIMIT 50`,
+  )
+    .bind(before(STALE_MS), before(QUIET_MS), before(LONGEST_MS), before(0).slice(0, 10))
+    .all<{
+      id: string;
+      project_id: string;
+      text: string;
+      url: string;
+      from_name: string;
+      from_email: string;
+      chat_read: string;
+      chat_mailed: string;
+      status: string;
+      reason: string;
+      decided_at: string;
+      name: string;
+      site: string;
+      color: string;
+      latest: string;
+    }>();
+  let sent = 0;
+  for (const r of results) {
+    // Claimed first, and not if they came back since, so two runs never both send it.
+    const { meta } = await env.DB.prepare(
+      "UPDATE request SET chat_mailed = ? WHERE id = ? AND chat_mailed = ? AND chat_read = ?",
+    )
+      .bind(r.latest, r.id, r.chat_mailed, r.chat_read)
+      .run();
+    if (!meta.changes) continue;
+    const from = [r.chat_read, r.chat_mailed].sort()[1]!;
+    const { results: replies } = await env.DB.prepare(
+      `SELECT m.text, COALESCE(NULLIF(a.name, ''), a.handle, '') AS by
+         FROM request_message m LEFT JOIN account a ON a.id = m.account_id
+        WHERE m.request_id = ? AND m.author = 'team' AND m.created > ? AND m.created <= ?
+        ORDER BY m.created, m.rowid`,
+    )
+      .bind(r.id, from, r.latest)
+      .all<{ text: string; by: string }>();
+    const [code, stop] = [deps.rand(40), deps.rand(40)];
+    const hash = await deps.sha256(code);
+    await env.DB.prepare(
+      "INSERT INTO chat_link (hash, stop, request_id, project_id, created) VALUES (?, ?, ?, ?, ?)",
+    )
+      .bind(hash, await deps.sha256(stop), r.id, r.project_id, before(0))
+      .run();
+    // Back to the page they wrote from. After the #, so the code never reaches a server's logs.
+    const page = new URL(r.url && onSite(r.url, r.site) ? r.url : `https://${r.site}/`);
+    page.search = "";
+    page.hash = `website-chat=${code}`;
+    const failed = await deps.send(
+      chatMail({
+        to: r.from_email,
+        customer: first(r.from_name),
+        business: r.name,
+        site: r.site,
+        color: r.color,
+        title: deps.titleFrom(r.text),
+        replies: replies.map((m) => ({ by: first(m.by), text: m.text })),
+        decision: r.decided_at > from ? r.status : "",
+        reason: r.reason,
+        open: page.href,
+        stop: `${deps.origin}/v1/chat/stop/${stop}`,
+        origin: deps.origin,
+      }),
+    );
+    if (!failed) {
+      sent++;
+      continue;
+    }
+    const undo = [env.DB.prepare("DELETE FROM chat_link WHERE hash = ?").bind(hash)];
+    // Refused for good. Anything else is ours or passing, and is tried again next minute.
+    if (failed === "E_RECIPIENT_SUPPRESSED" || failed === "E_VALIDATION_ERROR")
+      undo.push(
+        env.DB.prepare(
+          "UPDATE request SET mail_stopped = 'Their address does not accept our emails.' WHERE id = ?",
+        ).bind(r.id),
+      );
+    else
+      undo.push(
+        env.DB.prepare("UPDATE request SET chat_mailed = ? WHERE id = ?").bind(r.chat_mailed, r.id),
+      );
+    await env.DB.batch(undo);
+  }
+  return sent;
+}
+
+/** Links from emails too old to open anything or stop anything. */
+export const sweepLinks = (env: ChatEnv, at = Date.now()) =>
+  env.DB.prepare("DELETE FROM chat_link WHERE created < ?")
+    .bind(new Date(at - 2 * LINK_MS).toISOString())
+    .run();
 
 export function chatRoutes(deps: ChatDeps) {
   const app = new Hono<Context>();
@@ -221,7 +466,8 @@ export function chatRoutes(deps: ChatDeps) {
   // Before the routes below it, which would read "photos" as a chat. The id is the secret.
   app.get("/v1/chat/photos/:id", async (c) => {
     const id = c.req.param("id");
-    const p = await c.env.DB.prepare("SELECT type FROM chat_photo WHERE id = ?")
+    const p = await c.env.DB.prepare(`SELECT type FROM chat_photo WHERE id = ? AND (request_id = ''
+         OR EXISTS (SELECT 1 FROM request r WHERE r.id = chat_photo.request_id))`)
       .bind(id)
       .first<{ type: string }>();
     const object = p && (await c.env.SHOTS?.get(photoKey(id, p.type)));
@@ -235,6 +481,61 @@ export function chatRoutes(deps: ChatDeps) {
         "x-robots-tag": "noindex",
       },
     });
+  });
+
+  // The link that stops the emails. Opening it only asks, because mail scanners open every link; a
+  // mail app's own Unsubscribe button posts to it (RFC 8058). It says yes to a link already used.
+  const STOP = "/v1/chat/stop/:code";
+  const stopping = async (c: C) => {
+    if (!(await allowed(c.env.CHAT_LIMIT, `stop:${c.req.header("cf-connecting-ip") || ""}`)))
+      return null;
+    return c.env.DB.prepare(
+      `SELECT r.project_id, r.from_email, COALESCE(w.name, p.title) AS name FROM chat_link l
+         JOIN request r ON r.id = l.request_id JOIN project p ON p.id = r.project_id
+         LEFT JOIN website_chat w ON w.project_id = p.id WHERE l.stop = ?`,
+    )
+      .bind(await deps.sha256(c.req.param("code") || ""))
+      .first<{ project_id: string; from_email: string; name: string }>();
+  };
+  const page = (c: C, title: string, more: string) =>
+    c.html(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;color:#1b1f33;background:#f3f4f8}main{box-sizing:border-box;width:min(100%,26rem);padding:32px;background:#fff;border-radius:20px}h1{margin:0 0 8px;font-size:22px;line-height:1.25}p{margin:0;color:#5b6075}button{margin-top:24px;padding:12px 20px;border:0;border-radius:12px;font:inherit;font-weight:600;color:#fff;background:#1b1f33;cursor:pointer}</style></head><body><main><h1>${title}</h1>${more}</main></body></html>`,
+      200,
+      {
+        "cache-control": "no-store",
+        "content-security-policy":
+          "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+        "referrer-policy": "no-referrer",
+        "x-robots-tag": "noindex",
+      },
+    );
+  const GONE = [
+    "This link has expired",
+    "<p>Use the link in the newest email you have.</p>",
+  ] as const;
+  app.get(STOP, async (c) => {
+    const l = await stopping(c);
+    if (!l) return page(c, ...GONE);
+    return page(
+      c,
+      `Stop emails from ${esc(l.name)}?`,
+      `<p>We won't email ${esc(l.from_email)} about replies any more. You can still read them in the chat.</p><form method="post"><button>Stop emails</button></form>`,
+    );
+  });
+  app.post(STOP, async (c) => {
+    const l = await stopping(c);
+    if (!l) return page(c, ...GONE);
+    await c.env.DB.prepare(
+      `UPDATE request SET mail_stopped = 'They stopped these emails.'
+        WHERE project_id = ? AND from_email = ? COLLATE NOCASE AND chat <> '' AND mail_stopped = ''`,
+    )
+      .bind(l.project_id, l.from_email)
+      .run();
+    return page(
+      c,
+      "Emails stopped",
+      `<p>${esc(l.name)} won't email you about these conversations.</p>`,
+    );
   });
 
   app.use(`${BASE}/*`, (c, next) => gate(c, next));
@@ -288,13 +589,17 @@ export function chatRoutes(deps: ChatDeps) {
     return customer ? { ...customer, key: await deps.sha256(`customer:${customer.id}`) } : null;
   }
 
+  /** Theirs: started by them, or opened by them from its email. ?1 is the project and ?2 who they are. */
+  const THEIRS = `r.project_id = ?1 AND r.id IN (
+      SELECT id FROM request WHERE project_id = ?1 AND chat = ?2 AND chat <> ''
+      UNION ALL SELECT request_id FROM chat_access WHERE key = ?2)`;
   const ROW = `SELECT r.*, t.status, t.reason, t.decided_at FROM request r JOIN topic t ON t.id = r.topic_id
-    WHERE r.project_id = ? AND r.chat = ?`;
+    WHERE ${THEIRS}`;
   async function mine(c: C): Promise<Conversation | Response> {
     const who = await visitor(c);
     const r =
       who &&
-      (await c.env.DB.prepare(`${ROW} AND r.id = ?`)
+      (await c.env.DB.prepare(`${ROW} AND r.id = ?3`)
         .bind(c.get("chat").project_id, who.key, c.req.param("id") || "")
         .first<Conversation>());
     return r || err(c, 404, "This conversation isn't available any more.");
@@ -325,7 +630,8 @@ export function chatRoutes(deps: ChatDeps) {
     ]);
     return {
       id: r.id,
-      title: r.title,
+      // Their own words: the stored title may be the classifier's, written for the team.
+      title: deps.titleFrom(r.text),
       closed: r.state === "resolved",
       status: r.status,
       reason: r.status === "declined" ? r.reason : "",
@@ -351,11 +657,12 @@ export function chatRoutes(deps: ChatDeps) {
   app.get(BASE, async (c) => {
     const chat = c.get("chat");
     const who = await visitor(c);
-    const [people, { results }] = await Promise.all([
+    const [people, emails, { results }] = await Promise.all([
       peopleOn(c.env.DB, chat.project_id),
+      emailing(c.env, chat.project_id),
       who
         ? c.env.DB.prepare(
-            `SELECT r.id, r.title, r.state, r.created, r.chat_read,
+            `SELECT r.id, r.text AS asked, r.state, r.created, r.chat_read,
                     m.author, m.text, COALESCE(NULLIF(a.name, ''), a.handle, '') AS by,
                     EXISTS (SELECT 1 FROM request_message u WHERE u.request_id = r.id
                        AND u.author = 'team' AND u.created > r.chat_read)
@@ -365,12 +672,12 @@ export function chatRoutes(deps: ChatDeps) {
                FROM request r JOIN topic t ON t.id = r.topic_id LEFT JOIN request_message m ON m.rowid = (SELECT x.rowid FROM request_message x
                       WHERE x.request_id = r.id ORDER BY x.created DESC, x.rowid DESC LIMIT 1)
                LEFT JOIN account a ON a.id = m.account_id
-              WHERE r.project_id = ? AND r.chat = ? ORDER BY latest DESC LIMIT 20`,
+              WHERE ${THEIRS} ORDER BY latest DESC LIMIT 20`,
           )
             .bind(chat.project_id, who.key)
             .all<{
               id: string;
-              title: string;
+              asked: string;
               state: string;
               created: string;
               author: string | null;
@@ -393,10 +700,11 @@ export function chatRoutes(deps: ChatDeps) {
       hours: chat.hours,
       color: chat.color,
       people,
+      emails: emails === "on",
       customer: who?.id ? { name: who.name, email: who.email } : null,
       conversations: results.map((r) => ({
         id: r.id,
-        title: r.title,
+        title: deps.titleFrom(r.asked),
         closed: r.state === "resolved",
         unread: Boolean(r.unread),
         by: r.author === "team" ? first(r.by) : "",
@@ -458,7 +766,7 @@ export function chatRoutes(deps: ChatDeps) {
     const sender = words(b.id).slice(0, 60);
     const id = `chat-${await deps.sha256(`${who.key}:${sender || deps.rand(12)}`)}`;
     const find = () =>
-      c.env.DB.prepare(`${ROW} AND r.sender_id = ?`)
+      c.env.DB.prepare(`${ROW} AND r.sender_id = ?3`)
         .bind(chat.project_id, who.key, id)
         .first<Conversation>();
     const had = await find();
@@ -533,6 +841,29 @@ export function chatRoutes(deps: ChatDeps) {
       if (files.length) await keep(c, files, r.id);
     }
     return c.json(await shown(c, (await mine(c)) as Conversation), 201);
+  });
+
+  // The link in an email: this browser may read that conversation from now on. It works again on
+  // another device, and mail scanners that follow links would use up one that worked once.
+  app.post(`${BASE}/open`, async (c) => {
+    const who = await visitor(c);
+    if (!who) return err(c, 401, EXPIRED);
+    const r = await c.env.DB.prepare(
+      `SELECT r.id, r.chat FROM chat_link l JOIN request r ON r.id = l.request_id
+        WHERE l.hash = ? AND l.created > ? AND r.project_id = ?`,
+    )
+      .bind(
+        await deps.sha256(words((await body(c)).code)),
+        new Date(Date.now() - LINK_MS).toISOString(),
+        c.get("chat").project_id,
+      )
+      .first<{ id: string; chat: string }>();
+    if (!r) return err(c, 404, "That link has expired. Write to us here instead.");
+    if (r.chat !== who.key)
+      await c.env.DB.prepare("INSERT OR IGNORE INTO chat_access (key, request_id) VALUES (?, ?)")
+        .bind(who.key, r.id)
+        .run();
+    return c.json({ id: r.id });
   });
 
   // They are writing. Only that, never what.
@@ -620,11 +951,13 @@ export function chatRoutes(deps: ChatDeps) {
     return project;
   }
   const setup = async (c: C, project: string) => {
+    const emails = await emailing(c.env, project);
     const w = await c.env.DB.prepare("SELECT * FROM website_chat WHERE project_id = ?")
       .bind(project)
       .first<Chat>();
     return {
       people: await peopleOn(c.env.DB, project),
+      emails,
       chat: w && {
         id: w.public_id,
         name: w.name,
