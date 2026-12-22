@@ -65,6 +65,9 @@ const THEIRS = [
   "oauth_consent",
   "oauth_client",
   "device_login",
+  // Their GitHub and GitLab names. The account row is emptied, not deleted, so nothing cascades.
+  "account_identity",
+  "code_state",
   "reset",
   "email_verify",
   "upload",
@@ -171,6 +174,12 @@ export async function deleteAccount(
     run(`DELETE FROM notification WHERE read_at = '' AND work_id IN (${LONE_WORK})`),
     run(`DELETE FROM "project" WHERE id IN (${LONE_PROJECTS})`),
     run(`DELETE FROM "work" WHERE id IN (${LONE_WORK})`),
+    // A lone team's GitHub or GitLab, with the token that opens it.
+    run(
+      `DELETE FROM code_repo WHERE connection_id IN
+         (SELECT id FROM code_connection WHERE team_id IN (${LONE_TEAMS}))`,
+    ),
+    run(`DELETE FROM code_connection WHERE team_id IN (${LONE_TEAMS})`),
     run(`DELETE FROM team WHERE id IN (${LONE_TEAMS})`),
     run(`UPDATE "work" SET to_account_id = '' WHERE to_account_id = ?1`),
     ...THEIRS.map((t) => run(`DELETE FROM ${t} WHERE account_id = ?1`)),

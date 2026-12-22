@@ -517,6 +517,8 @@ Requests can email a product's customers from the team's own domain (docs/REQUES
 on Amazon SES in eu-west-1, in the account that already sends for Kowa. Until the keys below are
 set, the hub hides the Customer email card and nothing is sent.
 
+0. **Privacy page.** Add Amazon to "Who else handles it" in `apps/web/app/pages/privacy.vue` before
+   the keys are set.
 1. **Production access.** Requested 2026-12-18. In the sandbox SES sends only to verified addresses.
 2. **IAM user** for the Worker, allowed `ses:CreateEmailIdentity`, `ses:GetEmailIdentity`,
    `ses:DeleteEmailIdentity`, `ses:CreateTenant`, `ses:DeleteTenant`,

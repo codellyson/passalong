@@ -129,6 +129,22 @@ const ids = (db, q) =>
     .all()
     .map((r) => Object.values(r)[0]);
 
+test("delete takes their GitHub and GitLab names, and a lone team's connection with its token", async () => {
+  const db = seeded();
+  db.raw.exec(`
+    INSERT INTO account_identity (id, account_id, provider, external_id, login, linked)
+      VALUES ('i1', 'a1', 'github', '1', 'mark', '${NOW}'), ('i2', 'op', 'github', '2', 'ivy', '${NOW}');
+    INSERT INTO code_connection (id, team_id, account_id, provider, token, created)
+      VALUES ('cc1', 'lone', 'a1', 'gitlab', 'sealed', '${NOW}'), ('cc2', 'acme', 'a1', 'gitlab', 'sealed', '${NOW}');
+    INSERT INTO code_repo (connection_id, project_id, path, hook_id)
+      VALUES ('cc1', '1', 'lone/app', 'h'), ('cc2', '2', 'acme/app', 'h');
+  `);
+  await deleteAccount(db, "a1", ctx(bucket()));
+  assert.deepEqual(ids(db, "SELECT id FROM account_identity"), ["i2"]);
+  assert.deepEqual(ids(db, "SELECT id FROM code_connection"), ["cc2"]);
+  assert.deepEqual(ids(db, "SELECT connection_id FROM code_repo"), ["cc2"]);
+});
+
 test("delete takes what was theirs alone, rows and objects, and keeps what others hold", async () => {
   const db = seeded();
   const b = bucket();

@@ -110,7 +110,8 @@ const CONTACT = "support@passalong.dev";
             </li>
             <li>
               If a customer asks to be forgotten, your app can delete their request. That removes
-              their words and name from Passalong. Work already made from it stays, without them.
+              their words and name from it. Work your team already made stays, and its title or notes
+              may still use the customer's words, so check that too.
             </li>
           </ul>
         </div>
