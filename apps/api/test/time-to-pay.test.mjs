@@ -74,7 +74,7 @@ test("a plan that won't renew is said by the hourly run, and its owners see when
   const block = sweep.slice(sweep.indexOf("await plansEnding("));
   assert.match(block.slice(0, 2500), /kind: "plan_ending"/);
   assert.match(block.slice(0, 2500), /everyTime: true/);
-  // /v1/me carries an owned Team plan's end dates, which the hub's last-week banner reads.
+  // /v1/me carries an owned Premium plan's end dates, which the hub's last-week banner reads.
   assert.match(
     index,
     /t\.role === "owner" && t\.plan === "team"\s*\?\s*\{ plan_until: t\.plan_until \|\| "", plan_ends: t\.plan_ends \|\| "" \}/,

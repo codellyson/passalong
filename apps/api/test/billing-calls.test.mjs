@@ -7,14 +7,12 @@
 // is ours to get wrong, and it is what is pinned here.
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { BillingError, portalSession, startCheckout } from "../src/billing.ts";
+import { BillingError, portalSession, startCheckout, yearlyOn } from "../src/billing.ts";
 
 const KEYS = {
   BACHS_SECRET: "sk_sandbox_example",
   BACHS_TEAM_PRODUCT: "prod_team",
-  BACHS_SOLO_PRODUCT: "prod_solo",
   BACHS_TEAM_YEARLY_PRODUCT: "prod_team_y",
-  BACHS_SOLO_YEARLY_PRODUCT: "prod_solo_y",
 };
 
 const real = globalThis.fetch;
@@ -44,7 +42,7 @@ function stub(...answers) {
   return seen;
 }
 
-const team = { subject: { kind: "team", id: "t1" }, email: "a@b.c", returnTo: "https://x/hub" };
+const team = { team: "t1", email: "a@b.c", returnTo: "https://x/hub" };
 
 test("a team checkout buys one Team product, with the team in metadata", async () => {
   const seen = stub({ json: { checkout_url: "https://checkout.bachs.io/s/1" } });
@@ -63,23 +61,16 @@ test("a team checkout buys one Team product, with the team in metadata", async (
   });
 });
 
-test("a Solo checkout buys the Solo product and names the account", async () => {
-  const seen = stub({ json: { checkout_url: "https://c/2" } });
-  await startCheckout(KEYS, { ...team, subject: { kind: "account", id: "a1" } });
-  assert.equal(seen[0].body.product_cart[0].product_id, "prod_solo");
-  assert.deepEqual(seen[0].body.metadata, { account: "a1" });
-});
-
 test("yearly buys the yearly product, and refuses when it is not set", async () => {
   const seen = stub({ json: { checkout_url: "https://c/y" } });
   await startCheckout(KEYS, { ...team, yearly: true });
-  await startCheckout(KEYS, { ...team, subject: { kind: "account", id: "a1" }, yearly: true });
   assert.equal(seen[0].body.product_cart[0].product_id, "prod_team_y");
-  assert.equal(seen[1].body.product_cart[0].product_id, "prod_solo_y");
   await assert.rejects(
     startCheckout({ ...KEYS, BACHS_TEAM_YEARLY_PRODUCT: "" }, { ...team, yearly: true }),
     BillingError,
   );
+  assert.equal(yearlyOn(KEYS), true);
+  assert.equal(yearlyOn({ ...KEYS, BACHS_TEAM_YEARLY_PRODUCT: "" }), false);
 });
 
 test("a live key goes to the live host and says it is live", async () => {

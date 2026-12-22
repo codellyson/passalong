@@ -60,7 +60,7 @@ export const KINDS = [
   "untaken",
   // Time to pay (quota.ts). Reaching 80% of the free limit, and reaching the limit, each said once at
   // the moment it happens: actorless to the account itself; at the limit, also to its teams' owners
-  // with the account as actor, because a Team plan is theirs to buy. And a plan that will end rather
+  // with the account as actor, because a Premium plan is theirs to buy. And a plan that will end rather
   // than renew, a week before and the day before: to the person, or a team's owners. The note
   // carries the numbers ("20 of 25") or when ("in 7 days, on 10 Nov").
   "near_limit",
@@ -1228,23 +1228,23 @@ export function line(r: LineFacts): string {
     case "near_limit": {
       const n = r.note ? `${r.note} ` : "";
       if (!r.actor_id && team)
-        return `${team} is using ${n}pieces of work on Starter. The Team plan takes as much as you like`;
+        return `${team} is using ${n}pieces of work on Starter. Premium takes as much as you like`;
       return r.actor_id
         ? `${who} is using ${n}pieces of work on the free plan`
         : `You're using ${n}pieces of work on the free plan. Choose a plan before it fills up`;
     }
     case "at_limit": {
       if (!r.actor_id && team)
-        return `${team} has made all of Starter's work. New work waits until its owner chooses the Team plan`;
+        return `${team} has made all of Starter's work. New work waits until its owner chooses Premium`;
       return r.actor_id
-        ? `${who} has used their free try, so they can't send anything new. A Team plan${team ? ` for ${team}` : ""} would cover everything they send`
+        ? `${who} has used their free try, so they can't send anything new. Premium${team ? ` for ${team}` : ""} would cover everything they send`
         : "You've used your free try. New work waits until you choose a plan";
     }
     // The note is when: "in 7 days, on 10 Nov" or "tomorrow, on 4 Nov". A team's, with its name.
     case "plan_ending": {
       const when = r.note ? ` ${r.note},` : "";
       return team
-        ? `${team}'s Team plan ends${when} and won't renew. After that, the team can't take new work`
+        ? `${team}'s Premium plan ends${when} and won't renew. After that, the team can't take new work`
         : `Your Solo plan ends${when} and won't renew. After that, new work past the free limit waits`;
     }
     case "still_draft":

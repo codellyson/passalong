@@ -66,7 +66,7 @@ test("a person is named by team name in a refusal, never by slug", async () => {
 });
 
 test("a deployment without payment keys says so in a person's words", async () => {
-  const opts = { subject: { kind: "team", id: "t1" }, email: "a@b.c", returnTo: "x" };
+  const opts = { team: "t1", email: "a@b.c", returnTo: "x" };
   await assert.rejects(startCheckout({}, opts), { message: PAYMENTS_NOT_SET_UP });
   await assert.rejects(portalSession({}, "sub_1"), { message: PAYMENTS_NOT_SET_UP });
   assert.equal(PAYMENTS_NOT_SET_UP, "Payments aren't set up yet. Try again later.");

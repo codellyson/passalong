@@ -263,7 +263,7 @@ const ending = computed(() => {
     .filter((t) => t.role === "owner" && t.plan === "team" && soon(endOf(t)))
     .map((t) => ({
       key: t.slug,
-      name: `${t.name}'s Team plan`,
+      name: `${t.name}'s Premium plan`,
       end: endOf(t),
       given: endOf(t) === t.plan_until,
       to: "/hub/settings/plan",
@@ -486,7 +486,7 @@ const nearLimit = computed(() => {
             <template v-if="data.me?.starter">
               <b v-if="full" class="text-fg">Your team has made all {{ data.me?.limit }} pieces of Starter's work.</b>
               <b v-else class="text-fg">Your team has made {{ data.me?.work }} of Starter's {{ data.me?.limit }} pieces of work.</b>
-              The Team plan has no work limit.
+              Premium has no work limit.
             </template>
             <template v-else>
               <b v-if="full" class="text-fg">You've reached the free plan limit.</b>

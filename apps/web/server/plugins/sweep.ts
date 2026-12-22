@@ -366,7 +366,9 @@ export default defineNitroPlugin((nitro) => {
             env as Parameters<typeof alertPeople>[0],
             owners,
             { kind: "plan_ending", actor_id: "", team_id: p.of === "team" ? p.id : "", note: when },
-            p.of === "team" ? `${p.name}'s Team plan ends ${soon}` : `Your Solo plan ends ${soon}`,
+            p.of === "team"
+              ? `${p.name}'s Premium plan ends ${soon}`
+              : `Your Solo plan ends ${soon}`,
             "",
             {
               everyTime: true,

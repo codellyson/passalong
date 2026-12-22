@@ -23,12 +23,11 @@ test("push needs both keys; the subject has a default", () => {
   assert.deepEqual(halfSet({ VAPID_PUBLIC_KEY: "p", VAPID_PRIVATE_KEY: "q" }), []);
 });
 
-test("billing needs the key, the webhook secret and both products", () => {
+test("billing needs the key, the webhook secret and the product", () => {
   const all = {
     BACHS_SECRET: "sk_sandbox_x",
     BACHS_WEBHOOK_SECRET: "w",
     BACHS_TEAM_PRODUCT: "t",
-    BACHS_SOLO_PRODUCT: "s",
   };
   assert.deepEqual(halfSet(all), []);
   for (const name of Object.keys(all)) {

@@ -39,14 +39,10 @@ const GROUPS: { name: string; settings: string[]; complete: (env: Env) => boolea
       "BACHS_SECRET",
       "BACHS_WEBHOOK_SECRET",
       "BACHS_TEAM_PRODUCT",
-      "BACHS_SOLO_PRODUCT",
       "BACHS_TEAM_YEARLY_PRODUCT",
-      "BACHS_SOLO_YEARLY_PRODUCT",
     ],
     complete: (env) =>
-      ["BACHS_SECRET", "BACHS_WEBHOOK_SECRET", "BACHS_TEAM_PRODUCT", "BACHS_SOLO_PRODUCT"].every(
-        (s) => has(env, s),
-      ),
+      ["BACHS_SECRET", "BACHS_WEBHOOK_SECRET", "BACHS_TEAM_PRODUCT"].every((s) => has(env, s)),
   },
   {
     // meta.ts sends nothing unless both are set; the test code is optional.

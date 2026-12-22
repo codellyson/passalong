@@ -11,7 +11,7 @@ export interface Team {
   plan: string;
   /** Its own names for the board's columns, by stage; one it hasn't renamed is left out. */
   columns?: ColumnNames;
-  /** To its owners only, on a Team plan that won't renew: when it ends, given or cancelled. */
+  /** To its owners only, on a Premium plan that won't renew: when it ends, given or cancelled. */
   plan_until?: string;
   plan_ends?: string;
 }

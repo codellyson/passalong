@@ -168,7 +168,7 @@ export const MANIFEST = {
       label: "Give plan",
       level: "normal",
       inputs: [
-        // gifts.ts gives Solo to a person and Team to a team; Team goes to the team they own.
+        // gifts.ts gives Solo to a person and Premium to a team; Premium goes to the team they own.
         { key: "plan", label: "Plan", type: "enum", values: ["solo", "team"], required: true },
         { key: "until", label: "Until", type: "date", required: true },
         { key: "reason", label: "Reason", type: "text", required: true },
@@ -429,7 +429,7 @@ async function unsuspend(db: DB, id: string) {
 /**
  * "Give plan", through gifts.ts so its rules hold — above all that a gift never touches a plan
  * someone pays for, which comes back here as gift()'s own 409. Solo goes to the person; Team goes
- * to the one team they own, since a Team plan belongs to a team and not to whoever is in it.
+ * to the one team they own, since a Premium plan belongs to a team and not to whoever is in it.
  *
  * `plan_grant.by_account` must name an account. The operator's email is matched to one; an
  * operator with no account here is recorded under the deployment's owner (`ADMIN_ACCOUNTS`), the
@@ -456,7 +456,7 @@ async function comp(db: DB, id: string, input: Input, ctx: ActionContext) {
         status: 409,
         error: results.length
           ? `Owns ${results.length} teams (${results.map((t) => t.name).join(", ")}). Give the plan to one of them from /admin.`
-          : "Owns no team. Team is given to a team: give Solo instead, or wait until they make one.",
+          : "Owns no team. Premium is given to a team: give Solo instead, or wait until they make one.",
       } as const;
     to = `team/${results[0]?.slug}`;
   }
