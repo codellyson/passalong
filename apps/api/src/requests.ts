@@ -47,6 +47,8 @@ type Request_ = {
   type: string;
   url: string;
   from_email: string;
+  /** Whose website chat it came from (chat.ts), or '' for one the app sent. */
+  chat: string;
   state: State;
   priority: Priority;
   /** JSON of `File[]`. */
@@ -151,7 +153,7 @@ export function titleFrom(text: string): string {
   return `${first.slice(0, 80).replace(/\s+\S*$/, "")}…`;
 }
 
-type Sent = {
+export type Sent = {
   id: string;
   text: string;
   title: string;
@@ -226,11 +228,14 @@ const shown = (r: Request_ & { status: Status; reason: string }) => ({
 });
 
 const ONE = `SELECT r.*, t.status, t.reason FROM request r JOIN topic t ON t.id = r.topic_id
-              WHERE r.project_id = ? AND r.sender_id = ?`;
+              WHERE r.project_id = ? AND r.sender_id = ? AND r.chat = ''`;
 
-/** A request whose customer wrote last and is waiting on the team. `q` is the request. */
-const NEEDS_REPLY = `q.state = 'open' AND (SELECT m.author FROM request_message m WHERE m.request_id = q.id
-  ORDER BY m.created DESC, m.rowid DESC LIMIT 1) = 'requester'`;
+/**
+ * A request whose customer wrote last and is waiting on the team. `q` is the request. In a website
+ * chat what they asked is itself the first message, so it waits from the start.
+ */
+const NEEDS_REPLY = `q.state = 'open' AND COALESCE((SELECT m.author FROM request_message m WHERE m.request_id = q.id
+  ORDER BY m.created DESC, m.rowid DESC LIMIT 1), CASE WHEN q.chat <> '' THEN 'requester' END) = 'requester'`;
 
 type Message = {
   id: string;
@@ -258,6 +263,20 @@ const said = (m: Message) => ({
   files: filesOf(m.files),
   at: m.created,
 });
+
+/** Typing shows this long after the last sign of it, which is sent every three seconds. */
+const TYPING_MS = 6000;
+/** Each time a chat was closed, with the customer's rating once they gave one. */
+const closesOf = (db: Db, r: { id: string; chat: string }) =>
+  r.chat
+    ? db
+        .prepare("SELECT at, stars, comment FROM request_close WHERE request_id = ? ORDER BY id")
+        .bind(r.id)
+        .all<{ at: string; stars: number; comment: string }>()
+    : { results: [] };
+/** A chat about to be closed, kept so the customer can say how it went. Run before `state` moves. */
+const CLOSED = "INSERT INTO request_close (request_id, at) SELECT id, ?1 FROM request";
+const CLOSING = "chat <> '' AND state <> 'resolved'";
 
 /** A topic is as urgent as its most urgent request: 0 low, 1 normal, 2 urgent. `r` is a request. */
 const URGENCY = `MAX(CASE r.priority WHEN 'urgent' THEN 2 WHEN 'low' THEN 0 ELSE 1 END)`;
@@ -397,12 +416,13 @@ async function sendEvent(sign: Sign, app: Pick<App, "url" | "secret">, event: { 
  */
 export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<number> {
   // A request is not news to the app that just sent it: `changed` starts as `created`.
-  const UNTOLD = `r.project_id = a.project_id AND r.changed > a.since AND r.changed > r.told
+  // Nor is one from the website chat, whose id the app has never seen.
+  const UNTOLD = `r.project_id = a.project_id AND r.chat = '' AND r.changed > a.since AND r.changed > r.told
     AND r.changed <> r.created AND r.changed <= ?1 AND r.changed > ?2`;
   // A team reply the app has not been sent yet. `a` is the app, `?2` the oldest worth sending.
   const REPLIES = `SELECT m.id, m.text, m.created, r.sender_id, r.from_id, r.state
     FROM request_message m JOIN request r ON r.id = m.request_id
-   WHERE r.project_id = a.project_id AND m.author = 'team' AND m.told = ''
+   WHERE r.project_id = a.project_id AND r.chat = '' AND m.author = 'team' AND m.told = ''
      AND m.created > a.since AND m.created > ?2`;
   const window = [ago(at, SETTLE_MS), ago(at, GIVE_UP_MS)];
   const { results: apps } = await db
@@ -514,6 +534,197 @@ export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<numb
   return counts.reduce((a, b) => a + b, 0);
 }
 
+/** Finish this once the answer is sent. `executionCtx` throws where there is none. */
+export async function after(c: C, job: Promise<unknown>) {
+  try {
+    c.executionCtx.waitUntil(job);
+  } catch {
+    await job;
+  }
+}
+
+/**
+ * Have the reader label a request that just arrived, name it when the app didn't, and point at one
+ * it looks the same as. It decides nothing. Anything that goes wrong leaves the request unsorted.
+ */
+async function sort(
+  deps: Deps,
+  c: C,
+  r: { id: string; project: string; topic: string; title: string },
+  sent: Sent,
+) {
+  const read = deps.reader(c);
+  if (!read) return;
+  const db = c.env.DB;
+  const project = await db
+    .prepare("SELECT * FROM project WHERE id = ?")
+    .bind(r.project)
+    .first<Project>();
+  if (!project || !(await deps.writable(c, project))) return;
+  // shortcut: the 50 asked for most recently, by title; use embeddings when a product has more open.
+  const { results: topics } = await db
+    .prepare(
+      `SELECT t.id, t.title FROM topic t JOIN request r ON r.topic_id = t.id ${FIRST}
+        WHERE t.project_id = ? AND t.id <> ? AND ${KIND} <> 'junk' AND t.status IN ('received', 'planned', 'started')
+        GROUP BY t.id ORDER BY MAX(r.created) DESC LIMIT 50`,
+    )
+    .bind(r.project, r.topic)
+    .all<{ id: string; title: string }>();
+  if (sent.type && sent.title && !topics.length) return;
+  const { meta } = await db
+    .prepare(
+      `INSERT INTO product_reads (project_id, day, n) VALUES (?1, ?2, 1)
+       ON CONFLICT (project_id) DO UPDATE SET n = CASE WHEN day = ?2 THEN n + 1 ELSE 1 END, day = ?2
+        WHERE day <> ?2 OR n < ${READS_A_DAY}`,
+    )
+    .bind(r.project, now().slice(0, 10))
+    .run();
+  if (!meta.changes) return;
+  const got = await read({ product: project.title, title: sent.title, text: sent.text, topics });
+  if (!got) return;
+  const name = sent.title ? "" : got.title;
+  await db.batch([
+    db
+      .prepare("UPDATE request SET kind = ?, why = ?, like_id = ? WHERE id = ?")
+      .bind(got.kind, got.why, got.like, r.id),
+    // Both or neither: deleting a request finds the topic named in its words by this title.
+    ...(name
+      ? [
+          db
+            .prepare(
+              `UPDATE request SET title = ?1 WHERE id = ?2 AND topic_id = ?3
+                  AND EXISTS (SELECT 1 FROM topic WHERE id = ?3 AND title = ?4)`,
+            )
+            .bind(name, r.id, r.topic, r.title),
+          db
+            .prepare(
+              `UPDATE topic SET title = ?1 WHERE id = ?3 AND title = ?4
+                  AND EXISTS (SELECT 1 FROM request WHERE id = ?2 AND topic_id = ?3)`,
+            )
+            .bind(name, r.id, r.topic, r.title),
+        ]
+      : []),
+  ]);
+}
+/**
+ * Store what one customer asked as a request on a topic of its own. The one way a request arrives,
+ * from the app or from the website chat (`chat`). Call `tell` once the answer is read: it has the
+ * request labelled and the team told.
+ */
+export async function startRequest(deps: Deps, c: C, project: string, sent: Sent, chat = "") {
+  const at = now();
+  const title = sent.title || titleFrom(sent.text);
+  const topic = deps.rand(12);
+  const id = deps.rand(12);
+  await c.env.DB.batch([
+    c.env.DB.prepare("INSERT INTO topic (id, project_id, title, created) VALUES (?, ?, ?, ?)").bind(
+      topic,
+      project,
+      title,
+      at,
+    ),
+    c.env.DB.prepare(
+      `INSERT INTO request (id, project_id, sender_id, topic_id, from_id, from_name, from_email,
+                            title, text, type, url, priority, files, created, changed, chat, state)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      id,
+      project,
+      sent.id,
+      topic,
+      sent.from_id,
+      sent.from_name,
+      sent.from_email,
+      title,
+      sent.text,
+      sent.type,
+      sent.url,
+      sent.priority,
+      JSON.stringify(sent.files),
+      at,
+      at,
+      chat,
+      chat ? "open" : "",
+    ),
+  ]);
+  const tell = () =>
+    after(
+      c,
+      // Told once it is labelled, so the news has its short name and junk is told to nobody.
+      sort(deps, c, { id, project, topic, title }, sent)
+        .catch((e) => console.error("sorting a request", (e as Error).message))
+        .then(() => deps.arrived(c, topic))
+        .catch((e) => console.error("telling of a request", (e as Error).message)),
+    );
+  return { id, tell };
+}
+
+/** Delete what one customer asked, their conversation with it, and their words from the topic's name. */
+const forget = (db: Db, r: Request_) =>
+  db.batch([
+    db.prepare("DELETE FROM request WHERE id = ?").bind(r.id),
+    // The topic may be named in their words. It takes the next request's name, or its work's.
+    db
+      .prepare(
+        `UPDATE topic SET title = COALESCE(
+             (SELECT q.title FROM request q WHERE q.topic_id = topic.id ORDER BY q.created LIMIT 1),
+             (SELECT w.title FROM work w WHERE w.id = topic.work_id), 'Deleted request')
+          WHERE id = ? AND title = ?`,
+      )
+      .bind(r.topic_id, r.title),
+    db
+      .prepare(
+        `DELETE FROM topic WHERE id = ? AND work_id = ''
+            AND NOT EXISTS (SELECT 1 FROM request WHERE topic_id = topic.id)`,
+      )
+      .bind(r.topic_id),
+  ]);
+
+/** The customer writes on their request, once per `sender` id: it reopens, and the team is told. */
+export async function customerWrites(
+  deps: Pick<Deps, "rand" | "replied">,
+  c: C,
+  request: string,
+  { text, files, sender }: { text: string; files: File[]; sender: string },
+): Promise<{ message: Message; fresh: boolean }> {
+  const repeat = () =>
+    c.env.DB.prepare("SELECT * FROM request_message WHERE request_id = ? AND sender_id = ?")
+      .bind(request, sender)
+      .first<Message>();
+  const had = sender ? await repeat() : null;
+  if (had) return { message: had, fresh: false };
+  const m: Message = {
+    id: deps.rand(12),
+    author: "requester",
+    account_id: "",
+    text,
+    files: JSON.stringify(files),
+    created: now(),
+  };
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO request_message (id, request_id, author, sender_id, text, files, created)
+         VALUES (?, ?, 'requester', ?, ?, ?, ?)`,
+      ).bind(m.id, request, sender, m.text, m.files, m.created),
+      c.env.DB.prepare("UPDATE request SET state = 'open', chat_typing = '' WHERE id = ?").bind(
+        request,
+      ),
+    ]);
+  } catch (e) {
+    const first = sender ? await repeat() : null;
+    if (first) return { message: first, fresh: false };
+    throw e;
+  }
+  await after(
+    c,
+    deps
+      .replied(c, request)
+      .catch((e) => console.error("telling of a reply", (e as Error).message)),
+  );
+  return { message: m, fresh: true };
+}
+
 export function requestRoutes(deps: Deps) {
   const app = new Hono<Context>();
 
@@ -554,77 +765,6 @@ export function requestRoutes(deps: Deps) {
     );
     return row;
   }
-  /** Finish this once the answer is sent. `executionCtx` throws where there is none. */
-  async function after(c: C, job: Promise<unknown>) {
-    try {
-      c.executionCtx.waitUntil(job);
-    } catch {
-      await job;
-    }
-  }
-
-  /**
-   * Have the reader label a request that just arrived, name it when the app didn't, and point at one
-   * it looks the same as. It decides nothing. Anything that goes wrong leaves the request unsorted.
-   */
-  async function sort(
-    c: C,
-    r: { id: string; project: string; topic: string; title: string },
-    sent: Sent,
-  ) {
-    const read = deps.reader(c);
-    if (!read) return;
-    const db = c.env.DB;
-    const project = await db
-      .prepare("SELECT * FROM project WHERE id = ?")
-      .bind(r.project)
-      .first<Project>();
-    if (!project || !(await deps.writable(c, project))) return;
-    // shortcut: the 50 asked for most recently, by title; use embeddings when a product has more open.
-    const { results: topics } = await db
-      .prepare(
-        `SELECT t.id, t.title FROM topic t JOIN request r ON r.topic_id = t.id ${FIRST}
-          WHERE t.project_id = ? AND t.id <> ? AND ${KIND} <> 'junk' AND t.status IN ('received', 'planned', 'started')
-          GROUP BY t.id ORDER BY MAX(r.created) DESC LIMIT 50`,
-      )
-      .bind(r.project, r.topic)
-      .all<{ id: string; title: string }>();
-    if (sent.type && sent.title && !topics.length) return;
-    const { meta } = await db
-      .prepare(
-        `INSERT INTO product_reads (project_id, day, n) VALUES (?1, ?2, 1)
-         ON CONFLICT (project_id) DO UPDATE SET n = CASE WHEN day = ?2 THEN n + 1 ELSE 1 END, day = ?2
-          WHERE day <> ?2 OR n < ${READS_A_DAY}`,
-      )
-      .bind(r.project, now().slice(0, 10))
-      .run();
-    if (!meta.changes) return;
-    const got = await read({ product: project.title, title: sent.title, text: sent.text, topics });
-    if (!got) return;
-    const name = sent.title ? "" : got.title;
-    await db.batch([
-      db
-        .prepare("UPDATE request SET kind = ?, why = ?, like_id = ? WHERE id = ?")
-        .bind(got.kind, got.why, got.like, r.id),
-      // Both or neither: deleting a request finds the topic named in its words by this title.
-      ...(name
-        ? [
-            db
-              .prepare(
-                `UPDATE request SET title = ?1 WHERE id = ?2 AND topic_id = ?3
-                    AND EXISTS (SELECT 1 FROM topic WHERE id = ?3 AND title = ?4)`,
-              )
-              .bind(name, r.id, r.topic, r.title),
-            db
-              .prepare(
-                `UPDATE topic SET title = ?1 WHERE id = ?3 AND title = ?4
-                    AND EXISTS (SELECT 1 FROM request WHERE id = ?2 AND topic_id = ?3)`,
-              )
-              .bind(name, r.id, r.topic, r.title),
-          ]
-        : []),
-    ]);
-  }
   const one = (db: Db, project: string, id: string) =>
     db.prepare(ONE).bind(project, id).first<Request_ & { status: Status; reason: string }>();
 
@@ -642,37 +782,9 @@ export function requestRoutes(deps: Deps) {
 
     const had = await one(c.env.DB, by.project, sent.id);
     if (had) return c.json(shown(had), 200);
-    const at = now();
-    const title = sent.title || titleFrom(sent.text);
-    const topic = deps.rand(12);
-    const id = deps.rand(12);
+    let started: Awaited<ReturnType<typeof startRequest>>;
     try {
-      await c.env.DB.batch([
-        c.env.DB.prepare(
-          "INSERT INTO topic (id, project_id, title, created) VALUES (?, ?, ?, ?)",
-        ).bind(topic, by.project, title, at),
-        c.env.DB.prepare(
-          `INSERT INTO request (id, project_id, sender_id, topic_id, from_id, from_name, from_email,
-                                title, text, type, url, priority, files, created, changed)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ).bind(
-          id,
-          by.project,
-          sent.id,
-          topic,
-          sent.from_id,
-          sent.from_name,
-          sent.from_email,
-          title,
-          sent.text,
-          sent.type,
-          sent.url,
-          sent.priority,
-          JSON.stringify(sent.files),
-          at,
-          at,
-        ),
-      ]);
+      started = await startRequest(deps, c, by.project, sent);
     } catch (e) {
       // Two sends of the same id at once: the batch is one transaction, so the second left nothing.
       const first = await one(c.env.DB, by.project, sent.id);
@@ -680,14 +792,7 @@ export function requestRoutes(deps: Deps) {
       throw e;
     }
     const made = shown((await one(c.env.DB, by.project, sent.id))!);
-    await after(
-      c,
-      // Told once it is labelled, so the news has its short name and junk is told to nobody.
-      sort(c, { id, project: by.project, topic, title }, sent)
-        .catch((e) => console.error("sorting a request", (e as Error).message))
-        .then(() => deps.arrived(c, topic))
-        .catch((e) => console.error("telling of a request", (e as Error).message)),
-    );
+    await started.tell();
     return c.json(made, 201);
   });
 
@@ -704,7 +809,7 @@ export function requestRoutes(deps: Deps) {
     const at = cursor.indexOf("|");
     const { results } = await c.env.DB.prepare(
       `SELECT r.*, t.status, t.reason FROM request r JOIN topic t ON t.id = r.topic_id
-        WHERE r.project_id = ?1 AND (?2 = '' OR r.from_id = ?2) AND (?3 = '' OR t.status = ?3)
+        WHERE r.project_id = ?1 AND r.chat = '' AND (?2 = '' OR r.from_id = ?2) AND (?3 = '' OR t.status = ?3)
           AND r.changed > ?4 AND (r.changed, r.sender_id) > (?5, ?6)
         ORDER BY r.changed, r.sender_id LIMIT ${PAGE + 1}`,
     )
@@ -757,60 +862,19 @@ export function requestRoutes(deps: Deps) {
       return err(c, 400, "`id` is your own id for this message, as text of up to 100 characters.");
     const files = readFiles(b?.files);
     if (typeof files === "string") return err(c, 400, files);
-    const sender = (given ?? "").trim();
-    const repeat = () =>
-      c.env.DB.prepare("SELECT * FROM request_message WHERE request_id = ? AND sender_id = ?")
-        .bind(r.id, sender)
-        .first<Message>();
-    const had = sender ? await repeat() : null;
-    if (had) return c.json(said(had), 200);
-    const m: Message = {
-      id: deps.rand(12),
-      author: "requester",
-      account_id: "",
+    const { message, fresh } = await customerWrites(deps, c, r.id, {
       text,
-      files: JSON.stringify(files),
-      created: now(),
-    };
-    try {
-      await c.env.DB.batch([
-        c.env.DB.prepare(
-          `INSERT INTO request_message (id, request_id, author, sender_id, text, files, created)
-           VALUES (?, ?, 'requester', ?, ?, ?, ?)`,
-        ).bind(m.id, r.id, sender, m.text, m.files, m.created),
-        c.env.DB.prepare("UPDATE request SET state = 'open' WHERE id = ?").bind(r.id),
-      ]);
-    } catch (e) {
-      const first = sender ? await repeat() : null;
-      if (first) return c.json(said(first), 200);
-      throw e;
-    }
-    await after(
-      c,
-      deps.replied(c, r.id).catch((e) => console.error("telling of a reply", (e as Error).message)),
-    );
-    return c.json(said(m), 201);
+      files,
+      sender: (given ?? "").trim(),
+    });
+    return c.json(said(message), fresh ? 201 : 200);
   });
 
   app.delete("/v1/requests/:id", async (c) => {
     const by = await keyed(c);
     if (by instanceof Response) return by;
     const r = await one(c.env.DB, by.project, c.req.param("id"));
-    if (r)
-      await c.env.DB.batch([
-        c.env.DB.prepare("DELETE FROM request WHERE id = ?").bind(r.id),
-        // The topic may be named in their words. It takes the next request's name, or its work's.
-        c.env.DB.prepare(
-          `UPDATE topic SET title = COALESCE(
-               (SELECT q.title FROM request q WHERE q.topic_id = topic.id ORDER BY q.created LIMIT 1),
-               (SELECT w.title FROM work w WHERE w.id = topic.work_id), 'Deleted request')
-            WHERE id = ? AND title = ?`,
-        ).bind(r.topic_id, r.title),
-        c.env.DB.prepare(
-          `DELETE FROM topic WHERE id = ? AND work_id = ''
-              AND NOT EXISTS (SELECT 1 FROM request WHERE topic_id = topic.id)`,
-        ).bind(r.topic_id),
-      ]);
+    if (r) await forget(c.env.DB, r);
     return c.body(null, 204);
   });
 
@@ -1059,7 +1123,8 @@ export function requestRoutes(deps: Deps) {
       c.env.DB.prepare(
         `SELECT p.id, p.title, p.color FROM project p WHERE ${VISIBLE}
             AND (EXISTS (SELECT 1 FROM topic t WHERE t.project_id = p.id)
-              OR EXISTS (SELECT 1 FROM product_key k WHERE k.project_id = p.id AND k.revoked = ''))
+              OR EXISTS (SELECT 1 FROM product_key k WHERE k.project_id = p.id AND k.revoked = '')
+              OR EXISTS (SELECT 1 FROM website_chat w WHERE w.project_id = p.id))
           ORDER BY p.title COLLATE NOCASE`,
       )
         .bind(me)
@@ -1122,6 +1187,7 @@ export function requestRoutes(deps: Deps) {
         type: r.type,
         url: r.url,
         email: r.from_email,
+        chat: Boolean(r.chat),
         state: r.state,
         priority: r.priority,
         files: filesOf(r.files),
@@ -1263,6 +1329,7 @@ export function requestRoutes(deps: Deps) {
     }
     // Shipped answers everyone who asked: their conversations close. A reply opens one again.
     await c.env.DB.batch([
+      c.env.DB.prepare(`${CLOSED} WHERE topic_id = ?2 AND ${CLOSING}`).bind(at, t.id),
       c.env.DB.prepare(
         "UPDATE request SET state = 'resolved' WHERE topic_id = ? AND state IN ('open', 'waiting')",
       ).bind(t.id),
@@ -1368,20 +1435,23 @@ export function requestRoutes(deps: Deps) {
     return r ?? err(c, 404, GONE);
   }
   const conversation = async (c: C, r: Request_) => {
-    const [{ results }, now_] = await Promise.all([
+    const [{ results }, { results: closes }, now_] = await Promise.all([
       thread(c.env.DB, r.id),
+      closesOf(c.env.DB, r),
       // Whether replies go out by email too (customer-email.ts), and why not when they stopped.
       c.env.DB.prepare(
-        `SELECT r.state, r.mail_stopped, EXISTS (SELECT 1 FROM customer_email e
+        `SELECT r.state, r.mail_stopped, r.chat_typing, EXISTS (SELECT 1 FROM customer_email e
             WHERE e.project_id = r.project_id AND e.verified_at <> '') AS emails
            FROM request r WHERE r.id = ?`,
       )
         .bind(r.id)
-        .first<{ state: State; mail_stopped: string; emails: number }>(),
+        .first<{ state: State; mail_stopped: string; chat_typing: string; emails: number }>(),
     ]);
     return {
       state: now_?.state ?? r.state,
       email: now_?.emails && r.from_email ? { to: r.from_email, stopped: now_.mail_stopped } : null,
+      typing: Date.now() - Date.parse(now_?.chat_typing || "0") < TYPING_MS,
+      closes,
       messages: results.map((m) => ({
         ...said(m),
         by:
@@ -1394,17 +1464,39 @@ export function requestRoutes(deps: Deps) {
     };
   };
   /** Set a conversation's state. The app hears it as `request.changed` when it actually moved. */
-  const setState = (db: Db, r: Request_, state: State, at: string) =>
+  const setState = (db: Db, r: Request_, state: State, at: string) => [
+    ...(state === "resolved"
+      ? [db.prepare(`${CLOSED} WHERE id = ?2 AND ${CLOSING}`).bind(at, r.id)]
+      : []),
     db
       .prepare(
         "UPDATE request SET state = ?1, changed = CASE WHEN state = ?1 THEN changed ELSE ?2 END WHERE id = ?3",
       )
-      .bind(state, at, r.id);
+      .bind(state, at, r.id),
+  ];
 
   app.get("/v1/topics/:id/requests/:request/messages", async (c) => {
     const r = await customer(c, false);
     if (r instanceof Response) return r;
+    if (r.chat)
+      await c.env.DB.prepare(
+        `UPDATE request SET team_read = ?1 WHERE id = ?2 AND team_read < COALESCE(
+            (SELECT MAX(created) FROM request_message WHERE request_id = ?2 AND author = 'requester'), created)`,
+      )
+        .bind(now(), r.id)
+        .run();
     return c.json(await conversation(c, r));
+  });
+
+  // Somebody on the team is writing in a chat. Only that, never what.
+  app.post("/v1/topics/:id/requests/:request/typing", async (c) => {
+    const r = await customer(c, true);
+    if (r instanceof Response) return r;
+    if (r.chat)
+      await c.env.DB.prepare("UPDATE request SET team_typing = ? WHERE id = ?")
+        .bind(now(), r.id)
+        .run();
+    return c.body(null, 204);
   });
 
   // A team reply, sent to the app as `request.message`. `state` waits on the customer or resolves.
@@ -1423,9 +1515,19 @@ export function requestRoutes(deps: Deps) {
         `INSERT INTO request_message (id, request_id, author, account_id, text, created)
          VALUES (?, ?, 'team', ?, ?, ?)`,
       ).bind(deps.rand(12), r.id, c.get("account"), text, at),
-      setState(c.env.DB, r, state, at),
+      ...setState(c.env.DB, r, state, at),
+      c.env.DB.prepare("UPDATE request SET team_typing = '' WHERE id = ?").bind(r.id),
     ]);
     return c.json(await conversation(c, r), 201);
+  });
+
+  // A chat customer asked for theirs to be deleted. What an app sent is deleted by the app.
+  app.delete("/v1/topics/:id/requests/:request", async (c) => {
+    const r = await customer(c, false);
+    if (r instanceof Response) return r;
+    if (!r.chat) return err(c, 409, "Your app sent this one, so your app deletes it.");
+    await forget(c.env.DB, r);
+    return c.body(null, 204);
   });
 
   app.patch("/v1/topics/:id/requests/:request", async (c) => {
@@ -1434,7 +1536,7 @@ export function requestRoutes(deps: Deps) {
     const state = (await body(c)).state as State;
     if (!STATES.includes(state as (typeof STATES)[number]))
       return err(c, 400, "`state` is open, waiting or resolved.");
-    await setState(c.env.DB, r, state, now()).run();
+    await c.env.DB.batch(setState(c.env.DB, r, state, now()));
     return c.json(await conversation(c, r));
   });
 

@@ -1,0 +1,5 @@
+/fonts/figtree-var.woff2
+  Access-Control-Allow-Origin: *
+/chat.js
+  Access-Control-Allow-Origin: *
+  Cross-Origin-Resource-Policy: cross-origin

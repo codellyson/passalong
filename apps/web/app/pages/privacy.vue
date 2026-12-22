@@ -78,7 +78,9 @@ const CONTACT = "support@passalong.dev";
               <strong>Your customers' requests,</strong> if your team connects its own app: what each
               customer wrote, the messages between them and your team, links to files they attached,
               and the page they wrote from. Your app can also send the customer's name, email
-              address and the id it knows them by.
+              address and the id it knows them by. If your team puts the website chat on its site,
+              the same is kept for each person who writes there, with the photos they add and any
+              rating they give.
             </li>
             <li>
               <strong>Connections:</strong> the agent tokens you create, the apps you sign in to
@@ -141,16 +143,22 @@ const CONTACT = "support@passalong.dev";
         <h2>If you wrote to a company that uses Passalong</h2>
         <div class="say">
           <p>
-            A company can connect its own app, so that what its customers ask for arrives in
-            Passalong. If you are one of those customers, that company decides what it sends us and
+            A company can connect its own app, or put our chat on its website, so that what its
+            customers ask for arrives in Passalong. If you are one of those customers, that company decides what it sends us and
             why. We hold it for them and use it only to run Passalong for them. We do not contact you
             for ourselves, and nothing about you goes to Meta.
           </p>
           <p>
             Your request can be read by that company's team and by the agents it connects. To see,
-            correct or delete it, ask the company first: its app can delete your request here. If you
+            correct or delete it, ask the company first: it can delete your request here. If you
             cannot reach them, write to <a :href="`mailto:${CONTACT}`">{{ CONTACT }}</a> and we will
             pass it on.
+          </p>
+          <p>
+            In a website chat, your browser keeps a random code from the moment you first send
+            something, with the name and email you gave, so that you can come back to your
+            conversation. Clearing the site's data removes it. The chat does not follow you to other
+            websites.
           </p>
         </div>
       </section>
