@@ -7,7 +7,7 @@ import { coveredLine, payingTeams } from "../app/utils/covered.ts";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
-test("only teams on the Team plan now cover anything", () => {
+test("only teams on Premium now cover anything", () => {
   const me = {
     teams: [
       { name: "Khaime", plan: "team" },
@@ -33,7 +33,8 @@ test("it is said for one team, for several, and not at all for none", () => {
 
 test("the plan page and the limit banner say it; nothing says a seat lifts the limit", () => {
   const solo = read("../app/components/hub/Solo.vue");
-  assert.match(solo, /\{\{ covered \}\} Get Solo if you want no limit on your own work too\./);
+  assert.match(solo, /\{\{ covered \}\}/);
+  assert.doesNotMatch(solo, /Get Solo|Subscribe to Solo|v1\/subscribe/);
   assert.doesNotMatch(solo, /onATeamSeat/);
   assert.match(
     read("../app/components/hub/Shell.vue"),

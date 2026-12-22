@@ -1,18 +1,19 @@
-<!-- The landing page: the product shown before it is explained, then how it works, who it works with, and the price. -->
+<!-- The landing page says one thing: agents carry the work and people make the calls. The four steps show it, one section holds both sides of the team, and the rest is proof and price. It never names the tools it replaces. -->
 <script setup lang="ts">
 import { APEX } from "#api/hosts";
-import { AGENT_TILES, SOURCE_TILES, type Tile } from "~/utils/landing-logos";
+import { AGENT_TILES, SOURCE_TILES } from "~/utils/landing-logos";
 
 usePage({
-  title: "Passalong: a task board for Claude Code, Codex and your team",
+  title: "Passalong: agents carry the work, you make the calls",
   description:
-    "Bugs, emails and alerts land on one task board. Your agent takes each one and comes back with proof. Works with Claude Code, Codex, ChatGPT and Claude.",
+    "One place for a small team's plans, customer requests, bugs and server errors. Your agents take the work, report on it and finish it with proof. Free for a team of four.",
   image: `${APEX}/og.png`,
   url: `${APEX}/`,
 });
 
 const PRICING = {
   team: 20,
+  teamYear: 200,
   seats: 10,
   contact: "contact@passalong.dev",
 };
@@ -28,7 +29,8 @@ const STRUCTURED = {
       alternateName: "passalong.dev",
       url: `${APEX}/`,
       logo: `${APEX}/icon-512.png`,
-      description: "A task board for AI coding agents and the people who run them.",
+      description:
+        "One place for a small product team's plans, customer requests, bugs and server errors, where AI agents carry the work and people make the calls.",
       email: PRICING.contact,
       sameAs: [
         "https://www.npmjs.com/package/passalong",
@@ -50,7 +52,7 @@ const STRUCTURED = {
       url: `${APEX}/`,
       // The landing's own words (usePage above and the hero), so every listing says one thing.
       description:
-        "Bugs, emails and alerts land on one task board. Your agent takes each one and comes back with proof. Any agent that speaks MCP can take work. Passalong never runs it for you.",
+        "Plans, bugs and customer requests reach one board. Your agents take the work, report on it and finish it with proof. Any agent that speaks MCP can take work. Passalong never runs it for you.",
       applicationCategory: "BusinessApplication",
       operatingSystem: "macOS, Linux, Windows",
       publisher: { "@id": `${APEX}/#organization` },
@@ -64,9 +66,16 @@ const STRUCTURED = {
         },
         {
           "@type": "Offer",
-          name: "Team",
+          name: "Premium",
           description: `Covers all the work sent to a team of up to ${PRICING.seats} people.`,
           price: PRICING.team,
+          priceCurrency: "USD",
+        },
+        {
+          "@type": "Offer",
+          name: "Premium, paid yearly",
+          description: `A year of Premium for a team of up to ${PRICING.seats} people.`,
+          price: PRICING.teamYear,
           priceCurrency: "USD",
         },
       ],
@@ -75,110 +84,180 @@ const STRUCTURED = {
 };
 useHead({ script: [{ type: "application/ld+json", innerHTML: JSON.stringify(STRUCTURED) }] });
 
-const HERO_AGENTS = AGENT_TILES.filter((t) =>
-  ["claude", "openai", "cursor", "gemini"].includes(t.key),
-);
-
-const INSTALL = [
-  { id: "terminal", label: "Terminal", text: "npm i -g passalong && passalong setup" },
+const tile = (key: string) => [...AGENT_TILES, ...SOURCE_TILES].find((t) => t.key === key);
+const WORKS = [
   {
-    id: "agent",
-    label: "Ask your agent",
-    text: "Install Passalong with `npm i -g passalong`, run `passalong setup`, then show me what work is waiting.",
-  },
-  { id: "connector", label: "ChatGPT or Claude", text: "https://passalong.dev/v1/mcp" },
-];
-const tab = ref(INSTALL[0]!.id);
-const shown = computed(() => INSTALL.find((t) => t.id === tab.value)!);
-
-const copied = ref("");
-let reset: ReturnType<typeof setTimeout> | undefined;
-async function copy(id: string, text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    copied.value = id;
-    clearTimeout(reset);
-    reset = setTimeout(() => (copied.value = ""), 1600);
-  } catch {
-    copied.value = "";
-  }
-}
-
-type Entry = { key: string; name: string; tile?: Tile; icon?: "mail" | "phone" | "hook" | "mcp" };
-const TILE_SETS: { id: string; label: string; tiles: Entry[] }[] = [
-  {
-    id: "agents",
-    label: "Your agents",
-    tiles: [
-      ...AGENT_TILES.map((t) => ({ key: t.key, name: t.name, tile: t })),
-      { key: "mcp", name: "Any MCP client", icon: "mcp" as const },
+    label: "Takes the work",
+    tools: [
+      { name: "Claude Code", tile: tile("claude") },
+      { name: "Codex", tile: tile("openai") },
+      { name: "ChatGPT", tile: tile("openai") },
+      { name: "Claude", tile: tile("claude") },
     ],
   },
   {
-    id: "sources",
-    label: "Where work comes from",
-    tiles: [
-      { key: "mail", name: "Email", icon: "mail" as const },
-      ...SOURCE_TILES.map((t) => ({ key: t.key, name: t.name, tile: t })),
-      { key: "phone", name: "Your phone", icon: "phone" as const },
-      { key: "hook", name: "Any webhook", icon: "hook" as const },
+    label: "Sends work in",
+    tools: [
+      { name: "Your app" },
+      { name: "Email" },
+      { name: "Sentry", tile: tile("sentry") },
+      { name: "Webhooks" },
     ],
   },
 ];
-const tileSet = ref(TILE_SETS[0]!.id);
-const tiles = computed(() => TILE_SETS.find((s) => s.id === tileSet.value)!.tiles);
 
-const CARDS = [
+const STEPS = [
   {
-    title: "Start free as a team.",
-    line: "Four people, 100 pieces of work, every feature.",
-    more: "Watch work go from inbox to done with your team, then choose a plan.",
-    cta: { label: "Try it", href: "/hub" },
-    glyph: "gift",
+    name: "Plan",
+    who: "You",
+    line: "Write what needs doing in plain words, or press Build this on a customer's request. Send it to someone, or leave it for whoever is free.",
+    shot: "plan",
+    alt: "A piece of work in Ready: Remind customers before an invoice is due, sent to Rui Costa, with the buttons I'll do this and Give to.",
   },
   {
-    title: "$20 a month.",
-    line: "Team. Up to 10 people.",
-    more: "One subscription covers the whole team: one board, and work for a person, a group or anyone's agents.",
-    cta: { label: "Choose Team", href: "/hub/settings/teams" },
-    glyph: "people",
+    name: "Take",
+    who: "An agent",
+    line: "It reads what your team already knows, then starts. Everyone sees who has it, so nobody starts the same work twice.",
+    shot: "take",
+    alt: "Work in progress: an agent has taken the CSV export bug and says it found the cause.",
   },
   {
-    title: "Plain markdown.",
-    line: "Export everything, any time.",
-    more: "Every piece of work is a markdown file, and one command exports all of it. No lock-in.",
-    cta: { label: "The work format", href: "/docs/work-format" },
-    glyph: "file",
+    name: "Ask",
+    who: "An agent, then you",
+    line: "When it needs a decision it asks and waits. Reply, and it carries on.",
+    shot: "ask",
+    alt: "An agent asks whether two seconds for the first load is fine, with a box to answer it.",
   },
   {
-    title: "One agent at a time.",
-    line: "Never done twice.",
-    more: "Whoever takes work holds it. A second agent sees who holds it and stops.",
-    glyph: "lock",
-  },
-  {
-    title: "Proof on every hand-in.",
-    line: "Not just a promise.",
-    more: "A screenshot, or the command it ran and what came back. Not right? Reopen it with a reason.",
-    glyph: "check",
+    name: "Finish",
+    who: "An agent",
+    line: "It comes back with proof: a screenshot, or the command it ran and what came back. Not right? Reopen it with a reason.",
+    shot: "proof",
+    alt: "Finished work: the agent's note, the test command it ran and six passing tests, with a Reopen button.",
   },
 ];
 
-const row = ref<HTMLElement | null>(null);
-const atStart = ref(true);
-const atEnd = ref(false);
-function onRowScroll() {
-  const el = row.value;
-  if (!el) return;
-  atStart.value = el.scrollLeft < 8;
-  atEnd.value = el.scrollLeft + el.clientWidth > el.scrollWidth - 8;
-}
-function slide(dir: 1 | -1) {
-  const el = row.value;
-  if (!el) return;
-  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: calm ? "auto" : "smooth" });
-}
+const KNOWS = [
+  { title: "Read first", line: "An agent that takes work gets the project's README with it." },
+  {
+    title: "Kept up to date",
+    line: "What it learned goes back into the documents, for whoever is next.",
+  },
+  { title: "Yours to correct", line: "Edit any page in the hub. Every version is kept." },
+];
+
+// The two halves of the team, side by side and the same size.
+const SIDES = [
+  {
+    title: "If you talk to customers",
+    shot: "request",
+    h: 1160,
+    alt: "A request for dark mode with what three customers said, and the buttons Build this, Same as another and Not now.",
+    has: [
+      {
+        title: "Hear it once",
+        line: "Requests from your app arrive sorted, and repeats are pointed out.",
+      },
+      {
+        title: "Decide, with their words in front of you",
+        line: "Build it, or say not now and why.",
+      },
+      { title: "See it built", line: "Follow it on the board, without asking a developer." },
+      { title: "Tell everyone who asked", line: "Press Shipped and Passalong tells your app." },
+    ],
+  },
+  {
+    title: "If you build the product",
+    shot: "needs",
+    h: 1000,
+    alt: "The Needs you page: two agents wait for a reply, and a teammate has sent work over.",
+    has: [
+      {
+        title: "One list of what needs you",
+        line: "Questions, work sent to you, and work that went quiet.",
+      },
+      {
+        title: "It follows your code",
+        line: "An open pull request holds work in In review. Merging it finishes the work.",
+      },
+      {
+        title: "Server errors become work",
+        line: "Straight from your server, or through Sentry. Repeats join the open work, and an agent can take the fix.",
+      },
+      {
+        title: "Your words for the columns",
+        line: "Rename them to match how your team already talks.",
+      },
+    ],
+  },
+];
+
+// shortcut: placeholder words, so the section shows in dev only. Put in real quotes, with each
+// person's OK, then drop the `import.meta.dev` check.
+const SAID = import.meta.dev
+  ? [
+      {
+        quote:
+          "A customer wrote in about a broken export on Monday morning. By lunch an agent had fixed it, and I could tell them so without asking anyone.",
+        name: "First Last",
+        role: "Customer support, Company",
+      },
+      {
+        quote:
+          "I stopped chasing people for updates. The board already says who has what, and how far it has got.",
+        name: "First Last",
+        role: "Founder, Company",
+      },
+      {
+        quote: "My agent starts with what the last one learned. I only step in when it asks.",
+        name: "First Last",
+        role: "Developer, Company",
+      },
+    ]
+  : [];
+
+const VERSUS = [
+  {
+    on: "Who keeps it up to date",
+    two: "A person, when they remember",
+    one: "Agents, as they work",
+  },
+  { on: "How you know it's done", two: "Someone moved the card", one: "The proof is on the work" },
+  {
+    on: "How the product is built",
+    two: "In a wiki, or in someone's head",
+    one: "In the project, read before work starts",
+  },
+  {
+    on: "What customers ask for",
+    two: "Copied from one tool to the next",
+    one: "Joins the board with one decision",
+  },
+  {
+    on: "What you pay",
+    two: "A subscription for each",
+    one: `$${PRICING.team} a month for the whole team`,
+  },
+];
+
+const yearly = ref(false);
+const PLANS = computed(() => [
+  {
+    name: "Starter",
+    price: "$0",
+    line: "For a small team getting started.",
+    has: ["Up to 4 people", "100 pieces of work", "Every feature, Requests included"],
+    cta: { label: "Start free", href: "/hub" },
+  },
+  {
+    name: "Premium",
+    price: `$${yearly.value ? PRICING.teamYear : PRICING.team}`,
+    per: yearly.value ? "a year for the team" : "a month for the team",
+    line: "For a team that ships every week.",
+    has: [`Up to ${PRICING.seats} people`, "No limit on work", "Every feature, Requests included"],
+    cta: { label: "Choose Premium", href: "/hub/settings/plan" },
+  },
+]);
 
 const FAQ = [
   {
@@ -186,497 +265,721 @@ const FAQ = [
     a: "No. Your agents run where they already do. Passalong holds the work and what they need to know.",
   },
   {
-    q: "Why not Linear or GitHub Issues?",
-    a: "A ticket waits for a person. Here, work is sorted as it arrives and an agent can take it right away.",
+    q: "Do people work in it too?",
+    a: "Yes. Anyone on the team can write work, take it, reply and finish it in the hub. Nobody needs a terminal.",
   },
   {
-    q: "Does everyone need a terminal?",
-    a: "No. Teammates write in the hub, forward an email or send a screenshot from their phone.",
+    q: "Can it replace our tracker and our support desk?",
+    a: "For a small team shipping a product, that's what it's for. It has no live chat, shared inbox or SLA timers. If you need those, keep your desk and send its requests in through the API.",
   },
   { q: "Am I locked in?", a: "No. Work is plain markdown and you can export all of it any time." },
 ];
-
-onMounted(() => {
-  onRowScroll();
-  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  for (const video of document.querySelectorAll<HTMLVideoElement>(".v2 video")) {
-    video.removeAttribute("autoplay");
-    video.pause();
-  }
-});
-onBeforeUnmount(() => clearTimeout(reset));
 </script>
 
 <template>
-  <main class="wide v2">
-    <AppMasthead />
+  <main class="lp">
+    <div class="in"><AppMasthead /></div>
 
-    <header class="top">
-      <h1>
-        What if your agents
-        <span class="stack" role="img" aria-label="Claude Code, Codex, Cursor and Gemini CLI">
-          <span v-for="t in HERO_AGENTS" :key="t.key" class="pw">
-            <LandingTile class="plate" :tile="t" />
-            <span class="name" aria-hidden="true">{{ t.name }}</span>
-          </span>
-        </span>
-        handled every request your team sent?
-      </h1>
-      <p class="top-line">
-        Bugs, emails and alerts land in one place. Your agent takes each one and comes back with proof.
-      </p>
-      <LandingCommand class="hero-cmd" />
-    </header>
-
-    <LandingStage />
-
-    <section class="how" aria-labelledby="how-h">
-      <LandingStory />
-    </section>
-
-    <section class="screens" aria-labelledby="screens-h">
-      <LandingScreens />
-    </section>
-
-    <section class="different" aria-labelledby="vs-h">
-      <LandingVersus />
-    </section>
-
-    <section class="fits" aria-labelledby="agents-h">
-      <h2 id="agents-h">Works with the agent<br /><em>you already use.</em></h2>
-      <p class="sub">Any agent that speaks MCP can take work. Passalong never runs it for you.</p>
-      <div class="tabs" role="tablist" aria-label="Show">
-        <button
-          v-for="s in TILE_SETS"
-          :key="s.id"
-          type="button"
-          role="tab"
-          :aria-selected="tileSet === s.id"
-          :class="{ on: tileSet === s.id }"
-          @click="tileSet = s.id"
-        >
-          {{ s.label }}
-        </button>
+    <section class="banner on-rust">
+      <div class="opening">
+        <h1>Agents carry the work. <br />You make the calls.</h1>
+        <div>
+          <p>
+            One place for a small team's plans, customer requests, bugs and server errors. Your agents take the work, report on it and finish it with proof.
+          </p>
+          <LandingStart />
+        </div>
       </div>
-      <ul :key="tileSet" class="tiles" role="tabpanel">
-        <li v-for="t in tiles" :key="t.key">
-          <LandingTile v-if="t.tile" class="big" :tile="t.tile" tilt />
-          <LandingTile v-else class="big" tilt>
-            <svg v-if="t.icon === 'mail'" viewBox="0 0 24 24" class="line" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>
-            <svg v-else-if="t.icon === 'phone'" viewBox="0 0 24 24" class="line" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></svg>
-            <svg v-else-if="t.icon === 'hook'" viewBox="0 0 24 24" class="line" aria-hidden="true"><path d="M8 7 3 12l5 5M16 7l5 5-5 5" /></svg>
-            <span v-else class="word" aria-hidden="true">MCP</span>
-          </LandingTile>
-          <span>{{ t.name }}</span>
+      <LandingShot
+        class="board"
+        name="work"
+        :w="2400"
+        :h="1350"
+        eager
+        alt="A Passalong board for two projects, with work in Draft, Ready, In progress and Done. Three agents are working, and one is waiting on an answer."
+      />
+    </section>
+
+    <section class="in fits" aria-label="Who uses Passalong, and what it works with">
+      <div class="cells">
+        <h2>Used by teams at</h2>
+        <ul class="used" role="list">
+          <li><span class="mark khaime" role="img" aria-label="Khaime" /></li>
+          <li><span class="mark korna" aria-hidden="true" />KreativeKorna</li>
+        </ul>
+        <div v-for="g in WORKS" :key="g.label">
+          <h2>{{ g.label }}</h2>
+          <ul>
+            <li v-for="t in g.tools" :key="t.name">
+              <img v-if="t.tile?.img" :src="t.tile.img" alt="" />
+              <svg v-else-if="t.tile?.d" viewBox="0 0 24 24" aria-hidden="true"><path :d="t.tile.d" /></svg>
+              {{ t.name }}
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" class="in" aria-labelledby="steps-h">
+      <h2 id="steps-h" class="big">Nobody has to keep the board up to date.</h2>
+      <p class="sub">Agents move the work, say how it is going and write down what they learned. You step in when something needs deciding.</p>
+      <ol class="steps">
+        <li v-for="s in STEPS" :key="s.name">
+          <h3>{{ s.name }} <span>{{ s.who }}</span></h3>
+          <p>{{ s.line }}</p>
+          <LandingShot :name="s.shot" :w="1740" :h="1160" :alt="s.alt" />
         </li>
-      </ul>
+      </ol>
     </section>
 
-    <section class="plans" aria-labelledby="plans-h">
-      <div class="plans-head">
-        <h2 id="plans-h">Simple price.<br /><em>Everything in it.</em></h2>
-        <p>
-          <b>Start free as a team of four, with 100 pieces of work.</b> Then <b>Team is $20 a month</b> for up to 10 people. No per-seat
-          maths, nothing sold separately.
-        </p>
+    <section class="knows" aria-labelledby="knows-h">
+      <div class="in">
+        <h2 id="knows-h" class="big">Agents start knowing how your product is built.</h2>
+        <LandingShot name="project" :w="1740" :h="1160" alt="The Web app project's documents: a README saying how it is built and what to check before handing work in, beside pages for exports, invoices, decisions and a log." />
+        <dl>
+          <div v-for="k in KNOWS" :key="k.title"><dt>{{ k.title }}</dt><dd>{{ k.line }}</dd></div>
+        </dl>
       </div>
-      <div ref="row" class="row" @scroll.passive="onRowScroll">
-        <LandingFlipCard v-for="c in CARDS" :key="c.title" :title="c.title" :line="c.line" :more="c.more" :cta="c.cta">
-          <template #glyph>
-            <svg v-if="c.glyph === 'gift'" viewBox="0 0 32 32"><rect x="5" y="12" width="22" height="15" rx="2" /><path d="M3.5 8.5h25v3.5h-25zM16 8.5V27M16 8.5c-2-4.5-7-5-7-1.5 0 2 4 1.5 7 1.5Zm0 0c2-4.5 7-5 7-1.5 0 2-4 1.5-7 1.5Z" /></svg>
-            <svg v-else-if="c.glyph === 'people'" viewBox="0 0 32 32"><circle cx="12" cy="11" r="4.5" /><path d="M3.5 26c.8-5 4.2-7.5 8.5-7.5s7.7 2.5 8.5 7.5" /><circle cx="22.5" cy="12" r="3.5" /><path d="M22 18.5c3.6 0 6 2 6.5 6" /></svg>
-            <svg v-else-if="c.glyph === 'file'" viewBox="0 0 32 32"><path d="M8 4h11l6 6v18H8z" /><path d="M19 4v6h6M12 17h9M12 22h6" /></svg>
-            <svg v-else-if="c.glyph === 'lock'" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="14" rx="3" /><path d="M11 14V10a5 5 0 0 1 10 0v4M16 20v3" /></svg>
-            <svg v-else viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" /><path d="m10.5 16.5 3.8 3.8 7.2-8" /></svg>
-          </template>
-        </LandingFlipCard>
+    </section>
+
+    <section class="in" aria-labelledby="sides-h">
+      <h2 id="sides-h" class="big">One board for the whole team.</h2>
+      <p class="sub">Everyone can work in the browser. Nobody needs a terminal.</p>
+      <div class="sides">
+        <div v-for="x in SIDES" :key="x.title">
+          <h3>{{ x.title }}</h3>
+          <dl>
+            <div v-for="h in x.has" :key="h.title"><dt>{{ h.title }}</dt><dd>{{ h.line }}</dd></div>
+          </dl>
+          <LandingShot :name="x.shot" :w="1740" :h="x.h" :alt="x.alt" />
+        </div>
       </div>
-      <p class="arrows">
-        <button type="button" aria-label="Previous" :disabled="atStart" @click="slide(-1)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6" /></svg>
-        </button>
-        <button type="button" aria-label="Next" :disabled="atEnd" @click="slide(1)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" /></svg>
-        </button>
-      </p>
     </section>
 
-    <section class="install" aria-labelledby="install-h">
-      <h2 id="install-h">Start in a minute.</h2>
-      <div class="tabs" role="tablist" aria-label="How to install">
-        <button
-          v-for="t in INSTALL"
-          :key="t.id"
-          type="button"
-          role="tab"
-          :aria-selected="tab === t.id"
-          :class="{ on: tab === t.id }"
-          @click="tab = t.id"
-        >
-          {{ t.label }}
-        </button>
+    <section v-if="SAID.length" class="in" aria-labelledby="said-h">
+      <h2 id="said-h" class="big">What teams say about it.</h2>
+      <div class="said">
+        <figure v-for="q in SAID" :key="q.role">
+          <blockquote>{{ q.quote }}</blockquote>
+          <figcaption>
+            <span class="face" aria-hidden="true">{{ q.name[0] }}</span>
+            <span><b>{{ q.name }}</b>{{ q.role }}</span>
+          </figcaption>
+        </figure>
       </div>
-      <div class="well" role="tabpanel">
-        <code>{{ shown.text }}</code>
-        <button type="button" class="btn sm" @click="copy(shown.id, shown.text)">
-          {{ copied === shown.id ? "Copied" : "Copy" }}
-        </button>
+    </section>
+
+    <section class="in" aria-labelledby="vs-h">
+      <h2 id="vs-h" class="big">Your tracker, support desk and feature list, in one.</h2>
+      <table>
+        <thead>
+          <tr><td /><th scope="col">Separate tools</th><th scope="col">Passalong</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="v in VERSUS" :key="v.on">
+            <th scope="row">{{ v.on }}</th>
+            <td>{{ v.two }}</td>
+            <td>{{ v.one }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="pricing" class="in" aria-labelledby="plans-h">
+      <div class="plans-top">
+        <h2 id="plans-h" class="big">Priced per team, never per seat.</h2>
+        <fieldset class="paying">
+          <legend>How you pay</legend>
+          <label><input v-model="yearly" type="radio" name="paying" :value="false" />Monthly</label>
+          <label><input v-model="yearly" type="radio" name="paying" :value="true" />Yearly <span>2 months free</span></label>
+        </fieldset>
       </div>
-      <p class="sub"><a href="/connect">All the ways to connect</a></p>
+      <div class="plans">
+        <article v-for="p in PLANS" :key="p.name" :class="{ paid: p.per }">
+          <h3>{{ p.name }}</h3>
+          <p class="cost" :aria-live="p.per ? 'polite' : undefined">{{ p.price }} <span v-if="p.per">{{ p.per }}</span></p>
+          <p>{{ p.line }}</p>
+          <ul>
+            <li v-for="h in p.has" :key="h">{{ h }}</li>
+          </ul>
+          <a class="btn lg" :class="p.per ? 'primary' : 'outline'" :href="p.cta.href">{{ p.cta.label }}</a>
+        </article>
+      </div>
     </section>
 
-    <section class="qa" aria-labelledby="faq-h">
-      <h2 id="faq-h">Questions</h2>
-      <details v-for="f in FAQ" :key="f.q">
-        <summary>{{ f.q }}</summary>
-        <p>{{ f.a }}</p>
-      </details>
+    <section class="in asked" aria-labelledby="faq-h">
+      <h2 id="faq-h" class="big">Questions</h2>
+      <div>
+        <details v-for="f in FAQ" :key="f.q">
+          <summary>{{ f.q }}</summary>
+          <p>{{ f.a }}</p>
+        </details>
+      </div>
     </section>
 
-    <section class="end">
-      <h2>Hand it off.<br /><em>Get it back done.</em></h2>
-      <LandingCommand class="end-cmd" />
+    <section class="banner closing on-rust" aria-labelledby="end-h">
+      <div class="opening">
+        <h2 id="end-h">Give your agents something to finish today.</h2>
+        <LandingStart />
+      </div>
     </section>
 
-    <AppFoot />
+    <div class="in"><AppFoot /></div>
   </main>
 </template>
 
 <style scoped>
-.top,
+main.lp {
+  --gap: clamp(5rem, 3rem + 6vw, 9rem);
+  --round: 1.25rem;
+  max-width: none;
+  padding: 0;
+  overflow-x: clip;
+}
+.in {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2.5rem);
+}
 section {
-  text-align: center;
+  margin-top: var(--gap);
+  scroll-margin-top: var(--s-7);
 }
 h1,
-h2 {
-  font-family: var(--font-serif);
-  font-weight: 500;
-  letter-spacing: -0.02em;
+h2,
+h3 {
+  margin: 0;
   text-wrap: balance;
+}
+p,
+dd {
+  text-wrap: pretty;
+}
+.big,
+.closing h2 {
+  max-width: 20ch;
+  font-size: clamp(2rem, 1.2rem + 3vw, 3.5rem);
+  font-weight: 550;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+
+.banner {
+  margin: 0 clamp(0.5rem, 1.5vw, 1.25rem);
+  padding: clamp(2rem, 5vw, 4.5rem) clamp(1rem, 4vw, 4rem) 0;
+  overflow: hidden;
+  border-radius: clamp(1rem, 2.5vw, 2rem);
+}
+.opening {
+  max-width: 75rem;
+  margin-inline: auto;
+}
+.opening h1 {
+  max-width: 16ch;
+  font-size: clamp(2.625rem, 0.9rem + 6vw, 6.5rem);
+  font-weight: 550;
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+}
+h1 + div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-5) var(--s-8);
+  align-items: start;
+  margin: clamp(1.75rem, 4vw, 3rem) 0;
+}
+h1 + div > p {
+  margin: 0;
+  max-width: 46ch;
+  font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+  line-height: 1.45;
+}
+.board {
+  max-width: 75rem;
+  height: clamp(17rem, 46vw, 40rem);
+  margin-inline: auto;
+  border-radius: 0.875rem 0.875rem 0 0;
+  box-shadow: 0 -1px 4rem rgb(60 15 0 / 0.35);
+  animation: rise 0.7s var(--ease-out) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 2rem;
+  }
+}
+
+/* Four columns, two on a phone. Everything starts on a column; the 1px gaps are the lines. */
+.fits {
+  margin-top: var(--s-7);
+}
+.cells {
+  --in: clamp(1rem, 2vw, 1.75rem);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--round);
+  background: var(--line-strong);
+}
+.cells > h2,
+.cells > div,
+.used li {
+  background: var(--bg);
+}
+.cells > h2,
+.used li {
+  display: flex;
+  align-items: center;
+  min-height: 6.5rem;
+  padding-inline: var(--in);
+}
+.cells > h2,
+.cells > div {
+  grid-column: span 2;
+}
+.cells > div {
+  padding-block: var(--in);
+}
+.cells h2 {
+  font-size: var(--t-body);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.cells > div h2 {
+  padding-inline: var(--in);
+}
+.cells ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cells li {
   margin: 0;
 }
-h2 em {
+.cells .used {
+  display: contents;
+}
+.used li {
+  gap: 0.45em;
+  font-size: clamp(1rem, 0.7rem + 0.9vw, 1.375rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.cells > div ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: var(--s-3);
+  margin-top: var(--s-4);
+}
+.cells > div li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding-inline: var(--in);
+  font-weight: 500;
+}
+.cells img,
+.cells svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: currentColor;
+}
+/* Each logo is a mask over the text colour, so one file serves light and dark. */
+.mark {
+  flex: none;
+  height: var(--h);
+  aspect-ratio: var(--shape);
+  background: currentColor;
+  mask: var(--logo) center / contain no-repeat;
+}
+.khaime {
+  --h: 1.36em;
+  --shape: 112 / 26;
+  --logo: url("/media/used-by/khaime.svg");
+}
+.korna {
+  --h: 1.27em;
+  --shape: 246 / 237;
+  --logo: url("/media/used-by/kreativekorna.webp");
+}
+
+/* Four panels, wide and narrow in turn, each screen running off its panel's corner. */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--s-5);
+  margin: var(--s-7) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.steps li {
+  grid-column: span 7;
+  display: flex;
+  flex-direction: column;
+  height: 34rem;
+  margin: 0;
+  padding: var(--s-6) 0 0 var(--s-6);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--round);
+  background: var(--panel);
+}
+.steps li:nth-child(4n + 2),
+.steps li:nth-child(4n + 3) {
+  grid-column: span 5;
+}
+.steps h3 {
+  font-size: 1.75rem;
+  font-weight: 550;
+  letter-spacing: -0.03em;
+}
+.steps h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--s-4);
+  margin-right: var(--s-6);
+}
+.steps h3 span {
+  font-size: var(--t-body);
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--accent);
 }
+.steps p {
+  margin: var(--s-2) var(--s-6) var(--s-6) 0;
+  max-width: 48ch;
+  color: var(--muted);
+}
+.steps .screen {
+  flex: 1;
+  border-radius: 0.75rem 0 0 0;
+}
+.steps .screen :deep(img) {
+  width: 46rem;
+  max-width: none;
+}
 
-.top {
+.knows {
+  padding-block: clamp(4rem, 8vw, 7rem);
+  color-scheme: dark;
+  background: #141414;
+  color: var(--fg);
+}
+.knows .screen {
+  max-height: 40rem;
+  margin-top: var(--s-7);
+}
+dl {
   margin: 0;
-  border: 0;
-  padding: var(--s-8) 0 var(--s-5);
 }
-h1 {
-  max-width: 15ch;
-  margin-inline: auto;
-  font-size: var(--t-display);
-  line-height: 1.06;
+dt {
+  font-weight: 550;
 }
-/* Moonjar's inline logo, as one overlapping cluster instead of a rotating name. */
-.stack {
-  display: inline-flex;
-  vertical-align: -0.06em;
-  margin: 0 0.06em;
-}
-.stack .plate {
-  width: 0.82em;
-  border-radius: 24%;
-  box-shadow:
-    0 0 0 0.045em var(--bg),
-    inset 0 1px 0 rgb(255 255 255 / 0.5),
-    0 0.04em 0.08em rgb(0 0 0 / 0.18),
-    0 0.12em 0.3em -0.08em rgb(0 0 0 / 0.35);
-  transition: translate 0.35s cubic-bezier(0.34, 1.4, 0.64, 1);
-}
-.pw {
-  position: relative;
-  display: inline-flex;
-  transition: translate 0.35s cubic-bezier(0.34, 1.4, 0.64, 1);
-}
-.pw + .pw {
-  margin-left: -0.2em;
-}
-.stack:hover .pw:nth-child(2) {
-  translate: 0.1em 0;
-}
-.stack:hover .pw:nth-child(3) {
-  translate: 0.2em 0;
-}
-.stack:hover .pw:nth-child(4) {
-  translate: 0.3em 0;
-}
-/* Pointing at one lifts it and names it. */
-.pw:hover {
-  z-index: 2;
-}
-.pw:hover .plate {
-  translate: 0 -0.08em;
-}
-.name {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 0.5rem);
-  padding: 0.375rem 0.625rem;
-  border-radius: 0.5rem;
-  background: var(--fg);
-  color: var(--bg);
-  font: 500 0.8125rem / 1 var(--font-sans);
-  letter-spacing: 0;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  translate: -50% 4px;
-  transition:
-    opacity 0.15s ease,
-    translate 0.2s var(--ease-out);
-}
-.name::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 100%;
-  translate: -50% 0;
-  border: 0.3125rem solid transparent;
-  border-top-color: var(--fg);
-}
-.pw:hover .name {
-  opacity: 1;
-  translate: -50% 0;
-}
-.top-line {
-  margin: var(--s-5) auto 0;
-  max-width: 34rem;
-  font-size: var(--t-lede);
+dd {
+  margin: var(--s-1) 0 0;
   color: var(--muted);
 }
-.hero-cmd {
-  margin-top: var(--s-6);
-}
-.end-cmd {
+.knows dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-6);
   margin-top: var(--s-6);
 }
 
-section {
-  margin-top: var(--s-9);
-}
-h2 {
-  font-size: var(--t-section);
-  line-height: 1.08;
-}
 .sub {
-  margin: var(--s-4) auto 0;
-  max-width: 34rem;
+  max-width: 52ch;
+  margin: var(--s-4) 0 0;
+  font-size: var(--t-lede);
+  line-height: 1.5;
   color: var(--muted);
+}
+.sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-5);
+  margin-top: var(--s-7);
+}
+.sides > div {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s-6) 0 0 var(--s-6);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--round);
+  background: var(--panel);
+}
+.sides h3 {
+  font-size: 1.75rem;
+  font-weight: 550;
+  letter-spacing: -0.03em;
+}
+.sides dl {
+  margin: var(--s-5) var(--s-6) var(--s-6) 0;
+}
+.sides dl > div {
+  padding: var(--s-4) 0;
+  border-top: 1px solid var(--line-strong);
+}
+.sides .screen {
+  height: 24rem;
+  margin-top: auto;
+  border-radius: 0.75rem 0 0 0;
+}
+.sides .screen :deep(img) {
+  width: 46rem;
+  max-width: none;
 }
 
-.tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--s-1);
-  margin-top: var(--s-6);
-  padding: var(--s-1);
-  border-radius: var(--r-pill);
-  background: var(--surface);
+/* One quote large, two beside it. */
+.said {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--s-5);
+  margin-top: var(--s-7);
 }
-.tabs button {
-  padding: var(--s-2) var(--s-4);
+.said figure {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--s-6);
+  margin: 0;
+  padding: var(--s-6);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--round);
+}
+.said figure:first-child {
+  grid-row: span 2;
+  background: var(--panel);
+}
+.said blockquote {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 1.25rem;
+  font-style: normal;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+  color: var(--fg);
+  text-wrap: pretty;
+}
+.said figure:first-child blockquote {
+  font-size: clamp(1.625rem, 1.1rem + 1.8vw, 2.5rem);
+  font-weight: 550;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.said figcaption {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--muted);
+}
+.said b {
+  display: block;
+  font-weight: 550;
+  color: var(--fg);
+}
+.face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--line-strong);
+  font-weight: 550;
+  color: var(--fg);
+}
+
+table {
+  width: 100%;
+  margin: var(--s-7) 0 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+th,
+td {
+  padding: var(--s-5);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  text-align: left;
+  vertical-align: baseline;
+}
+th:first-child {
+  padding-left: 0;
+}
+thead th {
+  font-size: var(--t-lede);
+  font-weight: 550;
+  color: var(--fg);
+}
+tbody th {
+  font-weight: 400;
+}
+tbody td:nth-child(2) {
+  color: var(--muted);
+}
+tr > :nth-child(3) {
+  border-color: transparent;
+  background: var(--accent-soft);
+  font-weight: 550;
+}
+thead th:nth-child(3) {
+  border-radius: var(--round) var(--round) 0 0;
+}
+tbody tr:last-child td:nth-child(3) {
+  border-radius: 0 0 var(--round) var(--round);
+}
+tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+#pricing {
+  scroll-margin-top: var(--s-6);
+}
+.plans-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-5);
+}
+.paying {
+  display: flex;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.25rem;
   border: 0;
   border-radius: var(--r-pill);
-  background: none;
+  background: var(--panel);
+}
+.paying legend,
+.paying input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.paying label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 2.75rem;
+  padding: 0 var(--s-4);
+  border-radius: var(--r-pill);
   color: var(--muted);
-  font: 500 var(--t-sm) / 1 var(--font-sans);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color var(--motion) ease,
     color var(--motion) ease;
 }
-.tabs button.on {
+.paying label:hover,
+.paying label:has(:checked) {
+  color: var(--fg);
+}
+.paying label:has(:checked) {
   background: var(--bg);
-  color: var(--fg);
-  box-shadow: var(--shadow-1);
+  box-shadow: 0 0 0 1px var(--line-strong);
 }
-
-/* The slide-in starts 24px to the right; clip it so it never widens the page. */
-.fits {
-  overflow-x: clip;
+.paying label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
-.tiles {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--s-6) var(--s-4);
-  margin: var(--s-7) auto 0;
-  padding: 0;
-  max-width: 60rem;
-  list-style: none;
+.paying span {
+  color: var(--accent);
 }
-/* Raycast's tab switch: each tile slides in a beat after the one before it. */
-.tiles li {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-2);
-  width: 6.25rem;
-  font-size: var(--t-sm);
-  color: var(--muted);
-  animation: slide-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.tiles li:nth-child(2) { animation-delay: 40ms; }
-.tiles li:nth-child(3) { animation-delay: 80ms; }
-.tiles li:nth-child(4) { animation-delay: 120ms; }
-.tiles li:nth-child(5) { animation-delay: 160ms; }
-.tiles li:nth-child(6) { animation-delay: 200ms; }
-.tiles li:nth-child(7) { animation-delay: 240ms; }
-@keyframes slide-in {
-  from {
-    opacity: 0;
-    translate: 24px 0;
-    filter: blur(4px);
-  }
-}
-.tiles .big {
-  width: 5.5rem;
-}
-.tiles li:hover .big {
-  translate: 0 -4px;
-}
-.word {
-  position: relative;
-  z-index: 1;
-  font: 700 var(--t-sm) / 1 var(--font-mono);
-  color: var(--fg);
-}
-svg.line {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .plans {
-  text-align: left;
-}
-.plans-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--s-6);
-  align-items: start;
+  gap: var(--s-5);
+  margin-top: var(--s-7);
 }
-.plans-head p {
-  margin: var(--s-2) 0 0;
+article {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+  border-radius: var(--round);
+  background: var(--panel);
+}
+article.paid {
+  --fg: #fff;
+  --muted: #b9b4ad;
+  --primary: var(--coral);
+  --on-primary: #1a1410;
+  --focus: var(--coral);
+  background: light-dark(#141414, #0e0e0d);
+  color: var(--fg);
+}
+article h3 {
   font-size: var(--t-lede);
-  line-height: 1.5;
+  font-weight: 550;
+}
+article > p {
+  margin: 0;
   color: var(--muted);
 }
-.plans-head b {
+.cost {
+  margin: var(--s-5) 0 var(--s-3);
+  font-size: clamp(3.5rem, 6vw, 5rem);
+  font-weight: 550;
+  line-height: 1;
+  letter-spacing: -0.05em;
   color: var(--fg);
-  font-weight: 600;
 }
-/* Droppy's row: cards in a line you scroll sideways, with room for the hover lift. */
-.row {
-  --bleed: var(--s-5);
-  display: flex;
-  gap: var(--s-4);
-  margin: var(--s-6) calc(var(--bleed) * -1) 0;
-  padding: var(--s-3) var(--bleed) var(--s-4);
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--bleed);
-  scrollbar-width: none;
+.cost span {
+  font-size: var(--t-body);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
 }
-.row::-webkit-scrollbar {
-  display: none;
-}
-.arrows {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--s-2);
-  margin: var(--s-2) 0 0;
-}
-.arrows button {
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border: 0;
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  color: var(--fg);
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    opacity 0.2s ease;
-}
-.arrows button:hover:not(:disabled) {
-  background: var(--line-strong);
-}
-.arrows button:active:not(:disabled) {
-  scale: 0.96;
-}
-.arrows button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.arrows svg {
-  width: 1.125rem;
-  height: 1.125rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.install {
-  max-width: 44rem;
-  margin-inline: auto;
-}
-.well {
-  display: flex;
-  align-items: center;
-  gap: var(--s-4);
-  margin-top: var(--s-4);
-  padding: var(--s-5);
-  border-radius: var(--r-3);
-  background: light-dark(#1d1c1a, #0f0e0d);
-  text-align: left;
-}
-.well code {
-  flex: 1;
-  background: none;
+article ul {
+  margin: var(--s-5) 0 var(--s-6);
   padding: 0;
-  color: #f4efe9;
-  font: var(--t-sm) / 1.6 var(--font-mono);
-  overflow-wrap: anywhere;
+  list-style: none;
 }
-.well .btn {
-  color: #f4efe9;
-  border-color: rgb(255 255 255 / 0.2);
+article li {
+  margin: 0;
+  padding: var(--s-2) 0;
 }
-.well .btn:hover {
-  background: rgb(255 255 255 / 0.08);
+article .btn {
+  align-self: flex-start;
+  margin-top: auto;
+  border-radius: 0.625rem;
 }
 
-.qa {
-  max-width: 40rem;
-  margin-inline: auto;
-  text-align: left;
-}
-.qa h2 {
-  text-align: center;
-  margin-bottom: var(--s-6);
+.asked {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: var(--s-5);
 }
 details {
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-strong);
 }
 summary {
-  padding: var(--s-4) 0;
-  font-weight: 500;
-  cursor: pointer;
-  list-style: none;
   display: flex;
   justify-content: space-between;
   gap: var(--s-4);
+  padding: var(--s-5) 0;
+  font-size: var(--t-lede);
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
 }
 summary::-webkit-details-marker {
   display: none;
@@ -684,64 +987,107 @@ summary::-webkit-details-marker {
 summary::after {
   content: "+";
   color: var(--muted);
-  transition: rotate var(--motion) var(--ease-out);
 }
 details[open] summary::after {
-  rotate: 45deg;
+  content: "\2212";
 }
 details p {
-  margin: 0 0 var(--s-4);
+  margin: 0 0 var(--s-5);
+  max-width: 60ch;
   color: var(--muted);
 }
 
-.end {
-  padding-bottom: var(--s-8);
+.closing {
+  margin-top: var(--gap);
+  padding-block: clamp(3rem, 8vw, 7rem);
 }
-.end .btn {
-  margin-top: var(--s-6);
+.closing h2 {
+  margin-bottom: var(--s-6);
 }
 
-@media (max-width: 48rem) {
-  .plans-head {
+@media (max-width: 60rem) {
+  .sides,
+  .said,
+  .asked,
+  h1 + div {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0;
+    gap: var(--s-6);
   }
-  /* The page gutter is 16px here, so the row bleeds by the same. */
-  .row {
-    --bleed: var(--s-4);
+  .steps li,
+  .steps li:nth-child(n) {
+    grid-column: 1 / -1;
+    height: 30rem;
   }
-  .install .tabs {
-    justify-content: flex-start;
-    flex-wrap: nowrap;
-    max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
+}
+@media (max-width: 48rem) {
+  .cells {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .install .tabs button {
-    white-space: nowrap;
-    flex: none;
+  .cells > h2,
+  .used li {
+    min-height: 5rem;
   }
-  .well {
-    flex-direction: column;
-    align-items: stretch;
+  .used li {
+    font-size: clamp(0.8125rem, 4.1vw, 1.25rem);
   }
-  .well .btn {
-    align-self: flex-end;
+}
+@media (max-width: 40rem) {
+  .steps li,
+  .steps li:nth-child(n),
+  .sides > div {
+    padding: var(--s-5) 0 0 var(--s-5);
   }
-  .tiles li {
-    width: 4.5rem;
+  /* Shown larger than the phone and cut at the edge, so the words in it can still be read. */
+  .lp :deep(.screen img) {
+    width: 36rem;
+    max-width: none;
   }
-  .tiles .big {
-    width: 3.75rem;
+  .sides .screen {
+    height: 20rem;
+  }
+  .lp .board :deep(img) {
+    width: 50rem;
+    margin-left: -8.5rem;
+  }
+  .knows dl,
+  .plans {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  article .btn {
+    align-self: stretch;
+    justify-content: center;
+  }
+  /* Each row stacks: what it is about, then the two answers side by side. */
+  thead td {
+    display: none;
+  }
+  tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  th,
+  td {
+    padding: var(--s-3);
+  }
+  th:first-child {
+    padding-left: var(--s-3);
+  }
+  tbody th {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+    border: 0;
+    font-size: var(--t-sm);
+    color: var(--muted);
+  }
+  thead th:nth-child(3),
+  tbody tr td:nth-child(3),
+  tbody tr:last-child td:nth-child(3) {
+    border-radius: 0.5rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tiles li {
+  .board {
     animation: none;
-  }
-  .tiles li:hover .big,
-  .stack:hover .plate {
-    translate: none;
   }
 }
 </style>

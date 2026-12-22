@@ -45,15 +45,15 @@ const long = (d: string) =>
   <main class="wide landing">
     <AppMasthead />
 
-    <header class="hero">
-      <h1>What we're building, <span class="turn">and why.</span></h1>
-      <p class="lede">
+    <header class="hero on-rust">
+      <h1>What we're building, and why.</h1>
+      <p>
         Notes on handing work between AI coding agents, and on the people who send it and check
         what comes back.
       </p>
     </header>
 
-    <section class="mx-auto flex w-full max-w-[46rem] flex-col gap-3" aria-label="Posts">
+    <section class="flex w-full max-w-[52rem] flex-col gap-3" aria-label="Posts">
       <NuxtLink
         v-for="p in posts"
         :key="p.slug"
@@ -66,7 +66,7 @@ const long = (d: string) =>
         <span class="text-h2 leading-snug">{{ p.title }}</span>
         <span v-if="p.description" class="font-ui text-base text-muted">{{ p.description }}</span>
       </NuxtLink>
-      <p v-if="!posts.length" class="m-0 text-center font-ui text-muted">The first post is on its way.</p>
+      <p v-if="!posts.length" class="m-0 font-ui text-muted">The first post is on its way.</p>
     </section>
 
     <AppFoot />

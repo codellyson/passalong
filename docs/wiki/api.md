@@ -64,8 +64,7 @@ A row in `work` is one piece of work; the paths keep the old name, the words peo
 | `POST /v1/compose`, `/v1/compose/preview`, `GET /v1/compose/recent` | account | The hub's box: words and pictures become work, named by the reader |
 | `POST /v1/in/:key` | **the key is the credential** | Webhooks into email-in: Sentry, PostHog, or `{ title, text?, url?, id? }`; `?repo=`, `?team=`, `&to=` |
 | `GET /v1/board` | account | The hub's queues: waiting, in flight, landed |
-| `POST /v1/subscribe` | account — → a Bachs checkout URL for Solo |
-| `POST /v1/teams/:slug/subscribe` | team **owner** — → a Bachs checkout URL for Team (flat, up to 10 people). Refused for a team already over 10, which is set up by hand |
+| `POST /v1/teams/:slug/subscribe` | team **owner** — → a Bachs checkout URL for Premium (flat, up to 10 people). Refused for a team already over 10, which is set up by hand |
 | `POST /v1/billing/portal` | account — `{ team? }` → a one-time Bachs billing page for that team's subscription (owner only) or your own Solo one |
 | `GET /v1/billing` | account — `{ mode }`: `unset`, `test` or `live`, read off the key. Never a key |
 | `POST /v1/billing/webhook/bachs` | **none** — the signature over the raw body is the credential. 200 with `applied: false` for an event we do not act on, a subscription we do not know, or one older than what is stored |

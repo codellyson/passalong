@@ -69,8 +69,8 @@ test("every kind renders a sentence naming who did what", () => {
     '"Add Paystack webhook verification" has gone quiet more than once and needs someone to step in',
     'Nobody has taken "Add Paystack webhook verification" yet. Give it to someone, take it, or archive it',
     "@bob is using pieces of work on the free plan",
-    "@bob has used their free try, so they can't send anything new. A Team plan for khaime would cover everything they send",
-    "khaime's Team plan ends and won't renew. After that, the team can't take new work",
+    "@bob has used their free try, so they can't send anything new. Premium for khaime would cover everything they send",
+    "khaime's Premium plan ends and won't renew. After that, the team can't take new work",
     'Passalong couldn\'t sort "Add Paystack webhook verification" by itself',
     'Work made from "Add Paystack webhook verification" is done',
     '"Add Paystack webhook verification" is done: its change merged',
@@ -240,20 +240,20 @@ test("time to pay is said to the person who can pay, in their terms", () => {
   const starter = (over) => line(row({ actor_id: "", actor: "", ...over }));
   assert.equal(
     starter({ kind: "near_limit", note: "80 of 100" }),
-    "khaime is using 80 of 100 pieces of work on Starter. The Team plan takes as much as you like",
+    "khaime is using 80 of 100 pieces of work on Starter. Premium takes as much as you like",
   );
   assert.equal(
     starter({ kind: "at_limit", note: "100 of 100" }),
-    "khaime has made all of Starter's work. New work waits until its owner chooses the Team plan",
+    "khaime has made all of Starter's work. New work waits until its owner chooses Premium",
   );
   // An owner hears a teammate's limit, named, and what they can buy to lift it.
   assert.equal(
     line(row({ kind: "at_limit", note: "1 of 1" })),
-    "@bob has used their free try, so they can't send anything new. A Team plan for khaime would cover everything they send",
+    "@bob has used their free try, so they can't send anything new. Premium for khaime would cover everything they send",
   );
   assert.equal(
     line(row({ kind: "plan_ending", note: "tomorrow, on 4 Nov" })),
-    "khaime's Team plan ends tomorrow, on 4 Nov, and won't renew. After that, the team can't take new work",
+    "khaime's Premium plan ends tomorrow, on 4 Nov, and won't renew. After that, the team can't take new work",
   );
 });
 

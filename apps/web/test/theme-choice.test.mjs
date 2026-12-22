@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { themeOf } from "../shared/theme.ts";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const app = read("../app/app.vue");
@@ -15,9 +16,15 @@ test("the cookie stays HttpOnly, so the browser cannot read it", () => {
 });
 
 test("<html> takes the choice from the payload, the same state the switch reads", () => {
-  const state = 'useState<string | undefined>("theme:choice", () => cookie.value)';
+  const state = 'useState("theme:choice", () => themeOf(cookie.value))';
   assert.ok(app.includes(state), "app.vue carries it in the payload");
   assert.ok(toggle.includes(state), "and the switch reads the same state");
-  assert.match(app, /"data-theme": computed\(\(\) =>\s*theme\.value === "light"/);
+  assert.match(app, /"data-theme": computed\(\(\) => \(theme\.value === "system"/);
   assert.doesNotMatch(app, /const theme = useCookie/, "not the cookie, which reads empty there");
+});
+
+test("dark is the default, and light and system hold once chosen", () => {
+  assert.equal(themeOf(undefined), "dark");
+  assert.equal(themeOf("anything else"), "dark");
+  for (const choice of ["dark", "light", "system"]) assert.equal(themeOf(choice), choice);
 });

@@ -46,7 +46,7 @@ const team = computed(() => teamData.value ?? null);
 const available = computed(() => !!modesData.value?.mode && modesData.value.mode !== "unset");
 /** A sandbox key makes this a test deployment; say so once, loudly. */
 const testing = computed(() => modesData.value?.mode === "test");
-/** The Team product is flat: this many people, one price. Bigger teams are set up by hand. */
+/** Premium is flat: this many people, one price. Bigger teams are set up by hand. */
 const TEAM_SEATS = 10;
 
 const owner = computed(() => team.value?.role === "owner");
@@ -80,7 +80,7 @@ const FREE: PlanCopy = {
 const PLANS: Record<string, PlanCopy> = {
   free: FREE,
   team: {
-    label: "Team",
+    label: "Premium",
     price: "$20 a month",
     says: `Up to ${TEAM_SEATS} members. No limit on work.`,
   },
@@ -174,12 +174,12 @@ async function go(path: string, body: Record<string, unknown> = {}) {
           <span class="text-muted">Payment method, invoices and cancellation.</span>
         </div>
         <p v-else-if="members > TEAM_SEATS" class="m-0 max-w-[44rem] text-muted">
-          The Team plan covers {{ TEAM_SEATS }} members; {{ team.name }} has {{ members }}. Contact
+          Premium covers {{ TEAM_SEATS }} members; {{ team.name }} has {{ members }}. Contact
           <a href="mailto:support@passalong.dev">support@passalong.dev</a> for a larger plan.
         </p>
         <div v-else class="flex flex-wrap items-center gap-3">
           <button class="btn primary sm" type="button" :disabled="busy" @click="go(`/v1/teams/${encodeURIComponent(props.slug)}/subscribe`)">
-            {{ team.plan === "lapsed" ? "Renew Team" : "Upgrade to Team" }}
+            {{ team.plan === "lapsed" ? "Renew Premium" : "Upgrade to Premium" }}
           </button>
           <span class="text-muted tabular-nums">$20 a month · up to {{ TEAM_SEATS }} members · no limit on work</span>
           <button v-if="modesData?.yearly" class="btn sm" type="button" :disabled="busy" @click="go(`/v1/teams/${encodeURIComponent(props.slug)}/subscribe`, { yearly: true })">

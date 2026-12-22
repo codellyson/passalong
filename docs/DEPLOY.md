@@ -61,7 +61,7 @@ names only, and the hourly sweep tells admins once (`half_set`). The groups:
 | --- | --- | --- |
 | `turnstile` | `TURNSTILE_SECRET` (secret), `NUXT_PUBLIC_TURNSTILE_SITE_KEY` (var) | both |
 | `push` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | both keys; the subject has a default |
-| `billing` | `BACHS_SECRET`, `BACHS_WEBHOOK_SECRET`, `BACHS_TEAM_PRODUCT`, `BACHS_SOLO_PRODUCT`, `BACHS_TEAM_YEARLY_PRODUCT`, `BACHS_SOLO_YEARLY_PRODUCT` | the first four; yearly checkout shows once both yearly ids are set |
+| `billing` | `BACHS_SECRET`, `BACHS_WEBHOOK_SECRET`, `BACHS_TEAM_PRODUCT`, `BACHS_TEAM_YEARLY_PRODUCT` | the first three; yearly checkout shows once the yearly id is set |
 | `github` | `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET` | all four |
 | `gitlab` | `CODE_KEY`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` | `CODE_KEY` alone (self-managed only), or with both client settings (gitlab.com sign-in too) |
 | `reader` | `READER_PROVIDER`, `READER_KEY`, `READER_MODEL`, `READER_URL` | a known provider, key and model; the URL too for `openai-compatible` |
@@ -104,7 +104,7 @@ always-pass test keys for `apps/web/.dev.vars`; the API accepts a test-key answe
 **The free tier is one piece of work to try.** `FREE_SIGNUP` is `"1"` and `FREE_SYNC_LIMIT` is `"1"` in
 `apps/web/wrangler.jsonc` (2026-11-20), so an account without a plan may make one piece of work,
 counted as work ever made (`account.work_made`, migration 0089): archiving or deleting it gives
-nothing back. A Starter team (plan `free`) takes four people; a Team plan takes its seats. Setting `FREE_SIGNUP` to `"0"` removes
+nothing back. A Starter team (plan `free`) takes four people; a Premium plan takes its seats. Setting `FREE_SIGNUP` to `"0"` removes
 the try for everyone not carrying `grandfathered` (migration 0016).
 
 **GitHub and GitLab (Settings → Integrations → Code).** Both off until their secrets are set; the
@@ -150,10 +150,8 @@ refused rather than trusted.
 | --- | --- |
 | `BACHS_SECRET` | API key. `sk_sandbox_…` (sandbox host) or `sk_live_…` (live host) |
 | `BACHS_WEBHOOK_SECRET` | The signing secret of the endpoint you register |
-| `BACHS_TEAM_PRODUCT` | The recurring product id for Team: $20 a month, up to 10 people |
-| `BACHS_SOLO_PRODUCT` | The recurring product id for Solo: $5 a month |
-| `BACHS_TEAM_YEARLY_PRODUCT` | Optional. Yearly product id for Team: $200 a year |
-| `BACHS_SOLO_YEARLY_PRODUCT` | Optional. Yearly product id for Solo: $50 a year |
+| `BACHS_TEAM_PRODUCT` | The recurring product id for Premium: $20 a month, up to 10 people |
+| `BACHS_TEAM_YEARLY_PRODUCT` | Optional. Yearly product id for Premium: $200 a year |
 
 **Test mode is not a setting.** It is read off the key (`modeOf` in `billing.ts`), and so is the
 host — a sandbox key calls `sandbox-api.bachs.io`. Configure a sandbox key and the hub badges every
@@ -164,7 +162,7 @@ Register the webhook endpoint as `https://passalong.dev/v1/billing/webhook/bachs
 `customer.subscription.created`, `.updated` and `.deleted`. Anything else is answered 200 and
 ignored, so subscribing to more is harmless.
 
-Both products are flat, so there is no seat count to change. A team bigger than ten is set up by
+The product is flat, so there is no seat count to change. A team bigger than ten is set up by
 hand until a recurring quantity has been proven in the sandbox; the hub tells its owner to write
 to support.
 
@@ -519,6 +517,8 @@ Requests can email a product's customers from the team's own domain (docs/REQUES
 on Amazon SES in eu-west-1, in the account that already sends for Kowa. Until the keys below are
 set, the hub hides the Customer email card and nothing is sent.
 
+0. **Privacy page.** Add Amazon to "Who else handles it" in `apps/web/app/pages/privacy.vue` before
+   the keys are set.
 1. **Production access.** Requested 2026-12-18. In the sandbox SES sends only to verified addresses.
 2. **IAM user** for the Worker, allowed `ses:CreateEmailIdentity`, `ses:GetEmailIdentity`,
    `ses:DeleteEmailIdentity`, `ses:CreateTenant`, `ses:DeleteTenant`,

@@ -29,19 +29,20 @@ export interface PublicPage {
 }
 
 export const PUBLIC_PAGES: PublicPage[] = [
-  { path: "/", draft: false, updated: "2026-11-18" },
-  { path: "/mcp-server", draft: false, updated: "2026-10-03" },
+  { path: "/", draft: false, updated: "2026-12-22" },
+  { path: "/mcp-server", draft: false, updated: "2026-12-22" },
   { path: "/json", draft: false, updated: "2026-11-09", url: "https://json.passalong.dev/" },
-  { path: "/connect", draft: false, updated: "2026-11-18" },
-  { path: "/docs", draft: false, footer: "Docs", updated: "2026-12-16" },
-  { path: "/docs/work-format", draft: false, footer: "Work format", updated: "2026-10-29" },
-  { path: "/docs/cli", draft: false, footer: "CLI", updated: "2026-11-11" },
-  { path: "/docs/integrations", draft: false, footer: "Integrations", updated: "2026-12-16" },
-  { path: "/docs/api", draft: false, footer: "API", updated: "2026-12-16" },
-  { path: "/faq", draft: false, footer: "FAQ", updated: "2026-11-05" },
+  { path: "/connect", draft: false, updated: "2026-12-22" },
+  { path: "/docs", draft: false, footer: "Docs", updated: "2026-12-22" },
+  { path: "/docs/requests", draft: false, footer: "Customer requests", updated: "2026-12-22" },
+  { path: "/docs/work-format", draft: false, footer: "Work format", updated: "2026-12-22" },
+  { path: "/docs/cli", draft: false, footer: "CLI", updated: "2026-12-22" },
+  { path: "/docs/integrations", draft: false, footer: "Integrations", updated: "2026-12-22" },
+  { path: "/docs/api", draft: false, footer: "API", updated: "2026-12-22" },
+  { path: "/faq", draft: false, footer: "FAQ", updated: "2026-12-22" },
   // Linked from the footer's own Legal column, which asks isPublic(), rather than from Learn.
-  { path: "/privacy", draft: false, updated: "2026-12-16" },
-  { path: "/terms", draft: false, updated: "2026-11-05" },
+  { path: "/privacy", draft: false, updated: "2026-12-22" },
+  { path: "/terms", draft: false, updated: "2026-12-22" },
   // A draft until its first post is live. The posts themselves are content/blog/*.md, each
   // with its own `draft`, and the sitemap lists the live ones once /blog is.
   { path: "/blog", draft: true, footer: "Blog", updated: "2026-09-27" },
@@ -49,6 +50,18 @@ export const PUBLIC_PAGES: PublicPage[] = [
   // and this flag is what indexes it.
   { path: "/learn/handoff-md", draft: false, updated: "2026-11-30" },
   { path: "/learn/bug-report-template-for-ai-agents", draft: false, updated: "2026-10-30" },
+  {
+    path: "/learn/project-management-with-ai-agents",
+    draft: false,
+    footer: "Project management with agents",
+    updated: "2026-12-22",
+  },
+  {
+    path: "/learn/track-customer-feature-requests",
+    draft: false,
+    footer: "Tracking feature requests",
+    updated: "2026-12-22",
+  },
   {
     path: "/learn/run-multiple-ai-coding-agents",
     draft: false,
@@ -59,15 +72,15 @@ export const PUBLIC_PAGES: PublicPage[] = [
     path: "/learn/claude-code-task-management",
     draft: false,
     footer: "Claude Code task management",
-    updated: "2026-11-30",
+    updated: "2026-12-22",
   },
-  { path: "/learn/claude-code-sentry", draft: false, updated: "2026-11-30" },
+  { path: "/learn/claude-code-sentry", draft: false, updated: "2026-12-22" },
   { path: "/learn/file-issues-from-the-terminal", draft: false, updated: "2026-12-02" },
   { path: "/learn/setup-claude-code", draft: false, updated: "2026-11-30" },
   { path: "/learn/setup-codex", draft: false, updated: "2026-11-30" },
   { path: "/learn/setup-chatgpt", draft: false, updated: "2026-10-30" },
   { path: "/learn/setup-claude", draft: false, updated: "2026-10-30" },
-  { path: "/learn/passalong-vs-issue-tracker", draft: false, updated: "2026-10-30" },
+  { path: "/learn/passalong-vs-issue-tracker", draft: false, updated: "2026-12-22" },
   { path: "/learn/email-to-tasks-for-small-teams", draft: true, updated: "2026-10-30" },
   { path: "/learn/product-knowledge-base-for-ai-agents", draft: true, updated: "2026-10-30" },
 ];

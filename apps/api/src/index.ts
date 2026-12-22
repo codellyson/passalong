@@ -401,9 +401,7 @@ type Env = MailEnv &
     BACHS_SECRET?: string;
     BACHS_WEBHOOK_SECRET?: string;
     BACHS_TEAM_PRODUCT?: string;
-    BACHS_SOLO_PRODUCT?: string;
     BACHS_TEAM_YEARLY_PRODUCT?: string;
-    BACHS_SOLO_YEARLY_PRODUCT?: string;
     /** Shared with the owner's admin hub; unset means `GET /v1/admin-hub/users` refuses everyone. */
     ADMIN_SECRET?: string;
     /** Signs the hub's writes (POST …/actions/:action). Separate, so the read secret changes nothing. */
@@ -2286,7 +2284,7 @@ app.delete("/v1/admin/accounts/:id", async (c) => {
   return c.json({ account: who.id, name: who.name, role: "" });
 });
 
-/** Give Solo to a person or Team to a team, until a date. */
+/** Give Solo to a person or Premium to a team, until a date. */
 app.post("/v1/admin/gifts", async (c) => {
   const by = await operator(c);
   if (!by) return err(c, 404, "Not found.");
@@ -2733,7 +2731,7 @@ function limitRefusal(
       ? "Sending work needs a plan. Choose one in Settings."
       : room.starter
         ? `This team has made the Starter plan's ${room.limit} pieces of work, so new work needs ` +
-          "the Team plan. Its owner can choose it in Settings. Everything you have stays: you can " +
+          "Premium. Its owner can choose it in Settings. Everything you have stays: you can " +
           "still read, finish, archive and delete it."
         : `You've used the free plan's ${room.limit === 1 ? "one piece" : `${room.limit} pieces`} ` +
           "of work, so new work needs a plan. Choose one in Settings. Everything you have stays: " +
@@ -2753,7 +2751,7 @@ function fromAgent(client: string | undefined): boolean {
 /**
  * Said the moment `account`'s work reaches the free plan's warning line or its limit
  * (`limitReached` in quota.ts): by feed, push and mail, to the account, and at the limit also to
- * the owners of its teams that aren't paying, because a Team plan would cover the work it sends
+ * the owners of its teams that aren't paying, because a Premium plan would cover the work it sends
  * them and is theirs to buy. A paying team's owners can do nothing about work outside it, so they
  * are not told. Called only right after an act that made one more of this account's work count
  * (`into` is the team it went to), so it says each moment once. The wall itself only ever spoke to
@@ -2773,7 +2771,7 @@ async function tellIfLimitReached(c: Ctx, account: string, into = ""): Promise<v
     // is a dead end to send anybody to.
     const paying = modeOf(c.env.BACHS_SECRET || "") !== "unset";
     // A Starter team's work is the team's: whoever made the piece that reached the line, and its
-    // owners, who can choose the Team plan.
+    // owners, who can choose Premium.
     if (room.starter) {
       const { results } = await c.env.DB.prepare(
         "SELECT account_id FROM membership WHERE team_id = ? AND (role = 'owner' OR account_id = ?)",
@@ -2790,9 +2788,7 @@ async function tellIfLimitReached(c: Ctx, account: string, into = ""): Promise<v
         "",
         {
           everyTime: true,
-          ...(paying
-            ? { link: { url: `${base}/hub/settings/teams`, label: "See the Team plan" } }
-            : {}),
+          ...(paying ? { link: { url: `${base}/hub/settings/teams`, label: "See Premium" } } : {}),
           more: "Every piece of work made in the team counts, and deleting one doesn't give it back.",
         },
       );
@@ -2830,7 +2826,7 @@ async function tellIfLimitReached(c: Ctx, account: string, into = ""): Promise<v
           everyTime: true,
           link: {
             url: `${base}/hub/settings/teams`,
-            label: paying ? "See Team plans" : "Open the team",
+            label: paying ? "See Premium" : "Open the team",
           },
           more: "Work sent to a team on a paid plan doesn't count toward anyone's free limit.",
         },
@@ -3478,8 +3474,8 @@ app.post("/v1/teams/:slug/invites", async (c) => {
       402,
       team.plan === "free"
         ? team.role === "owner"
-          ? `A Starter team holds ${STARTER_SEATS} people, and ${team.name} has ${room?.members}. Choose the Team plan in Settings for up to ${TEAM_SEATS}.`
-          : `${team.name} is full on its Starter plan. Ask ${await ownerName(c, team.id)} to choose the Team plan.`
+          ? `A Starter team holds ${STARTER_SEATS} people, and ${team.name} has ${room?.members}. Choose Premium in Settings for up to ${TEAM_SEATS}.`
+          : `${team.name} is full on its Starter plan. Ask ${await ownerName(c, team.id)} to choose Premium.`
         : team.role === "owner"
           ? `${team.name} can't take more people on its plan. Renew it or add a seat in Settings, then invite them.`
           : `${team.name} can't take more people right now. Ask ${await ownerName(c, team.id)} about its plan.`,
@@ -3552,7 +3548,7 @@ app.post("/v1/invites/:code/accept", async (c) => {
       return err(
         c,
         402,
-        `${inv.name} isn't on a Team plan, so it can't take new members. ` +
+        `${inv.name} isn't on Premium, so it can't take new members. ` +
           `Ask ${await ownerName(c, inv.team_id)} to choose one, then open this invite again.`,
       );
     if (room && seatsFull(room.plan, room.seats, room.members))
@@ -3561,7 +3557,7 @@ app.post("/v1/invites/:code/accept", async (c) => {
         402,
         room.plan === "free"
           ? `${inv.name} is full: a Starter team holds ${STARTER_SEATS} people. ` +
-              `Ask ${await ownerName(c, inv.team_id)} to choose the Team plan, then open this invite again.`
+              `Ask ${await ownerName(c, inv.team_id)} to choose Premium, then open this invite again.`
           : `${inv.name} is using all ${room.seats} of its seats. ` +
               `Ask ${await ownerName(c, inv.team_id)} to add a seat, then open this invite again.`,
       );
@@ -4371,50 +4367,6 @@ const billingFailed = (c: Parameters<typeof err>[0], e: unknown) =>
       : "We couldn't reach the payment provider. Try again in a moment.",
   );
 
-// Buy Solo: a subscription that belongs to this account rather than to a team.
-//
-// The landing page has sold this since the pricing went up and nothing could buy it — every
-// subscription route was team-scoped and owner-only, so an individual who wanted to pay had to
-// invent a team of one. That is also why `FREE_SIGNUP` could not be closed: there was nowhere for a
-// new account to go.
-app.post("/v1/subscribe", async (c) => {
-  const account = c.get("account");
-  const me = await c.env.DB.prepare("SELECT email, plan, subscription_id FROM account WHERE id = ?")
-    .bind(account)
-    .first<{ email: string; plan: string; subscription_id: string }>();
-  // Asked of the subscription, not of the plan: somebody on a gifted Solo (0026_gifts.sql) has the
-  // plan and pays nothing, and telling them they already have it would leave them no way to buy
-  // the thing before their gift runs out. A lapsed one renews through a new checkout.
-  if (me?.subscription_id && me.plan === "solo")
-    return err(c, 400, "You're already on the Solo plan.");
-  if (!me?.email)
-    return err(
-      c,
-      400,
-      "Add an email address to your account first, so the receipt has somewhere to go.",
-    );
-
-  const yearly = ((await c.req.json().catch(() => ({}))) as { yearly?: unknown }).yearly === true;
-  try {
-    const checkout = await startCheckout(c.env, {
-      subject: { kind: "account", id: account },
-      email: me.email,
-      returnTo: `${origin(c)}/hub/settings`,
-      yearly,
-    });
-    count(c, "checkout_started", { provider: "bachs", mode: checkout.mode, subject: "account" });
-    measure(c, {
-      name: "InitiateCheckout",
-      email: me.email,
-      ...browserOf(c),
-      url: `${origin(c)}/hub/settings`,
-    });
-    return c.json(checkout);
-  } catch (e) {
-    return billingFailed(c, e);
-  }
-});
-
 // Start paying. Owner only, and it hands back a hosted page rather than taking a card: this product
 // does not touch card details, which is also why there is no form here to build. The Team product
 // is flat — up to `TEAM_SEATS` people — so there is no quantity to ask for.
@@ -4424,7 +4376,7 @@ app.post("/v1/teams/:slug/subscribe", async (c) => {
   if (team.role !== "owner")
     return err(c, 403, "Only the team's owner can change its plan. Ask them to do it.");
   if (team.plan === "team" && team.subscription_id)
-    return err(c, 400, `${team.name} is already on the Team plan.`);
+    return err(c, 400, `${team.name} is already on Premium.`);
 
   const members = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM membership WHERE team_id = ?")
     .bind(team.id)
@@ -4435,7 +4387,7 @@ app.post("/v1/teams/:slug/subscribe", async (c) => {
     return err(
       c,
       400,
-      `The Team plan covers ${TEAM_SEATS} people and ${team.name} has ${members?.n}. Write to support@passalong.dev and we'll set it up.`,
+      `Premium covers ${TEAM_SEATS} people and ${team.name} has ${members?.n}. Write to support@passalong.dev and we'll set it up.`,
     );
 
   const me = await c.env.DB.prepare("SELECT email FROM account WHERE id = ?")
@@ -4451,7 +4403,7 @@ app.post("/v1/teams/:slug/subscribe", async (c) => {
   const yearly = ((await c.req.json().catch(() => ({}))) as { yearly?: unknown }).yearly === true;
   try {
     const checkout = await startCheckout(c.env, {
-      subject: { kind: "team", id: team.id },
+      team: team.id,
       email: me.email,
       returnTo: `${origin(c)}/hub/settings`,
       yearly,

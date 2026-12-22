@@ -27,6 +27,7 @@
 // miss. A scripted page's nonce policy is re-made on each hit (restamp, below).
 import { restamp, scriptedHeaders } from "#shared/csp";
 import { isPublic } from "#shared/pages";
+import { themeOf } from "#shared/theme";
 import { hasSession } from "../../app/utils/session";
 
 /** How long a colo keeps a page. The build id in the key is what retires it on a deploy. */
@@ -43,8 +44,7 @@ function keyFor(event: Parameters<typeof getRequestURL>[0]): string | undefined 
   const url = getRequestURL(event);
   if (url.search || !cacheable(url.pathname)) return undefined;
   if (hasSession(getHeader(event, "cookie"))) return undefined;
-  const cookie = getCookie(event, "theme");
-  const theme = cookie === "light" || cookie === "dark" ? cookie : "system";
+  const theme = themeOf(getCookie(event, "theme"));
   const build = useRuntimeConfig().app.buildId || "dev";
   // A URL on our own origin that nothing serves. The Cache API wants a URL; the path segments
   // are the key.

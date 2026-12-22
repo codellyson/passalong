@@ -8,9 +8,16 @@
 -->
 <script setup lang="ts">
 import type { NuxtError } from "#app";
+import { themeOf } from "#shared/theme";
 
 const props = defineProps<{ error: NuxtError }>();
 const path = useRequestURL().pathname;
+// This page renders in place of app.vue, so it stamps the theme itself.
+const cookie = useCookie<string | undefined>("theme", { readonly: true });
+const theme = useState("theme:choice", () => themeOf(cookie.value));
+useHead({
+  htmlAttrs: { "data-theme": computed(() => (theme.value === "system" ? undefined : theme.value)) },
+});
 const inApp = computed(
   () => path.startsWith("/hub") || path.startsWith("/join/") || path === "/reset",
 );

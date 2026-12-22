@@ -1,0 +1,133 @@
+<!-- Requests, for the people who talk to customers. The buttons and lists named here are the hub's own
+     (pages/hub/requests.vue, hub/RequestPage.vue, hub/RequestThread.vue): change them together. -->
+<script setup lang="ts">
+import { APEX } from "#api/hosts";
+import { publicPage } from "#shared/pages";
+
+const self = publicPage("/docs/requests");
+
+usePage({
+  title: "Customer requests in Passalong: read, decide, reply, ship",
+  description:
+    "For the people who talk to customers: how requests arrive, how to join the ones that ask for the same thing, decide, reply, and tell everyone when it ships.",
+  url: `${APEX}${self.path}`,
+  image: `${APEX}/og.png`,
+  noindex: self.draft,
+});
+
+const LISTS = [
+  { name: "To decide", note: "New requests. Urgent ones come first, then the most asked for." },
+  { name: "Needs reply", note: "A customer wrote last and is waiting for an answer." },
+  { name: "Planned", note: "The team is building it, or has finished and not shipped it yet." },
+  { name: "Shipped", note: "Customers have it." },
+  { name: "Not now", note: "Turned down, with the reason. You can decide again at any time." },
+  { name: "Junk", note: "Advertising and tests, kept out of the way." },
+];
+
+const CALLS = [
+  {
+    name: "Build this",
+    note: "It joins the board in Ready, with what customers said attached. Choose who it is for, or leave it for anyone.",
+  },
+  {
+    name: "Same as another",
+    note: "It joins a request that asks for the same thing, so one decision answers everyone. You can take it out again.",
+  },
+  { name: "Not now", note: "Give a reason. Your app can show it to the customer." },
+];
+
+const TOC = [
+  { id: "arrive", label: "How requests arrive" },
+  { id: "read", label: "Find what needs you" },
+  { id: "decide", label: "Decide" },
+  { id: "reply", label: "Reply to a customer" },
+  { id: "ship", label: "Follow it until it ships" },
+  { id: "elsewhere", label: "Phone, chat and email" },
+];
+</script>
+
+<template>
+  <main class="wide landing docs">
+    <AppMasthead />
+    <DocsNav />
+
+    <header class="hero on-rust">
+      <h1>From a customer's request to a shipped answer.</h1>
+      <p>For the people who talk to customers. It all happens in the browser, on the same board your developers use.</p>
+    </header>
+
+    <DocsPage :toc="TOC">
+      <section id="arrive">
+        <h2>How requests arrive</h2>
+        <p>
+          Customers ask in your own app, and your app sends each request to <b>Requests</b> in the hub. Passalong gives
+          it a title and a label, and points out one that looks the same. It does not decide anything.
+        </p>
+        <p>
+          A developer connects the app once, with a key from <b>Requests → Connect an app</b> and
+          <a href="/docs/api">the API</a>.
+        </p>
+      </section>
+
+      <section id="read">
+        <h2>Find what needs you</h2>
+        <p>Start with <b>To decide</b> and <b>Needs reply</b>. The number beside each one is how many are waiting.</p>
+        <ul class="drows narrow">
+          <li v-for="x in LISTS" :key="x.name"><b>{{ x.name }}</b><span>{{ x.note }}</span></li>
+        </ul>
+      </section>
+
+      <section id="decide">
+        <h2>Decide</h2>
+        <p>Open a request to see who asked and what each of them said. Then choose one:</p>
+        <ul class="drows narrow">
+          <li v-for="x in CALLS" :key="x.name"><b>{{ x.name }}</b><span>{{ x.note }}</span></li>
+        </ul>
+        <p>If the label is wrong, change it beside the buttons: feature, bug, question or junk.</p>
+        <p>
+          How to join repeats, say no and choose what to build:
+          <a href="/learn/track-customer-feature-requests">tracking customer feature requests</a>.
+        </p>
+      </section>
+
+      <section id="reply">
+        <h2>Reply to a customer</h2>
+        <p>
+          Press <b>Reply</b> under what they said. Your answer goes to your app, which shows it to them, and what they
+          write back appears in the same place. Then choose <b>Keep open</b>, <b>Wait for customer</b> or
+          <b>Resolve</b>.
+        </p>
+      </section>
+
+      <section id="ship">
+        <h2>Follow it until it ships</h2>
+        <p>
+          The request shows the work and how far it has got, so you can answer "is it done yet?" yourself. An agent or a
+          developer takes it, asks if something is unclear, and finishes it with proof.
+        </p>
+        <p>
+          Finished is not the same as shipped. When customers can use it, press <b>Shipped</b>. Passalong tells your app,
+          for every customer who asked.
+        </p>
+      </section>
+
+      <section id="elsewhere">
+        <h2>Phone, chat and email</h2>
+        <p>
+          When a customer tells you something outside your app, write it in the hub in their words, or forward their
+          email to <a href="/docs/integrations#email">your team's address</a>. It becomes work on the board straight
+          away. It does not appear in Requests or count towards what customers ask for there.
+        </p>
+      </section>
+    </DocsPage>
+
+    <AppFoot />
+  </main>
+</template>
+
+<style scoped>
+.drows b {
+  font-weight: 550;
+  color: var(--fg);
+}
+</style>

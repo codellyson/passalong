@@ -37,7 +37,6 @@ const covered = computed(() => coveredLine(payingTeams(data.value.me)));
 
 const LABEL: Record<string, string> = { free: "Free", solo: "Solo", lapsed: "Payment lapsed" };
 // A lapsed Solo is not a payment problem for someone whose work a paid team covers.
-const lapsedAlone = computed(() => plan.value === "lapsed" && !covered.value);
 const label = computed(() =>
   plan.value === "lapsed" && covered.value ? "Free" : (LABEL[plan.value] ?? "Free"),
 );
@@ -73,19 +72,18 @@ async function go(path: string, body: Record<string, unknown> = {}) {
       <p v-if="plan === 'solo'" class="m-0 max-w-[44rem] text-muted">
         No limit on work, on every device, plus your own assistants.
       </p>
-      <!-- On a paid team, Solo is for their own work outside it: the team's plan covers the rest. -->
       <p v-else-if="covered" class="m-0 max-w-[44rem] text-muted">
-        {{ covered }} Get Solo if you want no limit on your own work too.
+        {{ covered }}
       </p>
       <p v-else-if="plan === 'lapsed'" class="m-0 max-w-[44rem] text-muted">
-        Existing work stays readable. New work past the free limit waits until you renew.
+        Existing work stays readable. New work past the free limit goes in a team.
       </p>
       <!-- Careful with the tense: an account reaches this state by a plan lapsing as well as by
            arriving without one, so it may well have work already synced. -->
       <p v-else-if="sync === 'none'" class="m-0 max-w-[44rem] text-muted">
-        New work can't be sent until you're on a plan. Work you already have stays where it is.
+        New work goes in a team. Work you already have stays where it is.
       </p>
-      <p v-else class="m-0 text-muted">Solo removes the limit on work.</p>
+      <p v-else class="m-0 text-muted">For work outside a team.</p>
     </HubSettingRow>
 
     <HubSettingRow v-if="plan !== 'solo' && sync === 'free'" label="Work" :hint="covered ? 'Every piece of work you make counts, except work in a paid team. Deleting doesn\'t give it back.' : 'Every piece of work you make counts. Deleting doesn\'t give it back.'">
@@ -114,37 +112,29 @@ async function go(path: string, body: Record<string, unknown> = {}) {
     <HubSettingRow v-if="until" label="Given until">
       <p class="m-0 text-fg tabular-nums">{{ until }}</p>
       <p class="m-0 max-w-[44rem] text-muted">
-        It was given to you and lapses then. Nothing is taken away; new work past the free limit waits
-        until you subscribe.
+        It was given to you and lapses then. Nothing is taken away; new work past the free limit
+        goes in a team.
       </p>
     </HubSettingRow>
     <HubSettingRow v-else-if="ends" label="Ends on">
       <p class="m-0 text-fg tabular-nums">{{ ends }}</p>
       <p class="m-0 max-w-[44rem] text-muted">
         You cancelled it, so it won't renew. Nothing is taken away then, and new work past the free
-        limit waits until you subscribe again. To keep it, open Manage billing.
+        limit goes in a team. To keep it, open Manage billing.
       </p>
     </HubSettingRow>
 
-    <HubSettingRow label="Billing" hint="Paid through Bachs, on its own page: Passalong never sees your card.">
-      <p v-if="!available" class="m-0 text-muted">Billing isn't enabled on this server.</p>
-      <div v-else-if="paying" class="flex flex-wrap items-center gap-3">
+    <!-- Solo is no longer sold (2026-12-22): whoever pays for it can still manage or cancel it. -->
+    <HubSettingRow v-if="paying && available" label="Billing" hint="Paid through Bachs, on its own page: Passalong never sees your card.">
+      <div class="flex flex-wrap items-center gap-3">
         <button class="btn primary sm" type="button" :disabled="busy" @click="go('/v1/billing/portal')">Manage billing</button>
         <span class="text-muted">Card, invoices and cancelling.</span>
       </div>
-      <!-- A gift is still a plan you do not own: the button stays, so it can be bought before the
-           gift runs out rather than after it has. -->
-      <div v-else class="flex flex-wrap items-center gap-3">
-        <button class="btn primary sm" type="button" :disabled="busy" @click="go('/v1/subscribe')">
-          {{ lapsedAlone ? "Renew Solo" : "Subscribe to Solo" }}
-        </button>
-        <span class="text-muted tabular-nums">$5 a month.</span>
-        <template v-if="modesData?.yearly">
-          <button class="btn sm" type="button" :disabled="busy" @click="go('/v1/subscribe', { yearly: true })">
-            Pay yearly
-          </button>
-          <span class="text-muted tabular-nums">$50 a year, two months free.</span>
-        </template>
+    </HubSettingRow>
+    <HubSettingRow v-else-if="!data.me?.teams?.length" label="Upgrade">
+      <div class="flex flex-wrap items-center gap-3">
+        <NuxtLink class="btn primary sm" to="/hub/settings/teams">Make a team</NuxtLink>
+        <span class="text-muted">Plans belong to a team. Starter is free, and Premium has no limit on work.</span>
       </div>
     </HubSettingRow>
   </div>

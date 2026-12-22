@@ -4,7 +4,11 @@
   Every claim here is one the code keeps, and the place it is kept is named beside the section, so
   a change there is a change here: analytics (apps/api/src/analytics.ts), the reader
   (apps/api/src/reader.ts), push (apps/api/src/webpush.ts), passwords (apps/api/src/auth.ts),
-  cookies (auth.ts `pa_session`, app.vue `theme`), payments (apps/api/src/billing.ts).
+  cookies (auth.ts `pa_session`, app.vue `theme`, Shell.vue `rail-small`), payments
+  (apps/api/src/billing.ts), customers' requests (apps/api/src/requests.ts), GitHub and GitLab
+  (apps/api/src/connect.ts), what goes with an account (apps/api/src/delete-account.ts), proof
+  screenshots (shots.ts PROOF_DAYS). Emailing customers (customer-email.ts) is off: before it is
+  turned on, add Amazon to "Who else handles it".
 
   Script-free: route rule `/privacy` is `noScripts` with the strict CSP, like /faq.
 -->
@@ -30,9 +34,9 @@ const CONTACT = "support@passalong.dev";
   <main class="wide landing">
     <AppMasthead />
 
-    <header class="hero">
+    <header class="hero plain">
       <h1>Privacy policy</h1>
-      <p class="lede">
+      <p>
         What we collect, why, who else handles it, and how to get yours back or gone. Last changed
         {{ self.updated }}.
       </p>
@@ -45,7 +49,8 @@ const CONTACT = "support@passalong.dev";
           <p>
             Passalong (passalong.dev) keeps a team's work and what it knows, for people and the AI
             agents they use. It is run by <a href="https://kreativekorna.com"><strong>KreativeKorna Concepts</strong></a>, which is
-            responsible for the data described here. Write to
+            responsible for the data described here. Customers' requests are the exception: we hold
+            those for the team whose app sent them. Write to
             <a :href="`mailto:${CONTACT}`">{{ CONTACT }}</a> about anything on this page.
           </p>
         </div>
@@ -57,7 +62,8 @@ const CONTACT = "support@passalong.dev";
           <ul>
             <li>
               <strong>Your account:</strong> your email address, handle and display name, and your
-              password as a salted hash. We never store the password itself.
+              password as a salted hash. We never store the password itself. If you link GitHub or
+              GitLab, your username and user number there.
             </li>
             <li>
               <strong>What you put in:</strong> work, notes, replies, proof of finished work,
@@ -69,9 +75,25 @@ const CONTACT = "support@passalong.dev";
               address, or an alert from a monitoring tool.
             </li>
             <li>
+              <strong>Your customers' requests,</strong> if your team connects its own app: what each
+              customer wrote, the messages between them and your team, links to files they attached,
+              and the page they wrote from. Your app can also send the customer's name, email
+              address and the id it knows them by.
+            </li>
+            <li>
               <strong>Connections:</strong> the agent tokens you create, the apps you sign in to
               Passalong with (such as Claude or ChatGPT), and the browser push subscriptions you
-              turn on. Tokens are stored as hashes.
+              turn on. The tokens Passalong gives out are stored as hashes.
+            </li>
+            <li>
+              <strong>GitHub and GitLab,</strong> if your team connects them: the names of the
+              repositories, and the title, branch, checks, reviews and author's username of changes
+              linked to your work. The access GitLab gives us is stored encrypted.
+            </li>
+            <li>
+              <strong>Your agents:</strong> when an agent takes work through the CLI, the name of the
+              computer, the folder and the repository it is working in, so your team can see where
+              the work is.
             </li>
             <li>
               <strong>Billing:</strong> which plan you or your team is on, until when, and the
@@ -116,18 +138,40 @@ const CONTACT = "support@passalong.dev";
       </section>
 
       <section>
+        <h2>If you wrote to a company that uses Passalong</h2>
+        <div class="say">
+          <p>
+            A company can connect its own app, so that what its customers ask for arrives in
+            Passalong. If you are one of those customers, that company decides what it sends us and
+            why. We hold it for them and use it only to run Passalong for them. We do not contact you
+            for ourselves, and nothing about you goes to Meta.
+          </p>
+          <p>
+            Your request can be read by that company's team and by the agents it connects. To see,
+            correct or delete it, ask the company first: its app can delete your request here. If you
+            cannot reach them, write to <a :href="`mailto:${CONTACT}`">{{ CONTACT }}</a> and we will
+            pass it on.
+          </p>
+        </div>
+      </section>
+
+      <section>
         <h2>AI</h2>
         <div class="say">
           <p>
-            When a message or note comes in, a small AI model reads its text to suggest a title, a
-            summary, a tag and which group should act on it. That text is sent to our AI model
-            provider through its API for that purpose only. What the model suggests is checked
-            before it is used, and it never rewrites what was said.
+            When you write new work in Passalong, or email it in, a small AI model reads the text and
+            any pictures with it to suggest a title, a summary, a tag, and which project or group it
+            belongs to. In the hub it reads as you type, before you save.
+            When you finish work, it can read that work and its progress notes to draft the closing
+            note, which you can edit. These are sent to our AI model provider through its API for
+            that purpose only. What the model suggests is checked before it is used, and it never
+            rewrites what was said.
           </p>
           <p>
             When a team connects its own app, the model also reads each request its customers send, to
             label it and say whether somebody already asked for the same thing. We send the words of
-            the request, not who wrote it. A person on the team makes every decision.
+            the request and the titles of earlier ones, not the name or email address of who wrote
+            it. A person on the team makes every decision.
           </p>
           <p>
             The agents you connect (Claude, ChatGPT, Codex and others) read and write your work
@@ -143,7 +187,7 @@ const CONTACT = "support@passalong.dev";
           <ul>
             <li><strong>Cloudflare:</strong> hosting, the database, file storage, and sending email.</li>
             <li><strong>Bachs:</strong> payments and subscriptions.</li>
-            <li><strong>Our AI model provider:</strong> reading incoming text, as above.</li>
+            <li><strong>Our AI model provider:</strong> reading text and pictures, as above.</li>
             <li>
               <strong>Aptabase:</strong> product analytics, sent from our server, never from your
               browser. Only the names of events go, such as "work finished": never an id, an email,
@@ -155,6 +199,14 @@ const CONTACT = "support@passalong.dev";
               for. With each goes your email address, hashed so it can only be matched and not
               read, and for the first two your IP address and browser type. Never your name, your
               team, your work or anything you write.
+            </li>
+            <li>
+              <strong>GitHub and GitLab,</strong> if your team connects them. Passalong leaves one
+              comment on a change that is linked to your work, and your team can turn that off.
+            </li>
+            <li>
+              <strong>Your team's own app,</strong> if it is connected. We tell it when a customer's
+              request changes or your team replies.
             </li>
             <li>
               <strong>Your browser's push service</strong> (Apple, Google or Mozilla), when you turn
@@ -178,8 +230,10 @@ const CONTACT = "support@passalong.dev";
         <h2>Cookies</h2>
         <div class="say">
           <p>
-            Two, both ours and both needed for the thing you asked for: <code>pa_session</code>
-            keeps you signed in for up to 30 days, and <code>theme</code> remembers light or dark.
+            Three, all ours: <code>pa_session</code> keeps you signed in for up to 30 days,
+            <code>theme</code> remembers light or dark, and <code>rail-small</code> remembers whether
+            you folded the side menu. Your browser also keeps a few choices of its own, such as
+            whether sounds are on.
             No advertising or tracking cookies, and no third-party scripts on our pages.
           </p>
         </div>
@@ -189,9 +243,20 @@ const CONTACT = "support@passalong.dev";
         <h2>How long we keep it</h2>
         <div class="say">
           <p>
-            For as long as your account exists. Archived and finished work stays until it or the
-            account is deleted, because it is the record your team looks back at. Sign-ins expire
-            after 30 days and upload links after ten minutes. When you ask us to delete your
+            For as long as your account exists, except as below. Archived and finished work stays until it is deleted,
+            because it is the record your team looks back at. What you wrote in a team with other
+            people, or sent to someone, stays with them after your account is deleted, shown as
+            written by "Deleted account".
+          </p>
+          <p>
+            A customer's request stays until the team's app deletes it, or the project it is in is
+            deleted. Work already made from it stays, and its title or notes may still use the
+            customer's words. Screenshots attached as proof are deleted about five days after the
+            work is closed. Sign-ins expire after 30 days and upload links after ten minutes.
+          </p>
+          <p>
+            Our database can be restored to any minute of the last 30 days, so something you delete
+            can stay in those backups for up to 30 days more. When you ask us to delete your
             account, we do so within 30 days, except billing records the law requires us to keep.
           </p>
         </div>
