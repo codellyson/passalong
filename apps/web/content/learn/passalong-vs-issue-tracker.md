@@ -10,8 +10,9 @@ the obvious move is to point the agent at a ticket. Many trackers have MCP serve
 can read the ticket itself.
 
 That works, up to a point. A tracker is built for people following work. An agent doing the work
-needs a few things a tracker was not designed to give it. Passalong is project management built for
-both, so a small team shipping a product can plan and finish its work there without a second tool.
+needs a few things a tracker was not designed to give it. Passalong is built for both, and
+what customers ask for arrives there too, so a small team shipping a product can plan and finish its
+work without a second tool.
 
 ## Side by side
 

@@ -133,7 +133,7 @@ function siteCard(): string {
     <div style="display:flex;color:${C.accent};font-style:italic;">You make the calls.</div>
   </div>
   <div style="display:flex;border-top:1px solid ${C.line};padding-top:24px;">
-    <div style="display:flex;color:${C.muted};font-size:28px;line-height:1.4;">Project management for small product teams. Plans, bugs and customer requests reach one board.</div>
+    <div style="display:flex;color:${C.muted};font-size:28px;line-height:1.4;">One place for a small team's plans, customer requests, bugs and server errors.</div>
   </div>
 </div>`;
 }

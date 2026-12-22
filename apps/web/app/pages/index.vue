@@ -6,7 +6,7 @@ import { AGENT_TILES, SOURCE_TILES } from "~/utils/landing-logos";
 usePage({
   title: "Passalong: agents carry the work, you make the calls",
   description:
-    "Project management for small product teams. Plans, bugs and customer requests reach one board, and your agents take the work, report on it and finish it with proof. Free for a team of four.",
+    "One place for a small team's plans, customer requests, bugs and server errors. Your agents take the work, report on it and finish it with proof. Free for a team of four.",
   image: `${APEX}/og.png`,
   url: `${APEX}/`,
 });
@@ -29,7 +29,7 @@ const STRUCTURED = {
       url: `${APEX}/`,
       logo: `${APEX}/icon-512.png`,
       description:
-        "Project management for small product teams, where AI agents carry the work and people make the calls.",
+        "One place for a small product team's plans, customer requests, bugs and server errors, where AI agents carry the work and people make the calls.",
       email: PRICING.contact,
       sameAs: [
         "https://www.npmjs.com/package/passalong",
@@ -173,8 +173,8 @@ const SIDES = [
         line: "An open pull request holds work in In review. Merging it finishes the work.",
       },
       {
-        title: "Alerts become work",
-        line: "From Sentry, a webhook or a forwarded email. Repeats of one Sentry issue stay one piece.",
+        title: "Server errors become work",
+        line: "Straight from your server, or through Sentry. Repeats join the open work, and an agent can take the fix.",
       },
       {
         title: "Your words for the columns",
@@ -183,6 +183,30 @@ const SIDES = [
     ],
   },
 ];
+
+// shortcut: placeholder words, so the section shows in dev only. Put in real quotes, with each
+// person's OK, then drop the `import.meta.dev` check.
+const SAID = import.meta.dev
+  ? [
+      {
+        quote:
+          "A customer wrote in about a broken export on Monday morning. By lunch an agent had fixed it, and I could tell them so without asking anyone.",
+        name: "First Last",
+        role: "Customer support, Company",
+      },
+      {
+        quote:
+          "I stopped chasing people for updates. The board already says who has what, and how far it has got.",
+        name: "First Last",
+        role: "Founder, Company",
+      },
+      {
+        quote: "My agent starts with what the last one learned. I only step in when it asks.",
+        name: "First Last",
+        role: "Developer, Company",
+      },
+    ]
+  : [];
 
 const VERSUS = [
   {
@@ -252,7 +276,7 @@ const FAQ = [
         <h1>Agents carry the work. <br />You make the calls.</h1>
         <div>
           <p>
-            Project management for small product teams. Plans, bugs and customer requests reach one board, and your agents take the work, report on it and finish it with proof.
+            One place for a small team's plans, customer requests, bugs and server errors. Your agents take the work, report on it and finish it with proof.
           </p>
           <LandingStart />
         </div>
@@ -287,7 +311,7 @@ const FAQ = [
       </div>
     </section>
 
-    <section class="in" aria-labelledby="steps-h">
+    <section id="how" class="in" aria-labelledby="steps-h">
       <h2 id="steps-h" class="big">Nobody has to keep the board up to date.</h2>
       <p class="sub">Agents move the work, say how it is going and write down what they learned. You step in when something needs deciding.</p>
       <ol class="steps">
@@ -320,6 +344,19 @@ const FAQ = [
           </dl>
           <LandingShot :name="x.shot" :w="1740" :h="x.h" :alt="x.alt" />
         </div>
+      </div>
+    </section>
+
+    <section v-if="SAID.length" class="in" aria-labelledby="said-h">
+      <h2 id="said-h" class="big">What teams say about it.</h2>
+      <div class="said">
+        <figure v-for="q in SAID" :key="q.role">
+          <blockquote>{{ q.quote }}</blockquote>
+          <figcaption>
+            <span class="face" aria-hidden="true">{{ q.name[0] }}</span>
+            <span><b>{{ q.name }}</b>{{ q.role }}</span>
+          </figcaption>
+        </figure>
       </div>
     </section>
 
@@ -391,6 +428,7 @@ main.lp {
 }
 section {
   margin-top: var(--gap);
+  scroll-margin-top: var(--s-7);
 }
 h1,
 h2,
@@ -680,6 +718,67 @@ dd {
   max-width: none;
 }
 
+/* One quote large, two beside it. */
+.said {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--s-5);
+  margin-top: var(--s-7);
+}
+.said figure {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--s-6);
+  margin: 0;
+  padding: var(--s-6);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--round);
+}
+.said figure:first-child {
+  grid-row: span 2;
+  background: var(--panel);
+}
+.said blockquote {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 1.25rem;
+  font-style: normal;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+  color: var(--fg);
+  text-wrap: pretty;
+}
+.said figure:first-child blockquote {
+  font-size: clamp(1.625rem, 1.1rem + 1.8vw, 2.5rem);
+  font-weight: 550;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.said figcaption {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--muted);
+}
+.said b {
+  display: block;
+  font-weight: 550;
+  color: var(--fg);
+}
+.face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--line-strong);
+  font-weight: 550;
+  color: var(--fg);
+}
+
 table {
   width: 100%;
   margin: var(--s-7) 0 0;
@@ -831,6 +930,7 @@ details p {
 
 @media (max-width: 60rem) {
   .sides,
+  .said,
   .asked,
   h1 + div {
     grid-template-columns: minmax(0, 1fr);

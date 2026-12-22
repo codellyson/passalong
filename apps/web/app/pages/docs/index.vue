@@ -120,6 +120,16 @@ const TOPICS = [
 
 const GUIDES = [
   {
+    h: "Project management with agents",
+    p: "What people decide, what agents keep up to date, and a weekly routine for a small team.",
+    href: "/learn/project-management-with-ai-agents",
+  },
+  {
+    h: "Tracking feature requests",
+    p: "What to write down, how to handle repeats and say no, and telling customers when it ships.",
+    href: "/learn/track-customer-feature-requests",
+  },
+  {
     h: "Task management for Claude Code",
     p: "One board your agents work from: work claimed before it starts, progress you can read, evidence when it is done.",
     href: "/learn/claude-code-task-management",
@@ -133,6 +143,11 @@ const GUIDES = [
     h: "Errors from Sentry",
     p: "Each Sentry issue becomes one piece of work an agent takes, with repeats folded in.",
     href: "/learn/claude-code-sentry",
+  },
+  {
+    h: "Passalong or an issue tracker",
+    p: "What changes when an agent does the work, and when to keep the tracker you have.",
+    href: "/learn/passalong-vs-issue-tracker",
   },
 ];
 </script>

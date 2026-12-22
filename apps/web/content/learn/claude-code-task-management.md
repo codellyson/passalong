@@ -74,8 +74,8 @@ When you compare options, ask:
 
 ## Claude Code task management with Passalong
 
-[Passalong](/) is project management for small teams whose agents do the work, and Claude Code
-reaches its board over MCP. Each thing someone must still do is a piece of work: a title, a short summary for a person, and whatever the next reader needs ([the
+[Passalong](/) is one place for a small team's plans, customer requests, bugs and server errors, and
+agents take the work from its board. Claude Code reaches that board over MCP. Each thing someone must still do is a piece of work: a title, a short summary for a person, and whatever the next reader needs ([the
 format](/docs/work-format)).
 
 - **One board for the team.** Draft, Ready, In progress, In review and Done, in the hub and in Claude Code.

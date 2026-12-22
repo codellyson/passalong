@@ -62,8 +62,8 @@ time: reproduce the error before changing anything.
 
 ## Sentry to Claude Code with Passalong
 
-[Passalong](/) is project management for small teams whose agents do the work. Claude Code reaches
-its board over MCP, and Sentry can post to it directly. Each
+[Passalong](/) is one place for a small team's plans, customer requests, bugs and server errors, and
+agents take the work from its board. Claude Code reaches that board over MCP, and Sentry can post to it directly. Each
 new issue arrives as a piece of work, Ready, with the fields above and a plain summary.
 
 To connect it, get your webhook address in the hub under **Settings → Integrations**, then in

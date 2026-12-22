@@ -25,7 +25,9 @@ const NEXT: Record<Theme, Theme> = { dark: "light", light: "system", system: "da
 const ICON = { system: "system", light: "sun", dark: "moon" } as const;
 
 const next = computed(() => NEXT[theme.value]);
-const href = computed(() => `/theme?to=${next.value}&back=${encodeURIComponent(route.fullPath)}`);
+const href = computed(
+  () => `/theme?to=${next.value}&back=${encodeURIComponent(route.fullPath.split("#")[0] ?? "/")}`,
+);
 const label = computed(() => `Appearance: ${theme.value}. Switch to ${next.value}`);
 
 /** `row`: a labelled menu item rather than an icon button, for the account menu on a phone. */

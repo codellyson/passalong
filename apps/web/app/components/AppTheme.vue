@@ -19,7 +19,8 @@ const cookie = useCookie<string | undefined>("theme", { readonly: true });
 const theme = useState("theme:choice", () => themeOf(cookie.value));
 
 /** Where to come back to. Always a path, never an origin — see server/routes/theme.get.ts. */
-const back = computed(() => encodeURIComponent(route.fullPath));
+// Without the #section: the server never sees one, so its link would differ from the browser's.
+const back = computed(() => encodeURIComponent(route.fullPath.split("#")[0] ?? "/"));
 
 const modes = [
   { to: "dark", label: "Dark" },

@@ -16,7 +16,7 @@ usePage({
 });
 
 const LISTS = [
-  { name: "To decide", note: "New requests, with the most asked for first." },
+  { name: "To decide", note: "New requests. Urgent ones come first, then the most asked for." },
   { name: "Needs reply", note: "A customer wrote last and is waiting for an answer." },
   { name: "Planned", note: "The team is building it, or has finished and not shipped it yet." },
   { name: "Shipped", note: "Customers have it." },
@@ -84,6 +84,10 @@ const TOC = [
           <li v-for="x in CALLS" :key="x.name"><b>{{ x.name }}</b><span>{{ x.note }}</span></li>
         </ul>
         <p>If the label is wrong, change it beside the buttons: feature, bug, question or junk.</p>
+        <p>
+          How to join repeats, say no and choose what to build:
+          <a href="/learn/track-customer-feature-requests">tracking customer feature requests</a>.
+        </p>
       </section>
 
       <section id="reply">

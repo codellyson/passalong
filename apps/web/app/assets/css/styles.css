@@ -1481,8 +1481,61 @@ form.join label {
   color: var(--muted);
   text-decoration: none;
 }
-.masthead .quiet:hover {
+.masthead .quiet:hover,
+.masthead .quiet[aria-current] {
   color: var(--fg);
+}
+.masthead .links {
+  display: flex;
+  gap: var(--s-6);
+  margin: 0 var(--s-3) 0 0;
+}
+.masthead .more {
+  display: none;
+}
+.site-menu {
+  position: fixed;
+  inset: 4.5rem 1rem auto;
+  width: auto;
+  margin: 0;
+  padding: var(--s-2) var(--s-5);
+  border: 1px solid var(--line-strong);
+  border-radius: 1.25rem;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.3);
+}
+.site-menu a {
+  display: block;
+  padding: var(--s-4) 0;
+  font-size: 1.125rem;
+  font-weight: 500;
+  color: inherit;
+  text-decoration: none;
+}
+.site-menu a + a {
+  border-top: 1px solid var(--line);
+}
+.site-menu a[aria-current] {
+  color: var(--accent);
+}
+@media (max-width: 56rem) {
+  .masthead .links {
+    display: none;
+  }
+  .masthead .more {
+    display: inline-flex;
+    color: var(--fg);
+  }
+  .masthead .doors {
+    gap: var(--s-2);
+  }
+}
+/* No room for four controls: the footer has the theme too. */
+@media (max-width: 22rem) {
+  .masthead a.icon {
+    display: none;
+  }
 }
 
 /* The brand's rust as the ground, the same in both themes; the one filled action on it is ink. */

@@ -13,9 +13,9 @@ import { VERIFY } from "~/utils/api-calls";
 const self = publicPage("/docs/integrations");
 
 usePage({
-  title: "Turn email, Sentry and PostHog alerts into work · Passalong",
+  title: "Turn server errors, Sentry alerts and email into work · Passalong",
   description:
-    "Forward an email or connect an alert, and each one becomes work with a plain summary, sent to the right person or group.",
+    "Send errors straight from your server, connect Sentry or PostHog, or forward an email. Each one becomes work an agent or a teammate can take.",
   url: `${APEX}${self.path}`,
   image: `${APEX}/og.png`,
   noindex: self.draft,
@@ -41,6 +41,47 @@ const CURL = `curl -X POST "https://passalong.dev/v1/in/<key>?repo=acme/api" \\
     "id": "checkout-500"
   }'`;
 
+const ERRORS = `const seen = new Map();
+
+export async function reportError(error, where = "server") {
+  const url = process.env.PASSALONG_WEBHOOK_URL;
+  if (!url) return;
+
+  const err = error instanceof Error ? error : new Error(String(error));
+  const title = \`\${where}: \${err.message || err.name}\`.slice(0, 200);
+
+  // The same error is sent at most once a minute.
+  if (Date.now() - (seen.get(title) ?? 0) < 60_000) return;
+  if (seen.size > 500) seen.clear();
+  seen.set(title, Date.now());
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title, text: err.stack || err.message }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) console.error("Passalong answered", res.status);
+  } catch (e) {
+    console.error("Could not reach Passalong:", e.message);
+  }
+}
+
+process.on("uncaughtException", async (err) => {
+  console.error(err);
+  await reportError(err, "crash");
+  process.exit(1);
+});`;
+
+const EXPRESS = `import { reportError } from "./report-error.js";
+
+// After your routes.
+app.use((err, req, res, next) => {
+  reportError(err, \`\${req.method} \${req.route?.path ?? req.path}\`);
+  next(err);
+});`;
+
 const EVENT = `{
   "event": "handed_in",
   "work": "ab12cd34",
@@ -53,6 +94,7 @@ const EVENT = `{
 const TOC = [
   { id: "addresses", label: "Your addresses" },
   { id: "email", label: "Email" },
+  { id: "errors", label: "Server errors" },
   { id: "sentry", label: "Sentry" },
   { id: "posthog", label: "PostHog" },
   { id: "github", label: "GitHub Actions" },
@@ -113,6 +155,43 @@ const TOC = [
           A new sender's first email makes nothing: it waits under <b>Asking to email you work</b> until you allow or
           block it. Your own confirmed address is allowed from the start, and nothing is ever bounced.
         </p>
+      </section>
+
+      <section id="errors">
+        <h2>Server errors</h2>
+        <p>Your server can send its own errors, with nothing else to sign up for. In Node 18 or newer:</p>
+        <ol class="dsteps">
+          <li>
+            Set <code>PASSALONG_WEBHOOK_URL</code> to your webhook URL on the live server only. It contains your key, so
+            keep it out of your code.
+          </li>
+          <li>Add this file, and import it where your server starts:</li>
+        </ol>
+        <LandingCode kind="file" label="report-error.js" :code="ERRORS" />
+        <p>Then report the errors your routes throw. In Express:</p>
+        <LandingCode kind="file" label="server.js" :code="EXPRESS" />
+        <p>
+          Each error becomes work in Ready, with its stack trace. While that work is open, the same error adds to its
+          count instead of making new work. If it returns after the work is finished, it arrives as new work.
+        </p>
+        <ul class="drows narrow">
+          <li>
+            <code>The count</code>
+            <span>Each server sends one error at most once a minute, so the count is not the number of failed requests.</span>
+          </li>
+          <li>
+            <code>The same error</code>
+            <span>Matched by title, ignoring numbers. If your messages carry names or emails, send an <code>id</code> that stays the same.</span>
+          </li>
+          <li>
+            <code>What is sent</code>
+            <span>The message and the stack trace. Keep passwords and customer details out of error messages.</span>
+          </li>
+          <li>
+            <code>What it misses</code>
+            <span>A server that is down cannot report itself. Keep an uptime check for that.</span>
+          </li>
+        </ul>
       </section>
 
       <section id="sentry">

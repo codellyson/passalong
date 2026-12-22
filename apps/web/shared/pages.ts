@@ -51,6 +51,18 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/learn/handoff-md", draft: false, updated: "2026-11-30" },
   { path: "/learn/bug-report-template-for-ai-agents", draft: false, updated: "2026-10-30" },
   {
+    path: "/learn/project-management-with-ai-agents",
+    draft: false,
+    footer: "Project management with agents",
+    updated: "2026-12-22",
+  },
+  {
+    path: "/learn/track-customer-feature-requests",
+    draft: false,
+    footer: "Tracking feature requests",
+    updated: "2026-12-22",
+  },
+  {
     path: "/learn/run-multiple-ai-coding-agents",
     draft: false,
     footer: "Running several agents",

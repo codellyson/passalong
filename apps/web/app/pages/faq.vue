@@ -16,7 +16,7 @@ import { publicPage } from "#shared/pages";
 const self = publicPage("/faq");
 
 usePage({
-  title: "Passalong FAQ: project management for teams with agents",
+  title: "Passalong FAQ: what it is, what it replaces and what it costs",
   description:
     "What Passalong is, whether it replaces your tracker, which agents it works with, how finished work is proved, and what it costs.",
   url: `${APEX}${self.path}`,
@@ -28,7 +28,7 @@ usePage({
 const QUESTIONS = [
   {
     q: "What is Passalong?",
-    a: "Passalong is project management for small teams whose AI agents do some of the work. It keeps the team's work and what it knows in one place. You write down what needs doing in plain words (or an email or an alert does) and the agent that picks it up takes it so nobody does it twice, reports as it goes, and hands it in with the evidence. Each project's documents say what the product is and how it is built, and agents read them when they take work and update them when they finish. It is a CLI, an MCP server for your assistant, and a hub for the people.",
+    a: "Passalong is one place for everything a small product team has to do: what you plan, what customers ask for, the bugs they report and the errors your server sends. Your AI agents and your teammates take that work from the same board. An agent takes a piece so nobody does it twice, reports as it goes, asks when something needs deciding, and finishes it with proof. Each project also keeps documents on what the product is and how it is built, which agents read before they start and update when they finish. You use it in the browser, and your agents use it from the assistant or terminal they already work in.",
   },
   {
     q: "Can it replace our tracker and our support desk?",
