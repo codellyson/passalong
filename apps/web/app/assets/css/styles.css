@@ -420,6 +420,10 @@ html {
     "calt" 0,
     "ss11" 1;
 }
+/* Section links glide on the public pages. The hub sets its own scroll position. */
+html:has(.masthead) {
+  scroll-behavior: smooth;
+}
 body {
   margin: 0;
   background: var(--bg);

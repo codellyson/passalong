@@ -189,8 +189,10 @@ const CONTACT = "support@passalong.dev";
         <h2>How long we keep it</h2>
         <div class="say">
           <p>
-            For as long as your account exists. Archived and finished work stays until it or the
-            account is deleted, because it is the record your team looks back at. Sign-ins expire
+            For as long as your account exists. Archived and finished work stays until it is deleted,
+            because it is the record your team looks back at. What you wrote in a team with other
+            people, or sent to someone, stays with them after your account is deleted, shown as
+            written by "Deleted account". Sign-ins expire
             after 30 days and upload links after ten minutes. When you ask us to delete your
             account, we do so within 30 days, except billing records the law requires us to keep.
           </p>

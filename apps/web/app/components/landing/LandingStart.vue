@@ -1,18 +1,9 @@
-<!-- The page's one action, the same at the top and the bottom: start free, or copy the install command. -->
-<script setup lang="ts">
-const COMMAND = "npm i -g passalong && passalong setup";
-
-const { state, copy } = useCopy();
-</script>
-
+<!-- The page's one action, the same at the top and the bottom: start free, or connect an agent. -->
 <template>
   <div class="start">
     <div class="acts">
       <a class="btn primary lg" href="/hub">Start free</a>
-      <button type="button" class="cmd" aria-label="Copy the install command" @click="copy(COMMAND)">
-        <code>npm i -g passalong</code>
-        <span aria-live="polite">{{ state === "copied" ? "Copied" : "Copy" }}</span>
-      </button>
+      <a class="agent" href="/connect">Connect your agent</a>
     </div>
     <p>Free for a team of four. No card needed.</p>
   </div>
@@ -22,45 +13,29 @@ const { state, copy } = useCopy();
 .acts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-3);
-}
-.acts .btn,
-.cmd {
-  height: 3rem;
-  border-radius: 0.625rem;
+  align-items: center;
+  gap: var(--s-3) var(--s-5);
 }
 .acts .btn {
+  height: 3rem;
   padding-inline: var(--s-5);
+  border-radius: 0.625rem;
   font-size: var(--t-body);
 }
-.cmd {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-4);
-  padding: 0 var(--s-4);
-  border: 1px solid var(--line-strong);
-  background: none;
+.agent {
+  padding-block: 0.75rem;
   color: var(--fg);
-  font: 500 var(--t-sm) / 1 var(--font-sans);
-  cursor: pointer;
-  transition: background-color var(--motion) ease;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.3em;
 }
-.cmd:hover {
-  background: var(--surface);
+.agent:hover {
+  text-decoration-color: currentColor;
 }
-.cmd:focus-visible {
+.agent:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-.cmd code {
-  padding: 0;
-  background: none;
-  color: inherit;
-  font: var(--t-sm) / 1 var(--font-mono);
-}
-.cmd span {
-  min-width: 3.25rem;
-  color: var(--muted);
 }
 p {
   margin: var(--s-3) 0 0;

@@ -2,22 +2,33 @@
 <script setup lang="ts">
 const props = defineProps<{ toc: { id: string; label: string }[] }>();
 const { active, go } = useScrollSpy(() => props.toc.map((t) => t.id));
+/** On a phone the list folds behind its heading. */
+const open = ref(false);
+function choose(id: string, e: MouseEvent) {
+  open.value = false;
+  go(id, e);
+}
 </script>
 
 <template>
   <div class="dpage">
-    <nav class="dtoc" aria-label="On this page">
+    <div class="dtoc">
       <p>On this page</p>
-      <a
-        v-for="t in toc"
-        :key="t.id"
-        :href="`#${t.id}`"
-        :class="{ here: active === t.id }"
-        :aria-current="active === t.id ? 'location' : undefined"
-        @click="go(t.id, $event)"
-        >{{ t.label }}</a
-      >
-    </nav>
+      <button type="button" class="dfold" :aria-expanded="open" aria-controls="page-menu" @click="open = !open">
+        On this page<AppIcon name="reveal" />
+      </button>
+      <nav id="page-menu" aria-label="On this page" :class="{ open }">
+        <a
+          v-for="t in toc"
+          :key="t.id"
+          :href="`#${t.id}`"
+          :class="{ here: active === t.id }"
+          :aria-current="active === t.id ? 'location' : undefined"
+          @click="choose(t.id, $event)"
+          >{{ t.label }}</a
+        >
+      </nav>
+    </div>
     <div class="dbody"><slot /></div>
   </div>
 </template>
@@ -35,16 +46,18 @@ const { active, go } = useScrollSpy(() => props.toc.map((t) => t.id));
   position: sticky;
   top: var(--s-5);
   align-self: start;
+}
+.dtoc nav {
   display: flex;
   flex-direction: column;
   gap: var(--s-1);
 }
 .dtoc p {
-  margin: 0 0 var(--s-2);
-  font: 600 0.6875rem / 1 var(--font-sans);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
+  margin: 0 0 var(--s-3);
+  font: 600 var(--t-sm) / 1 var(--font-sans);
+}
+.dfold {
+  display: none;
 }
 .dtoc a {
   margin-left: -0.75rem;
@@ -64,6 +77,10 @@ const { active, go } = useScrollSpy(() => props.toc.map((t) => t.id));
   border-left-color: var(--accent);
   color: var(--fg);
   font-weight: 600;
+}
+/* Keeps the terminal player's own layers under the open list. */
+.dbody {
+  isolation: isolate;
 }
 .dbody > section {
   margin: 0 0 var(--s-8);
@@ -193,20 +210,50 @@ const { active, go } = useScrollSpy(() => props.toc.map((t) => t.id));
     margin-top: var(--s-6);
   }
   .dtoc {
-    position: static;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: var(--s-1) var(--s-3);
-    padding-bottom: var(--s-4);
-    border-bottom: 1px solid var(--line);
+    z-index: 2;
+    top: 0;
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: var(--pad);
+    border-block: 1px solid var(--line);
+    background: var(--bg);
   }
   .dtoc p {
+    display: none;
+  }
+  .dfold {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     width: 100%;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fg);
+    font: 600 var(--t-sm) / 1 var(--font-sans);
+    cursor: pointer;
+  }
+  /* Over the page rather than in it, so closing it does not move what was just chosen. */
+  .dtoc nav {
+    display: none;
+    position: absolute;
+    inset: 100% 0 auto;
+    max-height: 70vh;
+    overflow-y: auto;
+    padding: var(--s-3) var(--pad);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .dtoc nav.open {
+    display: flex;
   }
   .dtoc a {
     margin-left: 0;
-    padding-left: 0;
+    padding: 0.625rem 0;
     border-left: 0;
+  }
+  .dbody > section {
+    scroll-margin-top: 4rem;
   }
   .drows li,
   .drows.narrow li {

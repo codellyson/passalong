@@ -13,6 +13,7 @@ usePage({
 
 const PRICING = {
   team: 20,
+  teamYear: 200,
   seats: 10,
   contact: "contact@passalong.dev",
 };
@@ -68,6 +69,13 @@ const STRUCTURED = {
           name: "Premium",
           description: `Covers all the work sent to a team of up to ${PRICING.seats} people.`,
           price: PRICING.team,
+          priceCurrency: "USD",
+        },
+        {
+          "@type": "Offer",
+          name: "Premium, paid yearly",
+          description: `A year of Premium for a team of up to ${PRICING.seats} people.`,
+          price: PRICING.teamYear,
           priceCurrency: "USD",
         },
       ],
@@ -232,7 +240,8 @@ const VERSUS = [
   },
 ];
 
-const PLANS = [
+const yearly = ref(false);
+const PLANS = computed(() => [
   {
     name: "Starter",
     price: "$0",
@@ -242,13 +251,13 @@ const PLANS = [
   },
   {
     name: "Premium",
-    price: `$${PRICING.team}`,
-    per: "a month for the team",
+    price: `$${yearly.value ? PRICING.teamYear : PRICING.team}`,
+    per: yearly.value ? "a year for the team" : "a month for the team",
     line: "For a team that ships every week.",
     has: [`Up to ${PRICING.seats} people`, "No limit on work", "Every feature, Requests included"],
     cta: { label: "Choose Premium", href: "/hub/settings/plan" },
   },
-];
+]);
 
 const FAQ = [
   {
@@ -377,11 +386,18 @@ const FAQ = [
     </section>
 
     <section id="pricing" class="in" aria-labelledby="plans-h">
-      <h2 id="plans-h" class="big">Priced per team, never per seat.</h2>
+      <div class="plans-top">
+        <h2 id="plans-h" class="big">Priced per team, never per seat.</h2>
+        <fieldset class="paying">
+          <legend>How you pay</legend>
+          <label><input v-model="yearly" type="radio" name="paying" :value="false" />Monthly</label>
+          <label><input v-model="yearly" type="radio" name="paying" :value="true" />Yearly <span>2 months free</span></label>
+        </fieldset>
+      </div>
       <div class="plans">
         <article v-for="p in PLANS" :key="p.name" :class="{ paid: p.per }">
           <h3>{{ p.name }}</h3>
-          <p class="cost">{{ p.price }} <span v-if="p.per">{{ p.per }}</span></p>
+          <p class="cost" :aria-live="p.per ? 'polite' : undefined">{{ p.price }} <span v-if="p.per">{{ p.per }}</span></p>
           <p>{{ p.line }}</p>
           <ul>
             <li v-for="h in p.has" :key="h">{{ h }}</li>
@@ -520,8 +536,11 @@ h1 + div > p {
   min-height: 6.5rem;
   padding-inline: var(--in);
 }
+.cells > h2,
 .cells > div {
   grid-column: span 2;
+}
+.cells > div {
   padding-block: var(--in);
 }
 .cells h2 {
@@ -826,6 +845,64 @@ tbody tr:last-child > * {
 
 #pricing {
   scroll-margin-top: var(--s-6);
+}
+.plans-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-5);
+}
+.paying {
+  display: flex;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--panel);
+}
+.paying legend,
+.paying input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.paying label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 2.75rem;
+  padding: 0 var(--s-4);
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion) ease,
+    color var(--motion) ease;
+}
+.paying label:hover,
+.paying label:has(:checked) {
+  color: var(--fg);
+}
+.paying label:has(:checked) {
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.paying label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.paying span {
+  color: var(--accent);
 }
 .plans {
   display: grid;

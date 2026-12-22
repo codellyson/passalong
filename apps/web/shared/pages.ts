@@ -41,8 +41,8 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/docs/api", draft: false, footer: "API", updated: "2026-12-22" },
   { path: "/faq", draft: false, footer: "FAQ", updated: "2026-12-22" },
   // Linked from the footer's own Legal column, which asks isPublic(), rather than from Learn.
-  { path: "/privacy", draft: false, updated: "2026-12-16" },
-  { path: "/terms", draft: false, updated: "2026-11-05" },
+  { path: "/privacy", draft: false, updated: "2026-12-22" },
+  { path: "/terms", draft: false, updated: "2026-12-22" },
   // A draft until its first post is live. The posts themselves are content/blog/*.md, each
   // with its own `draft`, and the sitemap lists the live ones once /blog is.
   { path: "/blog", draft: true, footer: "Blog", updated: "2026-09-27" },

@@ -44,7 +44,7 @@ const QUESTIONS = [
   },
   {
     q: "What does it cost?",
-    a: "Starter is free for a team of four with 100 pieces of work. Premium is $20 a month for a team of up to ten people. Reading a share link is always free. For anything else, write to contact@passalong.dev.",
+    a: "Starter is free for a team of four with 100 pieces of work. Premium is $20 a month, or $200 a year, for a team of up to ten people. Reading a share link is always free. For anything else, write to contact@passalong.dev.",
   },
   {
     q: "Is my work public?",
@@ -64,7 +64,7 @@ const QUESTIONS = [
   },
   {
     q: "What happens to my work if I stop paying or delete my account?",
-    a: "Nothing is taken away. A lapsed plan stops new work coming in; everything already there stays readable and can still be finished. passalong export dumps all of it as plain markdown at any time, and deleting an account leaves the author with their content.",
+    a: "If you stop paying, nothing is taken away. A lapsed plan stops new work coming in; everything already there stays readable and can still be finished. passalong export dumps all of it as plain markdown at any time. If you delete your account, work that is yours alone is deleted, and what you wrote in a team stays with that team.",
   },
 ];
 
