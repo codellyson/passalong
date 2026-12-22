@@ -16,6 +16,9 @@ GitLab need, the decisions still open, and when it is done. Linear's behaviour i
   (2026-12-15).
 - Handing in while a closing change is open puts the work In review. The merge moves it to Done.
   Closing the change without merging puts it back In progress (claims.ts, `code_link`).
+- The change a hand-in sends as `pr` is linked as the one that closes the work, when it is open and a
+  connection covers its repo, whatever its branch and words say (2026-12-22). A change opened as no
+  draft puts a person's work In review at once.
 - A run or pipeline that fails on the default branch becomes work. Repeat failures add to the same
   piece of work (inbound.ts `fromGithub`, `fromGitlab`).
 - The work page's More menu has **Copy branch name**.

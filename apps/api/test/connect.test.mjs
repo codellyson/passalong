@@ -3,14 +3,17 @@ import assert from "node:assert/strict";
 import { createHmac, createVerify, generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import {
+  changeAt,
   cleanHost,
   githubAppJwt,
   githubAppToken,
+  githubChange,
   githubComment,
   githubInstallations,
   githubRunLog,
   githubSigned,
   githubSignInUrl,
+  gitlabChange,
   gitlabComment,
   gitlabEditHook,
   gitlabPipelineLog,
@@ -287,4 +290,67 @@ test("a merge request's size is counted from its diffs", async () => {
     ),
     null,
   );
+});
+
+test("a change's address is read apart, and nothing else is one", () => {
+  assert.deepEqual(changeAt(" https://github.com/acme/shop/pull/12/files "), {
+    provider: "github",
+    host: "https://github.com",
+    repo: "acme/shop",
+    number: 12,
+  });
+  assert.deepEqual(changeAt("https://git.example.com/a/b/c/-/merge_requests/3#note_1"), {
+    provider: "gitlab",
+    host: "https://git.example.com",
+    repo: "a/b/c",
+    number: 3,
+  });
+  for (const no of [
+    "",
+    "https://github.com/acme/shop/commit/abc",
+    "http://gitlab.com/a/b/-/merge_requests/3",
+    "broken by https://github.com/acme/shop/pull/12",
+  ])
+    assert.equal(changeAt(no), null, no);
+});
+
+test("one change is read as it is now, and a refusal is null", async () => {
+  const answer = (body) => async () => new Response(JSON.stringify(body));
+  const dates = { created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-02T00:00:00Z" };
+  const mr = await gitlabChange(
+    "https://gitlab.com",
+    "t",
+    "g/p",
+    5,
+    answer({
+      web_url: "https://gitlab.com/g/p/-/merge_requests/5",
+      iid: 5,
+      title: "Payroll",
+      description: null,
+      source_branch: "feat/payroll",
+      state: "opened",
+      author: { username: "dev" },
+      ...dates,
+    }),
+  );
+  assert.deepEqual([mr.state, mr.who, mr.repo, mr.number], ["open", "dev", "g/p", 5]);
+  const pr = await githubChange(
+    "t",
+    "o/r",
+    2,
+    answer({
+      html_url: "https://github.com/o/r/pull/2",
+      title: "Fix",
+      body: null,
+      state: "closed",
+      merged_at: "2026-12-02T00:00:00Z",
+      head: { ref: "x" },
+      user: null,
+      ...dates,
+    }),
+  );
+  assert.equal(pr.state, "merged");
+  const refused = async () => new Response("", { status: 404 });
+  assert.equal(await githubChange("t", "o/r", 2, refused), null);
+  assert.equal(await gitlabChange("https://gitlab.com", "t", "g/p", 5, refused), null);
 });

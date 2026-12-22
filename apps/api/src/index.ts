@@ -149,10 +149,12 @@ import { columnPatch, columnsOf } from "./columns.js";
 import { halfSet } from "./config.js";
 import {
   type CodeEnv,
+  changeAt,
   cleanHost,
   GITLAB_COM,
   GITLAB_HOOK_VERSION,
   githubAppToken,
+  githubChange,
   githubComment,
   githubInstallations,
   githubInstallUrl,
@@ -165,6 +167,7 @@ import {
   githubUser,
   gitlabAddHook,
   gitlabAuthorizeUrl,
+  gitlabChange,
   gitlabComment,
   gitlabComReady,
   gitlabEditHook,
@@ -6230,9 +6233,10 @@ async function received(
         who: one.author?.login ?? "",
         by: await whoIs(c.env.DB, one.provider, host, one.author?.id ?? ""),
       };
-      const moved = change.refs.length
-        ? await claims.linkChange(c.env.DB, account, change, at)
-        : [];
+      const moved =
+        change.refs.length || !change.commit
+          ? await claims.linkChange(c.env.DB, account, change, at)
+          : [];
       linked.push(...moved.map((m) => m.id));
       if (where.conn && moved.length)
         await c.env.DB.prepare(
@@ -8042,20 +8046,18 @@ app.post("/v1/tasks/:id/person-hand_in", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
   const note = typeof body.note === "string" ? body.note.trim().slice(0, claims.NOTE_MAX) : "";
   if (!note) return err(c, 400, "Say in one sentence what you did.");
-  const result = await claims.handIn(
-    c.env.DB,
-    c.req.param("id"),
-    { account, agent: personAgent(account) },
-    {
-      at: now(),
-      note,
-      evidence: typeof body.evidence === "string" ? body.evidence : "",
-      checks: checksIn(body.checks),
-      writeup: typeof body.writeup === "string" ? body.writeup : "",
-      risk: typeof body.risk === "string" ? body.risk : "",
-      person: true,
-    },
-  );
+  const who = { account, agent: personAgent(account) };
+  const evidence = typeof body.evidence === "string" ? body.evidence : "";
+  await linkHandedIn(c.env, c.req.param("id"), who, evidence, now());
+  const result = await claims.handIn(c.env.DB, c.req.param("id"), who, {
+    at: now(),
+    note,
+    evidence,
+    checks: checksIn(body.checks),
+    writeup: typeof body.writeup === "string" ? body.writeup : "",
+    risk: typeof body.risk === "string" ? body.risk : "",
+    person: true,
+  });
   if ("error" in result) return err(c, result.status, result.error);
   // Claimed as an agent's are, or the hourly sweep deletes screenshots this hand-in names.
   await claimEvidenceShots(
@@ -8596,6 +8598,55 @@ app.post("/v1/work/:id/reply", async (c) => {
   return c.json({ id: found.row.id, noted: done.noted });
 });
 
+/**
+ * The open pull or merge request a hand-in brings, linked as the one that finishes the work, so it
+ * waits In review for the merge even when the change never names the work or its webhook is still on
+ * the way. Read through a connection that covers the repo, since only its webhook reports the merge;
+ * with none, or a change that is not open, nothing is linked and the hand-in finishes as it did.
+ */
+async function linkHandedIn(
+  env: Env,
+  id: string,
+  who: { account: string; agent: string },
+  link: string,
+  at: string,
+) {
+  const to = changeAt(link);
+  if (!to || !(await claims.claimFor(env.DB, id, who))) return;
+  const connections = await claims.connectionsFor<CodeConnection>(env.DB, id, who.account, to);
+  // A slow GitHub or GitLab must not hold the hand-in up.
+  const quick: typeof fetch = (url, init) =>
+    fetch(url, { ...init, signal: AbortSignal.timeout(5000) });
+  for (const k of connections) {
+    const change = await (k.provider === "github"
+      ? githubAppToken(env, k.external_id, quick).then((token) =>
+          token ? githubChange(token, to.repo, to.number, quick) : null,
+        )
+      : gitlabAccess(env, k).then((token) => gitlabChange(k.host, token, to.repo, to.number, quick))
+    ).catch(() => null);
+    if (!change) continue;
+    if (change.state !== "open") return;
+    const linked = await claims.linkChange(
+      env.DB,
+      k.account_id,
+      {
+        ...change,
+        provider: k.provider,
+        refs: [{ id, closes: true }],
+        by: who.account,
+      },
+      at,
+    );
+    if (!linked.length) continue;
+    await env.DB.prepare(
+      "UPDATE code_link SET connection_id = ? WHERE work_id = ? AND url = ? AND connection_id = ''",
+    )
+      .bind(k.id, id, change.url)
+      .run();
+    return;
+  }
+}
+
 app.post("/v1/work/:id/hand_in", async (c) => {
   const who = agentOf(c, await c.req.json().catch(() => ({})));
   if (!who.agent) return err(c, 400, NO_AGENT);
@@ -8623,6 +8674,8 @@ app.post("/v1/work/:id/hand_in", async (c) => {
       `Keep \`writeup\` to ${claims.WRITEUP_CAP} characters: what you had to adapt and why. The rest belongs in the diff.`,
     );
 
+  const pr = typeof who.pr === "string" ? who.pr : "";
+  await linkHandedIn(c.env, found.row.id, who, pr || evidence, at);
   const done = await claims.handIn(c.env.DB, found.row.id, who, {
     at,
     note,
@@ -8630,7 +8683,7 @@ app.post("/v1/work/:id/hand_in", async (c) => {
     checks,
     writeup,
     risk,
-    pr: typeof who.pr === "string" ? who.pr : "",
+    pr,
     fence: fenceIn(who.fence),
   });
   if ("error" in done)

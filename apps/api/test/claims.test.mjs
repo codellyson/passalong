@@ -18,6 +18,7 @@ import {
   changeLink,
   checksProblem,
   complete,
+  connectionsFor,
   DAY_MS,
   DRAFT_NUDGE_MS,
   deliver,
@@ -2785,6 +2786,104 @@ test("a change that closes the work is proof: a hand-in needs nothing else", asy
     T0,
   );
   assert.equal((await handIn(db, "t2", A, { at: T0, note: "done", evidence: "" })).status, 400);
+});
+
+test("a change a hand-in linked finishes the work though it never names it", async () => {
+  const db = d1();
+  const work = seed(db);
+  work("t1");
+  work("t2");
+  const url = "https://gitlab.com/g/p/-/merge_requests/5";
+  const mr = (state, refs) => ({
+    provider: "gitlab",
+    url,
+    repo: "g/p",
+    number: 5,
+    title: "Payroll",
+    branch: "feat/payroll",
+    state,
+    refs,
+  });
+  const claim = (id) => db.raw.prepare("SELECT state FROM claim WHERE work_id = ?").get(id)?.state;
+  await next(db, A, { at: T0 });
+  await linkChange(db, "me", mr("open", [{ id: "t1", closes: true }]), T0);
+  await handIn(db, "t1", A, { at: T0, note: "done", evidence: PROOF, pr: url });
+  assert.equal(await waitsOnChange(db, "t1"), true);
+  // Its own webhooks say nothing of the work, or only mention it: it still waits.
+  await linkChange(db, "me", mr("open", []), T0);
+  await linkChange(db, "me", mr("open", [{ id: "t1", closes: false }]), T0);
+  assert.equal(await waitsOnChange(db, "t1"), true);
+  // Another account's webhook cannot move it.
+  assert.deepEqual(await linkChange(db, "other", mr("merged", []), T0), []);
+  assert.equal(claim("t1"), "review");
+  const merged = await linkChange(db, "me", mr("merged", []), later(1000));
+  assert.deepEqual(
+    merged.map((m) => [m.id, m.finished]),
+    [["t1", true]],
+  );
+  assert.equal(db.raw.prepare("SELECT status FROM work WHERE id = 't2'").get().status, "ready");
+});
+
+test("a change is read only through a connection of the caller or the work's team, on that repo", async () => {
+  const db = d1();
+  seed(db)("t1");
+  const add = (id, team, account, provider, host, name) =>
+    db.raw
+      .prepare(
+        `INSERT INTO code_connection (id, team_id, account_id, provider, host, name, created)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, team, account, provider, host, name, T0);
+  const watch = (id, path) =>
+    db.raw
+      .prepare(
+        "INSERT INTO code_repo (connection_id, project_id, path, hook_id) VALUES (?, '1', ?, '1')",
+      )
+      .run(id, path);
+  add("mine", "", "me", "gitlab", "https://gitlab.com", "me");
+  add("theirs", "", "other", "gitlab", "https://gitlab.com", "other");
+  add("hub", "", "me", "github", "", "Acme");
+  watch("mine", "g/p");
+  watch("theirs", "g/p");
+  const ids = async (provider, host, repo) =>
+    (await connectionsFor(db, "t1", "me", { provider, host, repo })).map((k) => k.id);
+  assert.deepEqual(await ids("gitlab", "https://gitlab.com", "G/p"), ["mine"]);
+  assert.deepEqual(await ids("gitlab", "https://gitlab.com", "g/unwatched"), []);
+  assert.deepEqual(await ids("gitlab", "https://git.example.com", "g/p"), []);
+  assert.deepEqual(await ids("github", "https://github.com", "acme/shop"), ["hub"]);
+});
+
+test("opened as no draft is In review for a person's hold, never for an agent still working", async () => {
+  const db = d1();
+  const work = seed(db);
+  work("t1");
+  work("t2");
+  const pr = (id, over) => ({
+    provider: "github",
+    url: `https://github.com/o/r/pull/${id}`,
+    repo: "o/r",
+    number: 1,
+    title: id,
+    branch: `pl-${id}`,
+    state: "open",
+    refs: [{ id, closes: true }],
+    by: "me",
+    action: "opened",
+    draft: false,
+    ...over,
+  });
+  const claim = (id) => db.raw.prepare("SELECT state FROM claim WHERE work_id = ?").get(id)?.state;
+  await next(db, A, { at: T0 });
+  await linkChange(db, "me", pr("t1"), T0);
+  assert.equal(claim("t1"), "claimed");
+  await linkChange(db, "me", pr("t2"), T0);
+  assert.equal(claim("t2"), "review");
+  // Marked ready while its agent still has it: the agent can report and hand in, once.
+  await linkChange(db, "me", pr("t1", { action: "ready" }), T0);
+  assert.equal(claim("t1"), "review");
+  assert.ok(await renew(db, "t1", A, { at: T0, note: "tests" }));
+  assert.ok((await handIn(db, "t1", A, { at: T0, note: "done", evidence: PROOF })).claim);
+  assert.equal((await handIn(db, "t1", A, { at: T0, note: "done", evidence: PROOF })).status, 409);
 });
 
 test("a commit pushed to the default branch finishes the work it fixes, and says it was pushed", async () => {
