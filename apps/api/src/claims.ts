@@ -832,7 +832,7 @@ export function claimOf(db: D1Database, id: string): Promise<ClaimRow | null> {
 }
 
 /** This agent's claim on a piece of work, or null. */
-function claimFor(db: D1Database, id: string, who: Agent): Promise<ClaimRow | null> {
+export function claimFor(db: D1Database, id: string, who: Agent): Promise<ClaimRow | null> {
   return db
     .prepare("SELECT * FROM claim WHERE work_id = ? AND agent_id = ? AND account_id = ?")
     .bind(id, who.agent, who.account)
@@ -1142,6 +1142,9 @@ export async function working(
   );
 }
 
+/** Held and not handed in: a change marked ready moves work In review while its holder still has it. */
+const UNHANDED = "(state = 'claimed' OR (state = 'review' AND evidence = ''))";
+
 /**
  * Word from the agent holding work: the lease starts again, and `note` (when given) becomes the
  * line the board shows. Null when this agent does not hold it — including when it once did
@@ -1164,7 +1167,7 @@ export async function renew(
   const res = await db
     .prepare(
       `UPDATE claim SET lease_until = ?, updated = ?, note = COALESCE(?, note)
-        WHERE work_id = ? AND agent_id = ? AND account_id = ? AND state = 'claimed'${heldBy(fence)}`,
+        WHERE work_id = ? AND agent_id = ? AND account_id = ? AND ${UNHANDED}${heldBy(fence)}`,
     )
     .bind(
       leaseFrom(at, leaseMs),
@@ -2158,7 +2161,7 @@ export async function handIn(
     .prepare(
       `UPDATE claim SET state = 'review', evidence = ?, checks = ?, writeup = ?, risk = ?, pr = ?,
               note = COALESCE(NULLIF(?, ''), note), updated = ?
-        WHERE work_id = ? AND agent_id = ? AND account_id = ? AND state = 'claimed'${heldBy(fence)}`,
+        WHERE work_id = ? AND agent_id = ? AND account_id = ? AND ${UNHANDED}${heldBy(fence)}`,
     )
     .bind(
       String(said ?? "")
@@ -2728,6 +2731,30 @@ export interface CodeChange {
   who?: string;
   by?: string;
   action?: "opened" | "ready" | "draft" | "";
+  draft?: boolean;
+}
+
+/**
+ * The connections that may read a change for this work and will report its merge: the caller's own or
+ * the work's team's, never another team's, on that GitHub owner or watching that GitLab project.
+ */
+export async function connectionsFor<T>(
+  db: D1Database,
+  id: string,
+  account: string,
+  to: { provider: string; host: string; repo: string },
+): Promise<T[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT k.* FROM code_connection k JOIN work g ON g.id = ?1
+        WHERE k.provider = ?2 AND (k.account_id = ?3 OR (k.team_id <> '' AND k.team_id = g.team_id))
+          AND CASE WHEN ?2 = 'github' THEN lower(k.name) = lower(?4)
+              ELSE k.host = ?5 AND EXISTS (SELECT 1 FROM code_repo r
+                WHERE r.connection_id = k.id AND lower(r.path) = lower(?6)) END`,
+    )
+    .bind(id, to.provider, account, to.repo.split("/")[0] ?? "", to.host, to.repo)
+    .all<T>();
+  return results;
 }
 
 /** What a change did to one piece of work, for the route to tell people about. */
@@ -2866,7 +2893,21 @@ export async function linkChange(
   at: string,
 ): Promise<CodeOutcome[]> {
   const out: CodeOutcome[] = [];
-  for (const ref of change.refs.slice(0, 10)) {
+  // Work already waiting on this change hears of it whatever its words say now: a hand-in can link a
+  // change that never names the work (index.ts linkHandedIn), and only its merge takes that to Done.
+  const { results: known } = await db
+    .prepare(
+      `SELECT l.work_id AS id, EXISTS (SELECT 1 FROM claim c WHERE c.work_id = l.work_id
+          AND c.state = 'review') AS waiting FROM code_link l WHERE l.url = ? AND l.closes = 1`,
+    )
+    .bind(change.url)
+    .all<{ id: string; waiting: number }>();
+  const kept = known.filter((k) => k.waiting || !change.refs.some((r) => r.id === k.id));
+  const refs = [
+    ...kept.map((k) => ({ id: k.id, closes: true })),
+    ...change.refs.filter((r) => !kept.some((k) => k.id === r.id)).slice(0, 10),
+  ];
+  for (const ref of refs) {
     const g = await db
       .prepare(
         `SELECT id, title, status, account_id, to_account_id, team_id FROM work
@@ -3002,10 +3043,10 @@ export async function linkChange(
 /**
  * A change moves the work it names, as Linear does (CODE-NEXT.md item 2): opened (a draft too), it
  * is taken when nobody holds it, for its author, or for whoever the work was sent to when its author
- * is linked to nobody here. One that closes the work also moves it In review when marked ready, with
- * no hand-in, and back to In progress when turned into a draft. One that only mentions it stops at
- * In progress: its merge finishes nothing, so nothing would take it out of In review. Merging is
- * linkChange's, as before.
+ * is linked to nobody here. One that closes the work also moves it In review when marked ready (or
+ * opened as no draft, for a person's hold), with no hand-in, and back to In progress when turned
+ * into a draft. One that only mentions it stops at In progress: its merge finishes nothing, so
+ * nothing would take it out of In review. Merging is linkChange's, as before.
  */
 async function moveForChange(
   db: D1Database,
@@ -3031,6 +3072,15 @@ async function moveForChange(
     if ("error" in got) return;
   }
   if (!closes) return;
+  // Opened as no draft, it is ready already. Only for a person's hold: an agent opens its change
+  // before it is finished with the work, and its hand-in says when it is.
+  if (change.action === "opened" && change.draft === false)
+    await db
+      .prepare(
+        "UPDATE claim SET state = 'review', updated = ? WHERE work_id = ? AND state = 'claimed' AND agent_id LIKE 'person-%'",
+      )
+      .bind(at, id)
+      .run();
   if (change.action === "ready")
     await db
       .prepare(
