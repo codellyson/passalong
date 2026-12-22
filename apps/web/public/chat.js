@@ -1,0 +1,1261 @@
+// Website chat: what a business pastes into its own website (docs/REQUESTS.md §4c, apps/api/src/chat.ts).
+//   <script src="https://passalong.dev/chat.js" data-id="…" async></script>
+// data-customer is a token from the business's server saying who is signed in; without it the chat
+// asks for a name and an email. It runs on somebody else's page: it lives in a shadow root, styles
+// with constructed sheets so their CSP can't unstyle it, and never puts words in as HTML.
+(() => {
+  const script = document.currentScript;
+  const ORIGIN = new URL(script.src).origin;
+  const SVG = "http://www.w3.org/2000/svg";
+
+  // ---- drawing ----------------------------------------------------------------------------------
+
+  /** An element: attributes, `on…` listeners, and children. Text is always text. */
+  function h(tag, props, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === false || v == null) continue;
+      if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v === true ? "" : v);
+    }
+    n.append(...kids.flat().filter((x) => x || x === 0));
+    return n;
+  }
+  const ICON = {
+    x: "M6 6l12 12M18 6l-12 12",
+    back: "M15 6l-6 6l6 6",
+    go: "M9 6l6 6l-6 6",
+    up: "M12 19V5M6 11l6-6l6 6",
+    clip: "M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5",
+    question:
+      "M12 21a9 9 0 1 0 -9 -9c0 1.6 .4 3.1 1.2 4.4L3 21l4.6 -1.2A9 9 0 0 0 12 21M12 16v.01M12 13a2 2 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483",
+    bug: "M12 9v4M12 16v.01M5 19h14a2 2 0 0 0 1.84 -2.75l-7.1 -12.25a2 2 0 0 0 -3.5 0l-7.1 12.25a2 2 0 0 0 1.75 2.75",
+    feature:
+      "M9 18h6M10 21h4M12 3a6 6 0 0 0 -3.5 10.9c.7 .5 1 1.3 1 2.1h5c0 -.8 .3 -1.6 1 -2.1A6 6 0 0 0 12 3",
+    chat: "M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-6l-5 4v-4h-1a2 2 0 0 1 -2 -2zM8 9h8M8 12.5h5",
+    star: "M12 3.2l2.7 5.5l6.1 .9l-4.4 4.3l1 6l-5.4 -2.9l-5.4 2.9l1 -6l-4.4 -4.3l6.1 -.9z",
+  };
+  function icon(name, size = 20, width = 1.7) {
+    const s = document.createElementNS(SVG, "svg");
+    const p = document.createElementNS(SVG, "path");
+    for (const [k, v] of Object.entries({
+      viewBox: "0 0 24 24",
+      width: size,
+      height: size,
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": width,
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true",
+    }))
+      s.setAttribute(k, v);
+    p.setAttribute("d", ICON[name]);
+    s.append(p);
+    return s;
+  }
+  const FACES = ["#3f55b8", "#a3452c", "#1f7a57", "#7a3f8f"];
+  function face(name, size) {
+    const n = h(
+      "span",
+      { class: `face f${size}`, "aria-hidden": "true" },
+      [...name][0]?.toUpperCase(),
+    );
+    n.style.background =
+      FACES[[...name].reduce((a, ch) => a + ch.codePointAt(0), 0) % FACES.length];
+    return n;
+  }
+  /** Whoever answers, or the business when none of them has a name yet. */
+  const faces = (cfg, size) =>
+    h(
+      "span",
+      { class: "faces" },
+      (cfg.people.length ? cfg.people : [cfg.name || "?"]).map((p) => face(p, size)),
+    );
+  /** Words with their web addresses as links. */
+  const linked = (text) =>
+    text
+      .split(/(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])/)
+      .map((part, i) =>
+        i % 2
+          ? h("a", { href: part, target: "_blank", rel: "noopener noreferrer nofollow" }, part)
+          : part,
+      );
+  function ago(at) {
+    const m = Math.max(0, (Date.now() - Date.parse(at)) / 60000);
+    if (m < 1) return "now";
+    if (m < 60) return `${Math.floor(m)}m`;
+    if (m < 1440) return `${Math.floor(m / 60)}h`;
+    return m < 10080 ? `${Math.floor(m / 1440)}d` : `${Math.floor(m / 10080)}w`;
+  }
+  const names = (people) => people.join(" and ") || "We";
+  const replies = (cfg) =>
+    `${names(cfg.people)} ${cfg.people.length === 1 ? "replies" : "reply"} ${cfg.hours || "here"}.`;
+
+  const CSS = `
+:host{all:initial}
+*{box-sizing:border-box}
+.root{--ink:#1c2238;--mute:#5c6275;--rule:#e7e8ee;--wash:#f4f5f8;font-family:"Website Chat",ui-sans-serif,system-ui,sans-serif;font-size:16px;line-height:1.4;color:var(--ink);text-align:start;-webkit-font-smoothing:antialiased}
+.dock{position:fixed;right:24px;bottom:24px;z-index:2147483000;display:flex;flex-direction:column;align-items:flex-end;gap:14px}
+button,input,textarea{font:inherit;color:inherit;margin:0;letter-spacing:inherit}
+button{cursor:pointer;border:0;background:transparent;padding:0;text-align:start;-webkit-tap-highlight-color:transparent}
+button:disabled{opacity:.5;cursor:default}
+textarea,input{outline:none;border:0;background:transparent;border-radius:0;padding:0;appearance:none}
+a{color:inherit}
+:focus-visible{outline:2px solid #4c63d2;outline-offset:2px}
+input:focus-visible,textarea:focus-visible{outline:none}
+.box{transition:box-shadow .15s}
+.box:focus-within{box-shadow:0 0 0 2px #4c63d2}
+::placeholder{color:#6d7285;opacity:1}
+[hidden]{display:none!important}
+.launch{position:relative;width:68px;height:68px;border-radius:50%;background:var(--brand);color:var(--on);display:grid;place-items:center;box-shadow:0 10px 28px rgb(8 12 28/.35);transition:scale .2s cubic-bezier(.2,0,0,1)}
+@media (hover:hover){.launch:hover{scale:1.06}}
+.launch:active{scale:.96}
+.pop{animation:pop .36s cubic-bezier(.3,1.4,.5,1)}
+.badge{position:absolute;top:0;right:0;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#b3261e;color:#fff;font-size:13px;font-weight:600;display:grid;place-items:center;box-shadow:0 0 0 3px #fff}
+.peek{position:relative;width:290px;max-width:calc(100vw - 48px);background:#fff;border-radius:22px;box-shadow:0 0 0 1px rgb(12 16 34/.06),0 20px 48px rgb(8 12 28/.28)}
+.peek .open{display:flex;gap:12px;width:100%;padding:15px 44px 15px 16px;border-radius:22px}
+.peek b{display:block;font-size:14px;font-weight:600}
+.peek p{margin:2px 0 0;font-size:15px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.peek .x{position:absolute;top:4px;right:4px}
+.win{position:relative;width:396px;height:min(690px,calc(100vh - 48px));border-radius:28px;overflow:hidden;display:flex;flex-direction:column;background:#fff;box-shadow:0 0 0 1px rgb(12 16 34/.08),0 4px 10px rgb(12 16 34/.12),0 28px 64px rgb(12 16 34/.38)}
+.win.fit{height:auto;max-height:min(690px,calc(100vh - 48px))}
+.ghost{position:absolute;inset:auto 0 0;display:flex;flex-direction:column;background:#fff;pointer-events:none;z-index:1}
+.round{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;transition:background-color .15s,opacity .15s,scale .15s}
+.round:active{scale:.96}
+@media (hover:hover){.round:not(.go):hover{background:rgb(12 16 34/.07)}}
+.face{border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:600;flex-shrink:0}
+.f28{width:28px;height:28px;font-size:11px}.f34{width:34px;height:34px;font-size:13px}.f36{width:36px;height:36px;font-size:14px}.f40{width:40px;height:40px;font-size:15px}
+.faces{display:flex}.faces .face{box-shadow:0 0 0 2px #fff}.faces .face+.face{margin-inline-start:-10px}
+.top{background:var(--brand);color:var(--on);padding:18px 14px 66px 24px;flex-shrink:0}
+.top .faces .face{box-shadow:0 0 0 3px var(--brand)}
+.top>div{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.top h2{margin:20px 0 0;font-size:34px;line-height:1.08;font-weight:600;letter-spacing:-.025em;max-width:330px;white-space:pre-line;overflow-wrap:anywhere;text-wrap:balance}
+.top p{margin:10px 0 0;font-size:15px}
+.home{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-top:-44px;padding:0 16px 18px;display:flex;flex-direction:column;gap:14px}
+.lift{background:#fff;border-radius:20px;overflow:hidden;flex-shrink:0;box-shadow:0 0 0 1px rgb(28 34 56/.07),0 8px 22px rgb(28 34 56/.1)}
+.row{display:flex;align-items:center;gap:14px;width:100%;padding:12px 16px;min-height:62px;background:#fff;transition:background-color .15s}
+.row>svg{transition:translate .2s cubic-bezier(.2,0,0,1)}
+.row+.row{border-top:1px solid var(--rule)}
+.row:focus-visible{outline-offset:-3px;border-radius:20px}
+@media (hover:hover){.row:hover{background:var(--wash)}.row:hover>svg{translate:3px}}
+.row .t{flex:1 1 0;min-width:0}
+.row b,.row small{display:block}
+.row b{font-size:16px;font-weight:600}.row small{font-size:14px;color:var(--mute);margin-top:2px}
+.row.past b{font-size:15px;font-weight:500}.row.new b{font-weight:600}
+.row.past b,.row.past small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row time{font-size:13px;color:var(--mute)}
+.pict{width:40px;height:40px;border-radius:12px;background:var(--soft);display:grid;place-items:center;flex-shrink:0}
+.dotnew{width:10px;height:10px;border-radius:50%;background:#3f55b8}
+.bar{display:flex;align-items:center;gap:8px;padding:12px 10px 12px 8px;border-bottom:1px solid var(--rule);flex-shrink:0}
+.bar .t{flex:1 1 0;min-width:0;padding-inline-start:4px}
+.bar h2{margin:0;font-size:16px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar p{margin:0;font-size:13px;color:var(--mute)}
+.ask{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;padding:18px 16px 6px}
+.need{flex:1 1 0;min-height:190px;display:flex;flex-direction:column;background:var(--wash);border-radius:20px;padding:16px 16px 8px}
+.need textarea{flex:1 1 0;min-height:90px;resize:none;font-size:18px;line-height:1.45}
+.add{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:500;padding-inline-end:8px}
+.who{border:1px solid #c6c9d4;border-radius:16px}
+.who label{display:block;padding:10px 16px;font-size:13px;color:var(--mute)}
+.who label+label{border-top:1px solid var(--rule)}
+.who input{display:block;width:100%;font-size:16px;margin-top:2px;color:var(--ink)}
+.err{margin:0;font-size:14px;color:#a3231c}
+.send{min-height:50px;border-radius:25px;background:var(--brand);color:var(--on);font-weight:600;text-align:center;padding:0 22px;flex-shrink:0;transition:scale .15s,opacity .15s}
+.send:active{scale:.98}
+.fine{margin:0;font-size:13px;color:var(--mute);text-align:center}
+.thread{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;padding:18px 16px}
+.list{display:flex;flex-direction:column;gap:12px}
+.me{align-self:flex-end;max-width:80%;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.them{align-self:flex-start;max-width:86%;display:flex;align-items:flex-end;gap:8px}
+.them>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.say{padding:10px 15px;overflow-wrap:anywhere;white-space:pre-wrap}
+.me .say{background:var(--brand);color:var(--on);border-radius:20px 20px 6px 20px}
+.them .say{background:var(--wash);border-radius:20px 20px 20px 6px}
+.shot{display:block;border-radius:14px;overflow:hidden;box-shadow:inset 0 0 0 1px rgb(0 0 0/.1);background:var(--wash)}
+.shot img{display:block;max-width:220px;max-height:220px;min-width:60px;min-height:60px;object-fit:cover}
+.cap{font-size:12px;color:var(--mute)}
+.cap button{font-weight:600;color:#a3231c;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
+.note{align-self:center;font-size:13px;color:var(--mute);text-align:center;padding:2px 0}
+.typing{display:flex;gap:5px;background:var(--wash);border-radius:20px;padding:14px 15px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--mute);animation:dot 1.1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+.track{border:1px solid var(--rule);border-radius:20px;padding:15px 16px 16px}
+.track>div:first-child{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.track b{font-size:17px;font-weight:600}.track span{font-size:13px;color:var(--mute)}
+.track p{margin:2px 0 0;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.steps{display:flex;gap:5px;margin-top:13px}
+.steps i{flex:1 1 0;height:7px;border-radius:4px;background:#e1e3ea}.steps i.on{background:linear-gradient(var(--brand),var(--brand)) no-repeat #e1e3ea}
+.now .steps .new{animation:fill .6s .15s cubic-bezier(.2,0,0,1) backwards}
+.rate{background:var(--soft);border-radius:22px;padding:20px 16px 16px;display:flex;flex-direction:column;gap:10px;text-align:center}
+.rate h3{margin:0;font-size:23px;font-weight:600;letter-spacing:-.015em}
+.home,.ask,.thread{scrollbar-width:thin;scrollbar-color:rgb(8 12 28/.22) transparent}
+.stars{display:flex;justify-content:center}
+.stars button{width:48px;height:48px;display:grid;place-items:center;color:#94690c}
+.stars svg{fill:#fff;transition:fill .15s}.stars .on svg{fill:#f6b941;animation:star .3s cubic-bezier(.3,1.4,.5,1) backwards}
+.stars :nth-child(2) svg{animation-delay:.03s}.stars :nth-child(3) svg{animation-delay:.06s}.stars :nth-child(4) svg{animation-delay:.09s}.stars :nth-child(5) svg{animation-delay:.12s}
+.rate form{display:flex;flex-direction:column;gap:10px}
+.rate b{font-size:15px;font-weight:600}
+.rate input{width:100%;min-height:48px;border:1px solid rgb(28 34 56/.3);border-radius:14px;background:#fff;padding:0 14px}
+.rate form button{min-height:48px;border-radius:24px;background:var(--ink);color:#fff;font-weight:600;text-align:center}
+.comp{padding:10px 14px 4px;flex-shrink:0}
+.comp .err{padding:0 4px 8px}
+.comp .box{background:var(--wash);border-radius:26px;padding:4px}
+.comp .line{display:flex;align-items:flex-end}
+.comp textarea{flex:1 1 0;min-width:0;height:44px;max-height:132px;resize:none;padding:11px 4px;line-height:22px}
+.go{background:var(--ink);color:#fff}
+.pend{display:flex;align-items:center;gap:10px;padding:4px 8px 4px 12px;font-size:14px}
+.pend span{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pend button{min-height:36px;font-weight:600}
+.need .pend{padding-inline:0}
+.by{display:flex;align-items:center;justify-content:center;gap:6px;min-height:34px;flex-shrink:0;padding-bottom:4px;font-size:12px;color:var(--mute);text-decoration:none}
+.by b{font-weight:600}
+@media (hover:hover){.by:hover b{text-decoration:underline;text-underline-offset:3px}}
+.by:focus-visible{outline-offset:-4px;border-radius:12px}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@keyframes grow{from{opacity:0;transform:translateY(24px) scale(.9)}}
+@keyframes sent{from{opacity:0;transform:translateY(20px) scale(.94)}}
+@keyframes pop{from{opacity:0;transform:scale(.5)}}
+@keyframes star{from{transform:scale(.7)}}
+@keyframes fill{from{background-size:0 100%}to{background-size:100% 100%}}
+@keyframes dot{30%{transform:translateY(-4px)}}
+.rise{animation:rise .28s cubic-bezier(.2,0,0,1)}
+.me.rise{animation-name:sent;transform-origin:100% 100%}
+.grow{animation:grow .38s cubic-bezier(.2,0,0,1);transform-origin:100% 100%}
+.win.grow :is(.top h2,.top p,.lift){animation:rise .4s .08s cubic-bezier(.2,0,0,1) backwards}
+.win.grow .top p{animation-delay:.13s}.win.grow .lift{animation-delay:.18s}.win.grow .lift+.lift{animation-delay:.24s}
+@media (max-width:480px){
+.dock{right:16px;bottom:16px}
+.dock.up{inset:0;bottom:auto;height:var(--tall,100dvh)}
+.win,.win.fit{width:100%;height:100%;max-height:none;border-radius:0;box-shadow:none}
+.top{padding-top:calc(18px + env(safe-area-inset-top))}.bar{padding-top:calc(12px + env(safe-area-inset-top))}
+.by{padding-bottom:calc(4px + env(safe-area-inset-bottom))}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.still{display:flex;justify-content:center}.still .win{max-width:100%}`;
+
+  /** The colour's own light tint, and black or white words on it, whichever reads better. */
+  function paint(root, color) {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const v = Number.parseInt(color.slice(i, i + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    root.style.setProperty("--brand", color);
+    root.style.setProperty("--on", light > 0.3 ? "#1c2238" : "#fff");
+    root.style.setProperty("--soft", `color-mix(in srgb, ${color} 17%, #fff)`);
+  }
+  const EASE = "cubic-bezier(.2,0,0,1)";
+  const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+  /** Plays one movement and calls `then` after it, or straight away for somebody who wants less motion. */
+  function move(node, frames, ms, then, delay = 0) {
+    if (!node || calm()) return then?.();
+    node.animate(frames, {
+      duration: ms,
+      delay,
+      easing: EASE,
+      fill: then ? "forwards" : "backwards",
+    });
+    if (then) setTimeout(then, ms);
+  }
+  const powered = () =>
+    h(
+      "a",
+      { class: "by", href: `${ORIGIN}/?ref=website-chat`, target: "_blank", rel: "noopener" },
+      h("span", {}, "Powered by ", h("b", {}, "Passalong")),
+    );
+
+  let sheet;
+  /** A shadow root on `host`, with the chat's font and styles, and the element everything goes in. */
+  function stage(host, cls) {
+    if (!sheet) {
+      sheet = new CSSStyleSheet();
+      sheet.replaceSync(CSS);
+      // A page whose CSP refuses the font shows the system's.
+      new FontFace("Website Chat", `url(${ORIGIN}/fonts/figtree-var.woff2)`, { weight: "300 900" })
+        .load()
+        .then((f) => document.fonts.add(f))
+        .catch(() => {});
+    }
+    const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
+    shadow.adoptedStyleSheets = [sheet];
+    const root = h("div", { class: `root ${cls}`, lang: "en" });
+    shadow.replaceChildren(root);
+    return root;
+  }
+
+  const STEP = {
+    planned: [2, "Planned", "We have decided to make this."],
+    started: [3, "Being made", "Somebody is working on it now."],
+    shipped: [4, "It is ready", "You can use it from today."],
+  };
+  /** A decision in words: what it is called, and what it means. */
+  const stepped = (x) =>
+    x.step === "declined" ? ["Not for now", x.reason] : STEP[x.step].slice(1);
+  const TOPICS = {
+    question: ["Ask a question", "Get an answer from our team", "What would you like to know?"],
+    bug: ["Report a problem", "Something broke or looks wrong", "What went wrong?"],
+    feature: [
+      "Suggest an idea",
+      "Something we should make or change",
+      "What should we make or change?",
+    ],
+  };
+  const iconButton = (name, label, onclick, cls = "") =>
+    h(
+      "button",
+      { type: "button", class: `round ${cls}`, "aria-label": label, onclick },
+      icon(name),
+    );
+
+  function drawHome(cfg, { close, pick, open }) {
+    const hello = cfg.customer?.name
+      ? cfg.greeting.replace(
+          /^(hello|hi|hey|welcome)\b/i,
+          `$1 ${cfg.customer.name.split(/\s+/)[0]}`,
+        )
+      : cfg.greeting;
+    return [
+      h(
+        "div",
+        { class: "top" },
+        h("div", {}, faces(cfg, 40), iconButton("x", "Close chat", close)),
+        h("h2", {}, hello.replace(/([.!?])\s+/, "$1\n")),
+        h("p", {}, replies(cfg)),
+      ),
+      h(
+        "div",
+        { class: "home" },
+        h(
+          "div",
+          { class: "lift" },
+          Object.entries(TOPICS).map(([type, [title, line]]) =>
+            h(
+              "button",
+              { type: "button", class: "row", onclick: () => pick(type) },
+              h("span", { class: "pict" }, icon(type, 21)),
+              h("span", { class: "t" }, h("b", {}, title), h("small", {}, line)),
+              icon("go", 18),
+            ),
+          ),
+        ),
+        cfg.conversations.length > 0 &&
+          h(
+            "div",
+            { class: "lift", role: "group", "aria-label": "Your conversations" },
+            cfg.conversations.map((x) =>
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: `row past ${x.unread ? "new" : ""}`,
+                  onclick: () => open(x.id),
+                },
+                h(
+                  "span",
+                  { class: "t" },
+                  h("b", {}, x.title),
+                  h(
+                    "small",
+                    {},
+                    x.step
+                      ? stepped(x)[0]
+                      : x.closed
+                        ? "Closed"
+                        : x.by
+                          ? `${x.by} replied`
+                          : "Sent",
+                  ),
+                ),
+                x.unread && h("span", { class: "dotnew", role: "img", "aria-label": "New reply" }),
+                h("time", { datetime: x.at }, ago(x.at)),
+              ),
+            ),
+          ),
+      ),
+    ];
+  }
+
+  // The hub's setup page draws the real window from what is being typed there.
+  window.WebsiteChat = {
+    preview(host, cfg) {
+      const none = () => {};
+      const root = stage(host, "still");
+      paint(root, cfg.color);
+      root.append(
+        h(
+          "div",
+          { class: "win fit", inert: true },
+          drawHome(
+            { conversations: [], customer: null, ...cfg },
+            { close: none, pick: none, open: none },
+          ),
+          powered(),
+        ),
+      );
+    },
+  };
+
+  const id = script.dataset.id;
+  if (!id) return;
+
+  // ---- what this browser remembers, and calling the server --------------------------------------
+
+  const KEY = `website-chat:${id}`;
+  let kept = {};
+  try {
+    kept = JSON.parse(localStorage.getItem(KEY)) || {};
+  } catch {}
+  function keep(more) {
+    Object.assign(kept, more);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(kept));
+    } catch {}
+  }
+  const random = () =>
+    [...crypto.getRandomValues(new Uint8Array(40))].map((b) => (b % 36).toString(36)).join("");
+  const signed = script.dataset.customer || "";
+  let asCustomer = Boolean(signed);
+  /** Who this is. A visitor gets their token when they first send something, never before. */
+  function auth(sending) {
+    if (asCustomer) return signed;
+    if (!kept.token && sending) keep({ token: `cv_${random()}` });
+    return kept.token || "";
+  }
+  async function call(path, { body, raw, headers } = {}) {
+    const token = auth(Boolean(body || raw));
+    let res;
+    try {
+      res = await fetch(`${ORIGIN}/v1/chat/${encodeURIComponent(id)}${path}`, {
+        method: body || raw ? "POST" : "GET",
+        headers: {
+          ...(token && { authorization: `Bearer ${token}` }),
+          ...(body && { "content-type": "application/json" }),
+          ...headers,
+        },
+        body: raw || (body && JSON.stringify(body)),
+        referrerPolicy: "no-referrer",
+      });
+    } catch {
+      throw new Error("You seem to be offline. Try again.");
+    }
+    const got = res.status === 204 ? null : await res.json().catch(() => null);
+    if (res.ok) return got;
+    throw Object.assign(new Error(got?.message || "That didn't work. Try again."), {
+      status: res.status,
+    });
+  }
+
+  // ---- the chat ---------------------------------------------------------------------------------
+
+  let cfg;
+  let root;
+  let isOpen = false;
+  let view = "home";
+  /** The conversation in front of them, and messages of theirs still on the way. */
+  let conv = null;
+  let outbox = [];
+  /** Goes up with every change made here, so an answer asked for before it is not drawn over it. */
+  let turn = 0;
+  let screen = {};
+  /** When the window will have finished moving. */
+  let settled = 0;
+  let dismissed = "";
+  let timer;
+  let active = Date.now();
+  const drafts = {};
+
+  const unread = () => cfg.conversations.filter((x) => x.unread);
+
+  function draw(focus = true) {
+    root.classList.toggle("up", isOpen);
+    if (!isOpen) return drawShut();
+    const win = h("div", {
+      class: `win ${view === "home" ? "fit" : ""}`,
+      role: "dialog",
+      "aria-label": `Chat with ${cfg.name}`,
+    });
+    screen = {};
+    if (view === "home")
+      win.append(...drawHome(cfg, { close: shut, pick: ask, open: openConversation }));
+    else if (view === "ask") drawAsk(win);
+    else drawTalk(win);
+    win.append(powered());
+    const was = root.querySelector(".win");
+    const place = was && {
+      height: was.offsetHeight,
+      scroll: was.querySelector(".thread")?.scrollTop,
+    };
+    if (!was) win.classList.add("grow");
+    if (!was || focus) settled = Date.now() + (was ? 400 : 700);
+    // Redrawn because of news, not by them: whatever had the focus keeps its place.
+    const held = [...root.querySelectorAll("button")].indexOf(root.getRootNode().activeElement);
+    root.replaceChildren(win);
+    if (!focus && held >= 0) win.querySelectorAll("button")[held]?.focus({ preventScroll: true });
+    if (screen.thread) drawThread(true);
+    if (was && focus) swap(was, win, place);
+    if (focus)
+      (screen.focus && !matchMedia("(max-width:480px)").matches
+        ? screen.focus
+        : win.querySelector("button")
+      ).focus({ preventScroll: true });
+  }
+
+  /** From one screen to the next: the old one fades, then the new one slides in, and the window resizes. */
+  function swap(was, win, { height, scroll }) {
+    if (calm()) return;
+    const way = view === "home" ? -1 : 1;
+    const slide = [{ opacity: 0, transform: `translateX(${28 * way}px)` }, {}];
+    for (const n of win.children) if (!n.matches(".by")) move(n, slide, 280, null, 90);
+    if (height !== win.offsetHeight)
+      move(win, [{ height: `${height}px` }, { height: `${win.offsetHeight}px` }], 320);
+    const ghost = h("div", { class: "ghost", inert: true, "aria-hidden": "true" }, [
+      ...was.childNodes,
+    ]);
+    ghost.style.height = `${height}px`;
+    win.append(ghost);
+    if (scroll) ghost.querySelector(".thread").scrollTop = scroll;
+    move(ghost, [{}, { opacity: 0 }], 130, () => ghost.remove());
+  }
+
+  function drawShut() {
+    const had = (cls) => root.querySelector(cls);
+    const fresh = unread();
+    const last = fresh[0];
+    root.replaceChildren(
+      ...[
+        last &&
+          dismissed !== last.at &&
+          h(
+            "div",
+            { class: `peek ${had(".peek") ? "" : "grow"}`, role: "status" },
+            h(
+              "button",
+              { type: "button", class: "open", onclick: show },
+              face(last.by || cfg.name, 36),
+              h(
+                "span",
+                {},
+                h("b", {}, last.step ? stepped(last)[0] : `${last.by} from ${cfg.name}`),
+                h("p", {}, last.step ? stepped(last)[1] : last.text || "Sent a photo"),
+              ),
+            ),
+            iconButton(
+              "x",
+              "Dismiss",
+              () => {
+                dismissed = last.at;
+                move(had(".peek"), [{}, { opacity: 0, transform: "scale(.94)" }], 150, () => {
+                  if (!isOpen) draw(false);
+                });
+              },
+              "x",
+            ),
+          ),
+        h(
+          "button",
+          {
+            type: "button",
+            class: `launch ${had(".launch") ? "" : "pop"}`,
+            "aria-label": fresh.length ? `Open chat, ${fresh.length} new` : "Open chat",
+            onclick: show,
+          },
+          icon("chat", 30, 1.6),
+          fresh.length > 0 &&
+            h(
+              "span",
+              { class: `badge ${had(".badge") ? "" : "pop"}`, "aria-hidden": "true" },
+              fresh.length,
+            ),
+        ),
+      ].filter(Boolean),
+    );
+  }
+
+  function show() {
+    isOpen = true;
+    const [first] = unread();
+    if (first) return openConversation(first.id);
+    draw();
+    poll();
+  }
+  function shut() {
+    isOpen = false;
+    const win = root.querySelector(".win");
+    win.inert = true;
+    win.style.transformOrigin = "100% 100%";
+    move(win, [{}, { opacity: 0, transform: "translateY(16px) scale(.94)" }], 180, () => {
+      if (isOpen) return;
+      draw(false);
+      root.querySelector(".launch").focus({ preventScroll: true });
+      poll();
+    });
+  }
+  function home() {
+    view = "home";
+    conv = null;
+    outbox = [];
+    draw();
+    poll();
+  }
+  let type = "question";
+  function ask(t) {
+    type = t;
+    view = "ask";
+    draw();
+  }
+  async function openConversation(of) {
+    view = "talk";
+    if (conv?.id !== of) {
+      conv = { id: of };
+      outbox = [];
+    }
+    draw();
+    poll();
+  }
+
+  const bar = (title, line) => {
+    const p = h("p", {}, line);
+    screen.line = p;
+    return h(
+      "div",
+      { class: "bar" },
+      iconButton("back", "Back", home),
+      faces(cfg, 34),
+      h("div", { class: "t" }, h("h2", {}, title), p),
+      iconButton("x", "Close chat", shut),
+    );
+  };
+
+  // ---- photos
+
+  /** A smaller copy, which also leaves out where and when it was taken. The original if that fails. */
+  async function shrink(file) {
+    if (file.type === "image/gif") return file;
+    try {
+      const pic = await createImageBitmap(file);
+      const by = Math.min(1, 2000 / Math.max(pic.width, pic.height));
+      const c = h("canvas", {
+        width: Math.round(pic.width * by),
+        height: Math.round(pic.height * by),
+      });
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(pic, 0, 0, c.width, c.height);
+      return (await new Promise((done) => c.toBlob(done, "image/jpeg", 0.86))) || file;
+    } catch {
+      return file;
+    }
+  }
+  /** The photos added to one message: uploaded as they are picked, listed until it is sent. */
+  function picker(changed, failed) {
+    let picks = [];
+    const list = h("div", {});
+    const input = h("input", {
+      type: "file",
+      accept: "image/png,image/jpeg,image/webp,image/gif",
+      multiple: true,
+      hidden: true,
+      onchange: () => {
+        for (const file of [...input.files].slice(0, 4 - picks.length)) void add(file);
+        input.value = "";
+      },
+    });
+    function redraw() {
+      list.replaceChildren(
+        ...picks.map((p) =>
+          h(
+            "div",
+            { class: `pend ${p.shown ? "" : "rise"}` },
+            h("span", {}, p.id ? p.name : `Adding ${p.name}`),
+            h(
+              "button",
+              {
+                type: "button",
+                "aria-label": `Remove ${p.name}`,
+                onclick: () => {
+                  picks = picks.filter((x) => x !== p);
+                  redraw();
+                },
+              },
+              "Remove",
+            ),
+          ),
+        ),
+      );
+      for (const p of picks) p.shown = true;
+      changed();
+    }
+    async function add(file) {
+      const p = { name: file.name || "Photo", id: "", url: URL.createObjectURL(file) };
+      picks.push(p);
+      redraw();
+      try {
+        const raw = await shrink(file);
+        p.id = (
+          await call("/photos", {
+            raw,
+            headers: { "content-type": raw.type, "x-photo-name": encodeURIComponent(p.name) },
+          })
+        ).id;
+      } catch (e) {
+        picks = picks.filter((x) => x !== p);
+        failed(e.message);
+      }
+      redraw();
+    }
+    return {
+      input,
+      list,
+      pick: () => input.click(),
+      busy: () => picks.some((p) => !p.id),
+      any: () => picks.length > 0,
+      take() {
+        const taken = picks;
+        picks = [];
+        redraw();
+        return taken;
+      },
+      ids: () => picks.map((p) => p.id),
+    };
+  }
+
+  // ---- starting one
+
+  function drawAsk(win) {
+    const [title, , hint] = TOPICS[type];
+    const known = cfg.customer?.name && cfg.customer?.email;
+    const key = `ask:${type}`;
+    const text = h("textarea", { "aria-label": title, placeholder: hint, maxlength: 4000 });
+    text.value = drafts[key] || "";
+    const name = h("input", { type: "text", autocomplete: "name", maxlength: 120 });
+    const email = h("input", { type: "email", autocomplete: "email", maxlength: 200 });
+    name.value = cfg.customer?.name || kept.name || "";
+    email.value = cfg.customer?.email || kept.email || "";
+    const trouble = h("p", { class: "err", role: "alert", hidden: true });
+    const say = (m) => {
+      trouble.textContent = m;
+      trouble.hidden = !m;
+    };
+    const button = h("button", { type: "submit", class: "send" }, `Send to ${cfg.name}`);
+    let sending = false;
+    const pics = picker(() => {
+      button.disabled = sending || pics?.busy();
+    }, say);
+    // One id for this message, so pressing Send again after a dropped answer sends it once.
+    const mid = random();
+    text.addEventListener("input", () => {
+      drafts[key] = text.value;
+    });
+    async function submit(e) {
+      e.preventDefault();
+      if (sending || pics.busy()) return;
+      const who = { name: name.value.trim(), email: email.value.trim() };
+      if (!text.value.trim() || !who.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(who.email)) {
+        say(known ? "Add your message." : "Add your message, your name and a valid email.");
+        return (!text.value.trim() ? text : !who.name ? name : email).focus();
+      }
+      sending = button.disabled = true;
+      button.textContent = "Sending…";
+      say("");
+      turn++;
+      try {
+        const got = await call("/conversations", {
+          body: {
+            id: mid,
+            type,
+            text: text.value,
+            ...who,
+            photos: pics.ids(),
+            // Without what follows the path, which can carry something private.
+            page: location.origin + location.pathname,
+          },
+        });
+        if (!asCustomer) keep(who);
+        delete drafts[key];
+        conv = got;
+        outbox = [];
+        cfg.conversations.unshift({
+          ...got,
+          by: "",
+          text: "",
+          at: got.messages[0].at,
+          unread: false,
+        });
+        view = "talk";
+        if (isOpen) draw();
+        poll();
+      } catch (e2) {
+        say(e2.message);
+        sending = button.disabled = false;
+        button.textContent = `Send to ${cfg.name}`;
+      }
+    }
+    screen.focus = text;
+    win.append(
+      bar(title, cfg.name),
+      h(
+        "form",
+        { class: "ask", novalidate: true, onsubmit: submit, oninput: () => say("") },
+        h(
+          "div",
+          { class: "need box" },
+          text,
+          pics.list,
+          pics.input,
+          h(
+            "div",
+            {},
+            h(
+              "button",
+              { type: "button", class: "add", onclick: pics.pick },
+              icon("clip", 19),
+              "Add a photo",
+            ),
+          ),
+        ),
+        !known &&
+          h(
+            "div",
+            { class: "who box" },
+            h("label", {}, "Your name", name),
+            h("label", {}, "Email", email),
+          ),
+        trouble,
+        button,
+        h("p", { class: "fine" }, "We reply here, and you can come back any time."),
+      ),
+    );
+  }
+
+  // ---- one conversation
+
+  /** What the conversation shows, oldest first: a key and what it depends on for each, so only what changed is drawn. */
+  function items() {
+    const out = [];
+    const lines = conv.messages.map((m) => ({ ...m, kind: "say" }));
+    if (STEP[conv.status] || conv.status === "declined")
+      lines.push({ id: "step", kind: "step", at: conv.decided });
+    for (const [i, x] of conv.closes.entries())
+      lines.push({ id: `close${i}`, kind: "closed", at: x.at });
+    // A close comes after the message or the step that made it.
+    const rank = { say: 0, step: 1, closed: 2 };
+    lines.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : rank[a.kind] - rank[b.kind]));
+    let shutNow = false;
+    for (const x of lines) {
+      if (x.kind === "say" && shutNow) {
+        out.push({ id: `open${x.id}`, kind: "note", text: "Conversation reopened" });
+        shutNow = false;
+      }
+      if (x.kind === "closed") {
+        shutNow = true;
+        out.push({ id: x.id, kind: "note", text: "Conversation closed" });
+      } else out.push(x);
+    }
+    if (conv.messages.length === 1 && !conv.seen && !conv.closed && conv.status === "received")
+      out.push({
+        id: "sent",
+        kind: "note",
+        text: `Sent to ${cfg.people.length ? names(cfg.people) : cfg.name}`,
+      });
+    if (conv.closed && conv.closes.at(-1)?.stars)
+      out.push({ id: "thanks", kind: "note", text: "Thank you. We have your rating." });
+    const last = conv.messages.at(-1);
+    if (last.mine && conv.seen >= last.at && !outbox.length) {
+      const at = out.find((x) => x.id === last.id);
+      at.cap = "Seen";
+    }
+    return [...out, ...outbox.map((m) => ({ ...m, kind: "say", mine: true }))];
+  }
+  function drawItem(x) {
+    if (x.kind === "note") return h("div", { class: "note" }, x.text);
+    if (x.kind === "step") {
+      const no = conv.status === "declined";
+      const [n, label, line] = no ? [0, "Not for now", conv.reason] : STEP[conv.status];
+      return h(
+        "div",
+        { class: "track" },
+        h("div", {}, h("b", {}, label), h("span", {}, "Your request")),
+        h("p", {}, line),
+        !no &&
+          h(
+            "div",
+            { class: "steps", "aria-hidden": "true" },
+            [1, 2, 3, 4].map((i) => h("i", { class: i <= n && `on ${i === n ? "new" : ""}` })),
+          ),
+      );
+    }
+    const pics = (x.files || []).map((f) =>
+      h(
+        "a",
+        { class: "shot", href: f.url, target: "_blank", rel: "noopener noreferrer" },
+        h("img", { src: f.url, alt: f.name || "Photo", onload: toEnd }),
+      ),
+    );
+    const words = x.text && h("div", { class: "say" }, linked(x.text));
+    if (!x.mine)
+      return h("div", { class: "them" }, face(x.by || cfg.name, 28), h("div", {}, pics, words));
+    return h(
+      "div",
+      { class: "me" },
+      pics,
+      words,
+      x.failed
+        ? h(
+            "div",
+            { class: "cap", role: "alert" },
+            `${x.failed} `,
+            h(
+              "button",
+              { type: "button", onclick: () => deliver(outbox.find((m) => m.id === x.id)) },
+              "Send again",
+            ),
+          )
+        : (x.cap || x.sending) && h("div", { class: "cap" }, x.cap || "Sending…"),
+    );
+  }
+  let follow = true;
+  /** Until when the thread is still gliding to its end, and so isn't yet where it will be. */
+  let gliding = 0;
+  function toEnd(glide) {
+    if (!follow || !screen.thread) return;
+    const smooth = glide === true && !calm();
+    if (smooth) gliding = Date.now() + 500;
+    screen.thread.scrollTo({
+      top: screen.thread.scrollHeight,
+      behavior: smooth ? "smooth" : "instant",
+    });
+  }
+  function drawThread(opening) {
+    const { thread, list, drawn } = screen;
+    if (!conv.messages) return;
+    follow =
+      opening ||
+      Date.now() < gliding ||
+      thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
+    const now = items();
+    const ids = new Set(now.map((x) => x.id));
+    for (const [k, d] of drawn)
+      if (!ids.has(k)) {
+        d.node.remove();
+        drawn.delete(k);
+      }
+    now.forEach((x, i) => {
+      const sig = JSON.stringify([x, x.kind === "step" && [conv.status, conv.reason]]);
+      let d = drawn.get(x.id);
+      if (d?.sig !== sig) {
+        const node = drawItem(x);
+        const born = d ? d.born : opening ? Number.NEGATIVE_INFINITY : performance.now();
+        const age = performance.now() - born;
+        // The server's copy of a message lands while it is still moving in: it carries on from there.
+        if (age < 300) {
+          node.classList.add("rise");
+          node.style.animationDelay = `${-age}ms`;
+        }
+        if (d) d.node.replaceWith(node);
+        if (x.kind === "step" && !opening) node.classList.add("now");
+        d = { sig, node, born };
+        drawn.set(x.id, d);
+      }
+      if (list.children[i] !== d.node) list.insertBefore(d.node, list.children[i] || null);
+    });
+    screen.typing.hidden = !conv.typing;
+    const by = conv.messages.filter((m) => m.by).at(-1)?.by || cfg.people[0] || cfg.name;
+    if (screen.typist !== by)
+      screen.typing.replaceChildren(
+        face(by, 28),
+        h(
+          "div",
+          { class: "typing", role: "img", "aria-label": `${by} is typing` },
+          h("i"),
+          h("i"),
+          h("i"),
+        ),
+      );
+    screen.typist = by;
+    drawRating(opening);
+    screen.line.textContent = conv.closed
+      ? "Closed"
+      : cfg.hours
+        ? `Replies ${cfg.hours}`
+        : cfg.people.join(" and ");
+    screen.text.placeholder = conv.closed ? "Write to reopen this" : "Write a message";
+    toEnd(!opening);
+  }
+
+  function drawRating(opening) {
+    const n = conv.closes.length;
+    const wanted = conv.closed && n > 0 && !conv.closes[n - 1].stars && !outbox.length ? n : 0;
+    if (screen.rating === wanted) return;
+    screen.rating = wanted;
+    if (!wanted) return screen.rate.replaceChildren();
+    let stars = 0;
+    const word = h("b", { "aria-live": "polite" });
+    const comment = h("input", {
+      type: "text",
+      "aria-label": "Comment, optional",
+      placeholder: "Tell us more (optional)",
+      maxlength: 1000,
+    });
+    const trouble = h("p", { class: "err", role: "alert" });
+    const button = h("button", { type: "submit" }, "Send");
+    const form = h(
+      "form",
+      {
+        class: "rise",
+        hidden: true,
+        onsubmit: async (e) => {
+          e.preventDefault();
+          if (button.disabled) return;
+          button.disabled = true;
+          const mine = ++turn;
+          const of = conv.id;
+          try {
+            const got = await call(`/conversations/${of}/rating`, {
+              body: { stars, comment: comment.value },
+            });
+            if (mine === turn) land(of, got);
+          } catch (e2) {
+            trouble.textContent = e2.message;
+            button.disabled = false;
+          }
+        },
+      },
+      word,
+      comment,
+      trouble,
+      button,
+    );
+    const row = h(
+      "div",
+      { class: "stars", role: "group", "aria-label": "Your rating" },
+      [1, 2, 3, 4, 5].map((k) =>
+        h(
+          "button",
+          {
+            type: "button",
+            "aria-label": `${k} out of 5`,
+            "aria-pressed": "false",
+            onclick: () => {
+              stars = k;
+              [...row.children].forEach((b, i) => {
+                b.classList.toggle("on", i < k);
+                b.setAttribute("aria-pressed", String(i + 1 === k));
+              });
+              word.textContent = ["", "Poor", "Not great", "Okay", "Good", "Great"][k];
+              form.hidden = false;
+              follow = true;
+              toEnd(true);
+            },
+          },
+          icon("star", 36, 1.3),
+        ),
+      ),
+    );
+    screen.rate.replaceChildren(
+      h(
+        "div",
+        { class: `rate ${opening ? "" : "rise"}` },
+        h("h3", {}, "How did we do?"),
+        row,
+        form,
+      ),
+    );
+  }
+
+  /** A conversation as the server now has it, if it is still the one in front of them. */
+  function land(of, got) {
+    if (conv?.id !== of) return;
+    const first = !conv.messages;
+    conv = got;
+    if (isOpen && view === "talk") drawThread(first);
+    if (isOpen && view === "talk" && first) move(screen.list, [{ opacity: 0 }, {}], 220);
+  }
+
+  async function deliver(m) {
+    if (!m || m.sending) return;
+    const of = conv.id;
+    m.sending = true;
+    m.failed = "";
+    turn++;
+    drawThread();
+    try {
+      const got = await call(`/conversations/${of}/messages`, {
+        body: { id: m.id, text: m.text, photos: m.photos },
+      });
+      if (conv?.id !== of) return;
+      outbox = outbox.filter((x) => x !== m);
+      turn++;
+      land(of, got);
+    } catch (e) {
+      m.sending = false;
+      m.failed = e.message;
+      if (conv?.id === of && isOpen && view === "talk") drawThread();
+    }
+  }
+
+  function drawTalk(win) {
+    const of = conv.id;
+    const text = h("textarea", { "aria-label": "Message", rows: 1, maxlength: 4000 });
+    text.value = drafts[of] || "";
+    const trouble = h("p", { class: "err", role: "alert", hidden: true });
+    const say = (m) => {
+      trouble.textContent = m;
+      trouble.hidden = !m;
+    };
+    const go = iconButton("up", "Send message", null, "go");
+    go.type = "submit";
+    const ready = () => {
+      go.disabled = pics.busy() || (!text.value.trim() && !pics.any());
+    };
+    const pics = picker(() => pics && ready(), say);
+    const grow = () => {
+      text.style.height = "44px";
+      text.style.height = `${Math.min(132, text.scrollHeight)}px`;
+    };
+    let typed = 0;
+    text.addEventListener("input", () => {
+      drafts[of] = text.value;
+      grow();
+      ready();
+      say("");
+      if (text.value.trim() && conv.messages && Date.now() - typed > 3000) {
+        typed = Date.now();
+        call(`/conversations/${of}/typing`, { body: {} }).catch(() => {});
+      }
+    });
+    text.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      form.requestSubmit();
+    });
+    const form = h(
+      "form",
+      {
+        class: "comp",
+        onsubmit: (e) => {
+          e.preventDefault();
+          ready();
+          if (go.disabled || !conv.messages) return;
+          const taken = pics.take();
+          const m = {
+            id: random(),
+            text: text.value.trim(),
+            photos: taken.map((p) => p.id),
+            files: taken.map((p) => ({ url: p.url, name: p.name })),
+          };
+          text.value = "";
+          delete drafts[of];
+          grow();
+          ready();
+          outbox.push(m);
+          follow = true;
+          void deliver(m);
+          text.focus();
+        },
+      },
+      trouble,
+      h(
+        "div",
+        { class: "box" },
+        pics.list,
+        pics.input,
+        h("div", { class: "line" }, iconButton("clip", "Add a photo", pics.pick), text, go),
+      ),
+    );
+    ready();
+    screen.focus = text;
+    screen.text = text;
+    screen.drawn = new Map();
+    screen.list = h("div", { class: "list", role: "log", "aria-label": "Conversation" });
+    screen.typing = h("div", { class: "them rise", hidden: true });
+    screen.rate = h("div", {});
+    screen.rating = 0;
+    if (!conv.messages) screen.list.append(h("div", { class: "note" }, "Opening…"));
+    screen.thread = h("div", { class: "thread" }, screen.list, screen.typing, screen.rate);
+    win.append(bar(cfg.name, conv.closed ? "Closed" : ""), screen.thread, form);
+    requestAnimationFrame(grow);
+  }
+
+  // ---- keeping up with the team
+
+  // shortcut: asks every few seconds while somebody is looking; a socket when that costs too much.
+  function wait() {
+    const idle = Date.now() - active > 5 * 60_000;
+    if (isOpen && view === "talk") return idle ? 15_000 : 3_000;
+    if (cfg.conversations.length) return idle ? 60_000 : isOpen ? 8_000 : 20_000;
+    return 0;
+  }
+  async function poll() {
+    clearTimeout(timer);
+    const asked = turn;
+    if (document.visibilityState === "visible") {
+      try {
+        if (isOpen && view === "talk") {
+          const of = conv.id;
+          const got = await call(`/conversations/${of}?reading=1`);
+          if (asked === turn && isOpen && view === "talk" && conv?.id === of) {
+            if (!conv.messages) screen.list.replaceChildren();
+            land(of, got);
+            const row = cfg.conversations.find((x) => x.id === of);
+            if (row) row.unread = false;
+          }
+        } else if (cfg.conversations.length || auth()) {
+          const got = await call("");
+          const same = JSON.stringify(got.conversations) === JSON.stringify(cfg.conversations);
+          if (asked === turn) {
+            cfg = got;
+            const news = () => (!isOpen || view === "home") && draw(false);
+            // A redraw would cut a window that is still moving short.
+            if (!same) setTimeout(news, Math.max(0, settled - Date.now()));
+          }
+        }
+      } catch (e) {
+        if (e.status === 404 && isOpen && view === "talk" && !conv?.messages)
+          screen.list.replaceChildren(h("div", { class: "note" }, e.message));
+      }
+    }
+    clearTimeout(timer);
+    const ms = wait();
+    if (ms) timer = setTimeout(poll, ms);
+  }
+
+  async function begin() {
+    try {
+      cfg = await call("");
+    } catch (e) {
+      return console.warn(`Website chat: ${e.message}`);
+    }
+    if (signed && !cfg.customer) {
+      console.warn("Website chat: data-customer wasn't accepted. Check its secret, sub and exp.");
+      asCustomer = false;
+      cfg = await call("").catch(() => cfg);
+    }
+    const host = h("div", {});
+    document.body.append(host);
+    root = stage(host, "dock");
+    paint(root, cfg.color);
+    root.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && isOpen) shut();
+      // The page's own keyboard shortcuts must not hear what is typed here.
+      e.stopPropagation();
+    });
+    for (const on of ["pointerdown", "input"])
+      root.addEventListener(on, () => {
+        active = Date.now();
+      });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") poll();
+    });
+    // A phone's keyboard covers the page without resizing it.
+    window.visualViewport?.addEventListener("resize", () => {
+      root.style.setProperty("--tall", `${window.visualViewport.height}px`);
+      toEnd();
+    });
+    draw(false);
+    const ms = wait();
+    if (ms) timer = setTimeout(poll, ms);
+  }
+  if (document.body) begin();
+  else document.addEventListener("DOMContentLoaded", begin);
+})();

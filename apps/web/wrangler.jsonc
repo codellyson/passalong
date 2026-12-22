@@ -30,7 +30,12 @@
       "name": "REQUESTS_LIMIT",
       "namespace_id": "1005",
       "simple": { "limit": 120, "period": 60 }
-    }
+    },
+    // A business's website chat (/v1/chat), per visitor address: every call, what a visitor sends,
+    // and new conversations.
+    { "name": "CHAT_LIMIT", "namespace_id": "1007", "simple": { "limit": 240, "period": 60 } },
+    { "name": "CHAT_SEND_LIMIT", "namespace_id": "1008", "simple": { "limit": 20, "period": 60 } },
+    { "name": "CHAT_START_LIMIT", "namespace_id": "1009", "simple": { "limit": 5, "period": 60 } }
   ],
 
   // Outbound mail (work sent to someone, invites) through Cloudflare Email Service. No API key: the

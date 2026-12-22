@@ -130,6 +130,7 @@ import {
   yearlyOn,
 } from "./billing.js";
 import { type BoardClaim, boardPlace, lanesOf, type WorkListScope, workList } from "./board.js";
+import { chatRoutes } from "./chat.js";
 import * as claims from "./claims.js";
 import { CLIENT_HEADER, tooOld, writtenBy } from "./clients.js";
 import {
@@ -322,7 +323,16 @@ import {
   type ReaderImage,
   readerReady,
 } from "./reader.js";
-import { followWork, type NewWork, requestRoutes, saidFor, tellProducts } from "./requests.js";
+import {
+  customerWrites,
+  followWork,
+  type NewWork,
+  type Deps as RequestDeps,
+  requestRoutes,
+  saidFor,
+  startRequest,
+  tellProducts,
+} from "./requests.js";
 import { sizeProblem } from "./sections.js";
 import { getSetup, type SetupChange, saveSetup, setupProblem } from "./setup.js";
 import {
@@ -394,6 +404,10 @@ type Env = MailEnv &
     OAUTH_REGISTER_LIMIT?: RateLimiter;
     /** Per product, on what its app sends and reads (requests.ts). */
     REQUESTS_LIMIT?: RateLimiter;
+    /** Per visitor address on a website chat: every call, what it sends, and new conversations (chat.ts). */
+    CHAT_LIMIT?: RateLimiter;
+    CHAT_SEND_LIMIT?: RateLimiter;
+    CHAT_START_LIMIT?: RateLimiter;
     /** "0" closes the free ceiling to new accounts. Unset means it is still open — see quota.ts. */
     FREE_SIGNUP?: string;
     /** Billing. Optional, like every other integration here: without them a deployment runs
@@ -1078,6 +1092,8 @@ const publicIntake = (method: string, path: string) =>
  */
 /** A team's own app sending its customers' requests (requests.ts): a product key opens it, checked there. */
 const publicRequests = (path: string) => /^\/v1\/requests(\/|$)/.test(path);
+/** A business's website chat (chat.ts): the visitor's own token opens their conversations, checked there. */
+const publicChat = (path: string) => path.startsWith("/v1/chat/");
 const publicCode = (method: string, path: string) =>
   (method === "GET" && (path === "/v1/code/github/back" || path === "/v1/code/gitlab/back")) ||
   (method === "POST" &&
@@ -1178,6 +1194,7 @@ app.use("/v1/*", async (c, next) => {
   if (publicIntake(c.req.method, c.req.path)) return next();
   if (publicCode(c.req.method, c.req.path)) return next();
   if (publicRequests(c.req.path)) return next();
+  if (publicChat(c.req.path)) return next();
 
   const auth = c.req.header("authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
@@ -9582,21 +9599,32 @@ async function makeWork(
 }
 
 app.route("/v1/projects", projectRoutes);
+const requestDeps: RequestDeps = {
+  rand: rid,
+  sha256,
+  findVisible,
+  manages,
+  writable: writableProject,
+  makeWork: (c, w) => makeWork(c as never, w),
+  hub: (c) => `${origin(c as never)}/hub`,
+  addressAllowed: webhookAllowed,
+  sign: signature,
+  reader: (c) => (readerReady(c.env as Env) ? (r) => askSorted(c.env as Env, r) : null),
+  arrived: (c, topic) => requestArrived(c.env as Env, `${origin(c as never)}/hub`, topic),
+  replied: (c, request) => requestReplied(c.env as Env, request),
+};
+app.route("/", requestRoutes(requestDeps));
 app.route(
   "/",
-  requestRoutes({
+  chatRoutes({
     rand: rid,
     sha256,
+    origin: (c) => origin(c as never),
     findVisible,
-    manages,
-    writable: writableProject,
-    makeWork: (c, w) => makeWork(c as never, w),
-    hub: (c) => `${origin(c as never)}/hub`,
-    addressAllowed: webhookAllowed,
-    sign: signature,
-    reader: (c) => (readerReady(c.env as Env) ? (r) => askSorted(c.env as Env, r) : null),
-    arrived: (c, topic) => requestArrived(c.env as Env, `${origin(c as never)}/hub`, topic),
-    replied: (c, request) => requestReplied(c.env as Env, request),
+    manages: (c, p) => manages(c as never, p as never),
+    writable: (c, p) => writableProject(c as never, p as never),
+    start: (c, project, sent, chat) => startRequest(requestDeps, c as never, project, sent, chat),
+    write: (c, request, m) => customerWrites(requestDeps, c as never, request, m),
   }),
 );
 app.route(

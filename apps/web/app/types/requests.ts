@@ -11,6 +11,9 @@ export interface ThreadView {
   state: RequestState;
   /** When the product emails its customers (customer-email.ts): who, and why it stopped if it did. */
   email: { to: string; stopped: string } | null;
+  /** On a website chat: whether the customer is writing, and each time it closed, rated or not. */
+  typing: boolean;
+  closes: { at: string; stars: number; comment: string }[];
   messages: {
     id: string;
     author: "team" | "requester";
@@ -19,6 +22,21 @@ export interface ThreadView {
     files: RequestFiles;
     at: string;
   }[];
+}
+
+/** A project's website chat, as `/v1/projects/:id/chat` gives it (apps/api/src/chat.ts). */
+export interface ChatSetup {
+  people: string[];
+  chat: {
+    id: string;
+    name: string;
+    greeting: string;
+    hours: string;
+    site: string;
+    color: string;
+    visited: string;
+    signs: boolean;
+  } | null;
 }
 
 export interface Topic {
@@ -67,6 +85,8 @@ export interface TopicWhole extends Topic {
     type: string;
     url: string;
     email: string;
+    /** Came from the website chat, where the customer reads the replies. */
+    chat: boolean;
     state: RequestState;
     priority: RequestPriority;
     files: RequestFiles;

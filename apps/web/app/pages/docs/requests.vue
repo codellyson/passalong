@@ -67,6 +67,10 @@ const TOC = [
           A developer connects the app once, with a key from <b>Requests → Connect an app</b> and
           <a href="/docs/api">the API</a>.
         </p>
+        <p>
+          Customers can also write from a chat on your website. Set it up in <b>Requests → Website chat</b> and paste
+          one line of code. Each conversation arrives as a request.
+        </p>
       </section>
 
       <section id="read">
@@ -96,6 +100,10 @@ const TOC = [
           Press <b>Reply</b> under what they said. Your answer goes to your app, which shows it to them, and what they
           write back appears in the same place. Then choose <b>Keep open</b>, <b>Wait for customer</b> or
           <b>Resolve</b>.
+        </p>
+        <p>
+          When you resolve a website chat, the customer can rate it, and you see the rating in the conversation. If they
+          write again, it opens again.
         </p>
       </section>
 
