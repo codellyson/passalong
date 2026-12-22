@@ -130,7 +130,7 @@ import {
   yearlyOn,
 } from "./billing.js";
 import { type BoardClaim, boardPlace, lanesOf, type WorkListScope, workList } from "./board.js";
-import { chatRoutes } from "./chat.js";
+import { chatRoutes, emailVisitors } from "./chat.js";
 import * as claims from "./claims.js";
 import { CLIENT_HEADER, tooOld, writtenBy } from "./clients.js";
 import {
@@ -332,6 +332,7 @@ import {
   saidFor,
   startRequest,
   tellProducts,
+  titleFrom,
 } from "./requests.js";
 import { sizeProblem } from "./sections.js";
 import { getSetup, type SetupChange, saveSetup, setupProblem } from "./setup.js";
@@ -434,6 +435,8 @@ type Env = MailEnv &
      * Unset sends it from EMAIL_FROM like everything else.
      */
     NEWS_FROM?: string;
+    /** The address website chat emails come from, as NEWS_FROM: their complaints then land apart from sign-in email. */
+    CHAT_FROM?: string;
     /**
      * "1" turns on the one-click demo sign-in at POST /v1/auth/demo, for working on the hub
      * without an account. Unset — the default, and what every wrangler.jsonc ships — means the
@@ -1294,6 +1297,29 @@ export const tellRequestApps = (env: Env) => tellProducts(env.DB, signature);
 
 /** Email each customer the team's replies and decisions from their project's own address (customer-email.ts). */
 export const emailRequestCustomers = (env: Env) => emailCustomers(env, rid);
+
+/** Email website chat customers who left before the team answered (chat.ts). */
+export async function emailChatCustomers(env: Env): Promise<number> {
+  if (!env.EMAIL) return 0;
+  const from = env.CHAT_FROM ? { ...env, EMAIL_FROM: env.CHAT_FROM } : env;
+  return emailVisitors(env, {
+    rand: rid,
+    sha256,
+    titleFrom,
+    origin: (env.PUBLIC_ORIGIN || "https://passalong.dev").replace(/\/$/, ""),
+    async send(m) {
+      let failed = "";
+      const went = await sendMail(from, m.to, m.subject, m.lines, m.html, {
+        fromName: m.fromName,
+        headers: m.headers,
+        failed: (code) => {
+          failed = code;
+        },
+      });
+      return went ? "" : failed || "unknown";
+    },
+  });
+}
 
 /** The customer requests this work was made from follow it. Never fails the write that moved it. */
 const requestsFollow = (env: Env, work: string) =>
@@ -9623,6 +9649,7 @@ app.route(
     findVisible,
     manages: (c, p) => manages(c as never, p as never),
     writable: (c, p) => writableProject(c as never, p as never),
+    titleFrom,
     start: (c, project, sent, chat) => startRequest(requestDeps, c as never, project, sent, chat),
     write: (c, request, m) => customerWrites(requestDeps, c as never, request, m),
   }),

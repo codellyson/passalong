@@ -9,7 +9,13 @@
 // The same tick tells each team's app which of its customers' requests changed (requests.ts), and sends
 // the next batch of the admin hub's campaigns (sendCampaigns, announcements.ts).
 
-import { emailRequestCustomers, flushNotices, sendCampaigns, tellRequestApps } from "#api/index";
+import {
+  emailChatCustomers,
+  emailRequestCustomers,
+  flushNotices,
+  sendCampaigns,
+  tellRequestApps,
+} from "#api/index";
 
 /** The cron in wrangler.jsonc that sends the queue. The hourly one runs the sweeps (sweep.ts). */
 export const EVERY_MINUTE = "* * * * *";
@@ -40,6 +46,12 @@ export default defineNitroPlugin((nitro) => {
         await emailRequestCustomers(env as Parameters<typeof emailRequestCustomers>[0]);
       } catch (err) {
         console.error("emailing customers failed", err);
+      }
+      try {
+        const n = await emailChatCustomers(env as Parameters<typeof emailChatCustomers>[0]);
+        if (n) console.log(`emailed ${n} website chat customer(s)`);
+      } catch (err) {
+        console.error("emailing website chat customers failed", err);
       }
       try {
         const n = await sendCampaigns(env as Parameters<typeof sendCampaigns>[0]);

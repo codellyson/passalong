@@ -11,6 +11,8 @@ export interface ThreadView {
   state: RequestState;
   /** When the product emails its customers (customer-email.ts): who, and why it stopped if it did. */
   email: { to: string; stopped: string } | null;
+  /** On a website chat: everything the team said up to then went out by email too. "" for none. */
+  emailed: string;
   /** On a website chat: whether the customer is writing, and each time it closed, rated or not. */
   typing: boolean;
   closes: { at: string; stars: number; comment: string }[];
@@ -27,6 +29,8 @@ export interface ThreadView {
 /** A project's website chat, as `/v1/projects/:id/chat` gives it (apps/api/src/chat.ts). */
 export interface ChatSetup {
   people: string[];
+  /** Whether customers who left are emailed; `confirm` until someone on the team confirms their own address. */
+  emails: "on" | "confirm" | "off";
   chat: {
     id: string;
     name: string;

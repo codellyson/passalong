@@ -252,7 +252,7 @@ An `Origin` can be forged outside a browser, so the website check keeps other si
 chat and is never what protects a conversation. That is one of two things:
 
 - A visitor's token, made at random in their browser when they first send something. Only its
-  SHA-256 is stored. Another browser or cleared storage cannot get back in.
+  SHA-256 is stored. Another browser or cleared storage gets back in only from an email (below).
 - `data-customer`, a JWT (HS256, `sub` and `exp` required) signed on the business's server with the
   chat's secret, which finds the same conversations on any device.
 
@@ -265,8 +265,28 @@ screenshots bucket, and deleted by the hourly sweep once unsent for a day or onc
 **Kept apart from the app.** `/v1/requests` never lists chat requests, and the webhook is never sent
 them: their ids mean nothing to the app. The team deletes one from its conversation.
 
+**Emailing a customer who left** (migration 0109). Replies, **Shipped** and **Not now** that the
+customer has not opened are emailed once the team has been quiet for 3 minutes, at most 15 after the
+first, so replies close together are one email. Read from the conversations by the every-minute tick
+(`emailVisitors`), never queued. Nothing older than 3 days is sent.
+
+- **From** the business's name on our own address, through Cloudflare Email Service: `CHAT_FROM`, or
+  `EMAIL_FROM` without it. A project with its own verified address (§4b) sends from there instead, and
+  this sends it nothing. Nobody reads replies to these emails, and each one says so.
+- **The button** goes to the page they wrote from, with a random code after the `#`, which browsers
+  never send to a server. The script takes it out of the address and trades it for access to that one
+  conversation (`POST /v1/chat/:chat/open`, `chat_access`). It works for 30 days and more than once,
+  because mail scanners open links and people have two devices. Whoever has the email can read the
+  conversation. Only its SHA-256 is stored.
+- **Stopping them:** a link in each email and the mail app's own Unsubscribe button (RFC 8058). It
+  covers every conversation that address has with the product. The thread says so.
+- **Against abuse:** only when whoever made the project, or a team owner, has confirmed their own
+  email, and at most 200 a product a day. These share a sending domain with sign-in emails.
+
+A server without the `EMAIL` binding (local) sends none and does not say it will.
+
 **Not built.** A socket: the script asks every 3 seconds while a conversation is open, 20 when the
-window is shut. Emailing a customer who left the page (§4b does it once a project has its own address).
+window is shut. Answering by email from our own address.
 
 ## 5. The classifier
 

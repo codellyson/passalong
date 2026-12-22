@@ -106,6 +106,12 @@ const lines = computed(() =>
   ].sort((a, b) => a.at.localeCompare(b.at)),
 );
 
+/** The last thing said was a reply that went out by email. */
+const emailed = computed(() => {
+  const last = thread.value?.messages.at(-1);
+  return last?.author === "team" && last.at <= (thread.value?.emailed ?? "");
+});
+
 /** The customer sees that somebody is writing, never what. */
 let typed = 0;
 watch(text, (words) => {
@@ -189,7 +195,8 @@ async function send() {
       </ol>
       <p v-else class="m-0 text-muted">No messages yet. {{ request.chat ? `${request.name || "The customer"} reads your reply in the website chat.` : thread.email && !thread.email.stopped ? `Your reply is emailed to ${thread.email.to}.` : `Your reply reaches ${request.name || "the customer"} through your app.` }}</p>
       <p v-if="thread?.typing" class="m-0 text-muted" role="status">{{ request.name || "The customer" }} is writing…</p>
-      <p v-if="thread?.email?.stopped" class="m-0 text-danger">Not emailed to {{ thread.email.to }}. {{ thread.email.stopped }}</p>
+      <p v-else-if="emailed && !thread?.email?.stopped" class="m-0 self-end text-xs text-muted">Emailed to {{ request.name || "the customer" }}, who had left the chat</p>
+      <p v-if="thread?.email?.stopped" class="m-0 text-danger">Replies aren't emailed to {{ thread.email.to }}. {{ thread.email.stopped }}</p>
 
       <form class="flex flex-col gap-2" @submit.prevent="send">
         <LazyHubWriter
@@ -210,7 +217,7 @@ async function send() {
         </LazyHubWriter>
         <p v-if="trouble" role="alert" class="m-0 text-danger">{{ trouble }}</p>
         <div v-if="deleting" class="flex flex-wrap items-center gap-3">
-          <p class="m-0 min-w-0 grow basis-64" role="alert">Delete what {{ request.name || "this customer" }} asked and this conversation? It can't be undone.</p>
+          <p class="m-0 min-w-0 grow basis-48" role="alert">Delete what {{ request.name || "this customer" }} asked and this conversation? It can't be undone.</p>
           <button class="btn sm outline danger" type="button" :disabled="busy" @click="remove">Delete</button>
           <button class="btn sm" type="button" @click="deleting = false">Keep it</button>
         </div>

@@ -3,6 +3,7 @@
 // data-customer is a token from the business's server saying who is signed in; without it the chat
 // asks for a name and an email. It runs on somebody else's page: it lives in a shadow root, styles
 // with constructed sheets so their CSP can't unstyle it, and never puts words in as HTML.
+// Strings stay ASCII (\u2026): a page that names no charset would garble anything else.
 (() => {
   const script = document.currentScript;
   const ORIGIN = new URL(script.src).origin;
@@ -142,9 +143,8 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .row .t{flex:1 1 0;min-width:0}
 .row b,.row small{display:block}
 .row b{font-size:16px;font-weight:600}.row small{font-size:14px;color:var(--mute);margin-top:2px}
-.row.past b{font-size:15px;font-weight:500}.row.new b{font-weight:600}
+.row.past b{font-size:15px;font-weight:500;line-height:1.35}.row.new b{font-weight:600}
 .row.past b,.row.past small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row time{font-size:13px;color:var(--mute)}
 .pict{width:40px;height:40px;border-radius:12px;background:var(--soft);display:grid;place-items:center;flex-shrink:0}
 .dotnew{width:10px;height:10px;border-radius:50%;background:#3f55b8}
 .bar{display:flex;align-items:center;gap:8px;padding:12px 10px 12px 8px;border-bottom:1px solid var(--rule);flex-shrink:0}
@@ -167,7 +167,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .list{display:flex;flex-direction:column;gap:12px}
 .me{align-self:flex-end;max-width:80%;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .them{align-self:flex-start;max-width:86%;display:flex;align-items:flex-end;gap:8px}
-.them>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.them>div:not(.typing){display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
 .say{padding:10px 15px;overflow-wrap:anywhere;white-space:pre-wrap}
 .me .say{background:var(--brand);color:var(--on);border-radius:20px 20px 6px 20px}
 .them .say{background:var(--wash);border-radius:20px 20px 20px 6px}
@@ -307,7 +307,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
       icon(name),
     );
 
-  function drawHome(cfg, { close, pick, open }) {
+  function drawHome(cfg, { close, pick, open, notice }) {
     const hello = cfg.customer?.name
       ? cfg.greeting.replace(
           /^(hello|hi|hey|welcome)\b/i,
@@ -320,7 +320,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
         { class: "top" },
         h("div", {}, faces(cfg, 40), iconButton("x", "Close chat", close)),
         h("h2", {}, hello.replace(/([.!?])\s+/, "$1\n")),
-        h("p", {}, replies(cfg)),
+        h("p", notice && { role: "alert" }, notice || replies(cfg)),
       ),
       h(
         "div",
@@ -364,10 +364,12 @@ input:focus-visible,textarea:focus-visible{outline:none}
                         : x.by
                           ? `${x.by} replied`
                           : "Sent",
+                    " \u00b7 ",
+                    h("time", { datetime: x.at }, ago(x.at)),
                   ),
                 ),
                 x.unread && h("span", { class: "dotnew", role: "img", "aria-label": "New reply" }),
-                h("time", { datetime: x.at }, ago(x.at)),
+                icon("go", 18),
               ),
             ),
           ),
@@ -415,6 +417,11 @@ input:focus-visible,textarea:focus-visible{outline:none}
     [...crypto.getRandomValues(new Uint8Array(40))].map((b) => (b % 36).toString(36)).join("");
   const signed = script.dataset.customer || "";
   let asCustomer = Boolean(signed);
+  // From an email: the code that opens its conversation. Out of the address at once, before it is copied.
+  const link = /^#website-chat=([a-z0-9]{40})$/.exec(location.hash)?.[1];
+  if (link) history.replaceState(history.state, "", location.pathname + location.search);
+  /** Why that conversation did not open, on the first screen. */
+  let notice = "";
   /** Who this is. A visitor gets their token when they first send something, never before. */
   function auth(sending) {
     if (asCustomer) return signed;
@@ -459,6 +466,9 @@ input:focus-visible,textarea:focus-visible{outline:none}
   let screen = {};
   /** When the window will have finished moving. */
   let settled = 0;
+  /** The times on the list as last drawn, which grow old while it stays open. */
+  let times = "";
+  const ages = (c) => c.conversations.map((x) => ago(x.at)).join();
   let dismissed = "";
   let timer;
   let active = Date.now();
@@ -475,8 +485,9 @@ input:focus-visible,textarea:focus-visible{outline:none}
       "aria-label": `Chat with ${cfg.name}`,
     });
     screen = {};
+    times = ages(cfg);
     if (view === "home")
-      win.append(...drawHome(cfg, { close: shut, pick: ask, open: openConversation }));
+      win.append(...drawHome(cfg, { close: shut, pick: ask, open: openConversation, notice }));
     else if (view === "ask") drawAsk(win);
     else drawTalk(win);
     win.append(powered());
@@ -591,6 +602,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
     });
   }
   function home() {
+    notice = "";
     view = "home";
     conv = null;
     outbox = [];
@@ -756,7 +768,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
         return (!text.value.trim() ? text : !who.name ? name : email).focus();
       }
       sending = button.disabled = true;
-      button.textContent = "Sending…";
+      button.textContent = "Sending\u2026";
       say("");
       turn++;
       try {
@@ -823,7 +835,13 @@ input:focus-visible,textarea:focus-visible{outline:none}
           ),
         trouble,
         button,
-        h("p", { class: "fine" }, "We reply here, and you can come back any time."),
+        h(
+          "p",
+          { class: "fine" },
+          cfg.emails
+            ? "We reply here, and by email if you leave."
+            : "We reply here, and you can come back any time.",
+        ),
       ),
     );
   }
@@ -911,7 +929,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
               "Send again",
             ),
           )
-        : (x.cap || x.sending) && h("div", { class: "cap" }, x.cap || "Sending…"),
+        : (x.cap || x.sending) && h("div", { class: "cap" }, x.cap || "Sending\u2026"),
     );
   }
   let follow = true;
@@ -1171,7 +1189,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
     screen.typing = h("div", { class: "them rise", hidden: true });
     screen.rate = h("div", {});
     screen.rating = 0;
-    if (!conv.messages) screen.list.append(h("div", { class: "note" }, "Opening…"));
+    if (!conv.messages) screen.list.append(h("div", { class: "note" }, "Opening\u2026"));
     screen.thread = h("div", { class: "thread" }, screen.list, screen.typing, screen.rate);
     win.append(bar(cfg.name, conv.closed ? "Closed" : ""), screen.thread, form);
     requestAnimationFrame(grow);
@@ -1202,7 +1220,9 @@ input:focus-visible,textarea:focus-visible{outline:none}
           }
         } else if (cfg.conversations.length || auth()) {
           const got = await call("");
-          const same = JSON.stringify(got.conversations) === JSON.stringify(cfg.conversations);
+          const same =
+            JSON.stringify(got.conversations) === JSON.stringify(cfg.conversations) &&
+            (!isOpen || times === ages(got));
           if (asked === turn) {
             cfg = got;
             const news = () => (!isOpen || view === "home") && draw(false);
@@ -1252,9 +1272,22 @@ input:focus-visible,textarea:focus-visible{outline:none}
       root.style.setProperty("--tall", `${window.visualViewport.height}px`);
       toEnd();
     });
+    if (link) return arrive();
     draw(false);
     const ms = wait();
     if (ms) timer = setTimeout(poll, ms);
+  }
+  async function arrive() {
+    isOpen = true;
+    try {
+      const got = await call("/open", { body: { code: link } });
+      cfg = await call("").catch(() => cfg);
+      openConversation(got.id);
+    } catch (e) {
+      notice = e.message;
+      draw();
+      poll();
+    }
   }
   if (document.body) begin();
   else document.addEventListener("DOMContentLoaded", begin);

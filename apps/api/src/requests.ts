@@ -1440,16 +1440,26 @@ export function requestRoutes(deps: Deps) {
       closesOf(c.env.DB, r),
       // Whether replies go out by email too (customer-email.ts), and why not when they stopped.
       c.env.DB.prepare(
-        `SELECT r.state, r.mail_stopped, r.chat_typing, EXISTS (SELECT 1 FROM customer_email e
+        `SELECT r.state, r.mail_stopped, r.chat_typing, r.chat_mailed, EXISTS (SELECT 1 FROM customer_email e
             WHERE e.project_id = r.project_id AND e.verified_at <> '') AS emails
            FROM request r WHERE r.id = ?`,
       )
         .bind(r.id)
-        .first<{ state: State; mail_stopped: string; chat_typing: string; emails: number }>(),
+        .first<{
+          state: State;
+          mail_stopped: string;
+          chat_typing: string;
+          chat_mailed: string;
+          emails: number;
+        }>(),
     ]);
     return {
       state: now_?.state ?? r.state,
-      email: now_?.emails && r.from_email ? { to: r.from_email, stopped: now_.mail_stopped } : null,
+      email:
+        (now_?.emails || now_?.mail_stopped) && r.from_email
+          ? { to: r.from_email, stopped: now_.mail_stopped }
+          : null,
+      emailed: now_?.chat_mailed ?? "",
       typing: Date.now() - Date.parse(now_?.chat_typing || "0") < TYPING_MS,
       closes,
       messages: results.map((m) => ({

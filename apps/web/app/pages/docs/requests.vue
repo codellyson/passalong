@@ -105,6 +105,11 @@ const TOC = [
           When you resolve a website chat, the customer can rate it, and you see the rating in the conversation. If they
           write again, it opens again.
         </p>
+        <p>
+          If a customer leaves your website before you reply, they get your reply by email a few minutes later. A button
+          in the email opens the conversation again, and that is where they answer you. This starts once you or a team
+          owner has confirmed their own email address.
+        </p>
       </section>
 
       <section id="ship">
