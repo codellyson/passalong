@@ -97,9 +97,21 @@ const projectName = computed(() =>
 
 // The board groups Ready by teammate, so it is one team's: the only one, or the one picked.
 const scope = useState<string>("hub:scope");
+/** `?team=`, a slug or "all": which board the rail opened. The title's picker keeps it true. */
+watch(
+  () => route.query.team,
+  (team) => {
+    if (typeof team === "string" && team) scope.value = team;
+  },
+  { immediate: true },
+);
+watch(scope, (now) => {
+  if (route.query.team && route.query.team !== now) setQuery({ team: now });
+});
 watchEffect(() => {
   const teams = data.value.me?.teams ?? [];
-  if (!data.value.team && scope.value === "all" && teams.length === 1) scope.value = teams[0]!.slug;
+  if (!route.query.team && !data.value.team && scope.value === "all" && teams.length === 1)
+    scope.value = teams[0]!.slug;
 });
 const people = computed(() =>
   data.value.team

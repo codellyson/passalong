@@ -192,12 +192,12 @@ same retries:
 `request.changed` carries each request's `state` beside its `id`, and is also sent when only the
 conversation's state moved.
 
-Set in **Connect an app**, under the key, by whoever may hold the key. Changing the address keeps the secret and what is still to be sent; removing it and adding it again makes a new secret and starts from then.
+Set in **Connected apps**, under the key, by whoever may hold the key. Changing the address keeps the secret and what is still to be sent; removing it and adding it again makes a new secret and starts from then.
 
 ## 4b. Emailing the customer
 
 A product can email its customers from the team's own address, so a customer who asked inside the
-app hears back in their inbox and can answer there. Set in **Connect an app**, under the webhook, by
+app hears back in their inbox and can answer there. Set in **Connected apps**, under the webhook, by
 whoever may hold the key. Built for company Q (2026-12-18). Sent through Amazon SES, because
 Cloudflare Email Service sends only from domains on Passalong's own account
 (`apps/api/src/customer-email.ts`).
@@ -257,6 +257,22 @@ migration 0108, set up at `/hub/requests?setup=chat`.
 
 The logo and header image are `chat_photo` rows with `chat = 'look'`, swept a day after nothing uses
 them. SVG is refused, because it can carry a script.
+
+**Without a website** (migration 0111). The same chat has a page of its own, drawn by the same script
+with `data-page`: always open, filling a phone, nothing to close. The website is optional when there is
+one. Two addresses, set at Chat → Settings, and copied at the top of the Chat page, where each project's chat has its own line:
+
+- **A link**, `/chat/<slug>`. Made from the chat's name when it is first saved, can be changed or turned
+  off. Names that read as Passalong's own are refused. Never indexed and never framed.
+- **The business's own domain**, a subdomain with one CNAME to `<chat id>.<CHAT_DOMAIN_TARGET>`. The id
+  in the record is the proof: it goes live only once its DNS names that chat and its certificate is
+  active, so asking for somebody else's domain does nothing, and a domain whose DNS moves to another
+  chat follows it. Looked for every minute for three days (`connectDomains`), then on **Check now**.
+  A business's domain answers `/` and nothing else, so the hub never opens there. Offered only where
+  docs/DEPLOY.md's keys are set.
+
+A conversation started on one address is not on the other, because each browser keeps its token per
+address. The email's link opens it on either.
 
 **Who can read what.** The script's `data-id` is public and opens only the chat's name and look.
 An `Origin` can be forged outside a browser, so the website check keeps other sites from using the

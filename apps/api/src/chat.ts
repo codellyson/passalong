@@ -3,7 +3,8 @@
  * apps/web/public), and what it calls. Every conversation is a request, so the team answers it in
  * Requests, builds from it and ships it like any other.
  *
- * Two doors. `/v1/chat/:chat/*` is the website's, open to a browser on the business's own address.
+ * Two doors. `/v1/chat/:chat/*` is the website's, open to a browser on the business's own address
+ * or on the chat's own page (`/chat/:slug`, or the business's domain).
  * An `Origin` can be forged outside a browser, so it decides nothing about privacy: a visitor
  * reaches only the conversations their own secret token started, and a signed-in customer only
  * those of the id their business's server signed. `/v1/projects/:project/chat` is the hub's.
@@ -23,6 +24,10 @@ export type ChatEnv = {
   CHAT_START_LIMIT?: Limiter;
   /** Email Service. Without it nobody is emailed, and nothing says they will be. */
   EMAIL?: unknown;
+  /** Businesses' own domains, through Cloudflare for SaaS (docs/DEPLOY.md). All three, or it isn't offered. */
+  CHAT_DOMAIN_TARGET?: string;
+  CLOUDFLARE_ZONE_ID?: string;
+  CLOUDFLARE_HOSTNAMES_TOKEN?: string;
 };
 type Context = { Bindings: ChatEnv; Variables: { account: string; client: string; chat: Chat } };
 type C = HonoContext<Context>;
@@ -38,6 +43,11 @@ type Chat = {
   look: string;
   secret: string;
   visited: string;
+  slug: string;
+  domain: string;
+  domain_asked: string;
+  domain_found: string;
+  domain_live: string;
 };
 type File = { url: string; name: string };
 /** Whose conversations a call reaches. `name` and `email` are a signed-in customer's. */
@@ -131,9 +141,161 @@ export function siteHost(input: string): string {
 export function onSite(origin: string, site: string): boolean {
   try {
     const { host, protocol } = new URL(origin);
-    return /^https?:$/.test(protocol) && (host === site || host.endsWith(`.${site}`));
+    return (
+      Boolean(site) && /^https?:$/.test(protocol) && (host === site || host.endsWith(`.${site}`))
+    );
   } catch {
     return false;
+  }
+}
+
+// ---- the chat's own page: a link, and a business's own domain -------------------------------------
+
+type Paged = Pick<Chat, "slug" | "domain" | "domain_live">;
+/** The address of the chat's own page: their domain once it works, else the link. '' when it has none. */
+const pageOf = (w: Paged, origin: string) =>
+  w.domain_live ? `https://${w.domain}/` : w.slug ? `${origin}/chat/${w.slug}` : "";
+/** Whether `url` is one of the chat's own pages. */
+function onPage(url: string, w: Paged, origin: string): boolean {
+  if (w.slug && url === `${origin}/chat/${w.slug}`) return true;
+  return (
+    Boolean(w.domain_live) && (url === `https://${w.domain}` || url === `https://${w.domain}/`)
+  );
+}
+
+/** Names that would read as Passalong's own page. */
+const OURS =
+  /^(passalong|support|help|admin|security|billing|login|signin|official|staff)(-|$)|passalong/;
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const slugFrom = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f'’]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 32)
+    .replace(/^-|-$/g, "");
+
+/** A subdomain as typed, or "". A CNAME can't stand on a bare domain, so "shop.com" isn't one. */
+export function chatDomain(input: string): string {
+  const s = input
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/[/.]+$/, "");
+  const labels = s.split(".");
+  if (s.length > 200 || labels.length < 3 || /^\d+$/.test(labels.at(-1)!)) return "";
+  if (!labels.every((x) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(x))) return "";
+  return /(^|\.)(passalong\.dev|kreativekorna\.com|workers\.dev)$/.test(s) ? "" : s;
+}
+
+const offersDomains = (env: ChatEnv) =>
+  Boolean(env.CHAT_DOMAIN_TARGET && env.CLOUDFLARE_ZONE_ID && env.CLOUDFLARE_HOSTNAMES_TOKEN);
+/** What their CNAME names. It has the chat's id in it, so the record proves the domain is for this chat. */
+const targetOf = (env: ChatEnv, publicId: string) => `${publicId}.${env.CHAT_DOMAIN_TARGET}`;
+
+type Hostname = { id: string; status: string; ssl?: { status?: string } | null };
+async function hostnames<T>(env: ChatEnv, path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(
+    `https://api.cloudflare.com/client/v4/zones/${env.CLOUDFLARE_ZONE_ID}/custom_hostnames${path}`,
+    {
+      ...init,
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        authorization: `Bearer ${env.CLOUDFLARE_HOSTNAMES_TOKEN}`,
+        "content-type": "application/json",
+      },
+    },
+  );
+  const got = (await res.json().catch(() => null)) as { result?: T; errors?: unknown } | null;
+  if (!res.ok || !got?.result)
+    throw new Error(`custom hostname: ${res.status} ${JSON.stringify(got?.errors ?? "")}`);
+  return got.result;
+}
+const hostnameOf = async (env: ChatEnv, domain: string) =>
+  (await hostnames<Hostname[]>(env, `?hostname=${encodeURIComponent(domain)}`))[0];
+
+async function pointsAt(domain: string, target: string): Promise<boolean> {
+  const res = await fetch(
+    `https://cloudflare-dns.com/dns-query?type=CNAME&name=${encodeURIComponent(domain)}`,
+    { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(5000) },
+  );
+  const got = (await res.json()) as { Answer?: { data: string }[] };
+  return (got.Answer ?? []).some((a) => a.data.toLowerCase().replace(/\.$/, "") === target);
+}
+
+/** Takes a domain as far as it can go now: its DNS first, which says whose it is, then its certificate. */
+async function connect(
+  env: ChatEnv,
+  w: Pick<Chat, "project_id" | "public_id" | "domain" | "domain_found">,
+): Promise<boolean> {
+  if (!(await pointsAt(w.domain, targetOf(env, w.public_id)))) return false;
+  const at = now();
+  if (!w.domain_found)
+    await env.DB.prepare(
+      "UPDATE website_chat SET domain_found = ? WHERE project_id = ? AND domain = ?",
+    )
+      .bind(at, w.project_id, w.domain)
+      .run();
+  const host =
+    (await hostnameOf(env, w.domain)) ??
+    (await hostnames<Hostname>(env, "", {
+      method: "POST",
+      body: JSON.stringify({ hostname: w.domain, ssl: { method: "http", type: "dv" } }),
+    }));
+  if (host.status !== "active" || host.ssl?.status !== "active") return false;
+  await env.DB.batch([
+    // It named another chat before. Its DNS says otherwise now.
+    env.DB.prepare(
+      `UPDATE website_chat SET domain = '', domain_asked = '', domain_found = '', domain_live = ''
+        WHERE domain = ?1 AND domain_live <> '' AND project_id <> ?2
+          AND EXISTS (SELECT 1 FROM website_chat w WHERE w.project_id = ?2 AND w.domain = ?1)`,
+    ).bind(w.domain, w.project_id),
+    env.DB.prepare(
+      "UPDATE website_chat SET domain_live = ? WHERE project_id = ? AND domain = ?",
+    ).bind(at, w.project_id, w.domain),
+  ]);
+  return true;
+}
+
+/** How long a domain is looked for after it was asked for. Pressing Check again starts it over. */
+const LOOKING_MS = 3 * 24 * 3600_000;
+/** From the every-minute tick: domains whose DNS or certificate was not there yet. */
+export async function connectDomains(env: ChatEnv, at = Date.now()): Promise<number> {
+  if (!offersDomains(env)) return 0;
+  // shortcut: twenty a minute, chosen at random; a queue when more than that wait at once.
+  const { results } = await env.DB.prepare(
+    `SELECT project_id, public_id, domain, domain_found FROM website_chat
+      WHERE domain <> '' AND domain_live = '' AND domain_asked > ? ORDER BY RANDOM() LIMIT 20`,
+  )
+    .bind(new Date(at - LOOKING_MS).toISOString())
+    .all<Chat>();
+  const done = await Promise.all(
+    results.map((w) =>
+      connect(env, w).catch((e) => {
+        console.error(`connecting ${w.domain} failed`, e);
+        return false;
+      }),
+    ),
+  );
+  return done.filter(Boolean).length;
+}
+
+/** Takes their hostname off our zone, unless another chat is live on it by now. */
+async function disconnect(env: ChatEnv, w: Pick<Chat, "project_id" | "domain" | "domain_found">) {
+  if (!w.domain || !w.domain_found || !offersDomains(env)) return;
+  const other = await env.DB.prepare(
+    "SELECT 1 FROM website_chat WHERE domain = ? AND domain_found <> '' AND project_id <> ?",
+  )
+    .bind(w.domain, w.project_id)
+    .first();
+  if (other) return;
+  try {
+    const host = await hostnameOf(env, w.domain);
+    if (host) await hostnames(env, `/${host.id}`, { method: "DELETE" });
+  } catch (e) {
+    // It answers "not available" either way: only the row decides what a domain shows.
+    console.error(`disconnecting ${w.domain} failed`, e);
   }
 }
 
@@ -452,7 +614,7 @@ export function chatMail(o: {
     ...(news ? [news, ...(declined && o.reason ? [o.reason] : [])] : []),
     ...(said.length ? [`${by} replied:`] : []),
   ];
-  const why = `You're getting this because you wrote to ${o.business} on ${o.site}. To answer, open the conversation: replies to this email aren't read.`;
+  const why = `You're getting this because you wrote to ${o.business}${o.site && ` on ${o.site}`}. To answer, open the conversation: replies to this email aren't read.`;
   const home = `${o.origin}/?ref=chat-email`;
   const p = (s: string, style = "") =>
     `<p style="margin:0 0 16px;${style}">${esc(s).replace(/\n/g, "<br>")}</p>`;
@@ -512,7 +674,7 @@ export async function emailVisitors(
        SELECT r.id, t.decided_at FROM request r JOIN topic t ON t.id = r.topic_id
         WHERE r.chat <> '' AND t.status IN ('shipped', 'declined') AND t.decided_at > ?1)
      SELECT r.id, r.project_id, r.text, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed,
-            t.status, t.reason, t.decided_at, w.name, w.site, w.color,
+            t.status, t.reason, t.decided_at, w.name, w.site, w.color, w.slug, w.domain, w.domain_live,
             MIN(n.at) AS since, MAX(n.at) AS latest
        FROM news n JOIN request r ON r.id = n.request_id JOIN topic t ON t.id = r.topic_id
        JOIN project p ON p.id = r.project_id JOIN website_chat w ON w.project_id = p.id
@@ -539,6 +701,9 @@ export async function emailVisitors(
       name: string;
       site: string;
       color: string;
+      slug: string;
+      domain: string;
+      domain_live: string;
       latest: string;
     }>();
   let sent = 0;
@@ -567,7 +732,8 @@ export async function emailVisitors(
       .bind(hash, await deps.sha256(stop), r.id, r.project_id, before(0))
       .run();
     // Back to the page they wrote from. After the #, so the code never reaches a server's logs.
-    const page = new URL(r.url && onSite(r.url, r.site) ? r.url : `https://${r.site}/`);
+    const wrote = onSite(r.url, r.site);
+    const page = new URL(wrote ? r.url : pageOf(r, deps.origin) || `https://${r.site}/`);
     page.search = "";
     page.hash = `website-chat=${code}`;
     const failed = await deps.send(
@@ -575,7 +741,7 @@ export async function emailVisitors(
         to: r.from_email,
         customer: first(r.from_name),
         business: r.name,
-        site: r.site,
+        site: wrote ? r.site : r.domain_live ? r.domain : "",
         color: r.color,
         title: deps.titleFrom(r.text),
         replies: replies.map((m) => ({ by: first(m.by), text: m.text })),
@@ -653,10 +819,10 @@ export function chatRoutes(deps: ChatDeps) {
       .bind(await deps.sha256(c.req.param("code") || ""))
       .first<{ project_id: string; from_email: string; name: string }>();
   };
-  const page = (c: C, title: string, more: string) =>
+  const page = (c: C, title: string, more: string, status: 200 | 404 = 200) =>
     c.html(
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;color:#1b1f33;background:#f3f4f8}main{box-sizing:border-box;width:min(100%,26rem);padding:32px;background:#fff;border-radius:20px}h1{margin:0 0 8px;font-size:22px;line-height:1.25}p{margin:0;color:#5b6075}button{margin-top:24px;padding:12px 20px;border:0;border-radius:12px;font:inherit;font-weight:600;color:#fff;background:#1b1f33;cursor:pointer}</style></head><body><main><h1>${title}</h1>${more}</main></body></html>`,
-      200,
+      status,
       {
         "cache-control": "no-store",
         "content-security-policy":
@@ -694,6 +860,46 @@ export function chatRoutes(deps: ChatDeps) {
     );
   });
 
+  // The chat with a page to itself. The script draws it, as it does the window on a website.
+  const alone = (c: C, w: (Chat & { suspended_at: string | null }) | null) => {
+    if (!w || w.suspended_at)
+      return page(
+        c,
+        "This chat isn't available",
+        "<p>Check the link with whoever sent it.</p>",
+        404,
+      );
+    const origin = deps.origin(c);
+    const { logo, theme } = lookOf(w.look);
+    const picture = logo ? `${origin}/v1/chat/photos/${logo}` : "";
+    const title = `Chat with ${esc(w.name)}`;
+    return c.html(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${title}</title><meta name="description" content="${esc(w.greeting)}"><meta property="og:title" content="${title}"><meta property="og:description" content="${esc(w.greeting)}">${picture && `<meta property="og:image" content="${picture}">`}<link rel="icon" href="${picture || "data:,"}"><meta name="theme-color" content="${w.color}"><style>:root{color-scheme:${theme === "auto" ? "light dark" : theme}}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif}</style></head><body><p role="status">Opening the chat…</p><noscript>Turn on JavaScript to use this chat.</noscript><script src="${origin}/chat.js" data-id="${w.public_id}" data-page></script></body></html>`,
+      200,
+      {
+        "cache-control": "no-store",
+        "content-security-policy": `default-src 'none'; script-src ${origin}; connect-src ${origin}; img-src ${origin} blob: data:; font-src ${origin}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff",
+        "x-robots-tag": "noindex",
+      },
+    );
+  };
+  const paged = (c: C, where: string, value: string) =>
+    c.env.DB.prepare(
+      `SELECT w.*, a.suspended_at FROM website_chat w JOIN project p ON p.id = w.project_id
+         LEFT JOIN account a ON a.id = p.created_by AND p.team_id = '' WHERE ${where}`,
+    )
+      .bind(value)
+      .first<Chat & { suspended_at: string | null }>();
+  app.get("/chat/:slug", async (c) =>
+    alone(c, await paged(c, "w.slug = ? AND w.slug <> ''", c.req.param("slug").toLowerCase())),
+  );
+  // What a business's own domain is answered with (server/middleware/1.api.ts in apps/web).
+  app.get("/chat-domain/:host", async (c) =>
+    alone(c, await paged(c, "w.domain = ? AND w.domain_live <> ''", c.req.param("host"))),
+  );
+
   app.use(`${BASE}/*`, (c, next) => gate(c, next));
   /** Every call from a website: its browser may read the answer, it is on the right address, and not too fast. */
   async function gate(c: C, next: () => Promise<void>) {
@@ -718,8 +924,10 @@ export function chatRoutes(deps: ChatDeps) {
       .bind(id)
       .first<Chat & { suspended_at: string | null }>();
     if (!chat || chat.suspended_at) return err(c, 404, "This website chat was turned off.");
-    if (!onSite(from, chat.site))
-      return err(c, 403, `This website chat only works on ${chat.site}.`);
+    // A browser leaves Origin out only when the page is on this same host, so without one it is the link.
+    const page = !from || from === deps.origin(c) ? chat.slug : onPage(from, chat, deps.origin(c));
+    if (!page && !onSite(from, chat.site))
+      return err(c, 403, `This website chat only works on ${chat.site || "its own link"}.`);
     if (c.req.method === "POST" && !/\/typing$/.test(c.req.path))
       if (!(await allowed(c.env.CHAT_SEND_LIMIT, who))) return slow(c);
     c.set("chat", chat);
@@ -846,7 +1054,7 @@ export function chatRoutes(deps: ChatDeps) {
             }>()
         : { results: [] },
     ]);
-    if (!chat.visited)
+    if (!chat.visited && onSite(c.req.header("origin") || "", chat.site))
       await c.env.DB.prepare("UPDATE website_chat SET visited = ? WHERE project_id = ?")
         .bind(now(), chat.project_id)
         .run();
@@ -950,7 +1158,10 @@ export function chatRoutes(deps: ChatDeps) {
         type: TYPES.includes(words(b.type)) ? words(b.type) : "",
         priority: "normal",
         files,
-        url: page.length <= 2000 && onSite(page, chat.site) ? page : "",
+        url:
+          page.length <= 2000 && (onSite(page, chat.site) || onPage(page, chat, deps.origin(c)))
+            ? page
+            : "",
       },
       who.key,
     );
@@ -1115,11 +1326,20 @@ export function chatRoutes(deps: ChatDeps) {
       return err(c, 402, "This team's plan has lapsed. Its website chat can't be changed.");
     return project;
   }
+  const rowOf = (c: C, project: string) =>
+    c.env.DB.prepare("SELECT * FROM website_chat WHERE project_id = ?").bind(project).first<Chat>();
+  /** A link from the business's name, with a few letters after it when that one is taken. */
+  async function freeSlug(c: C, name: string): Promise<string> {
+    const slug = slugFrom(name);
+    const taken =
+      slug.length < 3 ||
+      OURS.test(slug) ||
+      (await c.env.DB.prepare("SELECT 1 FROM website_chat WHERE slug = ?").bind(slug).first());
+    return taken ? `${OURS.test(slug) || !slug ? "chat" : slug}-${deps.rand(6)}` : slug;
+  }
   const setup = async (c: C, project: string) => {
     const emails = await emailing(c.env, project);
-    const w = await c.env.DB.prepare("SELECT * FROM website_chat WHERE project_id = ?")
-      .bind(project)
-      .first<Chat>();
+    const w = await rowOf(c, project);
     return {
       people: await peopleOn(c.env.DB, project),
       emails,
@@ -1133,7 +1353,22 @@ export function chatRoutes(deps: ChatDeps) {
         color: w.color,
         visited: w.visited,
         signs: Boolean(w.secret),
+        slug: w.slug,
+        link: w.slug && `${deps.origin(c)}/chat/${w.slug}`,
       },
+      domain: offersDomains(c.env)
+        ? {
+            name: w?.domain ?? "",
+            step: w?.domain_live
+              ? "live"
+              : Date.now() - Date.parse(w?.domain_asked || now()) > LOOKING_MS
+                ? "stopped"
+                : w?.domain_found
+                  ? "certificate"
+                  : "dns",
+            target: w ? targetOf(c.env, w.public_id) : "",
+          }
+        : null,
     };
   };
 
@@ -1153,7 +1388,15 @@ export function chatRoutes(deps: ChatDeps) {
     if (!greeting || greeting.length > 80)
       return err(c, 400, "Enter a greeting of up to 80 characters.");
     if (hours.length > 60) return err(c, 400, "Keep when you reply under 60 characters.");
-    if (!site) return err(c, 400, "Enter your website's address, like example.com.");
+    if (words(b.site) && !site)
+      return err(c, 400, "Enter your website's address, like example.com, or leave it empty.");
+    const had = await c.env.DB.prepare(
+      "SELECT slug, domain_live FROM website_chat WHERE project_id = ?",
+    )
+      .bind(project.id)
+      .first<Chat>();
+    if (!site && had && !had.slug && !had.domain_live)
+      return err(c, 400, "Enter your website's address, or turn on the chat's link first.");
     // It goes into the email's HTML and the widget's styles, so nothing but a hex colour gets in.
     const color = words(b.color).toLowerCase();
     if (!/^#[0-9a-f]{6}$/.test(color)) return err(c, 400, "Enter a hex colour, like #0f62fe.");
@@ -1169,8 +1412,8 @@ export function chatRoutes(deps: ChatDeps) {
       .first<{ n: number }>();
     if (kept?.n !== images.length) return err(c, 400, "An image is missing. Add it again.");
     await c.env.DB.prepare(
-      `INSERT INTO website_chat (project_id, public_id, name, greeting, hours, site, color, created, look)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, COALESCE(?9, '{}'))
+      `INSERT INTO website_chat (project_id, public_id, name, greeting, hours, site, color, created, look, slug)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, COALESCE(?9, '{}'), ?10)
        ON CONFLICT (project_id) DO UPDATE SET name = excluded.name, greeting = excluded.greeting,
          hours = excluded.hours, color = excluded.color, look = COALESCE(?9, look),
          visited = CASE WHEN site = excluded.site THEN visited ELSE '' END, site = excluded.site`,
@@ -1185,6 +1428,7 @@ export function chatRoutes(deps: ChatDeps) {
         color,
         now(),
         look && JSON.stringify(look),
+        had ? "" : await freeSlug(c, name),
       )
       .run();
     return c.json(await setup(c, project.id));
@@ -1192,8 +1436,86 @@ export function chatRoutes(deps: ChatDeps) {
   app.delete(SETUP, async (c) => {
     const project = await owned(c);
     if (project instanceof Response) return project;
+    const had = await rowOf(c, project.id);
     await c.env.DB.prepare("DELETE FROM website_chat WHERE project_id = ?").bind(project.id).run();
+    if (had) await disconnect(c.env, had);
     return c.json(await setup(c, project.id));
+  });
+  // The link: its name, "" for one made from the chat's name, or null to turn it off.
+  app.put(`${SETUP}/link`, async (c) => {
+    const project = await owned(c, true);
+    if (project instanceof Response) return project;
+    const w = await rowOf(c, project.id);
+    if (!w) return err(c, 404, "Save the website chat first.");
+    const { slug: given } = await body(c);
+    let slug = "";
+    if (given === null) {
+      if (!w.site && !w.domain_live)
+        return err(c, 400, "Add your website first. Without it, customers reach you only here.");
+    } else if (!words(given)) slug = await freeSlug(c, w.name);
+    else {
+      slug = words(given).toLowerCase();
+      if (slug.length < 3 || slug.length > 40 || !SLUG.test(slug))
+        return err(c, 400, "Use 3 to 40 letters, numbers and hyphens, like halden-lamps.");
+      if (OURS.test(slug)) return err(c, 400, "That link is reserved. Try your business's name.");
+    }
+    // One statement, so two asking at once can't both have it.
+    const { meta } = await c.env.DB.prepare(
+      `UPDATE OR IGNORE website_chat SET slug = ? WHERE project_id = ?`,
+    )
+      .bind(slug, project.id)
+      .run();
+    if (!meta.changes) return err(c, 409, "Another business has that link. Try another.");
+    return c.json(await setup(c, project.id));
+  });
+  // Their own domain, or "" to stop using it. Sent again, it is looked for again.
+  app.put(`${SETUP}/domain`, async (c) => {
+    const project = await owned(c, true);
+    if (project instanceof Response) return project;
+    if (!offersDomains(c.env)) return err(c, 501, "Your own domain can't be added right now.");
+    const w = await rowOf(c, project.id);
+    if (!w) return err(c, 404, "Save the website chat first.");
+    const given = words((await body(c)).domain);
+    const domain = chatDomain(given);
+    if (given && !domain)
+      return err(c, 400, "Enter a subdomain of your own domain, like chat.example.com.");
+    if (!domain && !w.site && !w.slug)
+      return err(c, 400, "Turn on the chat's link first, so customers can still reach you.");
+    if (domain !== w.domain) {
+      await c.env.DB.prepare(
+        `UPDATE website_chat SET domain = ?, domain_asked = ?, domain_found = '', domain_live = ''
+          WHERE project_id = ?`,
+      )
+        .bind(domain, domain && now(), project.id)
+        .run();
+      await disconnect(c.env, w);
+    } else if (domain && !w.domain_live)
+      await c.env.DB.prepare("UPDATE website_chat SET domain_asked = ? WHERE project_id = ?")
+        .bind(now(), project.id)
+        .run();
+    const next = await rowOf(c, project.id);
+    if (next?.domain && !next.domain_live)
+      await connect(c.env, next).catch((e) => console.error(`connecting ${domain} failed`, e));
+    return c.json(await setup(c, project.id));
+  });
+  /** Every chat this person can see, one to a project, with its public address or ''. */
+  app.get("/v1/chats", async (c) => {
+    if (c.get("client") !== "hub") return err(c, 403, "This is for the hub.");
+    const { results } = await c.env.DB.prepare(
+      `SELECT w.name, w.slug, w.domain, w.domain_live, p.id, p.title, p.color FROM website_chat w JOIN project p ON p.id = w.project_id
+        WHERE (p.team_id = '' AND p.created_by = ?1)
+           OR p.team_id IN (SELECT team_id FROM membership WHERE account_id = ?1)
+        ORDER BY p.title COLLATE NOCASE`,
+    )
+      .bind(c.get("account"))
+      .all<Paged & { name: string; id: string; title: string; color: string }>();
+    return c.json({
+      chats: results.map((w) => ({
+        name: w.name,
+        url: pageOf(w, deps.origin(c)),
+        project: { id: w.id, title: w.title, color: w.color },
+      })),
+    });
   });
   // The logo or header image, before it is saved with the rest. Unsaved ones are swept after a day.
   app.post(`${SETUP}/image`, async (c) => {

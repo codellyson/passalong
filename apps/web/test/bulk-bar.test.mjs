@@ -40,7 +40,7 @@ test("from md up the board stops at the window's edge and its columns scroll ins
   const board = readFileSync(new URL("../app/components/hub/Board.vue", import.meta.url), "utf8");
   const shell = readFileSync(new URL("../app/components/hub/Shell.vue", import.meta.url), "utf8");
   assert.match(shell, /route\.path === "\/hub\/work" && signedIn\.value/);
-  assert.match(shell, /fill \? 'md:flex md:h-dvh md:flex-col md:pb-0'/);
+  assert.match(shell, /fill \? 'md:flex md:h-\[calc\(100dvh-0\.5rem-1px\)\] md:flex-col md:pb-0'/);
   assert.match(board, /md:min-h-0 md:flex-1 md:-mx-1\.5 md:overflow-x-auto/);
   // The lane's own padding is what keeps the ring inside it (2026-11-12, cards on grey lanes).
   assert.match(board, /rounded-3 bg-lane p-2 md:overflow-y-auto"/);

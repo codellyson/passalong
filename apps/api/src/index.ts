@@ -130,7 +130,7 @@ import {
   yearlyOn,
 } from "./billing.js";
 import { type BoardClaim, boardPlace, lanesOf, type WorkListScope, workList } from "./board.js";
-import { chatRoutes, emailVisitors } from "./chat.js";
+import { chatRoutes, connectDomains, emailVisitors } from "./chat.js";
 import * as claims from "./claims.js";
 import { CLIENT_HEADER, tooOld, writtenBy } from "./clients.js";
 import {
@@ -440,6 +440,10 @@ type Env = MailEnv &
     NEWS_FROM?: string;
     /** The address website chat emails come from, as NEWS_FROM: their complaints then land apart from sign-in email. */
     CHAT_FROM?: string;
+    /** Businesses' own domains for their chat page (chat.ts, docs/DEPLOY.md). Unset, it isn't offered. */
+    CHAT_DOMAIN_TARGET?: string;
+    CLOUDFLARE_ZONE_ID?: string;
+    CLOUDFLARE_HOSTNAMES_TOKEN?: string;
     /**
      * "1" turns on the one-click demo sign-in at POST /v1/auth/demo, for working on the hub
      * without an account. Unset — the default, and what every wrangler.jsonc ships — means the
@@ -1300,6 +1304,9 @@ export const tellRequestApps = (env: Env) => tellProducts(env.DB, signature);
 
 /** Email each customer the team's replies and decisions from their project's own address (customer-email.ts). */
 export const emailRequestCustomers = (env: Env) => emailCustomers(env, rid);
+
+/** Look again for the domains businesses pointed at their chat (chat.ts). */
+export const connectChatDomains = (env: Env) => connectDomains(env);
 
 /** Email website chat customers who left before the team answered (chat.ts). */
 export async function emailChatCustomers(env: Env): Promise<number> {

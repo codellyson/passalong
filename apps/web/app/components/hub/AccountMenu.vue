@@ -30,7 +30,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocument));
   <div ref="root" class="relative" @keydown.esc="open = false">
     <button
       type="button"
-      class="flex h-9 w-full cursor-pointer items-center gap-3 rounded-1 border-0 bg-transparent px-3 text-left font-ui text-sm text-on-rail-muted transition-colors hover:bg-rail-hover hover:text-on-rail"
+      class="flex h-9 w-full cursor-pointer items-center gap-2 rounded-1 border-0 bg-transparent px-3 text-left font-ui text-sm text-on-rail/80 transition-colors hover:bg-rail-hover hover:text-on-rail"
       :class="props.small ? 'md:justify-center md:px-0' : ''"
       :title="props.small ? label : undefined"
       :aria-label="props.small ? label : undefined"
