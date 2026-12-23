@@ -632,6 +632,8 @@ test("a customer who left is emailed once, with replies close together in one", 
   assert.match(m.subject, /^Ada replied: /);
   assert.match(m.lines.join("\n"), /Yes, <b>it<\/b> does\.[^]*In brass too\./);
   assert.match(m.html, /&lt;b&gt;it/);
+  assert.match(m.html, /Could the globe lamp have a dimmer\?/, "with what they asked");
+  assert.match(m.html, /#f6b941/, "in the business's colour");
   assert.match(m.headers["List-Unsubscribe"], /^<https:\/\/passalong\.dev\/v1\/chat\/stop\//);
   assert.ok((await w.hub("GET", thread)).body.emailed, "the team sees it went");
 
@@ -876,7 +878,7 @@ test("the email to somebody who wrote from the link brings them back to it", asy
   assert.equal(await w.tick(4), 1);
   const text = w.out[0].lines.join("\n");
   assert.match(text, /https:\/\/passalong\.dev\/chat\/halden#website-chat=/, "as it is now");
-  assert.match(text, /you wrote to Halden Lamps\. To answer/);
+  assert.match(text, /you wrote to Halden Lamps\./);
 });
 
 const FROM = "chat@mail.passalong.dev";
@@ -960,7 +962,7 @@ test("only what was written above the quote is kept, whichever app sent it", () 
 test("a reply to the email joins the conversation once, and opens it again", async () => {
   const w = await answered();
   assert.match(w.to, /^chat\+[a-z0-9]{24}@in\.passalong\.dev$/);
-  assert.match(w.out[0].lines.join("\n"), /reply to this email or open the conversation/);
+  assert.match(w.out[0].lines.join("\n"), /answer by replying to this email/);
   w.db.raw.exec("UPDATE request SET state = 'resolved'");
   const raw = email(`Lovely, thanks.\n\nOn 23 Dec 2026, Halden <${FROM}> wrote:\n> Yes, it does.`);
   assert.equal(await w.receive(raw), "a customer's reply");
