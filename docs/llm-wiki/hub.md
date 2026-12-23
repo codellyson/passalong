@@ -24,10 +24,11 @@ one was tiles and a feed to read, this one is links into pages that already hold
 
 `/hub/needs` is Needs you (it was `/hub` until Home, 2026-12-17): the whole queue of what waits on the
 signed-in person, ranked by the server (`GET /v1/needs`,
-`apps/api/src/needs.ts`) — an agent's question, a hold gone quiet, work
+`apps/api/src/needs.ts`) — an agent's question, finished work whose customers have not been told it
+shipped (2026-12-23), a hold gone quiet, work
 sent to you or your group that nobody took, your work that came back. Its first row leads on Home
 as **Next**; here **Start** beside the heading goes through them all. The rows are grouped by
-reason (Agents asking, Went quiet, Nobody took it, Came back to you), the oldest
+reason (Agents asking, Waiting for review, Finished, not shipped, Went quiet, Nobody took it, Came back to you), the oldest
 three each, with "Show all N". The rows are a register: columns
 (Work, Project, With, Waiting) labelled once above unboxed rows; a row has its title with
 "Changed · what" after it, a line under it (the question asked, or

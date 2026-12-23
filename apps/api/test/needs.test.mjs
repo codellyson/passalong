@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { agentName, changeWords, marksOf, needs } from "../src/needs.ts";
-import { KINDS } from "../src/notify.ts";
+import { feed, KINDS, summary } from "../src/notify.ts";
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
@@ -255,6 +255,36 @@ test("0084 keeps a customer's conversation as notes and drops what identified th
   for (const c of ["tell_customer", "ack_customer", "ack_text"])
     assert.ok(!columns("team").includes(c), c);
   assert.equal(sql.prepare("SELECT status FROM work WHERE id = 'w'").get().status, "ready");
+});
+
+test("finished work customers asked for waits on whoever chose to build it, until it shipped", async () => {
+  const { db, x, work } = world();
+  work("done1", { by: "mark", status: "done", outcome: "finished", updated: ago(2) });
+  work("open1", { by: "mark" });
+  x(`INSERT INTO project (id, created_by, team_id, title, created, updated)
+       VALUES ('p', 'mark', 't', 'Shop', '${ago(9)}', '${ago(9)}');
+     INSERT INTO topic (id, project_id, title, status, work_id, decided_by, created) VALUES
+       ('t1', 'p', 'Prices', 'started', 'done1', 'mark', '${ago(9)}'),
+       ('t2', 'p', 'Colours', 'planned', 'open1', 'mark', '${ago(9)}');
+     INSERT INTO request (id, project_id, topic_id, sender_id, title, text, from_id, created, changed) VALUES
+       ('r1', 'p', 't1', 'r1', 'a', 'a', 'ada', '${ago(9)}', '${ago(9)}'), ('r2', 'p', 't1', 'r2', 'b', 'b', 'ada', '${ago(8)}', '${ago(8)}'),
+       ('r3', 'p', 't1', 'r3', 'c', 'c', '', '${ago(8)}', '${ago(8)}');
+     INSERT INTO notification (account_id, kind, work_id, at) VALUES
+       ('mark', 'code_merged', 'done1', '${ago(2)}');`);
+  const waiting = async (who) =>
+    (await needs(db, who, NOW)).rows
+      .filter((r) => r.reason === "ship")
+      .map((r) => [r.id, r.topic, r.with]);
+  const told = async () =>
+    (await feed({ DB: db }, "mark")).map(summary).map((n) => [n.next, n.page]);
+  assert.deepEqual(await waiting("mark"), [["done1", "t1", "2 customers"]]);
+  assert.deepEqual(await waiting("bo"), [], "not everyone in the team");
+  assert.deepEqual(await told(), [
+    ["2 customers asked for this. Press Shipped once they have it.", "/hub/requests?id=t1"],
+  ]);
+  x("UPDATE topic SET status = 'shipped' WHERE id = 't1'");
+  assert.deepEqual(await waiting("mark"), []);
+  assert.deepEqual(await told(), [["Reopen it if it isn't right.", "/hub/w/done1"]]);
 });
 
 test("a question with options carries them on its row, to be picked right there", async () => {

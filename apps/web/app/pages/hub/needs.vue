@@ -70,6 +70,10 @@ const RAIL: Record<NeedRow["reason"], (n: number) => string> = {
     n === 1
       ? "This is finished and waiting for review. Approve it, or send it back with a reason."
       : `${n} are finished and waiting for review. Approve them, or send them back with a reason. The oldest:`,
+  ship: (n) =>
+    n === 1
+      ? "This is finished, and nobody has told the customers. Press Shipped once they have it."
+      : `${n} are finished, and nobody has told the customers. Press Shipped once they have each one. The oldest:`,
   stuck: (n) =>
     n === 1
       ? "The agent on this stopped reporting. Stop it and give the work to someone else, or wait."
@@ -164,7 +168,7 @@ const actCls =
                     <!-- On a phone the whole row opens it, and its button goes: beside the title it
                          took a third of the width and squeezed the title onto extra lines, to do what
                          the title already did (2026-11-06). The choices sit above the row's link. -->
-                    <NuxtLink :to="href(r)" class="font-medium text-fg no-underline hover:underline @max-md:after:absolute @max-md:after:inset-0"><AppLinked :text="r.title" inert /></NuxtLink>
+                    <NuxtLink :to="needHref(r)" class="font-medium text-fg no-underline hover:underline @max-md:after:absolute @max-md:after:inset-0"><AppLinked :text="r.title" inert /></NuxtLink>
                     <span v-if="r.changed" class="changed text-xs font-medium text-changed">Changed · {{ r.changed }}</span>
                   </p>
                   <p v-if="needSecondLine(r)" class="m-0 mt-1 font-ui text-xs break-words text-muted">
@@ -196,7 +200,8 @@ const actCls =
                 >
                   {{ taking === r.id ? "Taking…" : NEED_VERB.untaken }}
                 </button>
-                <NuxtLink v-else :to="href(r)" :class="actCls">{{ NEED_VERB[r.reason] }}</NuxtLink>
+                <HubNeedShip v-else-if="r.topic" :topic="r.topic" :class="actCls" />
+                <NuxtLink v-else :to="needHref(r)" :class="actCls">{{ NEED_VERB[r.reason] }}</NuxtLink>
                 <HubNeedReply
                   v-if="replying === r.id"
                   :id="r.id"
@@ -245,7 +250,7 @@ const actCls =
             </p>
             <p class="m-0 font-ui text-sm text-fg">{{ RAIL[g.reason](g.list.length) }}</p>
             <p v-if="g.list[0]!.changed" class="changed m-0 font-ui text-xs font-medium text-changed">Changed · {{ g.list[0]!.changed }}</p>
-            <NuxtLink :to="href(g.list[0]!)" class="font-ui text-sm font-medium break-words text-fg no-underline hover:underline">
+            <NuxtLink :to="needHref(g.list[0]!)" class="font-ui text-sm font-medium break-words text-fg no-underline hover:underline">
               <AppLinked :text="g.list[0]!.title" inert />
             </NuxtLink>
             <p v-if="g.list[0]!.said" class="m-0 font-ui text-xs break-words text-muted">“<AppLinked :text="needSecondLine(g.list[0]!)" />”</p>
@@ -273,7 +278,8 @@ const actCls =
                 >
                   {{ taking === g.list[0]!.id ? "Taking…" : NEED_VERB.untaken }}
                 </button>
-                <NuxtLink v-else :to="href(g.list[0]!)" class="btn sm">{{ NEED_VERB[g.reason] }}</NuxtLink>
+                <HubNeedShip v-else-if="g.list[0]!.topic" :topic="g.list[0]!.topic" class="btn sm" />
+                <NuxtLink v-else :to="needHref(g.list[0]!)" class="btn sm">{{ NEED_VERB[g.reason] }}</NuxtLink>
               </div>
               <HubNeedReply v-if="replying === `rail:${g.list[0]!.id}`" :id="g.list[0]!.id" @done="replying = ''" />
             </template>
