@@ -27,7 +27,28 @@ export interface ThreadView {
 }
 
 /** A project's website chat, as `/v1/projects/:id/chat` gives it (apps/api/src/chat.ts). */
+/** One thing a customer can choose in the website chat. See `Row` in apps/api/src/chat.ts. */
+export interface ChatRow {
+  title: string;
+  line: string;
+  icon: string;
+  does: "chat" | "link";
+  type: string;
+  hint: string;
+  url: string;
+}
+export interface ChatLook {
+  theme: "light" | "dark" | "auto";
+  header: "solid" | "gradient" | "image";
+  corners: "rounded" | "square";
+  side: "right" | "left";
+  label: string;
+  logo: string;
+  image: string;
+  rows: ChatRow[];
+}
 export interface ChatSetup {
+  look: ChatLook;
   people: string[];
   /** Whether customers who left are emailed; `confirm` until someone on the team confirms their own address. */
   emails: "on" | "confirm" | "off";
