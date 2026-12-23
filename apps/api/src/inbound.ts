@@ -201,7 +201,9 @@ export interface Received {
   /** Not a person writing to this address: made by a machine, or sent through a list or group. */
   automated: boolean;
   /** Files on the message, as they came. What is kept of them is decided where they are stored. */
-  files: { name: string; type: string; bytes: Uint8Array }[];
+  files: { name: string; type: string; bytes: Uint8Array; inline: boolean }[];
+  /** Its Message-ID, "" when it has none. */
+  id: string;
 }
 
 /** The most files one message keeps. */
@@ -272,12 +274,14 @@ export async function parseEmail(
   const sender = original || from;
   return {
     sender,
+    id: email.messageId || "",
     subject: cleanSubject(email.subject || ""),
     text: bodyText(email),
     automated: automated(sender, headers),
     files: (email.attachments ?? []).slice(0, MAIL_FILES_MAX).map((a) => ({
       name: cleanSubject(a.filename || "").slice(0, 120),
       type: String(a.mimeType || "").toLowerCase(),
+      inline: Boolean(a.related) || a.disposition === "inline",
       bytes:
         typeof a.content === "string"
           ? new TextEncoder().encode(a.content)

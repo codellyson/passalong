@@ -556,6 +556,8 @@ export const EMAILS_A_DAY = 200;
 
 export type ChatMail = {
   to: string;
+  /** Where Reply goes: this conversation's own address. "" on a server that receives no email. */
+  replyTo: string;
   fromName: string;
   subject: string;
   lines: string[];
@@ -567,6 +569,8 @@ export type ChatMailDeps = {
   sha256(s: string): Promise<string>;
   titleFrom(text: string): string;
   origin: string;
+  /** The domain that receives email, "" for none. */
+  inbox: string;
   /** "" when it went out, else the service's error code or "unknown". */
   send(m: ChatMail): Promise<string>;
 };
@@ -598,6 +602,7 @@ export function chatMail(o: {
   reason: string;
   open: string;
   stop: string;
+  replyTo: string;
   origin: string;
 }): ChatMail {
   const by = and([...new Set(o.replies.map((m) => m.by || o.business))]);
@@ -614,7 +619,7 @@ export function chatMail(o: {
     ...(news ? [news, ...(declined && o.reason ? [o.reason] : [])] : []),
     ...(said.length ? [`${by} replied:`] : []),
   ];
-  const why = `You're getting this because you wrote to ${o.business}${o.site && ` on ${o.site}`}. To answer, open the conversation: replies to this email aren't read.`;
+  const why = `You're getting this because you wrote to ${o.business}${o.site && ` on ${o.site}`}. ${o.replyTo ? "To answer, reply to this email or open the conversation." : "To answer, open the conversation: replies to this email aren't read."}`;
   const home = `${o.origin}/?ref=chat-email`;
   const p = (s: string, style = "") =>
     `<p style="margin:0 0 16px;${style}">${esc(s).replace(/\n/g, "<br>")}</p>`;
@@ -623,6 +628,7 @@ export function chatMail(o: {
     `<a href="${esc(url)}" style="color:#5b6075">${text}</a>`;
   return {
     to: o.to,
+    replyTo: o.replyTo,
     fromName: o.business,
     subject: shipped
       ? `It is ready: ${o.title}`
@@ -673,7 +679,7 @@ export async function emailVisitors(
        UNION ALL
        SELECT r.id, t.decided_at FROM request r JOIN topic t ON t.id = r.topic_id
         WHERE r.chat <> '' AND t.status IN ('shipped', 'declined') AND t.decided_at > ?1)
-     SELECT r.id, r.project_id, r.text, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed,
+     SELECT r.id, r.project_id, r.text, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed, r.reply_token,
             t.status, t.reason, t.decided_at, w.name, w.site, w.color, w.slug, w.domain, w.domain_live,
             MIN(n.at) AS since, MAX(n.at) AS latest
        FROM news n JOIN request r ON r.id = n.request_id JOIN topic t ON t.id = r.topic_id
@@ -695,6 +701,7 @@ export async function emailVisitors(
       from_email: string;
       chat_read: string;
       chat_mailed: string;
+      reply_token: string;
       status: string;
       reason: string;
       decided_at: string;
@@ -731,6 +738,12 @@ export async function emailVisitors(
     )
       .bind(hash, await deps.sha256(stop), r.id, r.project_id, before(0))
       .run();
+    // One address for the whole conversation, so a reply to an old email still arrives.
+    const reply = deps.inbox && (r.reply_token || deps.rand(24));
+    if (reply && !r.reply_token)
+      await env.DB.prepare("UPDATE request SET reply_token = ? WHERE id = ?")
+        .bind(reply, r.id)
+        .run();
     // Back to the page they wrote from. After the #, so the code never reaches a server's logs.
     const wrote = onSite(r.url, r.site);
     const page = new URL(wrote ? r.url : pageOf(r, deps.origin) || `https://${r.site}/`);
@@ -749,6 +762,7 @@ export async function emailVisitors(
         reason: r.reason,
         open: page.href,
         stop: `${deps.origin}/v1/chat/stop/${stop}`,
+        replyTo: reply && `chat+${reply}@${deps.inbox}`,
         origin: deps.origin,
       }),
     );
@@ -771,6 +785,153 @@ export async function emailVisitors(
     await env.DB.batch(undo);
   }
   return sent;
+}
+
+// ---- a customer answering that email ------------------------------------------------------------
+
+/** The conversation an address belongs to (`replyTo` above), or "" when it is not one. */
+export function conversationAt(to: string, inbox: string): string {
+  const m = /^chat\+([a-z0-9]{24})@([^@\s]+)$/.exec(to.trim().toLowerCase());
+  return m && inbox && m[2] === inbox ? m[1]! : "";
+}
+
+/** A picture this small set in the text is a signature's logo, not a photo somebody sent. */
+const LOGO_MAX = 30 * 1024;
+
+export type EmailedReply = {
+  id: string;
+  sender: string;
+  automated: boolean;
+  /** Without the thread quoted beneath it. */
+  text: string;
+  files: { name: string; type: string; bytes: Uint8Array; inline: boolean }[];
+};
+
+/**
+ * An email to a conversation's address, onto the conversation. Only the address the customer gave
+ * may write: anyone the email was forwarded to has the address too. Somebody refused is told, once a
+ * day for each conversation, because their words are going nowhere. `mail` is null when it was too
+ * big to read. The answer is what happened, for the log.
+ */
+export async function takeEmail(
+  env: ChatEnv,
+  deps: Pick<ChatMailDeps, "rand" | "origin" | "send"> & {
+    write(request: string, m: { text: string; files: File[]; sender: string }): Promise<unknown>;
+  },
+  token: string,
+  from: string,
+  mail: EmailedReply | null,
+): Promise<string> {
+  if (mail?.automated) return "written by a machine";
+  const r = await env.DB.prepare(
+    `SELECT r.id, r.project_id, r.from_email, w.name, w.site, w.slug, w.domain, w.domain_live
+       FROM request r JOIN website_chat w ON w.project_id = r.project_id
+      WHERE r.reply_token = ? AND r.chat <> ''`,
+  )
+    .bind(token)
+    .first<{
+      id: string;
+      project_id: string;
+      from_email: string;
+      name: string;
+      site: string;
+      slug: string;
+      domain: string;
+      domain_live: string;
+    }>();
+  if (!r) return "no such conversation";
+  const theirs = mail?.sender === r.from_email.trim().toLowerCase();
+  if (!mail || !theirs) {
+    // Written as itself, never a SHA-256, so no code in a link can match it (chat_link.hash).
+    const once = `refused:${r.id}:${now().slice(0, 10)}`;
+    const { meta } = await env.DB.prepare(
+      `INSERT OR IGNORE INTO chat_link (hash, stop, request_id, project_id, created)
+       SELECT ?1, ?1, ?2, ?3, ?4 WHERE
+         (SELECT COUNT(*) FROM chat_link WHERE project_id = ?3 AND created >= ?5) < ${EMAILS_A_DAY}`,
+    )
+      .bind(once, r.id, r.project_id, now(), now().slice(0, 10))
+      .run();
+    if (meta.changes)
+      await deps.send(
+        refusedMail({
+          to: mail?.sender || from,
+          business: r.name,
+          why: mail
+            ? "it came from a different email address than the one used in the chat. Send it from that address"
+            : "it is too large. Send it again with smaller photos",
+          open: pageOf(r, deps.origin) || `https://${r.site}/`,
+          origin: deps.origin,
+        }),
+      );
+    return mail ? "not the customer's address" : "too big";
+  }
+  const sender = mail.id && `mail:${mail.id}`.slice(0, 200);
+  const had =
+    sender &&
+    (await env.DB.prepare("SELECT 1 FROM request_message WHERE request_id = ? AND sender_id = ?")
+      .bind(r.id, sender)
+      .first());
+  if (had) return "already here";
+
+  const count = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND created >= ? AND chat <> '${LOOKS}'`,
+  )
+    .bind(r.project_id, now().slice(0, 10))
+    .first<{ n: number }>();
+  const room = Math.min(PHOTOS_A_MESSAGE, PHOTOS_A_DAY - (count?.n ?? 0));
+  const files: File[] = [];
+  const left: string[] = [];
+  for (const f of mail.files) {
+    const size = f.bytes.byteLength;
+    if (!size || (f.inline && size < LOGO_MAX)) continue;
+    if (!env.SHOTS || !EXT[f.type] || size > PHOTO_MAX || files.length >= room) {
+      left.push(f.name || "a file");
+      continue;
+    }
+    const id = deps.rand(28);
+    await env.SHOTS.put(photoKey(id, f.type), f.bytes, { httpMetadata: { contentType: f.type } });
+    await env.DB.prepare(
+      "INSERT INTO chat_photo (id, project_id, chat, request_id, name, type, bytes, created) VALUES (?, ?, 'mail', ?, ?, ?, ?, ?)",
+    )
+      .bind(id, r.project_id, r.id, f.name, f.type, size, now())
+      .run();
+    files.push({ url: `${deps.origin}/v1/chat/photos/${id}`, name: f.name });
+  }
+  const text = [
+    mail.text,
+    left.length
+      ? `Not kept from this email: ${left.join(", ")}. The chat takes photos up to 5 MB.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  if (!text && !files.length) return "nothing written";
+  await deps.write(r.id, { text, files, sender });
+  return "a customer's reply";
+}
+
+function refusedMail(o: {
+  to: string;
+  business: string;
+  why: string;
+  open: string;
+  origin: string;
+}): ChatMail {
+  const said = [
+    "Hello,",
+    `Your email to ${o.business} did not reach them, because ${o.why}, or write in the chat:`,
+  ];
+  const home = `${o.origin}/?ref=chat-email`;
+  const link = (url: string, text = url) => `<a href="${esc(url)}">${esc(text)}</a>`;
+  return {
+    to: o.to,
+    replyTo: "",
+    fromName: o.business,
+    subject: `Your email to ${o.business} was not delivered`,
+    lines: [...said.flatMap((s) => [s, ""]), o.open, "", "--", `Powered by Passalong: ${home}`],
+    html: `<!doctype html><html lang="en"><body style="margin:0;padding:24px;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1b1f33;background:#ffffff"><div style="max-width:560px;margin:0 auto">${said.map((s) => `<p style="margin:0 0 16px">${esc(s)}</p>`).join("")}<p style="margin:0 0 32px">${link(o.open)}</p><p style="margin:0;font-size:13px;color:#5b6075">Powered by ${link(home, "Passalong")}</p></div></body></html>`,
+    headers: { "Auto-Submitted": "auto-replied" },
+  };
 }
 
 /** Links from emails too old to open anything or stop anything. */

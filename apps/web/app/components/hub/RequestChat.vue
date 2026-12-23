@@ -382,7 +382,7 @@ watch(
 
           <div v-if="chatQ.data.value?.emails !== 'off'" class="flex flex-col gap-1">
             <h2 class="m-0 font-ui text-base font-semibold">Email replies</h2>
-            <p v-if="chatQ.data.value?.emails === 'on'" class="m-0 text-muted">A customer who leaves before you reply gets your reply by email, with a link back to the conversation.</p>
+            <p v-if="chatQ.data.value?.emails === 'on'" class="m-0 text-muted">A customer who leaves before you reply gets your reply by email. They can reply to the email or open the conversation again.</p>
             <p v-else class="m-0 text-muted">Off until you or a team owner confirms their email address. Then a customer who leaves before you reply gets your reply by email.</p>
           </div>
 

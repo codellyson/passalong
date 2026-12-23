@@ -368,22 +368,52 @@ export function inboundMail(message: string): Inbound | null {
 
 /**
  * The part of a reply the customer just wrote: everything above the first quoted block or
- * "On … wrote:" line. Mail clients quote the whole thread, and the thread already has it.
+ * "On … wrote:" line. Mail clients quote the whole thread, and the thread already has it. `ours` are
+ * the addresses our mail came from: the line introducing a quote names one in every language, and in
+ * Outlook, which marks a quote no other way.
  */
-export function freshText(body: string): string {
+export function freshText(body: string, ours: string[] = []): string {
   const lines = body.replace(/\r\n/g, "\n").split("\n");
-  const out: string[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (/^\s*>/.test(line)) break;
-    if (/^On .+wrote:\s*$/.test(line)) break;
-    // Gmail sometimes wraps the "On … wrote:" line across two lines.
-    if (/^On .+/.test(line) && /wrote:\s*$/.test(lines[i + 1] ?? "")) break;
-    if (/^-{2,}\s*Original Message\s*-{2,}/i.test(line)) break;
-    if (/^_{8,}\s*$/.test(line) && /^From:/i.test(lines[i + 1] ?? "")) break;
-    out.push(line);
-  }
-  return out.join("\n").trim();
+  const introduces = (line: string) => {
+    const low = line.toLowerCase();
+    return ours.some(
+      (a) =>
+        a &&
+        low.includes(a.toLowerCase()) &&
+        (/[<[(](mailto:)?[^\s@]+@/.test(low) ||
+          /^\W*[^\s:]{1,20}\s?:/.test(low) ||
+          /:\s*$/.test(low)),
+    );
+  };
+  let cut = lines.findIndex(
+    (line, i) =>
+      /^\s*>/.test(line) ||
+      /^On .+wrote:\s*$/.test(line) ||
+      // Gmail sometimes wraps the "On … wrote:" line across two lines.
+      (/^On .+/.test(line) && /wrote:\s*$/.test(lines[i + 1] ?? "")) ||
+      /^-{2,}\s*Original Message\s*-{2,}/i.test(line) ||
+      (/^_{8,}\s*$/.test(line) && /^From:/i.test(lines[i + 1] ?? "")) ||
+      introduces(line),
+  );
+  if (cut < 0) cut = lines.length;
+  // The date half of an introduction wrapped over two lines, in a language not known above.
+  else if (introduces(lines[cut]!) && !/\b20\d\d\b/.test(lines[cut]!))
+    if (/\b20\d\d\b/.test(lines[cut - 1] ?? "")) cut--;
+  const own = (part: string[]) => {
+    const sign = part.findIndex((line) => /^--\s*$/.test(line));
+    const said = sign < 0 ? part : part.slice(0, sign);
+    while (
+      said.length &&
+      /^\s*$|^_{8,}\s*$|^(sent from (my|outlook|yahoo|mail|proton|samsung)\b|get outlook for ).{0,60}$/i.test(
+        said.at(-1)!,
+      )
+    )
+      said.pop();
+    return said.join("\n").trim();
+  };
+  // Nothing above the quote: some people answer beneath it.
+  const last = lines.map((line) => /^\s*>/.test(line)).lastIndexOf(true);
+  return own(lines.slice(0, cut)) || (last < 0 ? "" : own(lines.slice(last + 1)));
 }
 
 /**

@@ -108,7 +108,8 @@ const TOC = [
         </p>
         <p>
           If a customer leaves your website before you reply, they get your reply by email a few minutes later. A button
-          in the email opens the conversation again, and that is where they answer you. This starts once you or a team
+          in the email opens the conversation again. They can also reply to the email from the address they gave, and the
+          reply joins the conversation. Photos are kept; other files are not. This starts once you or a team
           owner has confirmed their own email address.
         </p>
       </section>

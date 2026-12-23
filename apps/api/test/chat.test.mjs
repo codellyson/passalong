@@ -10,6 +10,7 @@ import {
   chatDomain,
   chatRoutes,
   connectDomains,
+  conversationAt,
   EMAILS_A_DAY,
   emailVisitors,
   onSite,
@@ -17,8 +18,11 @@ import {
   siteHost,
   sweepLinks,
   sweepPhotos,
+  takeEmail,
   wordsOn,
 } from "../src/chat.ts";
+import { freshText } from "../src/customer-email.ts";
+import { parseEmail } from "../src/inbound.ts";
 import {
   customerWrites,
   requestRoutes,
@@ -168,7 +172,20 @@ async function world() {
       as,
     );
   const topic = async () => (await hub("GET", "/v1/topics?state=received")).body.topics[0];
-  return { db, told, bytes, bucket, hub, call, web, start, topic, base, as: (...a) => (who = a) };
+  return {
+    db,
+    deps,
+    told,
+    bytes,
+    bucket,
+    hub,
+    call,
+    web,
+    start,
+    topic,
+    base,
+    as: (...a) => (who = a),
+  };
 }
 
 test("a website is compared by host, and its subdomains count but lookalikes do not", () => {
@@ -567,7 +584,7 @@ test("words on a brand colour always reach 4.5:1", () => {
 });
 
 /** The world with email on, and a run of the every-minute tick `min` minutes from now. */
-async function mailed() {
+async function mailed(inbox = "") {
   const w = await world();
   w.db.raw.exec("UPDATE account SET email_verified = 'x'");
   const out = [];
@@ -587,6 +604,7 @@ async function mailed() {
           sha256: async (s) => sha(s),
           titleFrom,
           origin: "https://passalong.dev",
+          inbox,
           send: async (m) => {
             if (!refuse) out.push(m);
             return refuse;
@@ -859,4 +877,147 @@ test("the email to somebody who wrote from the link brings them back to it", asy
   const text = w.out[0].lines.join("\n");
   assert.match(text, /https:\/\/passalong\.dev\/chat\/halden#website-chat=/, "as it is now");
   assert.match(text, /you wrote to Halden Lamps\. To answer/);
+});
+
+const FROM = "chat@mail.passalong.dev";
+const INBOX = "in.passalong.dev";
+/** A conversation the team answered by email, and what an answer sent to that email does. */
+async function answered() {
+  const w = await mailed(INBOX);
+  await w.start();
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Yes, it does." });
+  assert.equal(await w.tick(4), 1);
+  const to = w.out[0].replyTo;
+  const env = { DB: w.db, SHOTS: w.bucket };
+  return {
+    ...w,
+    to,
+    said: () =>
+      w.db.raw
+        .prepare(
+          "SELECT text, files FROM request_message WHERE author = 'requester' ORDER BY rowid",
+        )
+        .all(),
+    receive: async (raw, at = to) => {
+      const mail = raw && (await parseEmail(new TextEncoder().encode(raw).buffer, "x@y.z"));
+      return takeEmail(
+        env,
+        {
+          rand: w.deps.rand,
+          origin: "https://passalong.dev",
+          send: async (m) => {
+            w.out.push(m);
+            return "";
+          },
+          write: (request, m) => customerWrites(w.deps, { env }, request, m),
+        },
+        conversationAt(at, INBOX),
+        "maya@example.com",
+        mail && { ...mail, text: freshText(mail.text, [FROM, at]) },
+      );
+    },
+  };
+}
+const email = (body, more = {}) => {
+  const headers = {
+    From: "Maya <maya@example.com>",
+    Subject: "Re: Ada replied",
+    "Message-ID": "<1@mail.example>",
+    "Content-Type": "text/plain; charset=utf-8",
+    ...more,
+  };
+  const head = Object.entries(headers).map(([k, v]) => `${k}: ${v}`);
+  return [...head, "", ...body.split("\n")].join("\r\n");
+};
+
+test("only what was written above the quote is kept, whichever app sent it", () => {
+  const cut = (s) => freshText(s, [FROM]);
+  for (const quote of [
+    // Gmail in English over two lines, in French, and in German over two lines.
+    `On Wed, 23 Dec 2026 at 10:11, Halden Lamps <\n${FROM}> wrote:\n\n> Hello Maya,\n>\n> Yes.`,
+    `Le mer. 23 déc. 2026 à 10:11, Halden Lamps <${FROM}> a écrit :\n\n> Hello Maya,`,
+    `Am Mi., 23. Dez. 2026 um 10:11 Uhr schrieb Halden Lamps <\n${FROM}>:\n\n> Hello Maya,`,
+    // Apple Mail on an iPhone.
+    `Sent from my iPhone\n\n> On 23 Dec 2026, at 10:11, Halden Lamps <${FROM}> wrote:\n> \n> Hello Maya,`,
+    // Outlook on the web, on a phone, and on a German desktop, none of which mark the quote.
+    `________________________________\nFrom: Halden Lamps <${FROM}>\nSent: Wednesday, December 23, 2026 10:11 AM\nTo: Maya\n\nHello Maya,`,
+    `Get Outlook for iOS<https://aka.ms/o0ukef>\n________________________________\nFrom: Halden Lamps <${FROM}>\nSent: Wednesday\n\nHello Maya,`,
+    `Von: Halden Lamps <${FROM}>\nGesendet: Mittwoch, 23. Dezember 2026 10:11\nAn: Maya\n\nHello Maya,`,
+  ])
+    assert.equal(
+      cut(`Thank you.\n\nIs it 20 cm wide?\n\n${quote}`),
+      "Thank you.\n\nIs it 20 cm wide?",
+      quote,
+    );
+  const beneath = `On 23 Dec 2026, Halden <${FROM}> wrote:\n> Hello\n> Yes.\n\nBeneath it.`;
+  assert.equal(cut(beneath), "Beneath it.");
+  const named = `I wrote to ${FROM} yesterday.\nAnything?`;
+  assert.equal(cut(named), named);
+  assert.equal(cut("Fine.\n-- \nMaya Lindqvist\nDirector"), "Fine.");
+});
+
+test("a reply to the email joins the conversation once, and opens it again", async () => {
+  const w = await answered();
+  assert.match(w.to, /^chat\+[a-z0-9]{24}@in\.passalong\.dev$/);
+  assert.match(w.out[0].lines.join("\n"), /reply to this email or open the conversation/);
+  w.db.raw.exec("UPDATE request SET state = 'resolved'");
+  const raw = email(`Lovely, thanks.\n\nOn 23 Dec 2026, Halden <${FROM}> wrote:\n> Yes, it does.`);
+  assert.equal(await w.receive(raw), "a customer's reply");
+  assert.equal(await w.receive(raw), "already here");
+  assert.deepEqual(
+    w.said().map((m) => m.text),
+    ["Lovely, thanks."],
+  );
+  assert.equal(w.db.raw.prepare("SELECT state FROM request").get().state, "open");
+  assert.equal(w.told.filter(([k]) => k === "replied").length, 1, "the team is told once");
+
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  await new Promise((done) => setTimeout(done, 2));
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Good." });
+  assert.equal(await w.tick(9), 1);
+  assert.equal(w.out[1].replyTo, w.to, "one address for the conversation");
+});
+
+test("somebody else, a machine or a wrong address writes nothing", async () => {
+  const w = await answered();
+  const eve = email("I am Maya", { From: "Eve <eve@example.com>" });
+  assert.equal(await w.receive(eve), "not the customer's address");
+  assert.equal(await w.receive(eve), "not the customer's address");
+  assert.equal(await w.receive(null), "too big");
+  assert.equal(w.out.length, 2, "told once a day");
+  assert.equal(w.out[1].to, "eve@example.com");
+  const told = w.out[1].lines.join("\n") + w.out[1].html;
+  assert.match(told, /different email address/);
+  assert.doesNotMatch(told, /website-chat=|maya@/, "and shown nothing of it");
+  const { hash } = w.db.raw.prepare("SELECT hash FROM chat_link WHERE hash LIKE 'refused%'").get();
+  assert.notEqual((await w.web("POST", "/open", { code: hash }, EVE)).status, 200);
+  const away = email("I am away.", { "Auto-Submitted": "auto-replied" });
+  assert.equal(await w.receive(away), "written by a machine");
+  const gone = `chat+${"q".repeat(24)}@${INBOX}`;
+  assert.equal(await w.receive(email("Hi"), gone), "no such conversation");
+  assert.equal(await w.receive(email("> only the quote")), "nothing written");
+  assert.deepEqual(w.said(), []);
+  assert.equal(conversationAt(`key+new@${INBOX}`, INBOX), "");
+  assert.equal(conversationAt(w.to, ""), "");
+  assert.equal(conversationAt(w.to.replace(INBOX, "evil.example"), INBOX), "");
+});
+
+test("photos in a reply are kept, a signature's logo is not, and anything else is named", async () => {
+  const w = await answered();
+  const part = (type, name, how) =>
+    `--b\nContent-Type: ${type}; name="${name}"\nContent-Disposition: ${how}; filename="${name}"\nContent-Transfer-Encoding: base64\n\n${Buffer.alloc(900, 7).toString("base64")}\n`;
+  const raw = email(
+    `--b\nContent-Type: text/plain\n\nHere it is.\n${part("image/jpeg", "lamp.jpg", "attachment")}${part("image/png", "logo.png", "inline")}${part("application/pdf", "bill.pdf", "attachment")}--b--\n`,
+    { "MIME-Version": "1.0", "Content-Type": 'multipart/mixed; boundary="b"' },
+  );
+  assert.equal(await w.receive(raw), "a customer's reply");
+  const [m] = w.said();
+  assert.match(m.text, /^Here it is\.\n\nNot kept from this email: bill\.pdf\./);
+  const files = JSON.parse(m.files);
+  assert.deepEqual(
+    files.map((f) => f.name),
+    ["lamp.jpg"],
+  );
+  assert.equal((await w.call("GET", new URL(files[0].url).pathname)).status, 200);
 });
