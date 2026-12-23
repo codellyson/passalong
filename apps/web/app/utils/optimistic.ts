@@ -83,6 +83,28 @@ export function ctxMoved(
 
 /** Finished by you, with what you said, which is what it was finished with. */
 export function ctxFinished(ctx: WorkContext, me: Viewer, note: string, at: string): WorkContext {
+  // Approving keeps the hand-in it approves, under whoever did it.
+  const k = ctx.claims.find((c) => c.state === "review");
+  if (k?.evidence)
+    return {
+      ...ctx,
+      work: { ...moved(ctx.work, "done", "finished"), held_by: [] },
+      claims: [],
+      proofs: [
+        {
+          ok: true,
+          by: k.by,
+          mine: k.mine,
+          agent: Boolean(k.agent) && !k.agent.startsWith("person-"),
+          note: k.note,
+          detail: k.evidence,
+          writeup: k.writeup || "",
+          pr: k.pr,
+          at,
+        },
+        ...ctx.proofs,
+      ],
+    };
   return {
     ...ctx,
     work: { ...moved(ctx.work, "done", "finished"), held_by: [] },

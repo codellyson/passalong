@@ -538,6 +538,18 @@ function build(queryClient: QueryClient) {
     ]);
 
   /** A team's names for the board's columns, or with no team your own; "" restores the original. */
+  /** Whether what a team's agents finish waits In review for a person. */
+  const onReviewFirst = (slug: string, on: boolean) =>
+    change(() => api(`/v1/teams/${encodeURIComponent(slug)}/review`, json("PATCH", { on })), () => {
+      queryClient.setQueryData<Me>(
+        hubKeys.me,
+        (me) =>
+          me && {
+            ...me,
+            teams: me.teams.map((t) => (t.slug === slug ? { ...t, review_first: on } : t)),
+          },
+      );
+    }, [hubKeys.me]);
   const onColumns = (slug: string, names: ColumnNames) =>
     change(() =>
       api(
@@ -630,7 +642,7 @@ function build(queryClient: QueryClient) {
         (c) => ctxFinished(c, me, note, at),
       );
     }, [hubKeys.allWork, hubKeys.board, hubKeys.tasks, hubKeys.context(id)]);
-  /** Finished work back to Ready, with why at its top; whoever finished it is told. */
+  /** Finished work, or work in review, back to Ready with why; whoever finished it is told. */
   const onReopen = (id: string, why: string) =>
     change(() => api(`/v1/work/${encodeURIComponent(id)}/reopen`, json("POST", { why })), () => {
       patchOne(
@@ -844,6 +856,7 @@ function build(queryClient: QueryClient) {
     onArchive,
     onRename,
     onColumns,
+    onReviewFirst,
     onRemove,
     onTaskReady,
     onTaskDraft,

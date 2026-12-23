@@ -28,7 +28,7 @@ import {
 } from "#api/claims";
 import { halfSet } from "#api/config";
 import { sendAsked } from "#api/email";
-import { linkPastChanges, updateGitlabHooks } from "#api/index";
+import { linkPastChanges, readHeldChanges, updateGitlabHooks } from "#api/index";
 import { displayName, notify, notifyAll } from "#api/notify";
 import { DYNAMIC_TTL_MS } from "#api/oauth";
 import { registrationCutoff, sweepRegistrations } from "#api/oauth-clients";
@@ -307,6 +307,17 @@ export default defineNitroPlugin((nitro) => {
         if (left.length) console.log(`told about ${left.length} work(s) nobody took`);
       } catch (err) {
         console.error("untaken notice failed", err);
+      }
+
+      // Hand-ins whose change could not be read when they came in.
+      try {
+        const read = await readHeldChanges(
+          env as Parameters<typeof readHeldChanges>[0],
+          new Date().toISOString(),
+        );
+        if (read) console.log(`read ${read} change(s) hand-ins were waiting on`);
+      } catch (err) {
+        console.error("held changes failed", err);
       }
 
       /** A hand-in still waiting on its pull request after three days: whoever sent the work is told once. */

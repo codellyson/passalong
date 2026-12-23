@@ -571,8 +571,10 @@ export type ChatMailDeps = {
   origin: string;
   /** The domain that receives email, "" for none. */
   inbox: string;
-  /** "" when it went out, else the service's error code or "unknown". */
-  send(m: ChatMail): Promise<string>;
+  /** The headers that join an email to the ones before it, from their Message-IDs. */
+  threadHeaders(ids: string[]): Record<string, string>;
+  /** `failed` is "" when it went out, else the service's error code or "unknown". */
+  send(m: ChatMail): Promise<{ failed: string; id: string }>;
 };
 
 const esc = (s: string) =>
@@ -580,59 +582,71 @@ const esc = (s: string) =>
 const and = (names: string[]) =>
   names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!;
 
-/** Black or white words on a colour, whichever reads better; `paint` in chat.js does the same. */
-export function wordsOn(color: string): string {
+/** How light a colour is, from 0 to 1, as WCAG contrast counts it. */
+const lightness = (color: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const v = Number.parseInt(color.slice(i, i + 2), 16) / 255;
     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
-}
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** Black or white words on a colour, whichever reads better; `paint` in chat.js does the same. */
+export const wordsOn = (color: string) => (lightness(color) > 0.179 ? "#000000" : "#ffffff");
+/** The colour for words on white, or ink when it is too light to read there (4.5:1). */
+export const wordsIn = (color: string) => (lightness(color) <= 0.183 ? color : INK);
+const INK = "#1d2321";
 
-/** A chat's look, as its emails wear it. */
+/** A chat's name, colour and logo, as its emails wear them. */
 const brandOf = (w: { name: string; color: string; look: string }, origin: string): Brand => {
-  const { logo, corners } = lookOf(w.look);
+  const { logo } = lookOf(w.look);
   return {
     business: w.name,
     color: w.color,
     logo: logo && `${origin}/v1/chat/photos/${logo}`,
-    square: corners === "square",
   };
 };
-type Brand = { business: string; color: string; logo: string; square: boolean };
+type Brand = { business: string; color: string; logo: string };
+
+const GREY = "#646c69";
+const mailLink = (url: string, text: string, color = GREY) =>
+  `<a href="${esc(url)}" style="color:${color};text-decoration:underline">${esc(text)}</a>`;
+const para = (html: string, more = "") =>
+  `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;word-break:break-word;${more}">${html}</p>`;
 
 /**
- * An email that looks like the business's chat: their colour and logo over a white card. Tables and
+ * An email that reads as a letter from the business: its name or logo, then plain words on white. No
+ * hidden preview text, no banner and no button, so it looks like the person's reply it is. Tables and
  * inline styles, because Outlook on Windows reads little else, and light on purpose, as every email
- * here is (mail-html.ts). `peek` is the line an inbox shows after the subject.
+ * here is (mail-html.ts). A logo keeps the chat's colour behind it, since it was picked to sit on it.
  */
-function brandedMail(
-  o: Brand & { peek: string; title: string; body: string; foot: string; home: string },
-): string {
-  const on = wordsOn(o.color);
-  const r = o.square ? 4 : 20;
-  const name = o.logo
-    ? `<img src="${esc(o.logo)}" alt="${esc(o.business)}" height="36" style="display:block;height:36px;max-width:200px;border:0;font-size:16px;font-weight:600;color:${on}">`
-    : `<span style="font-size:15px;font-weight:600;line-height:1.3">${esc(o.business)}</span>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><title>${esc(o.title)}</title></head><body style="margin:0;padding:0;background:#eef0f4"><div style="display:none;max-height:0;overflow:hidden">${esc(o.peek)}${"&#847;&zwnj;&nbsp;".repeat(60)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef0f4" style="background:#eef0f4"><tr><td align="center" style="padding:32px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1b1f33;text-align:left"><tr><td bgcolor="${o.color}" style="padding:24px 28px 28px;background:${o.color};color:${on};border-radius:${r}px ${r}px 0 0">${name}<h1 style="margin:28px 0 0;font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.02em;color:${on}">${esc(o.title)}</h1></td></tr><tr><td bgcolor="#ffffff" style="padding:28px;background:#ffffff;border-radius:0 0 ${r}px ${r}px">${o.body}</td></tr><tr><td align="center" style="padding:20px 28px 0;font-size:13px;line-height:1.6;color:#5b6075;text-align:center">${o.foot}Powered by ${mailLink(o.home, "Passalong")}</td></tr></table></td></tr></table></body></html>`;
+function letter(o: Brand & { title: string; body: string; foot: string; home: string }): string {
+  const head = o.logo
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${o.color}" style="padding:10px 14px;background:${o.color};border-radius:8px"><img src="${esc(o.logo)}" alt="${esc(o.business)}" height="28" style="display:block;height:28px;max-width:180px;border:0;font-size:15px;font-weight:600;color:${wordsOn(o.color)}"></td></tr></table>`
+    : `<span style="font-size:16px;font-weight:600;line-height:1.4;color:${wordsIn(o.color)}">${esc(o.business)}</span>`;
+  return page({
+    ...o,
+    head,
+    foot: `${o.foot}Powered by ${mailLink(o.home, "Passalong")}`,
+  });
 }
-const mailLink = (url: string, text: string) =>
-  `<a href="${esc(url)}" style="color:#5b6075;text-decoration:underline">${esc(text)}</a>`;
-const mailButton = (o: Brand, url: string, text: string) =>
-  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px"><tr><td bgcolor="${o.color}" style="background:${o.color};border-radius:${o.square ? 4 : 14}px"><a href="${esc(url)}" style="display:inline-block;padding:14px 24px;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:${wordsOn(o.color)}">${esc(text)}</a></td></tr></table>`;
+/** The page under every one of these: white, one narrow column. */
+function page(o: { title: string; head: string; body: string; foot: string }): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><title>${esc(o.title)}</title></head><body style="margin:0;padding:0;background:#ffffff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background:#ffffff"><tr><td align="center" style="padding:36px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:${INK};text-align:left"><tr><td style="padding-bottom:28px">${o.head}</td></tr><tr><td>${o.body}</td></tr><tr><td style="padding-top:16px;font-size:12px;line-height:1.7;color:${GREY}">${o.foot}</td></tr></table></td></tr></table></body></html>`;
+}
 
-/** Words in an email's bubble: long ones end early, because the whole message is in the chat. */
+/** Words of theirs an email repeats: long ones end early, because the whole message is in the chat. */
 const QUOTE_MAX = 280;
 
-/** What a customer who left gets: their message, the replies or the decision, and the way back. */
+/** What a customer who left gets: the replies or the decision, signed, then what they had asked. */
 export function chatMail(
   o: Brand & {
     to: string;
     customer: string;
     site: string;
     title: string;
-    /** What they last wrote. */
+    /** What they last wrote, and when. */
     asked: string;
+    askedAt: string;
     replies: { by: string; text: string; photos: string[] }[];
     decision: string;
     reason: string;
@@ -645,86 +659,84 @@ export function chatMail(
   const by = and([...new Set(o.replies.map((m) => m.by || o.business))]);
   const shipped = o.decision === "shipped";
   const declined = o.decision === "declined";
-  const said = o.replies.map((m) => m.text || "Sent a photo");
   const news = shipped
     ? "What you asked for is ready. You can use it from today."
     : declined
       ? "We've decided not to do this for now."
       : "";
   const reason = declined ? o.reason : "";
-  const how = o.replyTo
-    ? "You can also answer by replying to this email."
-    : "To answer, open the conversation: replies to this email aren't read.";
-  const why = `You're getting this because you wrote to ${o.business}`;
+  const why = `Sent because you wrote to ${o.business}`;
   const home = `${o.origin}/?ref=chat-email`;
   const asked = o.asked.length > QUOTE_MAX ? `${o.asked.slice(0, QUOTE_MAX).trimEnd()}…` : o.asked;
 
-  const [big, small] = o.square ? [4, 4] : [18, 6];
+  const day = new Date(o.askedAt).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
   const html = (s: string) => esc(s).replace(/\n/g, "<br>");
-  const row = (cells: string, top: number, end = false) =>
-    `<table role="presentation" ${end ? 'align="right" ' : ""}cellpadding="0" cellspacing="0" border="0" style="margin-top:${top}px;max-width:88%"><tr>${cells}</tr></table>${end ? '<div style="clear:both;font-size:0;line-height:0">&nbsp;</div>' : ""}`;
-  const bubble = (inner: string, end = false) =>
-    `<td bgcolor="${end ? "#eceef3" : "#ffffff"}" style="padding:12px 16px;font-size:16px;line-height:1.5;word-break:break-word;background:${end ? "#eceef3" : "#ffffff"};border:1px solid ${end ? "#eceef3" : "#d9dce5"};border-radius:${end ? `${big}px ${big}px ${small}px ${big}px` : `${big}px ${big}px ${big}px ${small}px`}">${inner}</td>`;
-  const label = (s: string, end = false) =>
-    `<p style="margin:0 0 6px;font-size:13px;line-height:1.4;color:#5b6075;text-align:${end ? "right" : "left"}">${esc(s)}</p>`;
-  /** Their initial, or the space it takes when their next message has it. */
-  const face = (name: string) =>
-    `<td valign="bottom" width="42" style="width:42px">${name && `<div style="width:32px;height:32px;border-radius:50%;background:${o.color};color:${wordsOn(o.color)};font-size:14px;font-weight:600;line-height:32px;text-align:center">${esc(name[0]!.toUpperCase())}</div>`}</td>`;
+  // Each person's messages run on as one letter, signed once at its end.
+  const signed = (name: string) => {
+    const person = name && name !== o.business;
+    return `<p style="margin:8px 0 28px;font-size:16px;line-height:1.5"><b style="font-weight:600">${esc(person ? name : o.business)}</b>${person ? `<br><span style="font-size:14px;color:${GREY}">${esc(o.business)}</span>` : ""}</p>`;
+  };
   const body = [
-    ...(asked ? [label("You", true), row(bubble(html(asked), true), 0, true)] : []),
-    ...(news
+    para(o.customer ? `Hello ${esc(o.customer)},` : "Hello,"),
+    ...(news ? [para(esc(news)), ...(reason ? [para(html(reason))] : [])] : []),
+    ...(news && !o.replies.length ? [signed("")] : []),
+    ...o.replies.flatMap((m, i) => {
+      const words = m.text || m.photos.length ? html(m.text) : "Sent a photo";
+      return [
+        ...(words ? [para(words)] : []),
+        ...m.photos.map(
+          (url) =>
+            `<img src="${esc(url)}" alt="Photo from ${esc(m.by || o.business)}" width="320" style="display:block;width:320px;max-width:100%;height:auto;border:0;border-radius:8px;margin:0 0 16px">`,
+        ),
+        ...(o.replies[i + 1]?.by === m.by ? [] : [signed(m.by)]),
+      ];
+    }),
+    ...(asked
       ? [
-          `<p style="margin:${asked ? 20 : 0}px 0 0;font-size:17px;line-height:1.5;font-weight:600">${esc(news)}</p>`,
-          ...(reason
-            ? [`<p style="margin:8px 0 0;font-size:16px;line-height:1.5">${html(reason)}</p>`]
-            : []),
+          `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px"><tr><td style="padding:2px 0 2px 14px;border-left:3px solid ${o.color};font-size:14px;line-height:1.6;color:${GREY};word-break:break-word">You wrote on ${day}<br><span style="color:${INK}">${html(asked)}</span></td></tr></table>`,
         ]
       : []),
-    ...o.replies.map((m, i) => {
-      const name = m.by || o.business;
-      const of = (at: number) => o.replies[at] && (o.replies[at].by || o.business);
-      const starts = of(i - 1) !== name;
-      const pictures = m.photos
-        .map(
-          (url) =>
-            `<img src="${esc(url)}" alt="Photo from ${esc(name)}" width="240" style="display:block;width:240px;max-width:100%;height:auto;border:0;border-radius:${small}px;margin-top:${m.text ? 10 : 0}px">`,
-        )
-        .join("");
-      const words = m.text || m.photos.length ? html(m.text) : "Sent a photo";
-      return `${starts ? `<div style="height:20px;line-height:20px;font-size:0">&nbsp;</div><div style="padding-left:42px">${label(name)}</div>` : ""}${row(face(of(i + 1) === name ? "" : name) + bubble(words + pictures), starts ? 0 : 8)}`;
-    }),
-    mailButton(o, o.open, "Open the conversation"),
-    `<p style="margin:14px 0 0;font-size:14px;line-height:1.5;color:#5b6075">${esc(how)}</p>`,
+    para(
+      o.replyTo
+        ? `Reply to this email, or ${mailLink(o.open, "continue in the chat", wordsIn(o.color))}.`
+        : `To answer, ${mailLink(o.open, "continue in the chat", wordsIn(o.color))}. Replies to this email aren't read.`,
+      "font-size:15px;",
+    ),
   ].join("");
   return {
     to: o.to,
     replyTo: o.replyTo,
     fromName: o.business,
-    subject: shipped
-      ? `It is ready: ${o.title}`
-      : declined
-        ? `About your request: ${o.title}`
-        : `${by} replied: ${o.title}`,
+    // The same every time: Gmail starts a new thread when the subject changes.
+    subject: `Re: ${o.title}`,
     lines: [
       ...[
         o.customer ? `Hello ${o.customer},` : "Hello,",
-        ...(asked ? [`You wrote: ${asked}`] : []),
         ...(news ? [news] : []),
         ...(reason ? [reason] : []),
-        ...(said.length ? [`${by} replied:`] : []),
-        ...said,
-        `Open the conversation: ${o.open}`,
+        ...(news && !o.replies.length ? [o.business] : []),
+        ...o.replies.flatMap((m, i) => [
+          m.text || "Sent a photo",
+          ...(o.replies[i + 1]?.by === m.by
+            ? []
+            : [m.by && m.by !== o.business ? `${m.by}\n${o.business}` : o.business]),
+        ]),
+        ...(asked ? [`You wrote on ${day}: ${asked}`] : []),
+        o.replyTo
+          ? `Reply to this email, or continue in the chat: ${o.open}`
+          : `To answer, continue in the chat: ${o.open}\nReplies to this email aren't read.`,
       ].flatMap((s) => [s, ""]),
-      how,
-      "",
       "--",
       `${why}${o.site && ` on ${o.site}`}.`,
       `Stop these emails: ${o.stop}`,
       `Powered by Passalong: ${home}`,
     ],
-    html: brandedMail({
+    html: letter({
       ...o,
-      peek: said[0] || reason || news,
       title: shipped ? "It is ready" : declined ? "About your request" : `${by} replied`,
       body,
       foot: `${esc(why)}${o.site && ` on ${mailLink(`https://${o.site}`, o.site)}`}.<br>${mailLink(o.stop, "Stop these emails")} &middot; `,
@@ -759,7 +771,7 @@ export async function emailVisitors(
        UNION ALL
        SELECT r.id, t.decided_at FROM request r JOIN topic t ON t.id = r.topic_id
         WHERE r.chat <> '' AND t.status IN ('shipped', 'declined') AND t.decided_at > ?1)
-     SELECT r.id, r.project_id, r.text, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed, r.reply_token,
+     SELECT r.id, r.project_id, r.text, r.created, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed, r.reply_token, r.mail_ids,
             t.status, t.reason, t.decided_at, w.name, w.site, w.color, w.look, w.slug, w.domain, w.domain_live,
             MIN(n.at) AS since, MAX(n.at) AS latest
        FROM news n JOIN request r ON r.id = n.request_id JOIN topic t ON t.id = r.topic_id
@@ -776,12 +788,14 @@ export async function emailVisitors(
       id: string;
       project_id: string;
       text: string;
+      created: string;
       url: string;
       from_name: string;
       from_email: string;
       chat_read: string;
       chat_mailed: string;
       reply_token: string;
+      mail_ids: string;
       status: string;
       reason: string;
       decided_at: string;
@@ -814,11 +828,12 @@ export async function emailVisitors(
       .all<{ text: string; files: string; created: string; by: string }>();
     // What the first of them answers; the request itself when they wrote nothing since.
     const asked = await env.DB.prepare(
-      `SELECT text FROM request_message WHERE request_id = ? AND author = 'requester' AND text <> ''
+      `SELECT text, created FROM request_message WHERE request_id = ? AND author = 'requester' AND text <> ''
           AND created <= ? ORDER BY created DESC, rowid DESC LIMIT 1`,
     )
       .bind(r.id, replies[0]?.created ?? r.latest)
-      .first<{ text: string }>();
+      .first<{ text: string; created: string }>();
+    const wroteLast = (replies.length && asked) || r;
     const [code, stop] = [deps.rand(40), deps.rand(40)];
     const hash = await deps.sha256(code);
     await env.DB.prepare(
@@ -837,28 +852,31 @@ export async function emailVisitors(
     const page = new URL(wrote ? r.url : pageOf(r, deps.origin) || `https://${r.site}/`);
     page.search = "";
     page.hash = `website-chat=${code}`;
-    const failed = await deps.send(
-      chatMail({
-        to: r.from_email,
-        customer: first(r.from_name),
-        site: wrote ? r.site : r.domain_live ? r.domain : "",
-        ...brandOf(r, deps.origin),
-        title: deps.titleFrom(r.text),
-        asked: replies.length && asked ? asked.text : r.text,
-        replies: replies.map((m) => ({
-          by: first(m.by),
-          text: m.text,
-          photos: (JSON.parse(m.files) as File[]).map((f) => f.url),
-        })),
-        decision: r.decided_at > from ? r.status : "",
-        reason: r.reason,
-        open: page.href,
-        stop: `${deps.origin}/v1/chat/stop/${stop}`,
-        replyTo: reply && `chat+${reply}@${deps.inbox}`,
-        origin: deps.origin,
-      }),
-    );
+    const mail = chatMail({
+      to: r.from_email,
+      customer: first(r.from_name),
+      site: wrote ? r.site : r.domain_live ? r.domain : "",
+      ...brandOf(r, deps.origin),
+      title: deps.titleFrom(r.text),
+      asked: wroteLast.text,
+      askedAt: wroteLast.created,
+      replies: replies.map((m) => ({
+        by: first(m.by),
+        text: m.text,
+        photos: (JSON.parse(m.files) as File[]).map((f) => f.url),
+      })),
+      decision: r.decided_at > from ? r.status : "",
+      reason: r.reason,
+      open: page.href,
+      stop: `${deps.origin}/v1/chat/stop/${stop}`,
+      replyTo: reply && `chat+${reply}@${deps.inbox}`,
+      origin: deps.origin,
+    });
+    // shortcut: the last five, so the header stays well inside a mail service's length limit.
+    Object.assign(mail.headers, deps.threadHeaders(JSON.parse(r.mail_ids).slice(-5)));
+    const { failed, id } = await deps.send(mail);
     if (!failed) {
+      await joinThread(env, r.id, id);
       sent++;
       continue;
     }
@@ -879,7 +897,203 @@ export async function emailVisitors(
   return sent;
 }
 
+// ---- emailing the team about a customer nobody has read, from the same tick ----------------------
+
+/** How long a customer waits before the team is emailed. */
+const WAIT_MS = 5 * 60_000;
+/** A wait older than this is not news: the feed and Needs you have it. */
+const WAIT_STALE_MS = 24 * 3600_000;
+/** Conversations per product, so a flood of chats cannot fill the team's inboxes. */
+export const WAITS_A_DAY = 50;
+
+/** Messages the email shows; the rest are counted, because the whole of it is in the chat. */
+const WAIT_SHOWN = 5;
+
+export type TeamMail = { to: string; subject: string; lines: string[]; html: string };
+
+/** What the team gets: the customer's own words and when they wrote them, who they are, one button. */
+export function waitingMail(o: {
+  to: string;
+  business: string;
+  customer: string;
+  /** Their email address and the page they wrote from, "" for none. */
+  email: string;
+  page: string;
+  minutes: number;
+  said: { at: string; text: string }[];
+  open: string;
+  origin: string;
+  /** Passalong\'s own, from mail-html.ts. */
+  button(label: string, href: string): string;
+}): TeamMail {
+  const who = o.customer || "A customer";
+  const [n, unit] = o.minutes < 60 ? [o.minutes, "minute"] : [Math.floor(o.minutes / 60), "hour"];
+  const waited = `${who} has waited ${n} ${unit}${n === 1 ? "" : "s"} for an answer`;
+  const said = o.said.slice(0, WAIT_SHOWN).map((m) => ({
+    time: `${m.at.slice(11, 16)} UTC`,
+    text: (m.text.length > 600 ? `${m.text.slice(0, 600).trimEnd()}…` : m.text) || "Sent a photo",
+  }));
+  const more = o.said.length - said.length;
+  const rest = more ? `And ${more} more in the chat.` : "";
+  const about = [o.email, o.page && `writing from ${o.page}`].filter(Boolean).join(", ");
+  const answer = `Answer ${first(o.customer) || "them"}`;
+  const why = "Sent because nobody on your team has read this chat.";
+  const settings = `${o.origin}/hub/settings/notifications`;
+  const opening = said[0]!.text.replace(/\s+/g, " ");
+  return {
+    to: o.to,
+    subject: `${who}: ${opening.length > 70 ? `${opening.slice(0, 70).trimEnd()}…` : opening}`,
+    lines: [
+      `${waited} in the ${o.business} chat.`,
+      "",
+      ...said.flatMap((m) => [m.text, m.time, ""]),
+      ...(rest ? [rest, ""] : []),
+      `${answer}: ${o.open}`,
+      "",
+      ...(about ? [about, ""] : []),
+      "--",
+      why,
+      `Turn these emails off: ${settings}`,
+    ],
+    html: page({
+      title: waited,
+      // As mail-html.ts draws it: with images off, the name beside it still reads.
+      head: `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="line-height:0"><img src="${esc(o.origin)}/icon-192.png" width="26" height="26" alt="" style="display:block;width:26px;height:26px;border:0;border-radius:6px"></td><td style="padding-left:9px;font-size:13px;font-weight:700;line-height:1;letter-spacing:.14em">PASSALONG</td></tr></table>`,
+      body: [
+        `<p style="margin:0 0 4px;font-size:14px;line-height:1.5;color:${GREY}">${esc(o.business)} chat</p>`,
+        `<h1 style="margin:0 0 24px;font-size:20px;line-height:1.35;font-weight:600">${esc(waited)}</h1>`,
+        ...said.map(
+          (m) =>
+            `<p style="margin:0 0 20px;font-size:17px;line-height:1.55;word-break:break-word">${esc(m.text).replace(/\n/g, "<br>")}<br><span style="font-size:13px;color:${GREY}">${m.time}</span></p>`,
+        ),
+        ...(rest ? [para(rest, `font-size:14px;color:${GREY};`)] : []),
+        `<div style="padding:8px 0 12px">${o.button(answer, o.open)}</div>`,
+        ...(about ? [para(esc(about), `font-size:14px;color:${GREY};`)] : []),
+      ].join(""),
+      foot: `${why}<br>${mailLink(settings, "Turn these emails off")}`,
+    }),
+  };
+}
+
+/**
+ * Email the team about each customer who has waited `WAIT_MS` with nobody reading or answering: once
+ * a wait, however much they write, and again only after somebody has read it. Told is whoever
+ * decided on the request, or everyone when nobody has or that person cannot be emailed: at an
+ * address they confirmed, unless they turned it off in Settings.
+ */
+export async function emailTeams(
+  env: ChatEnv,
+  deps: {
+    origin: string;
+    button(label: string, href: string): string;
+    send(m: TeamMail): Promise<{ failed: string }>;
+  },
+  at = Date.now(),
+): Promise<number> {
+  const before = (ms: number) => new Date(at - ms).toISOString();
+  const { results } = await env.DB.prepare(
+    `WITH said AS (
+       SELECT id AS request_id, created AS at, text FROM request WHERE chat <> '' AND created > ?1
+       UNION ALL
+       SELECT request_id, created, text FROM request_message WHERE author = 'requester' AND created > ?1)
+     SELECT r.id, r.topic_id, r.from_name, r.from_email, r.url, r.team_mailed, w.name, w.site, t.decided_by, p.team_id, p.created_by,
+            MIN(s.at) AS since, json_group_array(json_array(s.at, s.text)) AS texts
+       FROM said s JOIN request r ON r.id = s.request_id JOIN topic t ON t.id = r.topic_id
+       JOIN project p ON p.id = r.project_id JOIN website_chat w ON w.project_id = p.id
+      WHERE r.chat <> '' AND r.state <> 'resolved' AND s.at > r.team_read AND s.at > t.decided_at
+        AND COALESCE(NULLIF(t.kind, ''), NULLIF(r.type, ''), r.kind) <> 'junk'
+        AND NOT EXISTS (SELECT 1 FROM request_message m
+                         WHERE m.request_id = r.id AND m.author = 'team' AND m.created >= s.at)
+        AND (SELECT COUNT(*) FROM request d WHERE d.project_id = p.id AND d.team_mailed >= ?3) < ${WAITS_A_DAY}
+      GROUP BY r.id HAVING since <= ?2 AND since > r.team_mailed
+      ORDER BY since LIMIT 50`,
+  )
+    .bind(before(WAIT_STALE_MS), before(WAIT_MS), before(0).slice(0, 10))
+    .all<{
+      id: string;
+      topic_id: string;
+      from_name: string;
+      from_email: string;
+      url: string;
+      team_mailed: string;
+      name: string;
+      site: string;
+      decided_by: string;
+      team_id: string;
+      created_by: string;
+      since: string;
+      texts: string;
+    }>();
+  let sent = 0;
+  for (const r of results) {
+    const { results: team } = await env.DB.prepare(
+      `SELECT a.id, a.email FROM account a
+        WHERE a.email <> '' AND a.email_verified <> '' AND a.suspended_at = ''
+          AND instr(',' || a.notify_off || ',', ',requests:email,') = 0
+          AND instr(',' || a.notify_off || ',', ',requests:feed,') = 0
+          AND CASE WHEN ?1 = '' THEN a.id = ?2
+                   ELSE a.id IN (SELECT account_id FROM membership WHERE team_id = ?1) END`,
+    )
+      .bind(r.team_id, r.created_by)
+      .all<{ id: string; email: string }>();
+    if (!team.length) continue;
+    const decider = team.filter((a) => a.id === r.decided_by);
+    const people = decider.length ? decider : team;
+    // Claimed first, so two runs never both send it.
+    const { meta } = await env.DB.prepare(
+      "UPDATE request SET team_mailed = ? WHERE id = ? AND team_mailed = ?",
+    )
+      .bind(before(0), r.id, r.team_mailed)
+      .run();
+    if (!meta.changes) continue;
+    const said = (JSON.parse(r.texts) as [string, string][])
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([when, text]) => ({ at: when, text }));
+    // Theirs to say, so only a page of the business's own website is repeated.
+    const from = onSite(r.url, r.site) ? new URL(r.url) : null;
+    let went = false;
+    let again = false;
+    for (const { email } of people) {
+      const { failed } = await deps.send(
+        waitingMail({
+          to: email,
+          business: r.name,
+          customer: r.from_name.replace(/\s+/g, " ").trim(),
+          email: r.from_email,
+          page: from ? `${from.host}${from.pathname.replace(/\/$/, "")}`.slice(0, 120) : "",
+          minutes: Math.floor((at - Date.parse(r.since)) / 60_000),
+          said,
+          open: `${deps.origin}/hub/requests?id=${r.topic_id}`,
+          origin: deps.origin,
+          button: deps.button,
+        }),
+      );
+      if (!failed) went = true;
+      else if (failed !== "E_RECIPIENT_SUPPRESSED" && failed !== "E_VALIDATION_ERROR") again = true;
+    }
+    if (went) sent++;
+    else if (again)
+      await env.DB.prepare("UPDATE request SET team_mailed = ? WHERE id = ?")
+        .bind(r.team_mailed, r.id)
+        .run();
+  }
+  return sent;
+}
+
 // ---- a customer answering that email ------------------------------------------------------------
+
+/**
+ * Remember an email in this conversation, so the next one lands in the same thread. A customer's
+ * mail app writes its own Message-ID, and one that is not well formed would get our email refused.
+ */
+async function joinThread(env: ChatEnv, request: string, messageId: string) {
+  if (!/^<?[\w.+=$-]+@[\w.-]+>?$/.test(messageId) || messageId.length > 200) return;
+  await env.DB.prepare(
+    "UPDATE request SET mail_ids = json_insert(mail_ids, '$[#]', ?) WHERE id = ?",
+  )
+    .bind(messageId.replace(/^<|>$/g, ""), request)
+    .run();
+}
 
 /** The conversation an address belongs to (`replyTo` above), or "" when it is not one. */
 export function conversationAt(to: string, inbox: string): string {
@@ -967,6 +1181,7 @@ export async function takeEmail(
       .bind(r.id, sender)
       .first());
   if (had) return "already here";
+  await joinThread(env, r.id, mail.id);
 
   const count = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND created >= ? AND chat <> '${LOOKS}'`,
@@ -1025,11 +1240,13 @@ function refusedMail(
       "--",
       `Powered by Passalong: ${home}`,
     ],
-    html: brandedMail({
+    html: letter({
       ...o,
-      peek: said,
       title: "Your email was not delivered",
-      body: `<p style="margin:0;font-size:16px;line-height:1.5">${esc(said)}</p>${mailButton(o, o.open, "Open the chat")}`,
+      body:
+        para("Hello,") +
+        para(esc(said)) +
+        para(mailLink(o.open, "Open the chat", wordsIn(o.color))),
       foot: "",
       home,
     }),

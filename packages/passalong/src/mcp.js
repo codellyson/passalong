@@ -422,8 +422,9 @@ export function buildServer() {
       outputSchema: handInOut,
       annotations: ADDS,
       description:
-        "Finished here, with proof. IT IS FINAL: the work goes to Done with what you showed, and " +
-        "nobody reviews it after you (anyone can reopen it with a reason). So SHOW IT: a " +
+        "Finished here, with proof. YOU ARE DONE WITH IT: the work goes to Done with what you showed, " +
+        "or waits In review for its pull request to merge or a person to approve it; the answer " +
+        "says which, and anyone can send it back with a reason. So SHOW IT: a " +
         "screenshot for anything with a screen (before and after, for a defect) or, for " +
         "backend work, the one command and the line of its output that shows it works. Send " +
         "`checks`: one entry per thing the work asked for, each with that line and the evidence " +

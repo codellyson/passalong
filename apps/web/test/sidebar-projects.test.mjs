@@ -7,7 +7,7 @@ import { test } from "node:test";
 const rail = readFileSync(new URL("../app/components/hub/Sidebar.vue", import.meta.url), "utf8");
 
 test("a project's name in the rail is one line, cut with an ellipsis, whole on hover", () => {
-  const at = rail.indexOf('<li v-for="p in projects"');
+  const at = rail.indexOf('<li v-for="p in listed"');
   const row = rail.slice(at, rail.indexOf("</li>", at));
   assert.match(
     row,

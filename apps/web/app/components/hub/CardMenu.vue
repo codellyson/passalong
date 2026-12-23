@@ -3,7 +3,7 @@
   acts as the work's own page, worded the same way, and offered under the same rules: anyone in the
   team moves work and stops an agent, its author or a team admin (`manage`) archives and deletes.
   It is also the keyboard's way to do what dragging does: each move between columns is an item
-  here (Ready, Move to Draft, Stop this agent, Reopen, Archive), and so is Give to….
+  here (Ready, Move to Draft, Stop this agent, Move to Done, Send back, Reopen, Archive), and so is Give to….
 
   Drawn where it was opened, fixed to the viewport and pulled back inside it. Escape, a click
   elsewhere, scrolling or picking an item closes it. Reopen and Delete ask inside it, in place.
@@ -14,7 +14,7 @@ import type { Task, Work, Working } from "~/types/hub";
 
 const props = defineProps<{ work: Work; x: number; y: number; canGive: boolean }>();
 const emit = defineEmits<{ close: []; give: []; rename: [] }>();
-const { onArchive, onRemove, onReopen, onTaskDraft, onTaskReady, onTakeBack } = useHub();
+const { onArchive, onFinish, onRemove, onReopen, onTaskDraft, onTaskReady, onTakeBack } = useHub();
 const columnName = useColumnNames();
 const nameOf = (id: Stage) => columnName(g.value.team, id);
 
@@ -79,8 +79,12 @@ function remove() {
   run(() => onRemove(g.value));
 }
 const ready = () => move(() => onTaskReady({ id: g.value.id } as Task));
-/** Finished work back to Ready, with why. Archived work is Unarchive's. */
-const reopenable = computed(() => archived.value && g.value.outcome !== "archived");
+/** Finished work, or work in review, back to Ready with why. Archived work is Unarchive's. */
+const inReview = computed(() => g.value.stage === "review");
+const reopenable = computed(
+  () => inReview.value || (archived.value && g.value.outcome !== "archived"),
+);
+const approve = () => move(() => onFinish(g.value.id, ""));
 const reopening = ref(false);
 // The item that opened it had focus and is gone; the field takes it.
 watch(reopening, async (on) => {
@@ -136,13 +140,14 @@ function copyAndClose(text: string, e: Event) {
       >Move to {{ nameOf("draft") }}</button>
       <button role="menuitem" class="menu-item" type="button" @click.stop="rename"><AppIcon name="edit" />Rename</button>
       <button v-if="canGive" role="menuitem" class="menu-item" type="button" @click.stop="give">Give to…</button>
-      <button v-if="held" role="menuitem" class="menu-item" type="button" @click="stop">Stop this agent</button>
-      <button v-if="reopenable && !reopening" role="menuitem" class="menu-item" type="button" @click.stop="reopening = true">Reopen…</button>
+      <button v-if="inReview" role="menuitem" class="menu-item" type="button" @click="approve"><AppIcon name="check" />Move to {{ nameOf("done") }}</button>
+      <button v-else-if="held" role="menuitem" class="menu-item" type="button" @click="stop">Stop this agent</button>
+      <button v-if="reopenable && !reopening" role="menuitem" class="menu-item" type="button" @click.stop="reopening = true">{{ inReview ? "Send back…" : "Reopen…" }}</button>
       <form v-else-if="reopenable" class="flex flex-col gap-2 px-2 py-2" @submit.prevent="reopen($event.target as HTMLFormElement)">
         <label class="font-ui text-sm" :for="`reopen-${g.id}`">What's still wrong? Whoever finished it is notified.</label>
         <input :id="`reopen-${g.id}`" name="why" class="h-8 text-sm" required @keydown.stop />
         <div class="flex gap-2">
-          <button class="btn sm primary" type="submit">Reopen</button>
+          <button class="btn sm primary" type="submit">{{ inReview ? "Send back" : "Reopen" }}</button>
           <button class="btn sm" type="button" @click.stop="reopening = false">Keep it</button>
         </div>
       </form>

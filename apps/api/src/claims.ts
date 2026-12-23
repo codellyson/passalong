@@ -105,7 +105,7 @@ export function proofProblem(evidence: string, checks: Check[]): string | null {
   )
     return null;
   return (
-    "show it: finishing is final, so it needs one thing a person can look at. For anything with " +
+    "show it: finished work needs one thing a person can look at. For anything with " +
     "a screen, a screenshot (add_file), before and after for a bug. " +
     "For backend work, the one command you ran and the line of its output that shows it works: " +
     '"$ npm test" then "41 pass, 0 fail", or "npm test → 41 pass, 0 fail".'
@@ -138,7 +138,7 @@ export function evidenceProblem(text: string): string | null {
  * stored: `stalled` in particular is only "claimed, and the lease is in the past", and storing it
  * would need something running on a clock to write it.
  */
-export type TaskState = "draft" | "ready" | "blocked" | "claimed" | "stalled" | "done";
+export type TaskState = "draft" | "ready" | "blocked" | "claimed" | "stalled" | "review" | "done";
 
 /** A hub list's selected scope. The API resolves team slugs to a membership-checked id. */
 export type WorkScope = { kind: "all" } | { kind: "mine" } | { kind: "team"; id: string };
@@ -647,6 +647,7 @@ export function stateOf(
   if (work.status === "done") return "done";
   if (work.status === "draft") return "draft";
   if (!claim) return work.blocked ? "blocked" : "ready";
+  if (claim.state === "review") return "review";
   return claim.lease_until > at ? "claimed" : "stalled";
 }
 
@@ -1775,7 +1776,7 @@ const withStatus = (markdown: string, status: string) =>
   markdown.replace(/^(---\r?\n[\s\S]*?^)status:[^\n]*$/m, `$1status: ${status}`);
 
 /**
- * The end of a hand-in: finishing is final.
+ * The end of a hand-in, once nothing holds it In review (inReview).
  *
  * What was shown is kept as a standing proof, so it is still on the work — first, on its page —
  * after the claim that carried it is gone. The hand-in's claim is let go and the work goes to Done,
@@ -1828,7 +1829,12 @@ export async function complete(
 export async function finish(
   db: D1Database,
   id: string,
-  { account, at, note }: { account: string; at: string; note: string },
+  {
+    account,
+    at,
+    note,
+    approve = false,
+  }: { account: string; at: string; note: string; approve?: boolean },
 ): Promise<{ done: true } | { error: string; status: 404 | 409 }> {
   const g = await db
     .prepare(`SELECT markdown, status FROM work g WHERE id = ?1 AND ${MAY_MOVE}`)
@@ -1836,15 +1842,26 @@ export async function finish(
     .first<{ markdown: string; status: string }>();
   if (!g) return { status: 404, error: "no such work in your teams" };
   if (g.status === "done") return { status: 409, error: "it is Done already" };
-  const held = await db.prepare("SELECT 1 FROM claim WHERE work_id = ? LIMIT 1").bind(id).first();
+  const said = String(note ?? "")
+    .trim()
+    .slice(0, 1000);
+  const held = await db
+    .prepare("SELECT account_id, state FROM claim WHERE work_id = ? LIMIT 1")
+    .bind(id)
+    .first<{ account_id: string; state: string }>();
+  // In review, a person's Finish is the approval (`approve`, never a passing build's): Done with what
+  // was handed in, under whoever did it.
+  if (approve && held?.state === "review") {
+    const { done } = await complete(db, id, { account: held.account_id, at });
+    if (!done) return { status: 409, error: "it is Done already" };
+    await event(db, id, "noted", { account, body: said ? `Approved: ${said}` : "Approved.", at });
+    return { done: true };
+  }
   if (held)
     return {
       status: 409,
       error: "somebody is on it: stop their agent first, or let them finish it",
     };
-  const said = String(note ?? "")
-    .trim()
-    .slice(0, 1000);
   await db.batch([
     db
       .prepare(
@@ -1864,14 +1881,15 @@ export async function finish(
 
 /**
  * Put finished work Ready again, with why. Anyone in its team may; the reason
- * goes on the work for whoever takes it next. Only finished work: archived work
- * comes back through Unarchive, to Draft. Returns who finished it, to tell them.
+ * goes on the work for whoever takes it next. Only finished work, or work In review, which this
+ * sends back: archived work comes back through Unarchive, to Draft. Returns who finished it, to
+ * tell them, and whether it was still In review.
  */
 export async function reopen(
   db: D1Database,
   id: string,
   { account, at, why }: { account: string; at: string; why: string },
-): Promise<{ finishers: string[] } | { error: string; status: 400 | 404 | 409 }> {
+): Promise<{ finishers: string[]; review: boolean } | { error: string; status: 400 | 404 | 409 }> {
   const reason = String(why ?? "")
     .trim()
     .slice(0, 1000);
@@ -1881,6 +1899,22 @@ export async function reopen(
     .bind(id, account)
     .first<{ markdown: string; status: string; outcome: string }>();
   if (!g) return { status: 404, error: "no such work in your teams" };
+  const held =
+    g.status === "done"
+      ? null
+      : await db
+          .prepare("DELETE FROM claim WHERE work_id = ? AND state = 'review' RETURNING account_id")
+          .bind(id)
+          .first<{ account_id: string }>();
+  if (held) {
+    const back = withNote(g.markdown, `${at.slice(0, 10)} sent back: ${reason}`);
+    await db
+      .prepare("UPDATE work SET markdown = ?, updated = ? WHERE id = ?")
+      .bind(back, at, id)
+      .run();
+    await event(db, id, "reopened", { account, body: reason, at });
+    return { finishers: [held.account_id], review: true };
+  }
   if (g.status !== "done" || g.outcome === "archived")
     return {
       status: 409,
@@ -1904,7 +1938,7 @@ export async function reopen(
     .bind(id)
     .all<{ account_id: string }>();
   await event(db, id, "reopened", { account, body: reason, at });
-  return { finishers: results.map((r) => r.account_id) };
+  return { finishers: results.map((r) => r.account_id), review: false };
 }
 
 /**
@@ -2243,6 +2277,7 @@ export type StepEvent =
   | "asked"
   | "handed_in"
   | "in_review"
+  | "to_review"
   | "passed"
   | "nothing"
   | "not_held";
@@ -2267,7 +2302,7 @@ export function steps(event: StepEvent, replies = 0): { next: Step[]; say?: stri
       when: "what it asked for holds",
       why:
         "it is finished: it goes to Done with what you showed, or In review until its pull request " +
-        "merges, so show it (a screenshot, or the command and its line of output; a pull or merge " +
+        "merges or a person approves it, so show it (a screenshot, or the command and its line of output; a pull or merge " +
         "request that closes it is proof on its own)",
       // Said on every answer, not only once at take: by the time an agent finishes a long piece
       // of work, the rules it read at the start are the first thing gone. Keep evidence collected
@@ -2318,6 +2353,11 @@ export function steps(event: StepEvent, replies = 0): { next: Step[]; say?: stri
       return {
         next: again,
         say: "Handed in. Its pull or merge request is still open, so it waits In review and goes to Done when it merges.",
+      };
+    case "to_review":
+      return {
+        next: again,
+        say: "Handed in. It waits In review until a person approves it, or sends it back with a reason. You no longer hold it.",
       };
     case "nothing":
       return {
@@ -2823,16 +2863,93 @@ export async function involved(db: D1Database, id: string): Promise<string[]> {
   return results.map((r) => r.account_id).filter(Boolean);
 }
 
-/** Whether a hand-in must wait: a change that will finish the work is still open. */
-export async function inReview(db: D1Database, id: string): Promise<boolean> {
-  return Boolean(
-    await db
-      .prepare(
-        "SELECT 1 FROM code_link WHERE work_id = ? AND closes = 1 AND state = 'open' LIMIT 1",
-      )
-      .bind(id)
-      .first(),
-  );
+/**
+ * A change that will finish work ?g and is known to be open: its merge will be heard. One brought by a
+ * hand-in that could not be read has no title (keepChange), and only a person can say it merged.
+ */
+const OPEN_CHANGE = `EXISTS (SELECT 1 FROM code_link l WHERE l.work_id = g.id AND l.closes = 1
+  AND l.state = 'open' AND l.title <> '')`;
+
+/**
+ * What a hand-in waits In review for: "merge", a change whose merge finishes it; "person", somebody
+ * to approve it or say its change merged; "" for nothing, so it is Done. A person is waited for when
+ * its change could not be read, or its team has finished work wait for review (migration 0112) and an
+ * agent did it, unless a change that closes it merged already, which is a review.
+ */
+export async function inReview(db: D1Database, id: string): Promise<"merge" | "person" | ""> {
+  const r = await db
+    .prepare(
+      `SELECT ${OPEN_CHANGE} AS merge,
+              EXISTS (SELECT 1 FROM code_link l WHERE l.work_id = g.id AND l.closes = 1
+                       AND l.state = 'open') AS unread,
+              EXISTS (SELECT 1 FROM team t JOIN claim c ON c.work_id = g.id
+                       WHERE t.id = g.team_id AND t.review_first = 1 AND c.state = 'review'
+                         AND c.agent_id NOT LIKE 'person-%')
+                AND NOT EXISTS (SELECT 1 FROM code_link l WHERE l.work_id = g.id AND l.closes = 1
+                                 AND l.state = 'merged') AS hold
+         FROM work g WHERE g.id = ?`,
+    )
+    .bind(id)
+    .first<{ merge: number; unread: number; hold: number }>();
+  return r?.merge ? "merge" : r?.unread || r?.hold ? "person" : "";
+}
+
+/**
+ * A change a hand-in brought, kept on the work without settling it: merged already, or one that could
+ * not be read, which counts as open. Read later (index.ts readHeldChanges) or by its webhook, it gets
+ * its title and settles as any other. What is known of it already is never written over.
+ */
+export async function keepChange(
+  db: D1Database,
+  id: string,
+  change: {
+    url: string;
+    provider: string;
+    repo: string;
+    number: number;
+    title: string;
+    state: "open" | "merged";
+    connection: string;
+  },
+  at: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO code_link (work_id, url, provider, repo, number, title, branch, state, closes, at, updated, connection_id)
+       VALUES (?, ?, ?, ?, ?, ?, '', ?, 1, ?, ?, ?)
+       ON CONFLICT(work_id, url) DO UPDATE SET closes = 1,
+         state = CASE WHEN excluded.state = 'merged' THEN 'merged' ELSE code_link.state END`,
+    )
+    .bind(
+      id,
+      change.url,
+      change.provider,
+      change.repo,
+      change.number,
+      change.title,
+      change.state,
+      at,
+      at,
+      change.connection,
+    )
+    .run();
+}
+
+/** Hand-ins waiting on a change nobody could read, with a connection that may read it now. */
+export async function heldChanges(
+  db: D1Database,
+): Promise<{ id: string; url: string; account_id: string }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT g.id, l.url, c.account_id FROM code_link l JOIN work g ON g.id = l.work_id
+         JOIN claim c ON c.work_id = g.id AND c.state = 'review'
+        WHERE l.closes = 1 AND l.state = 'open' AND l.title = '' AND g.status <> 'done'
+          AND EXISTS (SELECT 1 FROM code_connection k WHERE k.provider = l.provider
+                       AND (k.account_id = c.account_id OR (k.team_id <> '' AND k.team_id = g.team_id)))
+        ORDER BY RANDOM() LIMIT 20`,
+    )
+    .all<{ id: string; url: string; account_id: string }>();
+  return results;
 }
 
 /**
@@ -3233,7 +3350,7 @@ export async function reviewsWaiting(
     .prepare(
       `SELECT g.id, g.account_id, g.team_id, MIN(l.url) AS url
          FROM claim c JOIN work g ON g.id = c.work_id
-         JOIN code_link l ON l.work_id = g.id AND l.closes = 1 AND l.state = 'open'
+         JOIN code_link l ON l.work_id = g.id AND l.closes = 1 AND l.state = 'open' AND l.title <> ''
         WHERE c.state = 'review' AND c.updated > ? AND c.updated <= ? AND g.status <> 'done'
         GROUP BY g.id`,
     )

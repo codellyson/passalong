@@ -32,7 +32,9 @@ import {
   follow,
   gatherRepoWork,
   handIn,
+  heldChanges,
   involved,
+  keepChange,
   LEASE_MS,
   leaf,
   linkChange,
@@ -2284,6 +2286,7 @@ test("a group turned off in Settings is not pushed, mailed, or, off In Passalong
   assert.equal(cleanNotifyOff("code:push"), null);
   assert.deepEqual(notifyCells().team, ["feed"]);
   assert.deepEqual(notifyCells().needs, ["feed", "push", "email"]);
+  assert.deepEqual(notifyCells().requests, ["feed", "push", "email"]);
 });
 
 test("a note left before anyone takes it is handed to whoever does, and to the next one too", async () => {
@@ -2570,7 +2573,7 @@ test("a hand-in waits In review on its open pull request; the merge finishes it,
   await next(db, A, { at: T0 });
   const opened = await linkChange(db, "me", pr("open", [{ id: "t1", closes: true }]), T0);
   assert.equal(opened[0].linked, true);
-  assert.equal(await waitsOnChange(db, "t1"), true);
+  assert.equal(await waitsOnChange(db, "t1"), "merge");
   await handIn(db, "t1", A, { at: T0, note: "done", evidence: PROOF });
   assert.equal(stateOfClaim("t1"), "review", "the route leaves it here while the change is open");
 
@@ -2615,7 +2618,7 @@ test("a hand-in waits In review on its open pull request; the merge finishes it,
   assert.equal(closed[0].ended, "closed");
   assert.equal(stateOfClaim("t2"), "claimed");
   assert.equal(status("t2"), "ready");
-  assert.equal(await waitsOnChange(db, "t2"), false);
+  assert.equal(await waitsOnChange(db, "t2"), "");
 
   // Its news goes to its author, whoever it was sent to, and whoever holds or last held it.
   db.raw.prepare("UPDATE work SET to_account_id = 'other' WHERE id = 't2'").run();
@@ -2808,11 +2811,11 @@ test("a change a hand-in linked finishes the work though it never names it", asy
   await next(db, A, { at: T0 });
   await linkChange(db, "me", mr("open", [{ id: "t1", closes: true }]), T0);
   await handIn(db, "t1", A, { at: T0, note: "done", evidence: PROOF, pr: url });
-  assert.equal(await waitsOnChange(db, "t1"), true);
+  assert.equal(await waitsOnChange(db, "t1"), "merge");
   // Its own webhooks say nothing of the work, or only mention it: it still waits.
   await linkChange(db, "me", mr("open", []), T0);
   await linkChange(db, "me", mr("open", [{ id: "t1", closes: false }]), T0);
-  assert.equal(await waitsOnChange(db, "t1"), true);
+  assert.equal(await waitsOnChange(db, "t1"), "merge");
   // Another account's webhook cannot move it.
   assert.deepEqual(await linkChange(db, "other", mr("merged", []), T0), []);
   assert.equal(claim("t1"), "review");
@@ -3159,4 +3162,91 @@ test("checks are kept per workflow, and a held change's first failure goes on it
     )
     .all();
   assert.equal(failed.length, 1);
+});
+
+/** A team's work, taken and handed in by an agent of "me"; `on` is the team's review setting. */
+async function teamHandIn(on) {
+  const db = d1();
+  seed(db)("t1");
+  db.raw.exec(`INSERT INTO team (id, slug, name, created_by, created, review_first)
+      VALUES ('tr', 'tr', 'T', 'me', '${T0}', ${on});
+    INSERT INTO membership (team_id, account_id, joined) VALUES ('tr', 'me', '${T0}'), ('tr', 'other', '${T0}');
+    UPDATE work SET team_id = 'tr' WHERE id = 't1';`);
+  await next(db, A, { at: T0 });
+  await handIn(db, "t1", A, { at: T0, note: "done", evidence: PROOF });
+  return db;
+}
+const change = (o = {}) => ({
+  url: "https://github.com/o/r/pull/7",
+  provider: "github",
+  repo: "o/r",
+  number: 7,
+  title: "",
+  state: "open",
+  connection: "",
+  ...o,
+});
+
+test("a team that reviews finished work holds an agent's hand-in, unless its change merged", async () => {
+  assert.equal(await waitsOnChange(await teamHandIn(0), "t1"), "", "off: straight to Done");
+  const db = await teamHandIn(1);
+  assert.equal(await waitsOnChange(db, "t1"), "person");
+  await keepChange(db, "t1", change({ state: "merged", title: "Fix" }), T0);
+  assert.equal(await waitsOnChange(db, "t1"), "", "a merge is a review");
+
+  const own = await teamHandIn(1);
+  own.raw.exec("UPDATE claim SET agent_id = 'person-me'");
+  assert.equal(await waitsOnChange(own, "t1"), "", "a person's own work is not held");
+});
+
+test("a teammate approves work in review, and it is Done under whoever did it", async () => {
+  const db = await teamHandIn(1);
+  // A passing build is not an approval.
+  assert.equal((await finish(db, "t1", { account: "me", at: T0, note: "CI" })).status, 409);
+  assert.deepEqual(
+    await finish(db, "t1", { account: "other", at: later(1), note: "", approve: true }),
+    { done: true },
+  );
+  assert.equal(await stateIn(db, "t1"), "done");
+  const proof = db.raw.prepare("SELECT account_id, detail FROM proof WHERE work_id = 't1'").get();
+  assert.equal(proof.account_id, "me");
+  assert.match(proof.detail, /41 pass/);
+  assert.equal(
+    db.raw.prepare("SELECT account_id FROM task_event WHERE body = 'Approved.'").get().account_id,
+    "other",
+  );
+});
+
+test("work in review is sent back with a reason, and is Ready again", async () => {
+  const db = await teamHandIn(1);
+  assert.equal(await stateIn(db, "t1"), "review");
+  const r = await reopen(db, "t1", { account: "other", at: later(1), why: "The total is wrong" });
+  assert.deepEqual(r, { finishers: ["me"], review: true });
+  assert.equal(await stateIn(db, "t1"), "ready");
+  const again = await next(db, B, { at: later(2) });
+  assert.match(again.task.markdown, /sent back: The total is wrong/);
+  // Work somebody is still doing is not in review.
+  assert.equal((await reopen(db, "t1", { account: "other", at: later(3), why: "x" })).status, 409);
+});
+
+test("a change nobody could read holds the work for a person until it can be read", async () => {
+  const db = await teamHandIn(0);
+  await keepChange(db, "t1", change(), T0);
+  assert.equal(await waitsOnChange(db, "t1"), "person");
+  assert.deepEqual(await heldChanges(db), [], "no connection could read it yet");
+  db.raw.exec(`INSERT INTO code_connection (id, account_id, team_id, provider, external_id, created)
+    VALUES ('k', 'me', 'tr', 'github', '1', '${T0}')`);
+  assert.deepEqual(
+    (await heldChanges(db)).map((h) => ({ ...h })),
+    [{ id: "t1", url: change().url, account_id: "me" }],
+  );
+  // Its webhook arrives: it is an ordinary merge from here.
+  const [m] = await linkChange(
+    db,
+    "me",
+    { ...change({ title: "Fix", state: "merged" }), branch: "", refs: [] },
+    later(1),
+  );
+  assert.equal(m.finished, true);
+  assert.equal(await stateIn(db, "t1"), "done");
 });

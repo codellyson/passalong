@@ -738,7 +738,10 @@ test("a task's evidence can arrive against the line it answers", { skip }, async
     pr: "https://github.com/e2e/one/pull/7",
     cwd: dir,
   });
-  // Finishing is final: Done, and the check stays on the work as what it was finished with.
+  // Nothing connects this repo, so nobody can say the pull request merged but a person. Marked done,
+  // the check stays on the work as what it was finished with.
+  assert.equal(await stateOf(id), "review");
+  assert.equal((await call("POST", `/v1/work/${id}/finish`, {})).status, 200);
   assert.equal(await stateOf(id), "done");
   const ctx = await (
     await fetch(`${API}/v1/work/${id}/context`, {
@@ -897,12 +900,14 @@ test("in a team, each side hears what the other did to work — and anyone in it
   as(owner);
   const told = await heard();
   assert.match(told, /agent took "Team work"/);
-  assert.match(told, /agent finished "Team work"/);
+  // A new team reviews what its agents finish (migration 0112).
+  assert.match(told, /"Team work" is finished and waiting for review/);
   await p.reopen(id, "needs a test");
 
   as(mate.token);
-  assert.match(await heard(), /reopened "Team work": needs a test/);
+  assert.match(await heard(), /sent back "Team work": needs a test/);
   as(owner);
+  assert.equal(await stateOf(id), "ready");
 });
 
 test("a plan becomes draft work, each piece waiting on the ones it names", { skip }, async () => {
@@ -1423,8 +1428,10 @@ test("an agent cannot hand in work it does not hold", { skip }, async () => {
     assert.deepEqual(await proofs(), []);
 
     assert.equal((await answer(agent)).status, 200);
-    assert.deepEqual(await proofs(), [{ ok: 1 }], "what it was finished with stays on it");
+    assert.deepEqual(await proofs(), [], "a new team's work waits for review");
     assert.equal((await answer(agent)).status, 409);
+    assert.equal((await call("POST", `/v1/work/${id}/finish`, {})).status, 200);
+    assert.deepEqual(await proofs(), [{ ok: 1 }], "what it was finished with stays on it");
   } finally {
     process.env.PASSALONG_TOKEN = owner;
   }

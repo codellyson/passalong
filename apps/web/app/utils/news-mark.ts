@@ -24,6 +24,8 @@ const MARK: Record<string, Mark> = {
   code_changed: { icon: "check", tone: "text-changed" },
   review_closed: { icon: "reopen", tone: "text-warn" },
   review_waiting: { icon: "quiet", tone: "text-warn" },
+  to_review: { icon: "asking", tone: "text-warn" },
+  sent_back: { icon: "reopen", tone: "text-warn" },
 };
 const NEWS: Mark = { icon: "bell", tone: "text-changed" };
 export const markOf = (kind: string): Mark => MARK[kind] ?? NEWS;

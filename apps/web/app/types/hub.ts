@@ -11,6 +11,8 @@ export interface Team {
   plan: string;
   /** Its own names for the board's columns, by stage; one it hasn't renamed is left out. */
   columns?: ColumnNames;
+  /** What its agents finish waits In review for a person. Absent from an older server. */
+  review_first?: boolean;
   /** To its owners only, on a Premium plan that won't renew: when it ends, given or cancelled. */
   plan_until?: string;
   plan_ends?: string;
@@ -190,7 +192,7 @@ export interface TeamDetail extends Team {
 }
 
 /** Where a task is. Derived by the server on every read — see apps/api/src/claims.ts. */
-export type TaskState = "draft" | "ready" | "blocked" | "claimed" | "stalled" | "done";
+export type TaskState = "draft" | "ready" | "blocked" | "claimed" | "stalled" | "review" | "done";
 
 /** One piece of work in the queue, as `GET /v1/tasks` sends it. */
 export interface Task {
@@ -311,6 +313,9 @@ export interface ContextClaim {
   host: string;
   repo: string;
   note: string;
+  writeup?: string;
+  /** A link to the change, when the hand-in named one. */
+  pr?: string;
   evidence: string;
   claimed_at: string;
   lease_until: string;
@@ -346,6 +351,8 @@ export interface WorkContext {
     state: "open" | "merged" | "closed";
     /** Its merge finishes the work; false when it only refers to it. */
     closes: boolean;
+    /** Whether a GitHub or GitLab connection reports it. */
+    connected?: boolean;
     /** All its workflows or pipelines as one: '' before any reported. */
     checks?: "" | "running" | "passing" | "failing";
   }[];
@@ -387,7 +394,7 @@ export interface NeedRow {
   id: string;
   title: string;
   summary: string;
-  reason: "asking" | "stuck" | "untaken" | "came_back";
+  reason: "asking" | "review" | "stuck" | "untaken" | "came_back";
   with: string;
   since: string;
   said: string;

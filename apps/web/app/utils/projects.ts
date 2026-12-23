@@ -55,6 +55,8 @@ export interface LastChange {
 export interface SidebarProject {
   id: string;
   title: string;
+  /** Its team's slug; '' for one of your own. */
+  team: string;
   description: string;
   tone: Tone;
   /** Open work linked anywhere inside it. */
@@ -84,6 +86,7 @@ export function projectsFrom(projects: ApiProject[]): SidebarProject[] {
     out.set(f.id, {
       id: f.id,
       title: f.title,
+      team: f.team_slug || "",
       description: f.description || "",
       tone: toneOf(f),
       open: 0,
@@ -103,6 +106,16 @@ export function projectsFrom(projects: ApiProject[]): SidebarProject[] {
     if (f.changed && !p.changed) p.changed = f.changed_what || "something";
   }
   return [...out.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** What the rail's Projects can be narrowed to, or none when they are all in one place. */
+export function projectPlaces(
+  projects: SidebarProject[],
+  teams: { slug: string; name?: string }[],
+): { value: string; label: string }[] {
+  const places = teams.map((t) => ({ value: t.slug, label: t.name || t.slug }));
+  if (projects.some((p) => !p.team)) places.push({ value: "mine", label: "Only me" });
+  return places.length > 1 ? [{ value: "all", label: "All teams" }, ...places] : [];
 }
 
 /** How long since `iso`, in the one unit that reads at a glance: 12m, 5h, 3d, 6w. */
