@@ -571,8 +571,10 @@ export type ChatMailDeps = {
   origin: string;
   /** The domain that receives email, "" for none. */
   inbox: string;
-  /** "" when it went out, else the service's error code or "unknown". */
-  send(m: ChatMail): Promise<string>;
+  /** The headers that join an email to the ones before it, from their Message-IDs. */
+  threadHeaders(ids: string[]): Record<string, string>;
+  /** `failed` is "" when it went out, else the service's error code or "unknown". */
+  send(m: ChatMail): Promise<{ failed: string; id: string }>;
 };
 
 const esc = (s: string) =>
@@ -701,11 +703,8 @@ export function chatMail(
     to: o.to,
     replyTo: o.replyTo,
     fromName: o.business,
-    subject: shipped
-      ? `It is ready: ${o.title}`
-      : declined
-        ? `About your request: ${o.title}`
-        : `${by} replied: ${o.title}`,
+    // The same every time: Gmail starts a new thread when the subject changes.
+    subject: `Re: ${o.title}`,
     lines: [
       ...[
         o.customer ? `Hello ${o.customer},` : "Hello,",
@@ -764,7 +763,7 @@ export async function emailVisitors(
        UNION ALL
        SELECT r.id, t.decided_at FROM request r JOIN topic t ON t.id = r.topic_id
         WHERE r.chat <> '' AND t.status IN ('shipped', 'declined') AND t.decided_at > ?1)
-     SELECT r.id, r.project_id, r.text, r.created, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed, r.reply_token,
+     SELECT r.id, r.project_id, r.text, r.created, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed, r.reply_token, r.mail_ids,
             t.status, t.reason, t.decided_at, w.name, w.site, w.color, w.look, w.slug, w.domain, w.domain_live,
             MIN(n.at) AS since, MAX(n.at) AS latest
        FROM news n JOIN request r ON r.id = n.request_id JOIN topic t ON t.id = r.topic_id
@@ -788,6 +787,7 @@ export async function emailVisitors(
       chat_read: string;
       chat_mailed: string;
       reply_token: string;
+      mail_ids: string;
       status: string;
       reason: string;
       decided_at: string;
@@ -844,29 +844,31 @@ export async function emailVisitors(
     const page = new URL(wrote ? r.url : pageOf(r, deps.origin) || `https://${r.site}/`);
     page.search = "";
     page.hash = `website-chat=${code}`;
-    const failed = await deps.send(
-      chatMail({
-        to: r.from_email,
-        customer: first(r.from_name),
-        site: wrote ? r.site : r.domain_live ? r.domain : "",
-        ...brandOf(r, deps.origin),
-        title: deps.titleFrom(r.text),
-        asked: wroteLast.text,
-        askedAt: wroteLast.created,
-        replies: replies.map((m) => ({
-          by: first(m.by),
-          text: m.text,
-          photos: (JSON.parse(m.files) as File[]).map((f) => f.url),
-        })),
-        decision: r.decided_at > from ? r.status : "",
-        reason: r.reason,
-        open: page.href,
-        stop: `${deps.origin}/v1/chat/stop/${stop}`,
-        replyTo: reply && `chat+${reply}@${deps.inbox}`,
-        origin: deps.origin,
-      }),
-    );
+    const mail = chatMail({
+      to: r.from_email,
+      customer: first(r.from_name),
+      site: wrote ? r.site : r.domain_live ? r.domain : "",
+      ...brandOf(r, deps.origin),
+      title: deps.titleFrom(r.text),
+      asked: wroteLast.text,
+      askedAt: wroteLast.created,
+      replies: replies.map((m) => ({
+        by: first(m.by),
+        text: m.text,
+        photos: (JSON.parse(m.files) as File[]).map((f) => f.url),
+      })),
+      decision: r.decided_at > from ? r.status : "",
+      reason: r.reason,
+      open: page.href,
+      stop: `${deps.origin}/v1/chat/stop/${stop}`,
+      replyTo: reply && `chat+${reply}@${deps.inbox}`,
+      origin: deps.origin,
+    });
+    // shortcut: the last five, so the header stays well inside a mail service's length limit.
+    Object.assign(mail.headers, deps.threadHeaders(JSON.parse(r.mail_ids).slice(-5)));
+    const { failed, id } = await deps.send(mail);
     if (!failed) {
+      await joinThread(env, r.id, id);
       sent++;
       continue;
     }
@@ -888,6 +890,19 @@ export async function emailVisitors(
 }
 
 // ---- a customer answering that email ------------------------------------------------------------
+
+/**
+ * Remember an email in this conversation, so the next one lands in the same thread. A customer's
+ * mail app writes its own Message-ID, and one that is not well formed would get our email refused.
+ */
+async function joinThread(env: ChatEnv, request: string, messageId: string) {
+  if (!/^<?[\w.+=$-]+@[\w.-]+>?$/.test(messageId) || messageId.length > 200) return;
+  await env.DB.prepare(
+    "UPDATE request SET mail_ids = json_insert(mail_ids, '$[#]', ?) WHERE id = ?",
+  )
+    .bind(messageId.replace(/^<|>$/g, ""), request)
+    .run();
+}
 
 /** The conversation an address belongs to (`replyTo` above), or "" when it is not one. */
 export function conversationAt(to: string, inbox: string): string {
@@ -975,6 +990,7 @@ export async function takeEmail(
       .bind(r.id, sender)
       .first());
   if (had) return "already here";
+  await joinThread(env, r.id, mail.id);
 
   const count = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND created >= ? AND chat <> '${LOOKS}'`,
