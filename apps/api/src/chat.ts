@@ -580,59 +580,63 @@ const esc = (s: string) =>
 const and = (names: string[]) =>
   names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!;
 
-/** Black or white words on a colour, whichever reads better; `paint` in chat.js does the same. */
-export function wordsOn(color: string): string {
+/** How light a colour is, from 0 to 1, as WCAG contrast counts it. */
+const lightness = (color: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const v = Number.parseInt(color.slice(i, i + 2), 16) / 255;
     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
-}
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** Black or white words on a colour, whichever reads better; `paint` in chat.js does the same. */
+export const wordsOn = (color: string) => (lightness(color) > 0.179 ? "#000000" : "#ffffff");
+/** The colour for words on white, or ink when it is too light to read there (4.5:1). */
+export const wordsIn = (color: string) => (lightness(color) <= 0.183 ? color : INK);
+const INK = "#1d2321";
 
-/** A chat's look, as its emails wear it. */
+/** A chat's name, colour and logo, as its emails wear them. */
 const brandOf = (w: { name: string; color: string; look: string }, origin: string): Brand => {
-  const { logo, corners } = lookOf(w.look);
+  const { logo } = lookOf(w.look);
   return {
     business: w.name,
     color: w.color,
     logo: logo && `${origin}/v1/chat/photos/${logo}`,
-    square: corners === "square",
   };
 };
-type Brand = { business: string; color: string; logo: string; square: boolean };
+type Brand = { business: string; color: string; logo: string };
+
+const GREY = "#646c69";
+const mailLink = (url: string, text: string, color = GREY) =>
+  `<a href="${esc(url)}" style="color:${color};text-decoration:underline">${esc(text)}</a>`;
+const para = (html: string, more = "") =>
+  `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;word-break:break-word;${more}">${html}</p>`;
 
 /**
- * An email that looks like the business's chat: their colour and logo over a white card. Tables and
+ * An email that reads as a letter from the business: its name or logo, then plain words on white. No
+ * hidden preview text, no banner and no button, so it looks like the person's reply it is. Tables and
  * inline styles, because Outlook on Windows reads little else, and light on purpose, as every email
- * here is (mail-html.ts). `peek` is the line an inbox shows after the subject.
+ * here is (mail-html.ts). A logo keeps the chat's colour behind it, since it was picked to sit on it.
  */
-function brandedMail(
-  o: Brand & { peek: string; title: string; body: string; foot: string; home: string },
-): string {
-  const on = wordsOn(o.color);
-  const r = o.square ? 4 : 20;
-  const name = o.logo
-    ? `<img src="${esc(o.logo)}" alt="${esc(o.business)}" height="36" style="display:block;height:36px;max-width:200px;border:0;font-size:16px;font-weight:600;color:${on}">`
-    : `<span style="font-size:15px;font-weight:600;line-height:1.3">${esc(o.business)}</span>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><title>${esc(o.title)}</title></head><body style="margin:0;padding:0;background:#eef0f4"><div style="display:none;max-height:0;overflow:hidden">${esc(o.peek)}${"&#847;&zwnj;&nbsp;".repeat(60)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef0f4" style="background:#eef0f4"><tr><td align="center" style="padding:32px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1b1f33;text-align:left"><tr><td bgcolor="${o.color}" style="padding:24px 28px 28px;background:${o.color};color:${on};border-radius:${r}px ${r}px 0 0">${name}<h1 style="margin:28px 0 0;font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.02em;color:${on}">${esc(o.title)}</h1></td></tr><tr><td bgcolor="#ffffff" style="padding:28px;background:#ffffff;border-radius:0 0 ${r}px ${r}px">${o.body}</td></tr><tr><td align="center" style="padding:20px 28px 0;font-size:13px;line-height:1.6;color:#5b6075;text-align:center">${o.foot}Powered by ${mailLink(o.home, "Passalong")}</td></tr></table></td></tr></table></body></html>`;
+function letter(o: Brand & { title: string; body: string; foot: string; home: string }): string {
+  const head = o.logo
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${o.color}" style="padding:10px 14px;background:${o.color};border-radius:8px"><img src="${esc(o.logo)}" alt="${esc(o.business)}" height="28" style="display:block;height:28px;max-width:180px;border:0;font-size:15px;font-weight:600;color:${wordsOn(o.color)}"></td></tr></table>`
+    : `<span style="font-size:16px;font-weight:600;line-height:1.4;color:${wordsIn(o.color)}">${esc(o.business)}</span>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><title>${esc(o.title)}</title></head><body style="margin:0;padding:0;background:#ffffff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background:#ffffff"><tr><td align="center" style="padding:36px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:${INK};text-align:left"><tr><td style="padding-bottom:28px">${head}</td></tr><tr><td>${o.body}</td></tr><tr><td style="padding-top:16px;font-size:12px;line-height:1.7;color:${GREY}">${o.foot}Powered by ${mailLink(o.home, "Passalong")}</td></tr></table></td></tr></table></body></html>`;
 }
-const mailLink = (url: string, text: string) =>
-  `<a href="${esc(url)}" style="color:#5b6075;text-decoration:underline">${esc(text)}</a>`;
-const mailButton = (o: Brand, url: string, text: string) =>
-  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px"><tr><td bgcolor="${o.color}" style="background:${o.color};border-radius:${o.square ? 4 : 14}px"><a href="${esc(url)}" style="display:inline-block;padding:14px 24px;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:${wordsOn(o.color)}">${esc(text)}</a></td></tr></table>`;
 
-/** Words in an email's bubble: long ones end early, because the whole message is in the chat. */
+/** Words of theirs an email repeats: long ones end early, because the whole message is in the chat. */
 const QUOTE_MAX = 280;
 
-/** What a customer who left gets: their message, the replies or the decision, and the way back. */
+/** What a customer who left gets: the replies or the decision, signed, then what they had asked. */
 export function chatMail(
   o: Brand & {
     to: string;
     customer: string;
     site: string;
     title: string;
-    /** What they last wrote. */
+    /** What they last wrote, and when. */
     asked: string;
+    askedAt: string;
     replies: { by: string; text: string; photos: string[] }[];
     decision: string;
     reason: string;
@@ -645,56 +649,53 @@ export function chatMail(
   const by = and([...new Set(o.replies.map((m) => m.by || o.business))]);
   const shipped = o.decision === "shipped";
   const declined = o.decision === "declined";
-  const said = o.replies.map((m) => m.text || "Sent a photo");
   const news = shipped
     ? "What you asked for is ready. You can use it from today."
     : declined
       ? "We've decided not to do this for now."
       : "";
   const reason = declined ? o.reason : "";
-  const how = o.replyTo
-    ? "You can also answer by replying to this email."
-    : "To answer, open the conversation: replies to this email aren't read.";
-  const why = `You're getting this because you wrote to ${o.business}`;
+  const why = `Sent because you wrote to ${o.business}`;
   const home = `${o.origin}/?ref=chat-email`;
   const asked = o.asked.length > QUOTE_MAX ? `${o.asked.slice(0, QUOTE_MAX).trimEnd()}…` : o.asked;
 
-  const [big, small] = o.square ? [4, 4] : [18, 6];
+  const day = new Date(o.askedAt).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
   const html = (s: string) => esc(s).replace(/\n/g, "<br>");
-  const row = (cells: string, top: number, end = false) =>
-    `<table role="presentation" ${end ? 'align="right" ' : ""}cellpadding="0" cellspacing="0" border="0" style="margin-top:${top}px;max-width:88%"><tr>${cells}</tr></table>${end ? '<div style="clear:both;font-size:0;line-height:0">&nbsp;</div>' : ""}`;
-  const bubble = (inner: string, end = false) =>
-    `<td bgcolor="${end ? "#eceef3" : "#ffffff"}" style="padding:12px 16px;font-size:16px;line-height:1.5;word-break:break-word;background:${end ? "#eceef3" : "#ffffff"};border:1px solid ${end ? "#eceef3" : "#d9dce5"};border-radius:${end ? `${big}px ${big}px ${small}px ${big}px` : `${big}px ${big}px ${big}px ${small}px`}">${inner}</td>`;
-  const label = (s: string, end = false) =>
-    `<p style="margin:0 0 6px;font-size:13px;line-height:1.4;color:#5b6075;text-align:${end ? "right" : "left"}">${esc(s)}</p>`;
-  /** Their initial, or the space it takes when their next message has it. */
-  const face = (name: string) =>
-    `<td valign="bottom" width="42" style="width:42px">${name && `<div style="width:32px;height:32px;border-radius:50%;background:${o.color};color:${wordsOn(o.color)};font-size:14px;font-weight:600;line-height:32px;text-align:center">${esc(name[0]!.toUpperCase())}</div>`}</td>`;
+  // Each person's messages run on as one letter, signed once at its end.
+  const signed = (name: string) => {
+    const person = name && name !== o.business;
+    return `<p style="margin:8px 0 28px;font-size:16px;line-height:1.5"><b style="font-weight:600">${esc(person ? name : o.business)}</b>${person ? `<br><span style="font-size:14px;color:${GREY}">${esc(o.business)}</span>` : ""}</p>`;
+  };
   const body = [
-    ...(asked ? [label("You", true), row(bubble(html(asked), true), 0, true)] : []),
-    ...(news
+    para(o.customer ? `Hello ${esc(o.customer)},` : "Hello,"),
+    ...(news ? [para(esc(news)), ...(reason ? [para(html(reason))] : [])] : []),
+    ...(news && !o.replies.length ? [signed("")] : []),
+    ...o.replies.flatMap((m, i) => {
+      const words = m.text || m.photos.length ? html(m.text) : "Sent a photo";
+      return [
+        ...(words ? [para(words)] : []),
+        ...m.photos.map(
+          (url) =>
+            `<img src="${esc(url)}" alt="Photo from ${esc(m.by || o.business)}" width="320" style="display:block;width:320px;max-width:100%;height:auto;border:0;border-radius:8px;margin:0 0 16px">`,
+        ),
+        ...(o.replies[i + 1]?.by === m.by ? [] : [signed(m.by)]),
+      ];
+    }),
+    ...(asked
       ? [
-          `<p style="margin:${asked ? 20 : 0}px 0 0;font-size:17px;line-height:1.5;font-weight:600">${esc(news)}</p>`,
-          ...(reason
-            ? [`<p style="margin:8px 0 0;font-size:16px;line-height:1.5">${html(reason)}</p>`]
-            : []),
+          `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px"><tr><td style="padding:2px 0 2px 14px;border-left:3px solid ${o.color};font-size:14px;line-height:1.6;color:${GREY};word-break:break-word">You wrote on ${day}<br><span style="color:${INK}">${html(asked)}</span></td></tr></table>`,
         ]
       : []),
-    ...o.replies.map((m, i) => {
-      const name = m.by || o.business;
-      const of = (at: number) => o.replies[at] && (o.replies[at].by || o.business);
-      const starts = of(i - 1) !== name;
-      const pictures = m.photos
-        .map(
-          (url) =>
-            `<img src="${esc(url)}" alt="Photo from ${esc(name)}" width="240" style="display:block;width:240px;max-width:100%;height:auto;border:0;border-radius:${small}px;margin-top:${m.text ? 10 : 0}px">`,
-        )
-        .join("");
-      const words = m.text || m.photos.length ? html(m.text) : "Sent a photo";
-      return `${starts ? `<div style="height:20px;line-height:20px;font-size:0">&nbsp;</div><div style="padding-left:42px">${label(name)}</div>` : ""}${row(face(of(i + 1) === name ? "" : name) + bubble(words + pictures), starts ? 0 : 8)}`;
-    }),
-    mailButton(o, o.open, "Open the conversation"),
-    `<p style="margin:14px 0 0;font-size:14px;line-height:1.5;color:#5b6075">${esc(how)}</p>`,
+    para(
+      o.replyTo
+        ? `Reply to this email, or ${mailLink(o.open, "continue in the chat", wordsIn(o.color))}.`
+        : `To answer, ${mailLink(o.open, "continue in the chat", wordsIn(o.color))}. Replies to this email aren't read.`,
+      "font-size:15px;",
+    ),
   ].join("");
   return {
     to: o.to,
@@ -708,23 +709,27 @@ export function chatMail(
     lines: [
       ...[
         o.customer ? `Hello ${o.customer},` : "Hello,",
-        ...(asked ? [`You wrote: ${asked}`] : []),
         ...(news ? [news] : []),
         ...(reason ? [reason] : []),
-        ...(said.length ? [`${by} replied:`] : []),
-        ...said,
-        `Open the conversation: ${o.open}`,
+        ...(news && !o.replies.length ? [o.business] : []),
+        ...o.replies.flatMap((m, i) => [
+          m.text || "Sent a photo",
+          ...(o.replies[i + 1]?.by === m.by
+            ? []
+            : [m.by && m.by !== o.business ? `${m.by}\n${o.business}` : o.business]),
+        ]),
+        ...(asked ? [`You wrote on ${day}: ${asked}`] : []),
+        o.replyTo
+          ? `Reply to this email, or continue in the chat: ${o.open}`
+          : `To answer, continue in the chat: ${o.open}\nReplies to this email aren't read.`,
       ].flatMap((s) => [s, ""]),
-      how,
-      "",
       "--",
       `${why}${o.site && ` on ${o.site}`}.`,
       `Stop these emails: ${o.stop}`,
       `Powered by Passalong: ${home}`,
     ],
-    html: brandedMail({
+    html: letter({
       ...o,
-      peek: said[0] || reason || news,
       title: shipped ? "It is ready" : declined ? "About your request" : `${by} replied`,
       body,
       foot: `${esc(why)}${o.site && ` on ${mailLink(`https://${o.site}`, o.site)}`}.<br>${mailLink(o.stop, "Stop these emails")} &middot; `,
@@ -759,7 +764,7 @@ export async function emailVisitors(
        UNION ALL
        SELECT r.id, t.decided_at FROM request r JOIN topic t ON t.id = r.topic_id
         WHERE r.chat <> '' AND t.status IN ('shipped', 'declined') AND t.decided_at > ?1)
-     SELECT r.id, r.project_id, r.text, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed, r.reply_token,
+     SELECT r.id, r.project_id, r.text, r.created, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed, r.reply_token,
             t.status, t.reason, t.decided_at, w.name, w.site, w.color, w.look, w.slug, w.domain, w.domain_live,
             MIN(n.at) AS since, MAX(n.at) AS latest
        FROM news n JOIN request r ON r.id = n.request_id JOIN topic t ON t.id = r.topic_id
@@ -776,6 +781,7 @@ export async function emailVisitors(
       id: string;
       project_id: string;
       text: string;
+      created: string;
       url: string;
       from_name: string;
       from_email: string;
@@ -814,11 +820,12 @@ export async function emailVisitors(
       .all<{ text: string; files: string; created: string; by: string }>();
     // What the first of them answers; the request itself when they wrote nothing since.
     const asked = await env.DB.prepare(
-      `SELECT text FROM request_message WHERE request_id = ? AND author = 'requester' AND text <> ''
+      `SELECT text, created FROM request_message WHERE request_id = ? AND author = 'requester' AND text <> ''
           AND created <= ? ORDER BY created DESC, rowid DESC LIMIT 1`,
     )
       .bind(r.id, replies[0]?.created ?? r.latest)
-      .first<{ text: string }>();
+      .first<{ text: string; created: string }>();
+    const wroteLast = (replies.length && asked) || r;
     const [code, stop] = [deps.rand(40), deps.rand(40)];
     const hash = await deps.sha256(code);
     await env.DB.prepare(
@@ -844,7 +851,8 @@ export async function emailVisitors(
         site: wrote ? r.site : r.domain_live ? r.domain : "",
         ...brandOf(r, deps.origin),
         title: deps.titleFrom(r.text),
-        asked: replies.length && asked ? asked.text : r.text,
+        asked: wroteLast.text,
+        askedAt: wroteLast.created,
         replies: replies.map((m) => ({
           by: first(m.by),
           text: m.text,
@@ -1025,11 +1033,13 @@ function refusedMail(
       "--",
       `Powered by Passalong: ${home}`,
     ],
-    html: brandedMail({
+    html: letter({
       ...o,
-      peek: said,
       title: "Your email was not delivered",
-      body: `<p style="margin:0;font-size:16px;line-height:1.5">${esc(said)}</p>${mailButton(o, o.open, "Open the chat")}`,
+      body:
+        para("Hello,") +
+        para(esc(said)) +
+        para(mailLink(o.open, "Open the chat", wordsIn(o.color))),
       foot: "",
       home,
     }),

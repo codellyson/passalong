@@ -8,6 +8,7 @@ import { test } from "node:test";
 import {
   CHATS_A_DAY,
   chatDomain,
+  chatMail,
   chatRoutes,
   connectDomains,
   conversationAt,
@@ -19,6 +20,7 @@ import {
   sweepLinks,
   sweepPhotos,
   takeEmail,
+  wordsIn,
   wordsOn,
 } from "../src/chat.ts";
 import { freshText } from "../src/customer-email.ts";
@@ -579,6 +581,8 @@ test("words on a brand colour always reach 4.5:1", () => {
   for (let n = 0; n < 4096; n++) {
     const color = `#${n.toString(16).padStart(3, "0").replace(/./g, "$&$&")}`;
     const [a, b] = [light(color), light(wordsOn(color))].sort((x, y) => y - x);
+    const white = 1.05 / (light(wordsIn(color)) + 0.05);
+    assert.ok(white >= 4.5, `${color} on white: ${white}`);
     assert.ok((a + 0.05) / (b + 0.05) >= 4.5, color);
   }
 });
@@ -614,6 +618,41 @@ async function mailed(inbox = "") {
       ),
   };
 }
+test("an email is a letter: each person's words run on, signed once, with nothing hidden", () => {
+  const mail = {
+    to: "maya@example.com",
+    customer: "Maya",
+    site: "halden.example",
+    business: "Halden",
+    color: "#ffb347",
+    logo: "",
+    title: "Lamp",
+    asked: "Does it come in brass?",
+    askedAt: "2026-12-22T16:40:00.000Z",
+    replies: [
+      { by: "Sade", text: "Yes.", photos: [] },
+      { by: "Sade", text: "Four are left.", photos: [] },
+      { by: "Ben", text: "I can post one.", photos: [] },
+    ],
+    decision: "",
+    reason: "",
+    open: "https://halden.example/",
+    stop: "https://passalong.dev/stop",
+    replyTo: "chat+x@passalong.dev",
+    origin: "https://passalong.dev",
+  };
+  const { html, lines } = chatMail(mail);
+  assert.match(
+    lines.join("\n"),
+    /^Hello Maya,\n\nYes\.\n\nFour are left\.\n\nSade\nHalden\n\nI can post one\.\n\nBen\nHalden\n\nYou wrote on 22 December: Does it come in brass\?/,
+  );
+  assert.equal(html.match(/>Sade</g).length, 1);
+  assert.doesNotMatch(html, /display:none|&zwnj;/);
+  assert.doesNotMatch(html, /[^-]color:#ffb347/, "too light to read on white");
+  const no = chatMail({ ...mail, replies: [], decision: "declined", reason: "No brass." });
+  assert.match(no.lines.join("\n"), /for now\.\n\nNo brass\.\n\nHalden\n/);
+});
+
 const codeIn = (m) => /#website-chat=([a-z0-9]{40})/.exec(m.lines.join("\n"))[1];
 const stopIn = (m) => /\/v1\/chat\/stop\/[a-z0-9]{40}/.exec(m.lines.join("\n"))[0];
 
@@ -962,7 +1001,7 @@ test("only what was written above the quote is kept, whichever app sent it", () 
 test("a reply to the email joins the conversation once, and opens it again", async () => {
   const w = await answered();
   assert.match(w.to, /^chat\+[a-z0-9]{24}@in\.passalong\.dev$/);
-  assert.match(w.out[0].lines.join("\n"), /answer by replying to this email/);
+  assert.match(w.out[0].lines.join("\n"), /Reply to this email, or continue in the chat: /);
   w.db.raw.exec("UPDATE request SET state = 'resolved'");
   const raw = email(`Lovely, thanks.\n\nOn 23 Dec 2026, Halden <${FROM}> wrote:\n> Yes, it does.`);
   assert.equal(await w.receive(raw), "a customer's reply");
