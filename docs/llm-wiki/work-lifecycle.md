@@ -49,7 +49,16 @@ Draft, Ready, In progress, Done — the same for all work.
   agent is unsure of — and a person makes it Ready; whoever it is addressed to is told at Ready,
   never while it is a draft. Updating a draft's markdown cannot make it Ready. Unheld Ready work can
   move back to Draft; held work must first be taken back.
-- **Finishing is final** (2026-10-15): there is no review stage.
+- **In review** (`claims.inReview()`, 2026-12-23). A hand-in stops there, and its agent is done with
+  it, for one of two reasons. *A merge*: a pull or merge request that closes it is open, and its merge
+  finishes it. *A person*: the team has "Finished work waits for review" on (`team.review_first`,
+  migration 0112, Settings › Teams › Review; on for new teams, off for those from before) and an agent
+  handed it in, or it brought a change Passalong could not read (no connection covers the repo, or
+  GitHub did not answer), kept as an open `code_link` with no title and read again hourly
+  (`readHeldChanges()`). A closing change that merged already needs no approval. **Approve** (or Mark
+  as done) is `POST /v1/work/:id/finish`, **Send back** is `/reopen` with a reason: Ready again, and
+  whoever did it is told. Its author sees it in Needs you (`review`) and is told (`to_review`).
+- **Otherwise finishing is final** (2026-10-15).
   `hand_in` needs proof a person can look at and puts the work in Done (`outcome = finished`), with
   what was shown kept as a standing proof, "Finished with" on its page. **Reopen** puts finished
   work Ready again with a reason, for anyone in the team; **Ask someone to check** is new work for

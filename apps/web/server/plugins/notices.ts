@@ -10,8 +10,10 @@
 // the next batch of the admin hub's campaigns (sendCampaigns, announcements.ts).
 
 import {
+  connectChatDomains,
   emailChatCustomers,
   emailRequestCustomers,
+  emailWaitingTeams,
   flushNotices,
   sendCampaigns,
   tellRequestApps,
@@ -52,6 +54,18 @@ export default defineNitroPlugin((nitro) => {
         if (n) console.log(`emailed ${n} website chat customer(s)`);
       } catch (err) {
         console.error("emailing website chat customers failed", err);
+      }
+      try {
+        const n = await emailWaitingTeams(env as Parameters<typeof emailWaitingTeams>[0]);
+        if (n) console.log(`emailed teams about ${n} waiting customer(s)`);
+      } catch (err) {
+        console.error("emailing teams about waiting customers failed", err);
+      }
+      try {
+        const n = await connectChatDomains(env as Parameters<typeof connectChatDomains>[0]);
+        if (n) console.log(`connected ${n} chat domain(s)`);
+      } catch (err) {
+        console.error("connecting chat domains failed", err);
       }
       try {
         const n = await sendCampaigns(env as Parameters<typeof sendCampaigns>[0]);

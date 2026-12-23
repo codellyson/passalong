@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { age, byLine, projectsFrom, storedTone, toneOf } from "../app/utils/projects.ts";
+import {
+  age,
+  byLine,
+  projectPlaces,
+  projectsFrom,
+  storedTone,
+  toneOf,
+} from "../app/utils/projects.ts";
 
 test("a project keeps its project's colour, never coral, and is stable without one", () => {
   assert.equal(toneOf({ id: "a", color: "blue" }), "blue");
@@ -26,6 +33,21 @@ test("projects are the top projects, counting everything beneath them", () => {
       ["w", 6, "something"],
     ],
   );
+});
+
+test("projects can be narrowed to a team only when they are in more than one place", () => {
+  const at = (...slugs) =>
+    projectsFrom(slugs.map((team_slug, i) => ({ id: `p${i}`, title: "P", color: "", team_slug })));
+  const acme = { slug: "acme", name: "Acme" };
+  const olas = { slug: "olas", name: "" };
+  assert.deepEqual(projectPlaces(at("acme"), [acme]), []);
+  assert.deepEqual(projectPlaces(at(""), []), []);
+  assert.deepEqual(projectPlaces(at("acme", ""), [acme, olas]), [
+    { value: "all", label: "All teams" },
+    { value: "acme", label: "Acme" },
+    { value: "olas", label: "olas" },
+    { value: "mine", label: "Only me" },
+  ]);
 });
 
 test("age reads in one unit", () => {

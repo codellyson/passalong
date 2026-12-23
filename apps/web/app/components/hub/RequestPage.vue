@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { TeamDetail } from "~/types/hub";
-import type { TopicTab, TopicWhole } from "~/types/requests";
+import type { ThreadView, TopicTab, TopicWhole } from "~/types/requests";
 import { age } from "~/utils/projects";
 
 const props = defineProps<{ id: string }>();
@@ -32,9 +32,10 @@ const tab = computed<TopicTab>(() => {
   if (status === "received" && t.value?.kind === "junk") return "junk";
   return status === "started" ? "planned" : status;
 });
+const only = useTopicOnly();
 const beside = useQuery({
-  queryKey: computed(() => [...hubKeys.topics, tab.value, ""]),
-  queryFn: () => reads.topics(tab.value).queryFn(),
+  queryKey: computed(() => reads.topics(tab.value, "", only.value).queryKey),
+  queryFn: () => reads.topics(tab.value, "", only.value).queryFn(),
   enabled: computed(() => ready.value && Boolean(t.value)),
 });
 const near = computed(() => {
@@ -42,7 +43,7 @@ const near = computed(() => {
   const i = all.findIndex((x) => x.id === props.id);
   return { i, n: i < 0 ? 0 : all.length, back: all[i - 1]?.id, on: all[i + 1]?.id };
 });
-const go = (id: string) => router.push({ query: { id } });
+const go = (id: string) => router.push({ query: { ...only.value, id } });
 
 const panel = ref<"" | "build" | "same" | "no">("");
 const form = ref({ title: "", project: "", to: "", note: "" });
@@ -95,12 +96,12 @@ const projects = computed(() =>
 );
 
 const open = useQuery({
-  queryKey: computed(() => [...hubKeys.topics, "received", t.value?.project.id ?? ""]),
+  queryKey: computed(() => reads.topics("received", t.value?.project.id).queryKey),
   queryFn: () => reads.topics("received", t.value?.project.id).queryFn(),
   enabled: computed(() => ready.value && panel.value === "same"),
 });
 const planned = useQuery({
-  queryKey: computed(() => [...hubKeys.topics, "planned", t.value?.project.id ?? ""]),
+  queryKey: computed(() => reads.topics("planned", t.value?.project.id).queryKey),
   queryFn: () => reads.topics("planned", t.value?.project.id).queryFn(),
   enabled: computed(() => ready.value && panel.value === "same"),
 });
@@ -169,11 +170,49 @@ const relabel = (type: string) => {
     "PATCH",
   );
 };
-/** One customer's request was deleted. When it was the only one, there is nothing here to show. */
-async function gone() {
-  void queryClient.invalidateQueries({ queryKey: hubKeys.topics });
-  if (t.value?.requests.length === 1 && !t.value.work) await router.push({ query: {} });
-  else await topicQ.refetch();
+/** Whose conversation is open. It stays theirs after a reply, until you choose another. */
+const pick = ref("");
+watch(
+  () => t.value?.requests,
+  (all = []) => {
+    if (!all.some((x) => x.id === pick.value))
+      pick.value = (all.find((x) => x.needs_reply) ?? all[0])?.id ?? "";
+  },
+  { immediate: true },
+);
+const picked = computed(() => t.value?.requests.find((x) => x.id === pick.value));
+const base = computed(() => `/v1/topics/${props.id}/requests/${pick.value}`);
+/** What HubRequestThread has read, for how a reply reaches them. It does the reading. */
+const threadQ = useQuery({
+  queryKey: computed(() => ["request-thread", pick.value]),
+  queryFn: () => api<ThreadView>(`${base.value}/messages`),
+  enabled: false,
+});
+const reply = computed(() => {
+  const email = threadQ.data.value?.email;
+  if (picked.value?.chat) return "In the chat";
+  return email && !email.stopped ? "By email" : "Through your app";
+});
+const deleting = ref(false);
+watch(pick, () => {
+  deleting.value = false;
+});
+/** When it was the only one, there is nothing here to show. */
+async function remove() {
+  if (busy.value) return;
+  busy.value = true;
+  trouble.value = "";
+  try {
+    await api(base.value, { method: "DELETE" });
+    deleting.value = false;
+    void queryClient.invalidateQueries({ queryKey: hubKeys.topics });
+    if (t.value?.requests.length === 1 && !t.value.work) await router.push({ query: only.value });
+    else await topicQ.refetch();
+  } catch (e) {
+    trouble.value = (e as Error).message;
+  } finally {
+    busy.value = false;
+  }
 }
 const reopen = () => decide("reopen", {}, () => "Back in To decide.");
 
@@ -247,7 +286,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
 
   <article v-else class="flex flex-col gap-6">
     <nav class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-ui text-sm" aria-label="Back">
-      <NuxtLink :to="{ query: tab === 'received' ? {} : { state: tab } }" class="inline-flex items-center gap-1 text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Requests</NuxtLink>
+      <NuxtLink :to="{ query: { ...only, state: tab === 'received' ? undefined : tab } }" class="inline-flex items-center gap-1 text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />{{ only.from ? "Chat" : "Requests" }}</NuxtLink>
       <div v-if="near.n > 1" class="flex items-center gap-2">
         <span class="text-muted tabular-nums">{{ near.i + 1 }} of {{ near.n }}</span>
         <button type="button" class="btn sm" :disabled="!near.back" @click="go(near.back!)">Previous</button>
@@ -258,9 +297,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
     <header class="m-0 flex flex-col gap-2 border-b-0 p-0">
       <p class="m-0 flex items-center gap-2 font-ui text-sm"><HubProjectChip :project="t.project" /><HubWorkTag v-if="t.status !== 'received'" :tags="[t.kind]" /><HubPriority :priority="t.priority" /></p>
       <h1 class="m-0 break-words">{{ t.title }}</h1>
-      <p class="m-0 font-ui text-base text-muted">
-        <b class="font-medium text-fg">{{ people(t.customers) }}</b> asked for this in {{ t.project.title }}, first {{ age(t.first) }} ago
-      </p>
+      <p v-if="t.requests.length > 1" class="m-0 font-ui text-base text-muted"><b class="font-medium text-fg">{{ people(t.customers) }}</b> asked for this</p>
       <p v-if="note" class="m-0 flex flex-wrap items-center gap-2 font-ui text-sm text-ok" role="status"><AppIcon name="check" class="shrink-0" />{{ note.text }}<button v-if="note.undo" type="button" class="btn sm" :disabled="busy" @click="note.undo()">Undo</button></p>
       <p v-if="trouble" class="m-0 font-ui text-sm text-danger" role="alert">{{ trouble }}</p>
       <p v-if="t.status === 'declined'" class="m-0 max-w-[65ch] font-ui text-base">Not now: {{ t.reason }}</p>
@@ -320,30 +357,46 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
     </form>
 
     <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
-      <section :class="card" aria-labelledby="said-h">
-        <h2 id="said-h" :class="label">What customers said</h2>
-        <p v-if="!t.requests.length" class="m-0 mt-3 font-ui text-sm text-muted">Everyone who asked has had their request deleted.</p>
-        <ol class="m-0 mt-1 list-none p-0">
-          <li v-for="x in everyone ? t.requests : t.requests.slice(0, 4)" :key="x.id" class="group m-0 flex gap-3 border-b border-line py-4 last:border-b-0 last:pb-1">
-            <HubFace :name="who(x.name)" size="md" class="shrink-0" />
-            <div class="min-w-0 grow">
-              <p class="m-0 flex flex-wrap items-center gap-x-1.5 font-ui text-sm text-muted">
-                <b class="font-medium text-fg">{{ who(x.name) }}</b><HubPriority :priority="x.priority" /><template v-if="x.email"> · <a :href="`mailto:${x.email}`" class="text-muted hover:text-fg">{{ x.email }}</a></template> · {{ age(x.created) }} ago
-                <template v-if="x.chat"> · Website chat<template v-if="x.url"> · wrote from <a :href="x.url" target="_blank" rel="noopener nofollow noreferrer" class="break-all text-muted hover:text-fg">{{ x.url.replace(/^https?:\/\//, "").replace(/\/$/, "") }}</a></template></template>
-                <template v-else-if="x.url"> · <a :href="x.url" target="_blank" rel="noopener nofollow noreferrer" class="text-muted hover:text-fg">Open in your app</a></template>
-                <span v-if="t.requests.length > 1" aria-hidden="true">·</span>
-                <button v-if="t.requests.length > 1" type="button" class="cursor-pointer border-0 bg-transparent p-0 font-ui text-sm text-muted underline decoration-line-strong underline-offset-4 hover:text-fg" :disabled="busy" :aria-label="`${who(x.name)} asked for something else: take it out`" @click="split({ requests: [x.id] })">Not the same</button>
-              </p>
-              <p class="m-0 mt-1 max-w-[60ch] font-ui text-base leading-relaxed break-words whitespace-pre-line text-pretty">{{ x.text }}</p>
-              <HubFileLinks :files="x.files" class="mt-2" />
-              <HubRequestThread :topic="t.id" :request="x" @deleted="gone" />
-            </div>
-          </li>
-        </ol>
-        <button v-if="t.requests.length > 4 && !everyone" type="button" class="btn sm mt-3" @click="everyone = true">Show all {{ t.requests.length }}</button>
+      <section :class="card" aria-label="Conversation">
+        <HubRequestThread v-if="picked" :key="picked.id" :topic="t.id" :request="picked" />
+        <p v-else class="m-0 font-ui text-sm text-muted">Everyone who asked has had their request deleted.</p>
       </section>
 
-      <aside class="flex flex-col gap-4">
+      <!-- On a phone, who to read comes above the conversation and the rest below it. -->
+      <aside class="flex flex-col gap-4 max-lg:contents">
+        <section v-if="t.requests.length > 1" :class="card" class="flex flex-col gap-2 max-lg:order-first" aria-labelledby="who-h">
+          <h2 id="who-h" :class="label">Customers</h2>
+          <ul class="-mx-2 my-0 flex list-none flex-col gap-0.5 p-0">
+            <li v-for="x in everyone ? t.requests : t.requests.slice(0, 4)" :key="x.id" class="m-0">
+              <button type="button" class="flex w-full cursor-pointer items-center gap-3 rounded-2 border-0 px-2 py-2 text-left font-ui text-sm text-fg" :class="x.id === pick ? 'bg-surface' : 'bg-transparent hover:bg-surface'" :aria-pressed="x.id === pick" @click="pick = x.id">
+                <HubFace :name="who(x.name)" class="shrink-0" />
+                <span class="min-w-0 grow"><span class="block truncate font-medium">{{ who(x.name) }}</span><span class="block truncate text-muted">{{ x.text }}</span></span>
+                <span v-if="x.needs_reply" class="size-1.5 shrink-0 rounded-full bg-fg" role="img" aria-label="Needs reply" />
+              </button>
+            </li>
+          </ul>
+          <button v-if="t.requests.length > 4 && !everyone" type="button" class="btn sm self-start" @click="everyone = true">Show all {{ t.requests.length }}</button>
+        </section>
+        <section v-if="picked" :class="card" class="flex flex-col gap-3 font-ui text-sm" aria-labelledby="about-h">
+          <h2 id="about-h" :class="label">Details</h2>
+          <dl class="m-0 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 [&_dd]:m-0 [&_dd]:break-words [&_dt]:font-normal [&_dt]:text-muted">
+            <template v-if="picked.email"><dt>Email</dt><dd><a :href="`mailto:${picked.email}`" class="text-fg">{{ picked.email }}</a></dd></template>
+            <dt>From</dt><dd>{{ picked.chat ? "Chat" : "Your app" }}</dd>
+            <template v-if="picked.url"><dt>Page</dt><dd><a :href="picked.url" target="_blank" rel="noopener nofollow noreferrer" class="break-all text-fg">{{ picked.url.replace(/^https?:\/\//, "").replace(/\/$/, "") }}</a></dd></template>
+            <dt>Replies</dt><dd>{{ reply }}<span v-if="threadQ.data.value?.email?.stopped" class="mt-0.5 block text-muted">Not by email. {{ threadQ.data.value.email.stopped }}</span></dd>
+            <template v-if="t.requests.length > 1"><dt>Asked</dt><dd>{{ age(picked.created) }} ago</dd></template>
+            <template v-if="t.requests.length > 1 && picked.priority !== 'normal'"><dt>Priority</dt><dd><HubPriority :priority="picked.priority" /></dd></template>
+          </dl>
+          <div v-if="deleting" class="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+            <p class="m-0 basis-full" role="alert">Delete what {{ picked.name || "this customer" }} asked and this conversation? It can't be undone.</p>
+            <button class="btn sm outline danger" type="button" :disabled="busy" @click="remove">Delete</button>
+            <button class="btn sm" type="button" @click="deleting = false">Keep it</button>
+          </div>
+          <div v-else-if="picked.chat || t.requests.length > 1" class="flex flex-wrap gap-2 border-t border-line pt-3">
+            <button v-if="t.requests.length > 1" type="button" class="btn sm" :disabled="busy" :aria-label="`${who(picked.name)} asked for something else: take it out`" @click="split({ requests: [picked.id] })">Not the same</button>
+            <button v-if="picked.chat" type="button" class="btn sm" @click="deleting = true">Delete conversation</button>
+          </div>
+        </section>
         <section v-if="t.work" :class="card" class="flex flex-col gap-3" aria-labelledby="work-h">
           <h2 id="work-h" :class="label">The work</h2>
           <NuxtLink :to="`/hub/w/${t.work.id}`" class="font-ui text-base font-medium text-fg">{{ t.work.title }}</NuxtLink>

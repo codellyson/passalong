@@ -66,6 +66,10 @@ const RAIL: Record<NeedRow["reason"], (n: number) => string> = {
     n === 1
       ? "An agent stopped to ask you something. Reply and it carries on."
       : `${n} agents stopped to ask you something. Reply and they carry on. The oldest:`,
+  review: (n) =>
+    n === 1
+      ? "This is finished and waiting for review. Approve it, or send it back with a reason."
+      : `${n} are finished and waiting for review. Approve them, or send them back with a reason. The oldest:`,
   stuck: (n) =>
     n === 1
       ? "The agent on this stopped reporting. Stop it and give the work to someone else, or wait."

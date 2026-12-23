@@ -70,20 +70,8 @@ const { data: billing } = useQuery({
 const plansOffered = computed(() => !!billing.value?.mode && billing.value.mode !== "unset");
 const route = useRoute();
 
-/** How wide each page reads. The board takes all of it; Needs you holds a register and a column. */
-const measure = computed(() =>
-  route.path === "/hub/work"
-    ? "max-w-none"
-    : route.path === "/hub/needs"
-      ? "max-w-[78rem]"
-      : route.path.startsWith("/hub/settings") ||
-          route.path.startsWith("/hub/w/") ||
-          route.path.startsWith("/hub/projects") ||
-          route.path === "/hub/new" ||
-          route.path === "/hub/start"
-        ? "max-w-[70rem]"
-        : "max-w-[54rem]",
-);
+/** One width for every page, so the left edge never moves between them. The board takes all of it. */
+const measure = computed(() => (route.path === "/hub/work" ? "max-w-none" : "max-w-[70rem]"));
 /**
  * The board stops at the window's bottom edge from md up: the page is the window's height, its
  * columns scroll inside themselves, and By person's sideways scroller sits on that edge, always in
@@ -301,7 +289,7 @@ const nearLimit = computed(() => {
     :class="
       framed
         ? [
-            'md:grid md:min-h-dvh md:transition-[grid-template-columns] md:duration-200 motion-reduce:transition-none',
+            'md:grid md:min-h-dvh md:bg-rail md:transition-[grid-template-columns] md:duration-200 motion-reduce:transition-none',
             railSmall ? 'md:grid-cols-[3.75rem_minmax(0,1fr)]' : 'md:grid-cols-[15rem_minmax(0,1fr)]',
           ]
         : ''
@@ -326,7 +314,8 @@ const nearLimit = computed(() => {
       </aside>
     </template>
 
-    <div class="min-w-0">
+    <!-- The page: a panel raised off the rail, its corner and edge showing against the ink. -->
+    <div class="min-w-0" :class="framed ? 'md:mt-2 md:rounded-tl-3 md:border-t md:border-l md:border-rail-line md:bg-bg' : ''">
       <!-- A phone's top bar: the mark, and the menu at the right, where the thumb is. -->
       <div
         v-if="framed"
@@ -361,7 +350,7 @@ const nearLimit = computed(() => {
 
   <main
     class="max-md:pt-6 max-md:pb-[calc(var(--dock)+var(--s-7))] md:pt-10"
-    :class="[measure, fill ? 'md:flex md:h-dvh md:flex-col md:pb-0' : '']"
+    :class="[measure, fill ? 'md:flex md:h-[calc(100dvh-0.5rem-1px)] md:flex-col md:pb-0' : '']"
   >
     <!-- `maybe` is the server saying a session cookie arrived with the request. Rendering the
          signed-out screen to someone who is signed in, and then replacing it, is a flash on every
@@ -396,7 +385,8 @@ const nearLimit = computed(() => {
           </p>
           <p class="mt-1 mb-0 font-ui text-sm text-muted">{{ error || loadError }}</p>
         </div>
-        <button class="btn outline danger sm" @click="load()">Try again</button>
+        <!-- Reloads the page's data; it cannot repeat an action that was refused. -->
+        <button v-if="loadError" class="btn outline danger sm" @click="load()">Try again</button>
         <button class="btn sm" @click="error = null">Dismiss</button>
       </div>
 

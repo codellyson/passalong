@@ -159,7 +159,7 @@ Coral means active here: where you are, what you chose, and the one action to pr
 This world covers every signed-in screen under `/hub`: `.hub-app` on `<body>` restates the root tokens. The landing, the blog and the share pages keep the root tokens (24px cards, pill buttons, the serif as an editorial accent) and are not part of this system.
 
 **Key Characteristics:**
-- Solid ink rail, 240px, in both themes; light-on-dark project marks on it.
+- Solid ink rail, 240px, in both themes, with the page a panel raised off it (from 768px: 8px down, a 16px top-left corner, a white-10% edge); light-on-dark project marks on it.
 - Registers, not cards: rows divided by hairlines under a strong hairline, with column labels once at the top.
 - Softened geometry (6, 8, 12px; 6px on a control); never a pill, nothing round but a dot.
 - Onest for the interface, Newsreader for what you read (a work's text and a project's documents), JetBrains Mono for machine strings.
@@ -190,7 +190,7 @@ Warm cream and ink carry the whole interface; coral marks what is active, and th
 - **Status** (`ok`, `warn`, `danger`, `danger-soft`): meaning only. A load failure is a danger-bordered danger-soft callout; a standing notice is a warn dot on a hairline row.
 
 ### Named Rules
-**The Active Rule.** Coral in the hub says "this is active": where you are, what you chose, the one action to press (2026-10-30, the author's call: white as the active state in dark mode said nothing). A change since you last looked is ink (`--changed`; on-rail cream on the rail): the left-edge bar, the "Changed" label and the rail dot, cleared when the work is opened or marked seen.
+**The Active Rule.** Coral in the hub says "this is active": what you chose, the one action to press (2026-10-30, the author's call: white as the active state in dark mode said nothing). The rail is the exception since 2026-12-23: with every place named on it, the current one is a fill and cream text, and coral there is New alone. A change since you last looked is ink (`--changed`; on-rail cream on the rail): the left-edge bar, the "Changed" label and the rail dot, cleared when the work is opened or marked seen.
 
 **The Line Colour Rule.** A project's colour is one of six and never coral or near it; a project someone coloured coral is drawn stone, and the project colour picker does not offer coral.
 
@@ -213,7 +213,7 @@ Warm cream and ink carry the whole interface; coral marks what is active, and th
 - **Row title** (500, 0.875rem): a register row's link; a panel heading is the same size at 550.
 - **Body** (400, 0.875rem, 1.25rem): rail items, summaries.
 - **Meta** (400, 0.8125rem, tabular figures): ages, counts, "by agent-dev1", "Changed · …".
-- **Label** (500, 0.6875rem, 0.05em, uppercase): column headers over a register and the rail's Projects group. Labels name a column or a group; they never sit above a heading as a kicker.
+- **Label** (500, 0.6875rem, 0.05em, uppercase): column headers over a register. Labels name a column or a group; they never sit above a heading as a kicker.
 
 ### Named Rules
 **The Tabular Column Rule.** A count or an age that stands in a column (12m, 5h, 3d, 6w) takes `tabular-nums`; prose keeps proportional figures.
@@ -222,7 +222,7 @@ Warm cream and ink carry the whole interface; coral marks what is active, and th
 
 ## Layout
 
-A two-column shell: the 240px ink rail is sticky and full height from 768px up; below that the places (Needs you with its count, Projects, New, Work) are a 56px solid ink dock fixed along the bottom, as in a phone app — each a 28px mark holder over a `text-xs` label, the current one coral at 500 with a 2px coral bar along its top edge, New's holder filled coral — and the rest of the rail is a drawer sliding in from the right, behind a 56px top bar holding the mark at its left and the menu at its right. `--dock` (its height plus the safe-area inset, 0 from 768px) is what toasts, the bulk bar and a conversation's composer stand clear of. The page's measure depends on what it holds: Needs you reads at 78rem, project, work, support (the register and a request) and settings pages at 70rem, the board takes the full width, everything else 54rem.
+A two-column shell: the 240px ink rail is sticky and full height from 768px up; below that the places (Home with what needs you, Projects, New, Work, Requests with its count) are a 56px solid ink dock fixed along the bottom, as in a phone app — each a 28px mark holder over a `text-xs` label, the current one coral at 500 with a 2px coral bar along its top edge, New's holder filled coral — and the rest of the rail is a drawer sliding in from the right, behind a 56px top bar holding the mark at its left and the menu at its right. `--dock` (its height plus the safe-area inset, 0 from 768px) is what toasts, the bulk bar and a conversation's composer stand clear of. Every page has one measure, 70rem, so the left edge holds still from page to page; only the board takes the full width.
 
 Needs you decides before it lists: the server's first row leads as Next, a deeper-cream panel with the title at 1.125rem/500, the summary, one muted fact line, the primary **Start** that opens triage at `/hub/next`, and its verb as a plain button. The rest is grouped by reason in the server's order, each heading at 550 with a muted tabular count over a strong hairline, the oldest three shown, ending in "Show all N". Triage (`/hub/next`) is one item at a time under a sticky header (Back to Needs you, "1 of 12" in tabular figures, Previous and Next, each wearing its key, k and j, as a small bordered mark from 768px up; the keys move when no field has focus); after Send, Next becomes the one primary. The groups sit beside a side column (18rem from 1280px up). The register becomes a five-column grid when its own container passes 42rem: work, project (8.5rem), with (8rem), waiting (3.5rem, right-aligned), action (4.75rem). Below that each row wraps into a title, its second line, and a single muted fact line separated by middots.
 
@@ -266,7 +266,7 @@ A secret the server cannot give back (a new token, a client secret, an admin's c
 - **Focus:** an ink border and a 3px ink halo at 14% (`--focus`, `--focus-halo`); see the Ink Focus Rule.
 
 ### Navigation
-The rail: the Passalong mark and name, Go to (⌘K), Needs you with its count, the Projects group (each with its line mark, an unseen-change dot when something changed, and its open count), Work, New, then Settings and the account below a white-10% rule. Items are 32px rows at 14px, one line each: a project name too long for the rail ends in "…" and shows in full on hover; the current one is coral text at 500 over white 11%, the rest on-rail-muted until hovered (white 6%).
+The rail: the Passalong mark and name with Collapse beside them; Go to (⌘K) and New on one row; Home, Needs you and Work (every team's); then three groups that fold on their name, in the Label style (uppercase, 11px): Customers (Requests with its count, opening to Features, Bugs and Questions; Chat, the website conversations, opening to the five last written in, each with a dot while the customer waits for a reply, and its Settings; Connected apps), Projects (each with its line mark, an unseen-change dot when something changed, and its open count; the open one lists Work, Documents and History under it) and Teams (each team's board, Members); then Notifications, Settings and the account below a white-10% rule. A folded group keeps its count. Three levels of text: the current row in full cream, every other name at 80%, and headings, icons and counts muted. Every mark sits in one 16px column and every name starts 52px from the edge; only a project's own pages step in from it, off a line. A team's mark is its first letter on a tile. Everything between New and Settings scrolls as one. Items are 28px rows at 14px (32px in the phone's drawer), one line each: a project name too long for the rail ends in "…" and shows in full on hover; the current one is cream text at 500 over white 11%, the rest on-rail-muted until hovered (white 6%).
 
 ### Register row
 The signature list. Column labels once over the top, a strong hairline under them, hairlines between rows. Each row: the title as a link, an optional "Changed · what" in ink at 500, a second muted line (the group heading says the state), the project with its mark (or "Not in a project" in muted), who it is with, how long it has waited, and one verb (Reply, Answer, Open).
@@ -445,7 +445,7 @@ Deeper cream, 12px corners, 1px hairline border, 12px 16px padding; a 14px headi
 ## Do's and Don'ts
 
 ### Do:
-- **Do** use coral for what is active: the current place on the rail and the dock, the current tab's bar, a chosen chip or checkbox, the primary button and New.
+- **Do** use coral for what is active: the current place on the dock, the current tab's bar, a chosen chip or checkbox, the primary button and New.
 - **Do** show a project by its 3×14px line mark in one of the six tones, wherever it is named.
 - **Do** draw structure with 1px rules: ink over a list's head, hairline between rows.
 - **Do** keep corners at 2, 3 or 4px; only dots are round.

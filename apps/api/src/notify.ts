@@ -78,6 +78,10 @@ export const KINDS = [
   "code_merged",
   "review_closed",
   "review_waiting",
+  // A hand-in waiting In review on a person, not a merge (claims.ts inReview): approve it or send it
+  // back. Actorless when your own agent did it. And work of yours sent back from there, with why.
+  "to_review",
+  "sent_back",
   // A linked change merged or closed without settling the work: one that only mentions it, or one
   // of several that close it. The note says which and links it.
   "code_changed",
@@ -236,6 +240,8 @@ export const PUSHED = new Set<Kind>([
   "code_merged",
   "review_closed",
   "review_waiting",
+  "to_review",
+  "sent_back",
   "code_changed",
   // An agent waiting on your answer needs you the way a blocked one does.
   "asked",
@@ -254,7 +260,7 @@ export const PUSHED = new Set<Kind>([
  */
 export const NOTIFY_GROUPS = {
   sent: ["sent_to_you", "shared", "emailed", "hooked", "email_sender"],
-  needs: ["asked", "blocked", "stuck", "untaken", "stalled", "reader_unsure"],
+  needs: ["asked", "to_review", "blocked", "stuck", "untaken", "stalled", "reader_unsure"],
   moving: [
     "pulled",
     "task_claimed",
@@ -263,6 +269,7 @@ export const NOTIFY_GROUPS = {
     "passed",
     "reassigned",
     "reopened",
+    "sent_back",
     "archived",
     "child_done",
   ],
@@ -274,7 +281,10 @@ export const NOTIFY_GROUPS = {
 } satisfies Record<string, Kind[]>;
 export type NotifyGroup = keyof typeof NOTIFY_GROUPS;
 export const CHANNELS = ["feed", "push", "email"] as const;
-/** Kinds sent by email when they first happen (the `mail` callers, and untaken in claims.ts). */
+/**
+ * Kinds sent by email when they first happen (the `mail` callers, untaken in claims.ts, and a
+ * website chat nobody has read, `emailTeams` in chat.ts).
+ */
 export const MAILED = new Set<Kind>([
   "sent_to_you",
   "pulled",
@@ -282,6 +292,8 @@ export const MAILED = new Set<Kind>([
   "asked",
   "replied",
   "untaken",
+  "requested",
+  "request_reply",
 ]);
 
 export function groupOf(kind: Kind): NotifyGroup | "" {
@@ -1193,6 +1205,10 @@ export function line(r: LineFacts): string {
       return `${who} archived ${title}`;
     case "reopened":
       return `${who} reopened ${title}${note}`;
+    case "sent_back":
+      return `${who} sent back ${title}${note}`;
+    case "to_review":
+      return `${title} is finished and waiting for review${note}`;
     case "joined":
       return `${who} joined ${team || "your team"}`;
     case "made_admin":
@@ -1319,6 +1335,8 @@ const NEXT: Partial<Record<string, string>> = {
   task_finished: "Reopen it if it isn't right.",
   code_merged: "Reopen it if it isn't right.",
   review_waiting: "Ask for a review, or merge it.",
+  to_review: "Approve it, or send it back with a reason.",
+  sent_back: "Read why at the end of the work.",
   replied: "Your agent reads it next time it checks in.",
   blocked: "Reply and it carries on.",
   asked: "Reply and it carries on.",

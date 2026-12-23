@@ -1,11 +1,11 @@
 <!--
-  Setting up a project's website chat (docs/REQUESTS.md §4c): what customers see, where it runs, and
-  the code to paste. The preview is the real window, drawn by the script the website loads
+  Setting up a project's chat (docs/REQUESTS.md §4c): what customers see, the link to share
+  (ChatLink.vue), where it runs, and the code to paste. The preview is the real window, drawn by the script the website loads
   (public/chat.js), from what is being typed here.
 -->
 <script setup lang="ts">
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import type { ChatSetup } from "~/types/requests";
+import type { ChatLook, ChatSetup } from "~/types/requests";
 
 const props = defineProps<{ project?: string }>();
 const { api, json, ready, projectsQ } = useHub();
@@ -33,8 +33,12 @@ const chatQ = useQuery({
   queryFn: async () => (await api<ChatSetup>(base.value)) as ChatSetup,
   enabled: computed(() => ready.value && Boolean(product.value)),
   retry: false,
-  // Until the script is seen on the website, which happens in another tab.
-  refetchInterval: (q) => (q.state.data?.chat && !q.state.data.chat.visited ? 5000 : false),
+  // Until the script is seen on the website and the domain is live, which happen elsewhere.
+  refetchInterval: ({ state: { data } }) =>
+    (data?.chat?.site && !data.chat.visited) ||
+    (data?.domain?.name && !["live", "stopped"].includes(data.domain.step))
+      ? 5000
+      : false,
 });
 const chat = computed(() => chatQ.data.value?.chat ?? null);
 
@@ -45,19 +49,45 @@ const COLORS = [
   { value: "#b3261e", label: "Red" },
   { value: "#111318", label: "Black" },
 ];
+const copyOf = (look: ChatLook): ChatLook => JSON.parse(JSON.stringify(look));
+/** Until the server's own starting look arrives. */
+const EMPTY: ChatLook = {
+  theme: "light",
+  header: "solid",
+  corners: "rounded",
+  side: "right",
+  label: "",
+  logo: "",
+  image: "",
+  rows: [],
+};
 const blank = () => ({
   name: title.value,
   greeting: "Hello. How can we help?",
   hours: "Monday to Friday",
   site: "",
   color: COLORS[0]!.value,
+  look: copyOf(chatQ.data.value?.look ?? EMPTY),
 });
 const form = ref(blank());
+/** The colour as typed: `form.color` follows it only while it is a whole colour. */
+const hex = ref(form.value.color);
+const parsed = computed(() => {
+  const digits = hex.value.trim().replace(/^#/, "").toLowerCase();
+  if (/^[0-9a-f]{3}$/.test(digits)) return `#${digits.replace(/./g, "$&$&")}`;
+  return /^[0-9a-f]{6}$/.test(digits) ? `#${digits}` : "";
+});
+watch(parsed, (color) => color && (form.value.color = color));
+watch(
+  () => form.value.color,
+  (color) => color !== parsed.value && (hex.value = color),
+);
+const custom = computed(() => !COLORS.some((x) => x.value === form.value.color));
 /** What is saved, to know whether there is anything to save. */
 const saved = computed(() => {
   if (!chat.value) return null;
   const { name, greeting, hours, site, color } = chat.value;
-  return { name, greeting, hours, site, color };
+  return { name, greeting, hours, site, color, look: chatQ.data.value!.look };
 });
 // Filled once for each project: checking for the first visit must not undo what is being typed.
 const filled = ref("");
@@ -67,7 +97,7 @@ watch(
     if (!product.value || !chatQ.isSuccess.value || filled.value === product.value || !title.value)
       return;
     filled.value = product.value;
-    form.value = saved.value ? { ...saved.value } : blank();
+    form.value = saved.value ? { ...saved.value, look: copyOf(saved.value.look) } : blank();
   },
   { immediate: true },
 );
@@ -79,8 +109,13 @@ const told = ref("");
 const secret = ref("");
 const sure = ref<"" | "off" | "secret">("");
 watch(product, () => {
+  open.value = shown.value = -1;
   trouble.value = told.value = secret.value = sure.value = "";
 });
+function keepSetup({ people, emails, look, chat, domain }: ChatSetup, at = key.value) {
+  queryClient.setQueryData(at, { people, emails, look, chat, domain });
+  queryClient.invalidateQueries({ queryKey: ["chats"] });
+}
 async function act(what: "save" | "off" | "secret", run: () => Promise<ChatSetup | null>) {
   if (busy.value) return;
   busy.value = what;
@@ -88,8 +123,7 @@ async function act(what: "save" | "off" | "secret", run: () => Promise<ChatSetup
   const at = key.value;
   try {
     const got = await run();
-    if (got)
-      queryClient.setQueryData(at, { people: got.people, emails: got.emails, chat: got.chat });
+    if (got) keepSetup(got, at);
     sure.value = "";
   } catch (e) {
     trouble.value = (e as Error).message;
@@ -108,15 +142,18 @@ const save = () =>
         hours: got.chat.hours,
         site: got.chat.site,
         color: got.chat.color,
+        look: copyOf(got.look),
       };
-    told.value = had ? "Saved. Your website shows it now." : "Saved. Add the code to your website.";
+    told.value = had
+      ? "Saved. Customers see it now."
+      : "Saved. Share the link, or add the code to your website.";
     return got;
   });
 const turnOff = () =>
   act("off", async () => {
     const got = await api<ChatSetup>(base.value, { method: "DELETE" });
     secret.value = "";
-    told.value = "The website chat is off. Its conversations are still in Requests.";
+    told.value = "The chat is off. Its conversations are still in Chat.";
     return got;
   });
 const makeSecret = () =>
@@ -125,6 +162,59 @@ const makeSecret = () =>
     secret.value = got?.secret ?? "";
     return got;
   });
+
+/** Which picture is on its way up. It is saved with the rest. */
+const adding = ref<"" | "logo" | "image">("");
+async function addImage(which: "logo" | "image", e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file || adding.value) return;
+  const at = product.value;
+  adding.value = which;
+  trouble.value = "";
+  try {
+    const got = await api<{ id: string }>(`${base.value}/image`, {
+      method: "POST",
+      headers: { "content-type": file.type },
+      body: file,
+    });
+    if (got && at === product.value) form.value.look[which] = got.id;
+  } catch (x) {
+    trouble.value = (x as Error).message;
+  } finally {
+    adding.value = "";
+  }
+}
+/** The choices drawn as chips. */
+const PICKS = [
+  {
+    key: "theme",
+    label: "Theme",
+    options: [
+      ["light", "Light"],
+      ["dark", "Dark"],
+      ["auto", "Automatic"],
+    ],
+    note: "Automatic follows each visitor's device.",
+  },
+  {
+    key: "corners",
+    label: "Corners",
+    options: [
+      ["rounded", "Rounded"],
+      ["square", "Square"],
+    ],
+  },
+  {
+    key: "side",
+    label: "Position",
+    options: [
+      ["right", "Bottom right"],
+      ["left", "Bottom left"],
+    ],
+  },
+] as const;
 
 const origin = useRequestURL().origin;
 const code = computed(
@@ -139,7 +229,23 @@ const customer = jwt.sign(
 // Then add data-customer="\${customer}" to the script`;
 
 // ---- the preview, drawn by the script the website loads
-type Widget = { preview(host: HTMLElement, cfg: object): void };
+type Widget = {
+  icons: Record<string, string>;
+  preview(host: HTMLElement, cfg: object, at: number, go: (at: number) => void): void;
+};
+/** The choice open for editing, and the one whose form the preview shows. -1 is none. */
+const open = ref(-1);
+const shown = ref(-1);
+const list = useTemplateRef<HTMLElement>("list");
+/** The preview shows what is being edited: a choice's form, or else the first screen. */
+function follow(e: Event) {
+  if ((e.target as HTMLElement).closest("[type=submit]")) return;
+  shown.value = list.value && e.composedPath().includes(list.value) ? open.value : -1;
+}
+function go(at: number) {
+  shown.value = at;
+  if (at >= 0) open.value = at;
+}
 const stage = useTemplateRef<HTMLElement>("stage");
 const widget = shallowRef<Widget | null>(null);
 onMounted(() => {
@@ -156,14 +262,17 @@ onMounted(() => {
   document.head.appendChild(s);
 });
 watch(
-  [widget, stage, form, () => chatQ.data.value?.people],
+  [widget, stage, form, shown, () => chatQ.data.value],
   () => {
-    if (widget.value && stage.value)
-      widget.value.preview(stage.value, {
-        ...form.value,
-        greeting: form.value.greeting || "…",
-        people: chatQ.data.value?.people ?? [],
-      });
+    if (!widget.value || !stage.value) return;
+    const cfg = {
+      ...form.value,
+      greeting: form.value.greeting || "…",
+      people: chatQ.data.value?.people ?? [],
+      emails: chatQ.data.value?.emails,
+    };
+    const talks = form.value.look.rows[shown.value]?.does === "chat";
+    widget.value.preview(stage.value, cfg, talks ? shown.value : -1, go);
   },
   { deep: true, flush: "post" },
 );
@@ -172,9 +281,9 @@ watch(
 <template>
   <section class="flex min-w-0 flex-col gap-6 font-ui text-sm" aria-labelledby="chat-h">
     <div class="flex flex-col gap-1">
-      <NuxtLink :to="{ query: product ? { product } : {} }" class="mb-3 inline-flex items-center gap-1 self-start text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Requests</NuxtLink>
-      <h1 id="chat-h" class="m-0 text-h2 font-medium tracking-tight">Website chat</h1>
-      <p class="m-0 text-muted">Customers write from your website. You answer in Requests.</p>
+      <NuxtLink :to="{ query: { from: 'chat', product: product || undefined } }" class="mb-3 inline-flex items-center gap-1 self-start text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Chat</NuxtLink>
+      <h1 id="chat-h" class="m-0 text-h2 font-medium tracking-tight">Chat settings</h1>
+      <p class="m-0 text-muted">Customers write from a link or your website. You answer in Chat.</p>
     </div>
 
     <p v-if="projectsQ.isSuccess.value && !options.length" class="m-0">You need a project for the product first. <NuxtLink to="/hub/projects">Start one</NuxtLink></p>
@@ -183,13 +292,24 @@ watch(
     <p v-if="chatQ.isError.value" role="alert" class="m-0 text-danger">{{ chatQ.error.value?.message }}</p>
     <HubSkeleton v-else-if="product && chatQ.isPending.value" variant="lines" :rows="6" label="Loading the website chat" />
 
-    <div v-else-if="product" class="grid grid-cols-[minmax(0,1fr)] items-start gap-8 xl:grid-cols-[minmax(0,1fr)_28rem]">
+    <div v-else-if="product" class="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_28rem]">
       <div class="flex max-w-lg flex-col gap-6">
-        <form class="flex flex-col gap-5" @submit.prevent="save">
+        <form class="flex flex-col gap-5" @submit.prevent="save" @click="follow" @focusin="follow">
           <label class="m-0 flex flex-col gap-2 font-medium">Name customers see<input v-model="form.name" required maxlength="60" class="font-normal"></label>
           <label class="m-0 flex flex-col gap-2 font-medium">Greeting<input v-model="form.greeting" required maxlength="80" class="font-normal"></label>
           <label class="m-0 flex flex-col gap-2 font-medium">When you reply<input v-model="form.hours" maxlength="60" placeholder="Monday to Friday" class="font-normal"><span class="font-normal text-muted">Leave it empty to show no days or hours.</span></label>
-          <label class="m-0 flex flex-col gap-2 font-medium">Website<input v-model="form.site" required maxlength="200" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" class="font-normal"><span class="font-normal text-muted">The chat works only on this address and its subdomains.</span></label>
+          <label class="m-0 flex flex-col gap-2 font-medium">Website<input v-model="form.site" maxlength="200" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" class="font-normal"><span class="font-normal text-muted">Where the chat window can run, with its subdomains. Leave it empty if you only share the link.</span></label>
+
+          <section class="flex flex-col gap-3 border-t border-line pt-6" aria-labelledby="chat-rows">
+            <div class="flex flex-col gap-1">
+              <h2 id="chat-rows" class="m-0 font-ui text-base font-semibold">What customers can choose</h2>
+              <p class="m-0 text-muted">Each one starts a conversation or opens a link. Drag to reorder.</p>
+              <p class="m-0 text-muted">Customers write their message, then give their name and email. Signed-in customers skip the name and email.</p>
+            </div>
+            <div ref="list"><HubChatRows v-model="form.look.rows" v-model:open="open" :icons="widget?.icons ?? {}" /></div>
+          </section>
+
+          <h2 class="m-0 border-t border-line pt-6 font-ui text-base font-semibold">Appearance</h2>
           <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
             <legend class="mb-3 p-0 font-medium">Colour</legend>
             <div class="flex flex-wrap gap-3">
@@ -197,18 +317,57 @@ watch(
                 <input v-model="form.color" type="radio" name="color" :value="x.value" :aria-label="x.label" class="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0">
                 <span aria-hidden="true" class="block size-full rounded-full border-[3px] border-bg shadow-[0_0_0_1px_var(--line-strong)] peer-checked:shadow-[0_0_0_2px_var(--fg)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4" :style="{ background: x.value }" />
               </label>
+              <label class="relative m-0 size-11 cursor-pointer">
+                <input v-model="form.color" type="color" aria-label="Custom colour" class="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0">
+                <span aria-hidden="true" class="block size-full rounded-full border-[3px] border-bg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4" :class="custom ? 'shadow-[0_0_0_2px_var(--fg)]' : 'shadow-[0_0_0_1px_var(--line-strong)]'" :style="{ background: custom ? form.color : 'conic-gradient(#e5484d, #f6b941, #46a758, #0090ff, #8e4ec6, #e5484d)' }" />
+              </label>
+              <input v-model="hex" aria-label="Hex colour" @change="hex = parsed || hex" maxlength="7" autocomplete="off" autocapitalize="off" spellcheck="false" class="w-28 font-code" :aria-invalid="!parsed" :aria-describedby="parsed ? undefined : 'chat-hex'">
+            </div>
+            <p v-if="!parsed" id="chat-hex" role="alert" class="m-0 text-danger">Enter a hex colour, like #0f62fe.</p>
+          </fieldset>
+          <div class="flex flex-col gap-2">
+            <span class="font-medium">Logo</span>
+            <div class="flex flex-wrap items-center gap-3">
+              <img v-if="form.look.logo" :src="`/v1/chat/photos/${form.look.logo}`" alt="Your logo" class="h-10 max-w-40 rounded-2 border border-line bg-surface object-contain p-1">
+              <label class="btn sm relative" :aria-busy="adding === 'logo'">{{ adding === "logo" ? "Uploading…" : form.look.logo ? "Replace" : "Upload a logo" }}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" :disabled="Boolean(adding)" @change="addImage('logo', $event)"></label>
+              <button v-if="form.look.logo" type="button" class="btn sm" @click="form.look.logo = ''">Remove</button>
+            </div>
+            <span class="text-muted">Shown at the top instead of your team's initials. PNG, JPEG, WebP or GIF.</span>
+          </div>
+          <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
+            <legend class="mb-2 p-0 font-medium">Header</legend>
+            <div class="flex flex-wrap gap-2">
+              <label v-for="[value, text] in [['solid', 'Solid colour'], ['gradient', 'Gradient'], ['image', 'Image']]" :key="value" class="chip-pick relative m-0"><input v-model="form.look.header" type="radio" name="header" :value="value">{{ text }}</label>
+            </div>
+            <div v-if="form.look.header === 'image'" class="flex flex-wrap items-center gap-3">
+              <img v-if="form.look.image" :src="`/v1/chat/photos/${form.look.image}`" alt="Your header image" class="h-10 w-20 rounded-2 border border-line object-cover">
+              <label class="btn sm relative" :aria-busy="adding === 'image'">{{ adding === "image" ? "Uploading…" : form.look.image ? "Replace" : "Upload an image" }}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" :disabled="Boolean(adding)" @change="addImage('image', $event)"></label>
+              <span class="text-muted">Darkened so the words stay readable.</span>
             </div>
           </fieldset>
-          <div class="flex flex-wrap items-center gap-3">
-            <button type="submit" class="btn" :class="chat ? '' : 'primary'" :disabled="Boolean(busy) || !changed">{{ busy === "save" ? "Saving…" : "Save" }}</button>
-            <p v-if="told && !changed" role="status" class="m-0 text-ok">{{ told }}</p>
-            <p v-else-if="told && !chat" role="status" class="m-0 text-muted">{{ told }}</p>
+          <fieldset v-for="x in PICKS" :key="x.key" class="m-0 border-0 p-0">
+            <legend class="mb-2 p-0 font-medium">{{ x.label }}</legend>
+            <div class="flex flex-wrap gap-2">
+              <label v-for="[value, text] in x.options" :key="value" class="chip-pick relative m-0"><input v-model="form.look[x.key]" type="radio" :name="x.key" :value="value">{{ text }}</label>
+            </div>
+            <p v-if="'note' in x && form.look[x.key] === 'auto'" class="mt-2 mb-0 text-muted">{{ x.note }}</p>
+          </fieldset>
+          <label class="m-0 flex flex-col gap-2 font-medium">Words on the chat button<input v-model="form.look.label" maxlength="24" placeholder="Chat with us" class="font-normal"><span class="font-normal text-muted">Leave it empty to show only the icon.</span></label>
+
+          <div class="sticky bottom-(--dock,0px) z-1 -mx-1 flex flex-col gap-2 border-t border-line bg-bg px-1 py-3">
+            <p v-if="trouble" role="alert" class="m-0 text-danger">{{ trouble }}</p>
+            <div class="flex items-center gap-3">
+              <button type="submit" class="btn" :class="chat ? '' : 'primary'" :disabled="Boolean(busy || adding) || !changed || !parsed">{{ busy === "save" ? "Saving…" : "Save" }}</button>
+              <p v-if="told && (!changed || !chat)" role="status" class="m-0" :class="chat ? 'text-ok' : 'text-muted'">{{ told }}</p>
+              <p v-else-if="chat && changed" class="m-0 text-muted">Unsaved changes</p>
+            </div>
           </div>
-          <p v-if="trouble" role="alert" class="m-0 text-danger">{{ trouble }}</p>
         </form>
 
         <template v-if="chat">
-          <div class="flex flex-col gap-3 rounded-3 bg-raised px-5 py-4 shadow-edge">
+          <HubChatLink :key="product" :base="base" :setup="chatQ.data.value!" @saved="keepSetup" />
+
+          <div v-if="chat.site" class="flex flex-col gap-3 rounded-3 bg-raised px-5 py-4 shadow-edge">
             <div class="flex flex-col gap-1">
               <h2 class="m-0 font-ui text-base font-semibold">Add the chat to your website</h2>
               <p class="m-0 text-muted">Paste this before <code class="font-code text-xs">&lt;/body&gt;</code> on every page.</p>
@@ -223,14 +382,20 @@ watch(
 
           <div v-if="chatQ.data.value?.emails !== 'off'" class="flex flex-col gap-1">
             <h2 class="m-0 font-ui text-base font-semibold">Email replies</h2>
-            <p v-if="chatQ.data.value?.emails === 'on'" class="m-0 text-muted">A customer who leaves before you reply gets your reply by email, with a link back to the conversation.</p>
+            <p v-if="chatQ.data.value?.emails === 'on'" class="m-0 text-muted">A customer who leaves before you reply gets your reply by email. They can reply to the email or open the conversation again.</p>
             <p v-else class="m-0 text-muted">Off until you or a team owner confirms their email address. Then a customer who leaves before you reply gets your reply by email.</p>
           </div>
 
           <details class="rounded-3 px-5 py-4 shadow-edge" :open="Boolean(secret)">
-            <summary class="cursor-pointer font-medium">Customers who sign in on your website</summary>
+            <summary class="cursor-pointer rounded-1 font-medium focus-visible:outline-offset-4">Recognise signed-in customers <span class="font-normal text-muted">Optional, for developers</span></summary>
             <div class="mt-3 flex flex-col gap-3">
-              <p class="m-0 text-muted">Tell the chat who is signed in, and they skip the name and email and find their conversations on any device. Your server signs a JWT (HS256) with the signing secret.</p>
+              <p class="m-0">Only for websites where customers have accounts. If yours has none, skip this.</p>
+              <ul class="m-0 flex flex-col gap-1 ps-5 text-muted">
+                <li>Customers don't type their name and email.</li>
+                <li>They see their conversations on every device.</li>
+                <li>Nobody can write to you under someone else's name.</li>
+              </ul>
+              <p class="m-0 text-muted">Your server signs a JWT (HS256) with the signing secret to say who is signed in.</p>
               <div v-if="secret" class="flex flex-col gap-2 rounded-3 border border-fg p-4" role="status">
                 <div class="flex flex-wrap items-baseline justify-between gap-2"><b class="font-semibold">Signing secret</b><span class="font-medium">Copy it now. It won't be shown again.</span></div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -245,23 +410,23 @@ watch(
                 <button class="btn sm" type="button" @click="sure = ''">Keep it</button>
               </div>
               <button v-else class="btn sm self-start" type="button" :disabled="Boolean(busy)" @click="chat.signs ? (sure = 'secret') : makeSecret()">{{ busy === "secret" ? "Making…" : chat.signs ? "Make a new secret…" : "Make a signing secret" }}</button>
-              <pre class="m-0 overflow-x-auto rounded-2 border border-line bg-field px-4 py-3 font-code text-xs leading-relaxed"><code>{{ sign }}</code></pre>
+              <pre class="m-0 rounded-2 border border-line bg-field px-4 py-3 font-code text-xs leading-relaxed break-words whitespace-pre-wrap"><code>{{ sign }}</code></pre>
             </div>
           </details>
 
           <div class="flex flex-wrap items-center gap-3">
             <template v-if="sure === 'off'">
-              <p class="m-0 min-w-0 grow basis-64" role="alert">Turn off the website chat? It disappears from {{ chat.site }}, and customers can't open their conversations there. Turning it on again makes a new code.</p>
+              <p class="m-0 min-w-0 grow basis-64" role="alert">Turn off the chat? Its link and the window on your website stop working, and customers can't open their conversations. Turning it on again makes a new link and code.</p>
               <button class="btn sm outline danger" type="button" :disabled="Boolean(busy)" @click="turnOff">Turn off</button>
               <button class="btn sm" type="button" @click="sure = ''">Keep it</button>
             </template>
-            <button v-else class="btn sm" type="button" @click="sure = 'off'">Turn off…</button>
+            <button v-else class="btn sm" type="button" @click="sure = 'off'">Turn off the chat…</button>
           </div>
         </template>
       </div>
 
-      <div class="rounded-3 bg-surface p-6 max-sm:p-3 xl:sticky xl:top-6">
-        <div ref="stage" role="img" aria-label="Preview of the chat on your website" class="min-h-[28rem]" />
+      <div class="rounded-3 bg-surface p-6 max-xl:p-3 lg:sticky lg:top-6">
+        <div ref="stage" role="group" aria-label="Preview of the chat on your website" class="min-h-[28rem]" />
       </div>
     </div>
   </section>

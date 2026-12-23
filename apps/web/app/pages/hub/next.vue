@@ -92,12 +92,14 @@ onBeforeUnmount(() => {
 
 const GROUP: Record<NeedRow["reason"], string> = {
   asking: "Agent asking",
+  review: "Waiting for review",
   stuck: "Went quiet",
   untaken: "Nobody took it",
   came_back: "Came back to you",
 };
 const VERB: Record<NeedRow["reason"], string> = {
   asking: "Answer",
+  review: "Review",
   stuck: "Open",
   untaken: "Open",
   came_back: "Open",
@@ -105,6 +107,7 @@ const VERB: Record<NeedRow["reason"], string> = {
 /** What was said: the agent's question, or why it came back. */
 const SAID: Partial<Record<NeedRow["reason"], string>> = {
   asking: "The question",
+  review: "What was done",
   came_back: "Why it came back",
 };
 </script>

@@ -28,7 +28,7 @@ import type {
   Working,
 } from "~/types/hub";
 import type { ProjectPage, ProjectViewData } from "~/types/project";
-import type { TopicList, TopicTab, TopicWhole } from "~/types/requests";
+import type { TopicList, TopicOnly, TopicTab, TopicWhole } from "~/types/requests";
 import { HttpError, SignedOut } from "~/utils/http";
 import {
   ctxFinished,
@@ -291,12 +291,24 @@ function build(queryClient: QueryClient) {
       queryFn: async () => (await api<ProjectPage>(`/v1/projects/${id}`)) ?? null,
     }),
     /** What customers ask for, one tab of it, in one product or all of them. */
-    topics: (state: TopicTab, project = "") => ({
-      queryKey: [...hubKeys.topics, state, project] as const,
+    topics: (state: TopicTab | "recent", project = "", only: TopicOnly = {}) => ({
+      queryKey: [...hubKeys.topics, state, project, only.kind ?? "", only.from ?? ""] as const,
       queryFn: async () =>
         (await api<TopicList>(
-          `/v1/topics?state=${state}&project=${encodeURIComponent(project)}`,
+          `/v1/topics?${new URLSearchParams({ state, project, ...only })}`,
         )) as TopicList,
+    }),
+    /** The chats, one to a project: what customers see it called, and its link or "". */
+    chats: () => ({
+      queryKey: ["chats"] as const,
+      queryFn: async () =>
+        (await api<{
+          chats: {
+            name: string;
+            url: string;
+            project: { id: string; title: string; color: string };
+          }[];
+        }>("/v1/chats")) ?? { chats: [] },
     }),
     topic: (id: string) => ({
       queryKey: hubKeys.topic(id),
@@ -526,6 +538,18 @@ function build(queryClient: QueryClient) {
     ]);
 
   /** A team's names for the board's columns, or with no team your own; "" restores the original. */
+  /** Whether what a team's agents finish waits In review for a person. */
+  const onReviewFirst = (slug: string, on: boolean) =>
+    change(() => api(`/v1/teams/${encodeURIComponent(slug)}/review`, json("PATCH", { on })), () => {
+      queryClient.setQueryData<Me>(
+        hubKeys.me,
+        (me) =>
+          me && {
+            ...me,
+            teams: me.teams.map((t) => (t.slug === slug ? { ...t, review_first: on } : t)),
+          },
+      );
+    }, [hubKeys.me]);
   const onColumns = (slug: string, names: ColumnNames) =>
     change(() =>
       api(
@@ -618,7 +642,7 @@ function build(queryClient: QueryClient) {
         (c) => ctxFinished(c, me, note, at),
       );
     }, [hubKeys.allWork, hubKeys.board, hubKeys.tasks, hubKeys.context(id)]);
-  /** Finished work back to Ready, with why at its top; whoever finished it is told. */
+  /** Finished work, or work in review, back to Ready with why; whoever finished it is told. */
   const onReopen = (id: string, why: string) =>
     change(() => api(`/v1/work/${encodeURIComponent(id)}/reopen`, json("POST", { why })), () => {
       patchOne(
@@ -832,6 +856,7 @@ function build(queryClient: QueryClient) {
     onArchive,
     onRename,
     onColumns,
+    onReviewFirst,
     onRemove,
     onTaskReady,
     onTaskDraft,

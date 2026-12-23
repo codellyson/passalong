@@ -64,12 +64,13 @@ const TOC = [
           it a title and a label, and points out one that looks the same. It does not decide anything.
         </p>
         <p>
-          A developer connects the app once, with a key from <b>Requests → Connect an app</b> and
+          A developer connects the app once, with a key from <b>Customers → Connected apps</b> and
           <a href="/docs/api">the API</a>.
         </p>
         <p>
-          Customers can also write from a chat on your website. Set it up in <b>Requests → Website chat</b> and paste
-          one line of code. Each conversation arrives as a request.
+          Customers can also write to you in a chat. Set it up in <b>Customers → Chat → Settings</b>. Share its link
+          anywhere, such as WhatsApp or a QR code, or paste one line of code to show it on your website. Each conversation arrives as a request. You choose the options customers see, and the
+          chat's colour, logo, theme and position.
         </p>
       </section>
 
@@ -83,7 +84,7 @@ const TOC = [
 
       <section id="decide">
         <h2>Decide</h2>
-        <p>Open a request to see who asked and what each of them said. Then choose one:</p>
+        <p>Open a request to see who asked and what each of them said. When several customers asked, choose one at the side to read their conversation. Then choose one:</p>
         <ul class="drows narrow">
           <li v-for="x in CALLS" :key="x.name"><b>{{ x.name }}</b><span>{{ x.note }}</span></li>
         </ul>
@@ -97,7 +98,7 @@ const TOC = [
       <section id="reply">
         <h2>Reply to a customer</h2>
         <p>
-          Press <b>Reply</b> under what they said. Your answer goes to your app, which shows it to them, and what they
+          Write under what they said and press <b>Reply</b>. Your answer goes to your app, which shows it to them, and what they
           write back appears in the same place. Then choose <b>Keep open</b>, <b>Wait for customer</b> or
           <b>Resolve</b>.
         </p>
@@ -107,7 +108,8 @@ const TOC = [
         </p>
         <p>
           If a customer leaves your website before you reply, they get your reply by email a few minutes later. A button
-          in the email opens the conversation again, and that is where they answer you. This starts once you or a team
+          in the email opens the conversation again. They can also reply to the email from the address they gave, and the
+          reply joins the conversation. Photos are kept; other files are not. This starts once you or a team
           owner has confirmed their own email address.
         </p>
       </section>

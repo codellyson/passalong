@@ -520,6 +520,27 @@ against sign-in email. `mail.passalong.dev` was added on 2026-12-22 with
 `wrangler email sending enable mail.passalong.dev`, which also makes its DNS records. Without
 `CHAT_FROM` they leave from `EMAIL_FROM`.
 
+## Businesses' own domains for their chat
+
+A business can open its chat page at its own subdomain (docs/REQUESTS.md §4c), through Cloudflare for
+SaaS on the `passalong.dev` zone: 100 hostnames included, then $0.10 each. **Not set up yet.** Until the
+three keys below are set, the hub hides it and nothing here changes how the site answers.
+
+1. **Turn on Custom Hostnames** (zone → SSL/TLS → Custom Hostnames).
+2. **DNS:** `chats` and `*.chats`, both `AAAA 100::`, proxied. Make `chats.passalong.dev` the fallback
+   origin and wait for Active.
+3. **Route:** `*/*` on the zone to `passalong-web`. This matches every other name on the zone too, and
+   can take them from their own Workers. **Before adding it**, list every hostname on the zone, and give
+   each one that is not `passalong-web`'s a route of its own, to its own Worker or to None:
+   `staging.passalong.dev/*`, `ticket.passalong.dev/*` and any other. Check each still answers after.
+4. **Keys** on `passalong-web`: `CHAT_DOMAIN_TARGET` = `chats.passalong.dev` and `CLOUDFLARE_ZONE_ID` as
+   vars, `CLOUDFLARE_HOSTNAMES_TOKEN` as a secret: an API token for this zone alone, with SSL and
+   Certificates Edit.
+5. **Check** with a real domain we own before telling anyone: the record is found, the certificate is
+   issued, `https://<domain>/` shows the chat, and `https://<domain>/hub` goes back to it.
+
+A project deleted with a domain leaves its hostname on the zone; it shows "This chat isn't available".
+
 ## Customer email (Amazon SES)
 
 Requests can email a product's customers from the team's own domain (docs/REQUESTS.md §4b). It runs

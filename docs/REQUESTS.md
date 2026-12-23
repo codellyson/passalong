@@ -192,12 +192,12 @@ same retries:
 `request.changed` carries each request's `state` beside its `id`, and is also sent when only the
 conversation's state moved.
 
-Set in **Connect an app**, under the key, by whoever may hold the key. Changing the address keeps the secret and what is still to be sent; removing it and adding it again makes a new secret and starts from then.
+Set in **Connected apps**, under the key, by whoever may hold the key. Changing the address keeps the secret and what is still to be sent; removing it and adding it again makes a new secret and starts from then.
 
 ## 4b. Emailing the customer
 
 A product can email its customers from the team's own address, so a customer who asked inside the
-app hears back in their inbox and can answer there. Set in **Connect an app**, under the webhook, by
+app hears back in their inbox and can answer there. Set in **Connected apps**, under the webhook, by
 whoever may hold the key. Built for company Q (2026-12-18). Sent through Amazon SES, because
 Cloudflare Email Service sends only from domains on Passalong's own account
 (`apps/api/src/customer-email.ts`).
@@ -247,6 +247,33 @@ shipped in the same place. Every screen ends with **Powered by Passalong**, link
 `passalong.dev/?ref=website-chat`. Server side in `apps/api/src/chat.ts`,
 migration 0108, set up at `/hub/requests?setup=chat`.
 
+**What a business chooses** (migration 0110, `website_chat.look`, checked by `readLook`):
+
+- **Rows:** one to five things a customer can choose. Each starts a conversation, with its own message
+  box hint and its label in Requests, or opens a link. At least one starts a conversation.
+- **Appearance:** any hex colour, a logo, a solid, gradient or image header, light, dark or automatic
+  theme, rounded or square corners, bottom left or right, and words on the chat button. No custom CSS:
+  it would break as the widget changes, and could hide **Powered by Passalong**.
+
+The logo and header image are `chat_photo` rows with `chat = 'look'`, swept a day after nothing uses
+them. SVG is refused, because it can carry a script.
+
+**Without a website** (migration 0111). The same chat has a page of its own, drawn by the same script
+with `data-page`: always open, filling a phone, nothing to close. The website is optional when there is
+one. Two addresses, set at Chat → Settings, and copied at the top of the Chat page, where each project's chat has its own line:
+
+- **A link**, `/chat/<slug>`. Made from the chat's name when it is first saved, can be changed or turned
+  off. Names that read as Passalong's own are refused. Never indexed and never framed.
+- **The business's own domain**, a subdomain with one CNAME to `<chat id>.<CHAT_DOMAIN_TARGET>`. The id
+  in the record is the proof: it goes live only once its DNS names that chat and its certificate is
+  active, so asking for somebody else's domain does nothing, and a domain whose DNS moves to another
+  chat follows it. Looked for every minute for three days (`connectDomains`), then on **Check now**.
+  A business's domain answers `/` and nothing else, so the hub never opens there. Offered only where
+  docs/DEPLOY.md's keys are set.
+
+A conversation started on one address is not on the other, because each browser keeps its token per
+address. The email's link opens it on either.
+
 **Who can read what.** The script's `data-id` is public and opens only the chat's name and look.
 An `Origin` can be forged outside a browser, so the website check keeps other sites from using the
 chat and is never what protects a conversation. That is one of two things:
@@ -272,7 +299,15 @@ first, so replies close together are one email. Read from the conversations by t
 
 - **From** the business's name on our own address, through Cloudflare Email Service: `CHAT_FROM`, or
   `EMAIL_FROM` without it. A project with its own verified address (§4b) sends from there instead, and
-  this sends it nothing. Nobody reads replies to these emails, and each one says so.
+  this sends it nothing.
+- **Answering by email.** Each conversation has its own address, `chat+<token>@INBOUND_DOMAIN`
+  (`request.reply_token`), set as Reply-To. It works for as long as the conversation exists. Email
+  Routing hands the message to `receiveEmail`, and `takeEmail` (`chat.ts`) puts it on the thread like
+  any message, which opens a closed conversation again. Only the address the customer gave may write.
+  Quoted text, signatures and automatic replies are dropped; photos are kept under the chat's limits,
+  and any other file is named in the message. Somebody writing from another address, or sending more
+  than 15 MB, is told so once a day for each conversation, with a link to the chat and nothing from
+  the conversation. Without `INBOUND_DOMAIN` the email says replies aren't read.
 - **The button** goes to the page they wrote from, with a random code after the `#`, which browsers
   never send to a server. The script takes it out of the address and trades it for access to that one
   conversation (`POST /v1/chat/:chat/open`, `chat_access`). It works for 30 days and more than once,
@@ -286,7 +321,7 @@ first, so replies close together are one email. Read from the conversations by t
 A server without the `EMAIL` binding (local) sends none and does not say it will.
 
 **Not built.** A socket: the script asks every 3 seconds while a conversation is open, 20 when the
-window is shut. Answering by email from our own address.
+window is shut.
 
 ## 5. The classifier
 

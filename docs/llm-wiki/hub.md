@@ -106,7 +106,8 @@ started") and the `ASKS`/`CONNECT`/`teamAsk` sentences it used are gone.
 
 Every signed-in page sits beside a 240px solid ink rail (`HubSidebar`): the mark, **Go to id**,
 Home, Needs you with its count, Projects (each top-level project, with its line colour, its open work and a
-light dot when something in it changed), Work, Support, **New** (the box at `/hub/new`), and
+light dot when something in it changed; somebody with projects in more than one place picks one team,
+**Only me** or **All teams** beside the heading, kept in a cookie, and the open project always stays), Work, Support, **New** (the box at `/hub/new`), and
 Settings and the account menu at the foot. On a phone the places are docked along the bottom as
 in a phone app (`HubDock`, 2026-10-30, the author's call): Home with the Needs you count, Projects, New,
 Work and Support on a 56px ink bar that clears the home indicator (`viewport-fit=cover` on hub pages
@@ -210,7 +211,7 @@ needs a reason the app can show. Done tells customers nothing; a person presses 
 The reader labels each one (`askSorted()`), names it when the app did not, and says which open one it
 **Looks like**, with **Join them**; it decides nothing. Junk waits in its own list. A person's label wins
 over the app's, and the app's over the reader's.
-**Connect an app** on the same page makes the product's key
+**Connected apps** in the menu makes the product's key
 and sets the address the app is told at, with **Send a test** and the last failure in words. See [docs/REQUESTS.md](../REQUESTS.md).
 
 ## The work page — `/hub/w/:id`

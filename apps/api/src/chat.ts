@@ -3,7 +3,8 @@
  * apps/web/public), and what it calls. Every conversation is a request, so the team answers it in
  * Requests, builds from it and ships it like any other.
  *
- * Two doors. `/v1/chat/:chat/*` is the website's, open to a browser on the business's own address.
+ * Two doors. `/v1/chat/:chat/*` is the website's, open to a browser on the business's own address
+ * or on the chat's own page (`/chat/:slug`, or the business's domain).
  * An `Origin` can be forged outside a browser, so it decides nothing about privacy: a visitor
  * reaches only the conversations their own secret token started, and a signed-in customer only
  * those of the id their business's server signed. `/v1/projects/:project/chat` is the hub's.
@@ -23,6 +24,10 @@ export type ChatEnv = {
   CHAT_START_LIMIT?: Limiter;
   /** Email Service. Without it nobody is emailed, and nothing says they will be. */
   EMAIL?: unknown;
+  /** Businesses' own domains, through Cloudflare for SaaS (docs/DEPLOY.md). All three, or it isn't offered. */
+  CHAT_DOMAIN_TARGET?: string;
+  CLOUDFLARE_ZONE_ID?: string;
+  CLOUDFLARE_HOSTNAMES_TOKEN?: string;
 };
 type Context = { Bindings: ChatEnv; Variables: { account: string; client: string; chat: Chat } };
 type C = HonoContext<Context>;
@@ -35,8 +40,14 @@ type Chat = {
   hours: string;
   site: string;
   color: string;
+  look: string;
   secret: string;
   visited: string;
+  slug: string;
+  domain: string;
+  domain_asked: string;
+  domain_found: string;
+  domain_live: string;
 };
 type File = { url: string; name: string };
 /** Whose conversations a call reaches. `name` and `email` are a signed-in customer's. */
@@ -94,14 +105,15 @@ export type Asked = {
 const now = () => new Date().toISOString();
 const err = (c: C, status: number, message: string) => c.json({ message }, status as 400);
 
-export const COLORS = ["#f6b941", "#3f55b8", "#1f7a57", "#b3261e", "#111318"];
 export const TEXT_MAX = 4000;
 const PHOTO_MAX = 5 * 1024 * 1024;
 const PHOTOS_A_MESSAGE = 4;
 /** Per product, so a flood cannot fill the bucket or bury a team. */
 export const PHOTOS_A_DAY = 500;
 export const CHATS_A_DAY = 500;
-const TYPES = ["question", "bug", "feature"];
+/** `chat_photo.chat` of a business's own logo and header image: no visitor's key, which is a SHA-256. */
+const LOOKS = "look";
+const LOOKS_A_DAY = 50;
 const EXT: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -129,9 +141,161 @@ export function siteHost(input: string): string {
 export function onSite(origin: string, site: string): boolean {
   try {
     const { host, protocol } = new URL(origin);
-    return /^https?:$/.test(protocol) && (host === site || host.endsWith(`.${site}`));
+    return (
+      Boolean(site) && /^https?:$/.test(protocol) && (host === site || host.endsWith(`.${site}`))
+    );
   } catch {
     return false;
+  }
+}
+
+// ---- the chat's own page: a link, and a business's own domain -------------------------------------
+
+type Paged = Pick<Chat, "slug" | "domain" | "domain_live">;
+/** The address of the chat's own page: their domain once it works, else the link. '' when it has none. */
+const pageOf = (w: Paged, origin: string) =>
+  w.domain_live ? `https://${w.domain}/` : w.slug ? `${origin}/chat/${w.slug}` : "";
+/** Whether `url` is one of the chat's own pages. */
+function onPage(url: string, w: Paged, origin: string): boolean {
+  if (w.slug && url === `${origin}/chat/${w.slug}`) return true;
+  return (
+    Boolean(w.domain_live) && (url === `https://${w.domain}` || url === `https://${w.domain}/`)
+  );
+}
+
+/** Names that would read as Passalong's own page. */
+const OURS =
+  /^(passalong|support|help|admin|security|billing|login|signin|official|staff)(-|$)|passalong/;
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const slugFrom = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f'’]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 32)
+    .replace(/^-|-$/g, "");
+
+/** A subdomain as typed, or "". A CNAME can't stand on a bare domain, so "shop.com" isn't one. */
+export function chatDomain(input: string): string {
+  const s = input
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/[/.]+$/, "");
+  const labels = s.split(".");
+  if (s.length > 200 || labels.length < 3 || /^\d+$/.test(labels.at(-1)!)) return "";
+  if (!labels.every((x) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(x))) return "";
+  return /(^|\.)(passalong\.dev|kreativekorna\.com|workers\.dev)$/.test(s) ? "" : s;
+}
+
+const offersDomains = (env: ChatEnv) =>
+  Boolean(env.CHAT_DOMAIN_TARGET && env.CLOUDFLARE_ZONE_ID && env.CLOUDFLARE_HOSTNAMES_TOKEN);
+/** What their CNAME names. It has the chat's id in it, so the record proves the domain is for this chat. */
+const targetOf = (env: ChatEnv, publicId: string) => `${publicId}.${env.CHAT_DOMAIN_TARGET}`;
+
+type Hostname = { id: string; status: string; ssl?: { status?: string } | null };
+async function hostnames<T>(env: ChatEnv, path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(
+    `https://api.cloudflare.com/client/v4/zones/${env.CLOUDFLARE_ZONE_ID}/custom_hostnames${path}`,
+    {
+      ...init,
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        authorization: `Bearer ${env.CLOUDFLARE_HOSTNAMES_TOKEN}`,
+        "content-type": "application/json",
+      },
+    },
+  );
+  const got = (await res.json().catch(() => null)) as { result?: T; errors?: unknown } | null;
+  if (!res.ok || !got?.result)
+    throw new Error(`custom hostname: ${res.status} ${JSON.stringify(got?.errors ?? "")}`);
+  return got.result;
+}
+const hostnameOf = async (env: ChatEnv, domain: string) =>
+  (await hostnames<Hostname[]>(env, `?hostname=${encodeURIComponent(domain)}`))[0];
+
+async function pointsAt(domain: string, target: string): Promise<boolean> {
+  const res = await fetch(
+    `https://cloudflare-dns.com/dns-query?type=CNAME&name=${encodeURIComponent(domain)}`,
+    { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(5000) },
+  );
+  const got = (await res.json()) as { Answer?: { data: string }[] };
+  return (got.Answer ?? []).some((a) => a.data.toLowerCase().replace(/\.$/, "") === target);
+}
+
+/** Takes a domain as far as it can go now: its DNS first, which says whose it is, then its certificate. */
+async function connect(
+  env: ChatEnv,
+  w: Pick<Chat, "project_id" | "public_id" | "domain" | "domain_found">,
+): Promise<boolean> {
+  if (!(await pointsAt(w.domain, targetOf(env, w.public_id)))) return false;
+  const at = now();
+  if (!w.domain_found)
+    await env.DB.prepare(
+      "UPDATE website_chat SET domain_found = ? WHERE project_id = ? AND domain = ?",
+    )
+      .bind(at, w.project_id, w.domain)
+      .run();
+  const host =
+    (await hostnameOf(env, w.domain)) ??
+    (await hostnames<Hostname>(env, "", {
+      method: "POST",
+      body: JSON.stringify({ hostname: w.domain, ssl: { method: "http", type: "dv" } }),
+    }));
+  if (host.status !== "active" || host.ssl?.status !== "active") return false;
+  await env.DB.batch([
+    // It named another chat before. Its DNS says otherwise now.
+    env.DB.prepare(
+      `UPDATE website_chat SET domain = '', domain_asked = '', domain_found = '', domain_live = ''
+        WHERE domain = ?1 AND domain_live <> '' AND project_id <> ?2
+          AND EXISTS (SELECT 1 FROM website_chat w WHERE w.project_id = ?2 AND w.domain = ?1)`,
+    ).bind(w.domain, w.project_id),
+    env.DB.prepare(
+      "UPDATE website_chat SET domain_live = ? WHERE project_id = ? AND domain = ?",
+    ).bind(at, w.project_id, w.domain),
+  ]);
+  return true;
+}
+
+/** How long a domain is looked for after it was asked for. Pressing Check again starts it over. */
+const LOOKING_MS = 3 * 24 * 3600_000;
+/** From the every-minute tick: domains whose DNS or certificate was not there yet. */
+export async function connectDomains(env: ChatEnv, at = Date.now()): Promise<number> {
+  if (!offersDomains(env)) return 0;
+  // shortcut: twenty a minute, chosen at random; a queue when more than that wait at once.
+  const { results } = await env.DB.prepare(
+    `SELECT project_id, public_id, domain, domain_found FROM website_chat
+      WHERE domain <> '' AND domain_live = '' AND domain_asked > ? ORDER BY RANDOM() LIMIT 20`,
+  )
+    .bind(new Date(at - LOOKING_MS).toISOString())
+    .all<Chat>();
+  const done = await Promise.all(
+    results.map((w) =>
+      connect(env, w).catch((e) => {
+        console.error(`connecting ${w.domain} failed`, e);
+        return false;
+      }),
+    ),
+  );
+  return done.filter(Boolean).length;
+}
+
+/** Takes their hostname off our zone, unless another chat is live on it by now. */
+async function disconnect(env: ChatEnv, w: Pick<Chat, "project_id" | "domain" | "domain_found">) {
+  if (!w.domain || !w.domain_found || !offersDomains(env)) return;
+  const other = await env.DB.prepare(
+    "SELECT 1 FROM website_chat WHERE domain = ? AND domain_found <> '' AND project_id <> ?",
+  )
+    .bind(w.domain, w.project_id)
+    .first();
+  if (other) return;
+  try {
+    const host = await hostnameOf(env, w.domain);
+    if (host) await hostnames(env, `/${host.id}`, { method: "DELETE" });
+  } catch (e) {
+    // It answers "not available" either way: only the row decides what a domain shows.
+    console.error(`disconnecting ${w.domain} failed`, e);
   }
 }
 
@@ -172,10 +336,12 @@ export async function readCustomer(token: string, secret: string, at = Date.now(
 
 const photoKey = (id: string, type: string) => `chat/${id}.${EXT[type] ?? "png"}`;
 
-/** Photos nobody sent within a day, and those of conversations that were deleted. */
+/** Photos nobody sent within a day, those of conversations that were deleted, and logos no chat uses. */
 export async function sweepPhotos(env: ChatEnv, at = Date.now()): Promise<number> {
   const { results } = await env.DB.prepare(
-    `SELECT id, type FROM chat_photo WHERE (request_id = '' AND created < ?)
+    `SELECT id, type FROM chat_photo WHERE (request_id = '' AND created < ?1 AND (chat <> '${LOOKS}'
+          OR NOT EXISTS (SELECT 1 FROM website_chat w WHERE w.project_id = chat_photo.project_id
+                AND chat_photo.id IN (w.look ->> 'logo', w.look ->> 'image'))))
         OR (request_id <> '' AND NOT EXISTS (SELECT 1 FROM request r WHERE r.id = chat_photo.request_id))
       LIMIT 500`,
   )
@@ -232,6 +398,149 @@ const filesOf = (json: string): File[] => {
   }
 };
 
+// ---- what a business chooses about its chat, drawn by chat.js -------------------------------------
+
+const words = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const TYPES = ["question", "bug", "feature"];
+/** The icons a row can have. Their shapes are in chat.js. */
+export const ROW_ICONS = [
+  "question",
+  "bug",
+  "feature",
+  "chat",
+  "order",
+  "calendar",
+  "card",
+  "phone",
+  "book",
+  "tag",
+  "user",
+  "pin",
+];
+export const ROWS_MAX = 5;
+
+type Row = {
+  title: string;
+  line: string;
+  icon: string;
+  /** Starts a conversation, or opens `url`. */
+  does: "chat" | "link";
+  /** A conversation's label in Requests. Customers never see it. */
+  type: string;
+  /** What the message box says before they write. */
+  hint: string;
+  url: string;
+};
+export type Look = {
+  theme: "light" | "dark" | "auto";
+  header: "solid" | "gradient" | "image";
+  corners: "rounded" | "square";
+  side: "right" | "left";
+  /** Words on the button that opens the chat; '' for the icon alone. */
+  label: string;
+  /** Photo ids, or ''. */
+  logo: string;
+  image: string;
+  rows: Row[];
+};
+
+const starts = (type: string, title: string, line: string, hint: string): Row => ({
+  title,
+  line,
+  icon: type,
+  does: "chat",
+  type,
+  hint,
+  url: "",
+});
+export const LOOK: Look = {
+  theme: "light",
+  header: "solid",
+  corners: "rounded",
+  side: "right",
+  label: "",
+  logo: "",
+  image: "",
+  rows: [
+    starts(
+      "question",
+      "Ask a question",
+      "Get an answer from our team",
+      "What would you like to know?",
+    ),
+    starts("bug", "Report a problem", "Something broke or looks wrong", "What went wrong?"),
+    starts(
+      "feature",
+      "Suggest an idea",
+      "Something we should make or change",
+      "What should we make or change?",
+    ),
+  ],
+};
+
+const lookOf = (json: string | undefined): Look => {
+  try {
+    return { ...LOOK, ...JSON.parse(json || "{}") };
+  } catch {
+    return LOOK;
+  }
+};
+
+/** A web address as a link: "shop.com/help" gains its https. '' for anything that isn't one. */
+function webAddress(input: string): string {
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(input) ? input : `https://${input}`);
+    return /^https?:$/.test(url.protocol) && url.hostname.includes(".") ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+/** What the hub sent as a look, or the sentence saying what to change. */
+export function readLook(raw: unknown): Look | string {
+  const b = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const pick = <T extends string>(key: string, all: readonly T[]): T =>
+    all.find((x) => x === b[key]) ?? all[0]!;
+  const look: Look = {
+    theme: pick("theme", ["light", "dark", "auto"] as const),
+    header: pick("header", ["solid", "gradient", "image"] as const),
+    corners: pick("corners", ["rounded", "square"] as const),
+    side: pick("side", ["right", "left"] as const),
+    label: words(b.label),
+    logo: words(b.logo),
+    image: words(b.image),
+    rows: [],
+  };
+  if (look.label.length > 24) return "Keep the button's words under 25 characters.";
+  if (look.header === "image" && !look.image)
+    return "Add a header image, or choose another header style.";
+  const rows = Array.isArray(b.rows) ? b.rows : [];
+  if (rows.length > ROWS_MAX) return `Keep up to ${ROWS_MAX} choices for customers.`;
+  for (const x of rows as Record<string, unknown>[]) {
+    const title = words(x?.title);
+    const line = words(x?.line);
+    const hint = words(x?.hint);
+    if (!title || title.length > 40) return "Give each choice a title of up to 40 characters.";
+    if (line.length > 60) return `Keep the line under “${title}” to 60 characters.`;
+    if (hint.length > 80) return `Keep the message box hint for “${title}” to 80 characters.`;
+    const link = x.does === "link";
+    const url = link ? webAddress(words(x.url).slice(0, 1000)) : "";
+    if (link && !url) return `Enter a web address for “${title}”, like https://example.com/help.`;
+    look.rows.push({
+      title,
+      line,
+      icon: ROW_ICONS.includes(words(x.icon)) ? words(x.icon) : "question",
+      does: link ? "link" : "chat",
+      type: TYPES.includes(words(x.type)) ? words(x.type) : "question",
+      hint: link ? "" : hint,
+      url,
+    });
+  }
+  if (!look.rows.some((x) => x.does === "chat"))
+    return "Keep at least one choice that starts a conversation.";
+  return look;
+}
+
 // ---- emailing a customer who left the page, from the every-minute tick --------------------------
 
 /** Sent once the team has been quiet this long, so replies close together are one email… */
@@ -247,6 +556,8 @@ export const EMAILS_A_DAY = 200;
 
 export type ChatMail = {
   to: string;
+  /** Where Reply goes: this conversation's own address. "" on a server that receives no email. */
+  replyTo: string;
   fromName: string;
   subject: string;
   lines: string[];
@@ -258,8 +569,12 @@ export type ChatMailDeps = {
   sha256(s: string): Promise<string>;
   titleFrom(text: string): string;
   origin: string;
-  /** "" when it went out, else the service's error code or "unknown". */
-  send(m: ChatMail): Promise<string>;
+  /** The domain that receives email, "" for none. */
+  inbox: string;
+  /** The headers that join an email to the ones before it, from their Message-IDs. */
+  threadHeaders(ids: string[]): Record<string, string>;
+  /** `failed` is "" when it went out, else the service's error code or "unknown". */
+  send(m: ChatMail): Promise<{ failed: string; id: string }>;
 };
 
 const esc = (s: string) =>
@@ -267,65 +582,166 @@ const esc = (s: string) =>
 const and = (names: string[]) =>
   names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!;
 
-/** What a customer who left gets: the replies and the decision, and one button back. */
-export function chatMail(o: {
-  to: string;
-  customer: string;
-  business: string;
-  site: string;
-  color: string;
-  title: string;
-  replies: { by: string; text: string }[];
-  decision: string;
-  reason: string;
-  open: string;
-  stop: string;
-  origin: string;
-}): ChatMail {
+/** How light a colour is, from 0 to 1, as WCAG contrast counts it. */
+const lightness = (color: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = Number.parseInt(color.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** Black or white words on a colour, whichever reads better; `paint` in chat.js does the same. */
+export const wordsOn = (color: string) => (lightness(color) > 0.179 ? "#000000" : "#ffffff");
+/** The colour for words on white, or ink when it is too light to read there (4.5:1). */
+export const wordsIn = (color: string) => (lightness(color) <= 0.183 ? color : INK);
+const INK = "#1d2321";
+
+/** A chat's name, colour and logo, as its emails wear them. */
+const brandOf = (w: { name: string; color: string; look: string }, origin: string): Brand => {
+  const { logo } = lookOf(w.look);
+  return {
+    business: w.name,
+    color: w.color,
+    logo: logo && `${origin}/v1/chat/photos/${logo}`,
+  };
+};
+type Brand = { business: string; color: string; logo: string };
+
+const GREY = "#646c69";
+const mailLink = (url: string, text: string, color = GREY) =>
+  `<a href="${esc(url)}" style="color:${color};text-decoration:underline">${esc(text)}</a>`;
+const para = (html: string, more = "") =>
+  `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;word-break:break-word;${more}">${html}</p>`;
+
+/**
+ * An email that reads as a letter from the business: its name or logo, then plain words on white. No
+ * hidden preview text, no banner and no button, so it looks like the person's reply it is. Tables and
+ * inline styles, because Outlook on Windows reads little else, and light on purpose, as every email
+ * here is (mail-html.ts). A logo keeps the chat's colour behind it, since it was picked to sit on it.
+ */
+function letter(o: Brand & { title: string; body: string; foot: string; home: string }): string {
+  const head = o.logo
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${o.color}" style="padding:10px 14px;background:${o.color};border-radius:8px"><img src="${esc(o.logo)}" alt="${esc(o.business)}" height="28" style="display:block;height:28px;max-width:180px;border:0;font-size:15px;font-weight:600;color:${wordsOn(o.color)}"></td></tr></table>`
+    : `<span style="font-size:16px;font-weight:600;line-height:1.4;color:${wordsIn(o.color)}">${esc(o.business)}</span>`;
+  return page({
+    ...o,
+    head,
+    foot: `${o.foot}Powered by ${mailLink(o.home, "Passalong")}`,
+  });
+}
+/** The page under every one of these: white, one narrow column. */
+function page(o: { title: string; head: string; body: string; foot: string }): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><title>${esc(o.title)}</title></head><body style="margin:0;padding:0;background:#ffffff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background:#ffffff"><tr><td align="center" style="padding:36px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:${INK};text-align:left"><tr><td style="padding-bottom:28px">${o.head}</td></tr><tr><td>${o.body}</td></tr><tr><td style="padding-top:16px;font-size:12px;line-height:1.7;color:${GREY}">${o.foot}</td></tr></table></td></tr></table></body></html>`;
+}
+
+/** Words of theirs an email repeats: long ones end early, because the whole message is in the chat. */
+const QUOTE_MAX = 280;
+
+/** What a customer who left gets: the replies or the decision, signed, then what they had asked. */
+export function chatMail(
+  o: Brand & {
+    to: string;
+    customer: string;
+    site: string;
+    title: string;
+    /** What they last wrote, and when. */
+    asked: string;
+    askedAt: string;
+    replies: { by: string; text: string; photos: string[] }[];
+    decision: string;
+    reason: string;
+    open: string;
+    stop: string;
+    replyTo: string;
+    origin: string;
+  },
+): ChatMail {
   const by = and([...new Set(o.replies.map((m) => m.by || o.business))]);
   const shipped = o.decision === "shipped";
   const declined = o.decision === "declined";
-  const said = o.replies.map((m) => m.text || "Sent a photo");
   const news = shipped
     ? "What you asked for is ready. You can use it from today."
     : declined
       ? "We've decided not to do this for now."
       : "";
-  const lead = [
-    o.customer ? `Hello ${o.customer},` : "Hello,",
-    ...(news ? [news, ...(declined && o.reason ? [o.reason] : [])] : []),
-    ...(said.length ? [`${by} replied:`] : []),
-  ];
-  const why = `You're getting this because you wrote to ${o.business} on ${o.site}. To answer, open the conversation: replies to this email aren't read.`;
+  const reason = declined ? o.reason : "";
+  const why = `Sent because you wrote to ${o.business}`;
   const home = `${o.origin}/?ref=chat-email`;
-  const p = (s: string, style = "") =>
-    `<p style="margin:0 0 16px;${style}">${esc(s).replace(/\n/g, "<br>")}</p>`;
-  const small = "font-size:13px;color:#5b6075;";
-  const link = (url: string, text: string) =>
-    `<a href="${esc(url)}" style="color:#5b6075">${text}</a>`;
+  const asked = o.asked.length > QUOTE_MAX ? `${o.asked.slice(0, QUOTE_MAX).trimEnd()}…` : o.asked;
+
+  const day = new Date(o.askedAt).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+  const html = (s: string) => esc(s).replace(/\n/g, "<br>");
+  // Each person's messages run on as one letter, signed once at its end.
+  const signed = (name: string) => {
+    const person = name && name !== o.business;
+    return `<p style="margin:8px 0 28px;font-size:16px;line-height:1.5"><b style="font-weight:600">${esc(person ? name : o.business)}</b>${person ? `<br><span style="font-size:14px;color:${GREY}">${esc(o.business)}</span>` : ""}</p>`;
+  };
+  const body = [
+    para(o.customer ? `Hello ${esc(o.customer)},` : "Hello,"),
+    ...(news ? [para(esc(news)), ...(reason ? [para(html(reason))] : [])] : []),
+    ...(news && !o.replies.length ? [signed("")] : []),
+    ...o.replies.flatMap((m, i) => {
+      const words = m.text || m.photos.length ? html(m.text) : "Sent a photo";
+      return [
+        ...(words ? [para(words)] : []),
+        ...m.photos.map(
+          (url) =>
+            `<img src="${esc(url)}" alt="Photo from ${esc(m.by || o.business)}" width="320" style="display:block;width:320px;max-width:100%;height:auto;border:0;border-radius:8px;margin:0 0 16px">`,
+        ),
+        ...(o.replies[i + 1]?.by === m.by ? [] : [signed(m.by)]),
+      ];
+    }),
+    ...(asked
+      ? [
+          `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px"><tr><td style="padding:2px 0 2px 14px;border-left:3px solid ${o.color};font-size:14px;line-height:1.6;color:${GREY};word-break:break-word">You wrote on ${day}<br><span style="color:${INK}">${html(asked)}</span></td></tr></table>`,
+        ]
+      : []),
+    para(
+      o.replyTo
+        ? `Reply to this email, or ${mailLink(o.open, "continue in the chat", wordsIn(o.color))}.`
+        : `To answer, ${mailLink(o.open, "continue in the chat", wordsIn(o.color))}. Replies to this email aren't read.`,
+      "font-size:15px;",
+    ),
+  ].join("");
   return {
     to: o.to,
+    replyTo: o.replyTo,
     fromName: o.business,
-    subject: shipped
-      ? `It is ready: ${o.title}`
-      : declined
-        ? `About your request: ${o.title}`
-        : `${by} replied: ${o.title}`,
+    // The same every time: Gmail starts a new thread when the subject changes.
+    subject: `Re: ${o.title}`,
     lines: [
-      ...lead.flatMap((s) => [s, ""]),
-      ...said.flatMap((s) => [s, ""]),
-      `Open the conversation: ${o.open}`,
-      "",
+      ...[
+        o.customer ? `Hello ${o.customer},` : "Hello,",
+        ...(news ? [news] : []),
+        ...(reason ? [reason] : []),
+        ...(news && !o.replies.length ? [o.business] : []),
+        ...o.replies.flatMap((m, i) => [
+          m.text || "Sent a photo",
+          ...(o.replies[i + 1]?.by === m.by
+            ? []
+            : [m.by && m.by !== o.business ? `${m.by}\n${o.business}` : o.business]),
+        ]),
+        ...(asked ? [`You wrote on ${day}: ${asked}`] : []),
+        o.replyTo
+          ? `Reply to this email, or continue in the chat: ${o.open}`
+          : `To answer, continue in the chat: ${o.open}\nReplies to this email aren't read.`,
+      ].flatMap((s) => [s, ""]),
       "--",
-      why,
+      `${why}${o.site && ` on ${o.site}`}.`,
       `Stop these emails: ${o.stop}`,
       `Powered by Passalong: ${home}`,
     ],
-    html: `<!doctype html><html lang="en"><body style="margin:0;padding:24px;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1b1f33;background:#ffffff"><div style="max-width:560px;margin:0 auto">${lead.map((s) => p(s)).join("")}${said
-      .map((s) => p(s, "padding:12px 16px;border-radius:14px;background:#f3f4f8;"))
-      .join(
-        "",
-      )}<p style="margin:24px 0 32px"><a href="${esc(o.open)}" style="display:inline-block;padding:12px 20px;border-radius:12px;font-weight:600;text-decoration:none;background:${o.color};color:${o.color === "#f6b941" ? "#111318" : "#ffffff"}">Open the conversation</a></p>${p(why, small)}<p style="margin:0;${small}">${link(o.stop, "Stop these emails")} &middot; Powered by ${link(home, "Passalong")}</p></div></body></html>`,
+    html: letter({
+      ...o,
+      title: shipped ? "It is ready" : declined ? "About your request" : `${by} replied`,
+      body,
+      foot: `${esc(why)}${o.site && ` on ${mailLink(`https://${o.site}`, o.site)}`}.<br>${mailLink(o.stop, "Stop these emails")} &middot; `,
+      home,
+    }),
     // The header takes only https, so a local server leaves it out.
     headers: {
       "Auto-Submitted": "auto-generated",
@@ -355,8 +771,8 @@ export async function emailVisitors(
        UNION ALL
        SELECT r.id, t.decided_at FROM request r JOIN topic t ON t.id = r.topic_id
         WHERE r.chat <> '' AND t.status IN ('shipped', 'declined') AND t.decided_at > ?1)
-     SELECT r.id, r.project_id, r.text, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed,
-            t.status, t.reason, t.decided_at, w.name, w.site, w.color,
+     SELECT r.id, r.project_id, r.text, r.created, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed, r.reply_token, r.mail_ids,
+            t.status, t.reason, t.decided_at, w.name, w.site, w.color, w.look, w.slug, w.domain, w.domain_live,
             MIN(n.at) AS since, MAX(n.at) AS latest
        FROM news n JOIN request r ON r.id = n.request_id JOIN topic t ON t.id = r.topic_id
        JOIN project p ON p.id = r.project_id JOIN website_chat w ON w.project_id = p.id
@@ -372,17 +788,24 @@ export async function emailVisitors(
       id: string;
       project_id: string;
       text: string;
+      created: string;
       url: string;
       from_name: string;
       from_email: string;
       chat_read: string;
       chat_mailed: string;
+      reply_token: string;
+      mail_ids: string;
       status: string;
       reason: string;
       decided_at: string;
       name: string;
       site: string;
       color: string;
+      look: string;
+      slug: string;
+      domain: string;
+      domain_live: string;
       latest: string;
     }>();
   let sent = 0;
@@ -396,13 +819,21 @@ export async function emailVisitors(
     if (!meta.changes) continue;
     const from = [r.chat_read, r.chat_mailed].sort()[1]!;
     const { results: replies } = await env.DB.prepare(
-      `SELECT m.text, COALESCE(NULLIF(a.name, ''), a.handle, '') AS by
+      `SELECT m.text, m.files, m.created, COALESCE(NULLIF(a.name, ''), a.handle, '') AS by
          FROM request_message m LEFT JOIN account a ON a.id = m.account_id
         WHERE m.request_id = ? AND m.author = 'team' AND m.created > ? AND m.created <= ?
         ORDER BY m.created, m.rowid`,
     )
       .bind(r.id, from, r.latest)
-      .all<{ text: string; by: string }>();
+      .all<{ text: string; files: string; created: string; by: string }>();
+    // What the first of them answers; the request itself when they wrote nothing since.
+    const asked = await env.DB.prepare(
+      `SELECT text, created FROM request_message WHERE request_id = ? AND author = 'requester' AND text <> ''
+          AND created <= ? ORDER BY created DESC, rowid DESC LIMIT 1`,
+    )
+      .bind(r.id, replies[0]?.created ?? r.latest)
+      .first<{ text: string; created: string }>();
+    const wroteLast = (replies.length && asked) || r;
     const [code, stop] = [deps.rand(40), deps.rand(40)];
     const hash = await deps.sha256(code);
     await env.DB.prepare(
@@ -410,27 +841,42 @@ export async function emailVisitors(
     )
       .bind(hash, await deps.sha256(stop), r.id, r.project_id, before(0))
       .run();
+    // One address for the whole conversation, so a reply to an old email still arrives.
+    const reply = deps.inbox && (r.reply_token || deps.rand(24));
+    if (reply && !r.reply_token)
+      await env.DB.prepare("UPDATE request SET reply_token = ? WHERE id = ?")
+        .bind(reply, r.id)
+        .run();
     // Back to the page they wrote from. After the #, so the code never reaches a server's logs.
-    const page = new URL(r.url && onSite(r.url, r.site) ? r.url : `https://${r.site}/`);
+    const wrote = onSite(r.url, r.site);
+    const page = new URL(wrote ? r.url : pageOf(r, deps.origin) || `https://${r.site}/`);
     page.search = "";
     page.hash = `website-chat=${code}`;
-    const failed = await deps.send(
-      chatMail({
-        to: r.from_email,
-        customer: first(r.from_name),
-        business: r.name,
-        site: r.site,
-        color: r.color,
-        title: deps.titleFrom(r.text),
-        replies: replies.map((m) => ({ by: first(m.by), text: m.text })),
-        decision: r.decided_at > from ? r.status : "",
-        reason: r.reason,
-        open: page.href,
-        stop: `${deps.origin}/v1/chat/stop/${stop}`,
-        origin: deps.origin,
-      }),
-    );
+    const mail = chatMail({
+      to: r.from_email,
+      customer: first(r.from_name),
+      site: wrote ? r.site : r.domain_live ? r.domain : "",
+      ...brandOf(r, deps.origin),
+      title: deps.titleFrom(r.text),
+      asked: wroteLast.text,
+      askedAt: wroteLast.created,
+      replies: replies.map((m) => ({
+        by: first(m.by),
+        text: m.text,
+        photos: (JSON.parse(m.files) as File[]).map((f) => f.url),
+      })),
+      decision: r.decided_at > from ? r.status : "",
+      reason: r.reason,
+      open: page.href,
+      stop: `${deps.origin}/v1/chat/stop/${stop}`,
+      replyTo: reply && `chat+${reply}@${deps.inbox}`,
+      origin: deps.origin,
+    });
+    // shortcut: the last five, so the header stays well inside a mail service's length limit.
+    Object.assign(mail.headers, deps.threadHeaders(JSON.parse(r.mail_ids).slice(-5)));
+    const { failed, id } = await deps.send(mail);
     if (!failed) {
+      await joinThread(env, r.id, id);
       sent++;
       continue;
     }
@@ -449,6 +895,363 @@ export async function emailVisitors(
     await env.DB.batch(undo);
   }
   return sent;
+}
+
+// ---- emailing the team about a customer nobody has read, from the same tick ----------------------
+
+/** How long a customer waits before the team is emailed. */
+const WAIT_MS = 5 * 60_000;
+/** A wait older than this is not news: the feed and Needs you have it. */
+const WAIT_STALE_MS = 24 * 3600_000;
+/** Conversations per product, so a flood of chats cannot fill the team's inboxes. */
+export const WAITS_A_DAY = 50;
+
+/** Messages the email shows; the rest are counted, because the whole of it is in the chat. */
+const WAIT_SHOWN = 5;
+
+export type TeamMail = { to: string; subject: string; lines: string[]; html: string };
+
+/** What the team gets: the customer's own words and when they wrote them, who they are, one button. */
+export function waitingMail(o: {
+  to: string;
+  business: string;
+  customer: string;
+  /** Their email address and the page they wrote from, "" for none. */
+  email: string;
+  page: string;
+  minutes: number;
+  said: { at: string; text: string }[];
+  open: string;
+  origin: string;
+  /** Passalong\'s own, from mail-html.ts. */
+  button(label: string, href: string): string;
+}): TeamMail {
+  const who = o.customer || "A customer";
+  const [n, unit] = o.minutes < 60 ? [o.minutes, "minute"] : [Math.floor(o.minutes / 60), "hour"];
+  const waited = `${who} has waited ${n} ${unit}${n === 1 ? "" : "s"} for an answer`;
+  const said = o.said.slice(0, WAIT_SHOWN).map((m) => ({
+    time: `${m.at.slice(11, 16)} UTC`,
+    text: (m.text.length > 600 ? `${m.text.slice(0, 600).trimEnd()}…` : m.text) || "Sent a photo",
+  }));
+  const more = o.said.length - said.length;
+  const rest = more ? `And ${more} more in the chat.` : "";
+  const about = [o.email, o.page && `writing from ${o.page}`].filter(Boolean).join(", ");
+  const answer = `Answer ${first(o.customer) || "them"}`;
+  const why = "Sent because nobody on your team has read this chat.";
+  const settings = `${o.origin}/hub/settings/notifications`;
+  const opening = said[0]!.text.replace(/\s+/g, " ");
+  return {
+    to: o.to,
+    subject: `${who}: ${opening.length > 70 ? `${opening.slice(0, 70).trimEnd()}…` : opening}`,
+    lines: [
+      `${waited} in the ${o.business} chat.`,
+      "",
+      ...said.flatMap((m) => [m.text, m.time, ""]),
+      ...(rest ? [rest, ""] : []),
+      `${answer}: ${o.open}`,
+      "",
+      ...(about ? [about, ""] : []),
+      "--",
+      why,
+      `Turn these emails off: ${settings}`,
+    ],
+    html: page({
+      title: waited,
+      // As mail-html.ts draws it: with images off, the name beside it still reads.
+      head: `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="line-height:0"><img src="${esc(o.origin)}/icon-192.png" width="26" height="26" alt="" style="display:block;width:26px;height:26px;border:0;border-radius:6px"></td><td style="padding-left:9px;font-size:13px;font-weight:700;line-height:1;letter-spacing:.14em">PASSALONG</td></tr></table>`,
+      body: [
+        `<p style="margin:0 0 4px;font-size:14px;line-height:1.5;color:${GREY}">${esc(o.business)} chat</p>`,
+        `<h1 style="margin:0 0 24px;font-size:20px;line-height:1.35;font-weight:600">${esc(waited)}</h1>`,
+        ...said.map(
+          (m) =>
+            `<p style="margin:0 0 20px;font-size:17px;line-height:1.55;word-break:break-word">${esc(m.text).replace(/\n/g, "<br>")}<br><span style="font-size:13px;color:${GREY}">${m.time}</span></p>`,
+        ),
+        ...(rest ? [para(rest, `font-size:14px;color:${GREY};`)] : []),
+        `<div style="padding:8px 0 12px">${o.button(answer, o.open)}</div>`,
+        ...(about ? [para(esc(about), `font-size:14px;color:${GREY};`)] : []),
+      ].join(""),
+      foot: `${why}<br>${mailLink(settings, "Turn these emails off")}`,
+    }),
+  };
+}
+
+/**
+ * Email the team about each customer who has waited `WAIT_MS` with nobody reading or answering: once
+ * a wait, however much they write, and again only after somebody has read it. Told is whoever
+ * decided on the request, or everyone when nobody has or that person cannot be emailed: at an
+ * address they confirmed, unless they turned it off in Settings.
+ */
+export async function emailTeams(
+  env: ChatEnv,
+  deps: {
+    origin: string;
+    button(label: string, href: string): string;
+    send(m: TeamMail): Promise<{ failed: string }>;
+  },
+  at = Date.now(),
+): Promise<number> {
+  const before = (ms: number) => new Date(at - ms).toISOString();
+  const { results } = await env.DB.prepare(
+    `WITH said AS (
+       SELECT id AS request_id, created AS at, text FROM request WHERE chat <> '' AND created > ?1
+       UNION ALL
+       SELECT request_id, created, text FROM request_message WHERE author = 'requester' AND created > ?1)
+     SELECT r.id, r.topic_id, r.from_name, r.from_email, r.url, r.team_mailed, w.name, w.site, t.decided_by, p.team_id, p.created_by,
+            MIN(s.at) AS since, json_group_array(json_array(s.at, s.text)) AS texts
+       FROM said s JOIN request r ON r.id = s.request_id JOIN topic t ON t.id = r.topic_id
+       JOIN project p ON p.id = r.project_id JOIN website_chat w ON w.project_id = p.id
+      WHERE r.chat <> '' AND r.state <> 'resolved' AND s.at > r.team_read AND s.at > t.decided_at
+        AND COALESCE(NULLIF(t.kind, ''), NULLIF(r.type, ''), r.kind) <> 'junk'
+        AND NOT EXISTS (SELECT 1 FROM request_message m
+                         WHERE m.request_id = r.id AND m.author = 'team' AND m.created >= s.at)
+        AND (SELECT COUNT(*) FROM request d WHERE d.project_id = p.id AND d.team_mailed >= ?3) < ${WAITS_A_DAY}
+      GROUP BY r.id HAVING since <= ?2 AND since > r.team_mailed
+      ORDER BY since LIMIT 50`,
+  )
+    .bind(before(WAIT_STALE_MS), before(WAIT_MS), before(0).slice(0, 10))
+    .all<{
+      id: string;
+      topic_id: string;
+      from_name: string;
+      from_email: string;
+      url: string;
+      team_mailed: string;
+      name: string;
+      site: string;
+      decided_by: string;
+      team_id: string;
+      created_by: string;
+      since: string;
+      texts: string;
+    }>();
+  let sent = 0;
+  for (const r of results) {
+    const { results: team } = await env.DB.prepare(
+      `SELECT a.id, a.email FROM account a
+        WHERE a.email <> '' AND a.email_verified <> '' AND a.suspended_at = ''
+          AND instr(',' || a.notify_off || ',', ',requests:email,') = 0
+          AND instr(',' || a.notify_off || ',', ',requests:feed,') = 0
+          AND CASE WHEN ?1 = '' THEN a.id = ?2
+                   ELSE a.id IN (SELECT account_id FROM membership WHERE team_id = ?1) END`,
+    )
+      .bind(r.team_id, r.created_by)
+      .all<{ id: string; email: string }>();
+    if (!team.length) continue;
+    const decider = team.filter((a) => a.id === r.decided_by);
+    const people = decider.length ? decider : team;
+    // Claimed first, so two runs never both send it.
+    const { meta } = await env.DB.prepare(
+      "UPDATE request SET team_mailed = ? WHERE id = ? AND team_mailed = ?",
+    )
+      .bind(before(0), r.id, r.team_mailed)
+      .run();
+    if (!meta.changes) continue;
+    const said = (JSON.parse(r.texts) as [string, string][])
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([when, text]) => ({ at: when, text }));
+    // Theirs to say, so only a page of the business's own website is repeated.
+    const from = onSite(r.url, r.site) ? new URL(r.url) : null;
+    let went = false;
+    let again = false;
+    for (const { email } of people) {
+      const { failed } = await deps.send(
+        waitingMail({
+          to: email,
+          business: r.name,
+          customer: r.from_name.replace(/\s+/g, " ").trim(),
+          email: r.from_email,
+          page: from ? `${from.host}${from.pathname.replace(/\/$/, "")}`.slice(0, 120) : "",
+          minutes: Math.floor((at - Date.parse(r.since)) / 60_000),
+          said,
+          open: `${deps.origin}/hub/requests?id=${r.topic_id}`,
+          origin: deps.origin,
+          button: deps.button,
+        }),
+      );
+      if (!failed) went = true;
+      else if (failed !== "E_RECIPIENT_SUPPRESSED" && failed !== "E_VALIDATION_ERROR") again = true;
+    }
+    if (went) sent++;
+    else if (again)
+      await env.DB.prepare("UPDATE request SET team_mailed = ? WHERE id = ?")
+        .bind(r.team_mailed, r.id)
+        .run();
+  }
+  return sent;
+}
+
+// ---- a customer answering that email ------------------------------------------------------------
+
+/**
+ * Remember an email in this conversation, so the next one lands in the same thread. A customer's
+ * mail app writes its own Message-ID, and one that is not well formed would get our email refused.
+ */
+async function joinThread(env: ChatEnv, request: string, messageId: string) {
+  if (!/^<?[\w.+=$-]+@[\w.-]+>?$/.test(messageId) || messageId.length > 200) return;
+  await env.DB.prepare(
+    "UPDATE request SET mail_ids = json_insert(mail_ids, '$[#]', ?) WHERE id = ?",
+  )
+    .bind(messageId.replace(/^<|>$/g, ""), request)
+    .run();
+}
+
+/** The conversation an address belongs to (`replyTo` above), or "" when it is not one. */
+export function conversationAt(to: string, inbox: string): string {
+  const m = /^chat\+([a-z0-9]{24})@([^@\s]+)$/.exec(to.trim().toLowerCase());
+  return m && inbox && m[2] === inbox ? m[1]! : "";
+}
+
+/** A picture this small set in the text is a signature's logo, not a photo somebody sent. */
+const LOGO_MAX = 30 * 1024;
+
+export type EmailedReply = {
+  id: string;
+  sender: string;
+  automated: boolean;
+  /** Without the thread quoted beneath it. */
+  text: string;
+  files: { name: string; type: string; bytes: Uint8Array; inline: boolean }[];
+};
+
+/**
+ * An email to a conversation's address, onto the conversation. Only the address the customer gave
+ * may write: anyone the email was forwarded to has the address too. Somebody refused is told, once a
+ * day for each conversation, because their words are going nowhere. `mail` is null when it was too
+ * big to read. The answer is what happened, for the log.
+ */
+export async function takeEmail(
+  env: ChatEnv,
+  deps: Pick<ChatMailDeps, "rand" | "origin" | "send"> & {
+    write(request: string, m: { text: string; files: File[]; sender: string }): Promise<unknown>;
+  },
+  token: string,
+  from: string,
+  mail: EmailedReply | null,
+): Promise<string> {
+  if (mail?.automated) return "written by a machine";
+  const r = await env.DB.prepare(
+    `SELECT r.id, r.project_id, r.from_email, w.name, w.site, w.color, w.look, w.slug, w.domain,
+            w.domain_live
+       FROM request r JOIN website_chat w ON w.project_id = r.project_id
+      WHERE r.reply_token = ? AND r.chat <> ''`,
+  )
+    .bind(token)
+    .first<{
+      id: string;
+      project_id: string;
+      from_email: string;
+      name: string;
+      site: string;
+      color: string;
+      look: string;
+      slug: string;
+      domain: string;
+      domain_live: string;
+    }>();
+  if (!r) return "no such conversation";
+  const theirs = mail?.sender === r.from_email.trim().toLowerCase();
+  if (!mail || !theirs) {
+    // Written as itself, never a SHA-256, so no code in a link can match it (chat_link.hash).
+    const once = `refused:${r.id}:${now().slice(0, 10)}`;
+    const { meta } = await env.DB.prepare(
+      `INSERT OR IGNORE INTO chat_link (hash, stop, request_id, project_id, created)
+       SELECT ?1, ?1, ?2, ?3, ?4 WHERE
+         (SELECT COUNT(*) FROM chat_link WHERE project_id = ?3 AND created >= ?5) < ${EMAILS_A_DAY}`,
+    )
+      .bind(once, r.id, r.project_id, now(), now().slice(0, 10))
+      .run();
+    if (meta.changes)
+      await deps.send(
+        refusedMail({
+          to: mail?.sender || from,
+          ...brandOf(r, deps.origin),
+          why: mail
+            ? "it came from a different email address than the one used in the chat. Send it from that address"
+            : "it is too large. Send it again with smaller photos",
+          open: pageOf(r, deps.origin) || `https://${r.site}/`,
+          origin: deps.origin,
+        }),
+      );
+    return mail ? "not the customer's address" : "too big";
+  }
+  const sender = mail.id && `mail:${mail.id}`.slice(0, 200);
+  const had =
+    sender &&
+    (await env.DB.prepare("SELECT 1 FROM request_message WHERE request_id = ? AND sender_id = ?")
+      .bind(r.id, sender)
+      .first());
+  if (had) return "already here";
+  await joinThread(env, r.id, mail.id);
+
+  const count = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND created >= ? AND chat <> '${LOOKS}'`,
+  )
+    .bind(r.project_id, now().slice(0, 10))
+    .first<{ n: number }>();
+  const room = Math.min(PHOTOS_A_MESSAGE, PHOTOS_A_DAY - (count?.n ?? 0));
+  const files: File[] = [];
+  const left: string[] = [];
+  for (const f of mail.files) {
+    const size = f.bytes.byteLength;
+    if (!size || (f.inline && size < LOGO_MAX)) continue;
+    if (!env.SHOTS || !EXT[f.type] || size > PHOTO_MAX || files.length >= room) {
+      left.push(f.name || "a file");
+      continue;
+    }
+    const id = deps.rand(28);
+    await env.SHOTS.put(photoKey(id, f.type), f.bytes, { httpMetadata: { contentType: f.type } });
+    await env.DB.prepare(
+      "INSERT INTO chat_photo (id, project_id, chat, request_id, name, type, bytes, created) VALUES (?, ?, 'mail', ?, ?, ?, ?, ?)",
+    )
+      .bind(id, r.project_id, r.id, f.name, f.type, size, now())
+      .run();
+    files.push({ url: `${deps.origin}/v1/chat/photos/${id}`, name: f.name });
+  }
+  const text = [
+    mail.text,
+    left.length
+      ? `Not kept from this email: ${left.join(", ")}. The chat takes photos up to 5 MB.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  if (!text && !files.length) return "nothing written";
+  await deps.write(r.id, { text, files, sender });
+  return "a customer's reply";
+}
+
+function refusedMail(
+  o: Brand & { to: string; why: string; open: string; origin: string },
+): ChatMail {
+  const said = `Your email to ${o.business} did not reach them, because ${o.why}, or write in the chat.`;
+  const home = `${o.origin}/?ref=chat-email`;
+  return {
+    to: o.to,
+    replyTo: "",
+    fromName: o.business,
+    subject: `Your email to ${o.business} was not delivered`,
+    lines: [
+      "Hello,",
+      "",
+      said,
+      "",
+      `Open the chat: ${o.open}`,
+      "",
+      "--",
+      `Powered by Passalong: ${home}`,
+    ],
+    html: letter({
+      ...o,
+      title: "Your email was not delivered",
+      body:
+        para("Hello,") +
+        para(esc(said)) +
+        para(mailLink(o.open, "Open the chat", wordsIn(o.color))),
+      foot: "",
+      home,
+    }),
+    headers: { "Auto-Submitted": "auto-replied" },
+  };
 }
 
 /** Links from emails too old to open anything or stop anything. */
@@ -497,10 +1300,10 @@ export function chatRoutes(deps: ChatDeps) {
       .bind(await deps.sha256(c.req.param("code") || ""))
       .first<{ project_id: string; from_email: string; name: string }>();
   };
-  const page = (c: C, title: string, more: string) =>
+  const page = (c: C, title: string, more: string, status: 200 | 404 = 200) =>
     c.html(
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;color:#1b1f33;background:#f3f4f8}main{box-sizing:border-box;width:min(100%,26rem);padding:32px;background:#fff;border-radius:20px}h1{margin:0 0 8px;font-size:22px;line-height:1.25}p{margin:0;color:#5b6075}button{margin-top:24px;padding:12px 20px;border:0;border-radius:12px;font:inherit;font-weight:600;color:#fff;background:#1b1f33;cursor:pointer}</style></head><body><main><h1>${title}</h1>${more}</main></body></html>`,
-      200,
+      status,
       {
         "cache-control": "no-store",
         "content-security-policy":
@@ -538,6 +1341,46 @@ export function chatRoutes(deps: ChatDeps) {
     );
   });
 
+  // The chat with a page to itself. The script draws it, as it does the window on a website.
+  const alone = (c: C, w: (Chat & { suspended_at: string | null }) | null) => {
+    if (!w || w.suspended_at)
+      return page(
+        c,
+        "This chat isn't available",
+        "<p>Check the link with whoever sent it.</p>",
+        404,
+      );
+    const origin = deps.origin(c);
+    const { logo, theme } = lookOf(w.look);
+    const picture = logo ? `${origin}/v1/chat/photos/${logo}` : "";
+    const title = `Chat with ${esc(w.name)}`;
+    return c.html(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${title}</title><meta name="description" content="${esc(w.greeting)}"><meta property="og:title" content="${title}"><meta property="og:description" content="${esc(w.greeting)}">${picture && `<meta property="og:image" content="${picture}">`}<link rel="icon" href="${picture || "data:,"}"><meta name="theme-color" content="${w.color}"><style>:root{color-scheme:${theme === "auto" ? "light dark" : theme}}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif}</style></head><body><p role="status">Opening the chat…</p><noscript>Turn on JavaScript to use this chat.</noscript><script src="${origin}/chat.js" data-id="${w.public_id}" data-page></script></body></html>`,
+      200,
+      {
+        "cache-control": "no-store",
+        "content-security-policy": `default-src 'none'; script-src ${origin}; connect-src ${origin}; img-src ${origin} blob: data:; font-src ${origin}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff",
+        "x-robots-tag": "noindex",
+      },
+    );
+  };
+  const paged = (c: C, where: string, value: string) =>
+    c.env.DB.prepare(
+      `SELECT w.*, a.suspended_at FROM website_chat w JOIN project p ON p.id = w.project_id
+         LEFT JOIN account a ON a.id = p.created_by AND p.team_id = '' WHERE ${where}`,
+    )
+      .bind(value)
+      .first<Chat & { suspended_at: string | null }>();
+  app.get("/chat/:slug", async (c) =>
+    alone(c, await paged(c, "w.slug = ? AND w.slug <> ''", c.req.param("slug").toLowerCase())),
+  );
+  // What a business's own domain is answered with (server/middleware/1.api.ts in apps/web).
+  app.get("/chat-domain/:host", async (c) =>
+    alone(c, await paged(c, "w.domain = ? AND w.domain_live <> ''", c.req.param("host"))),
+  );
+
   app.use(`${BASE}/*`, (c, next) => gate(c, next));
   /** Every call from a website: its browser may read the answer, it is on the right address, and not too fast. */
   async function gate(c: C, next: () => Promise<void>) {
@@ -562,8 +1405,10 @@ export function chatRoutes(deps: ChatDeps) {
       .bind(id)
       .first<Chat & { suspended_at: string | null }>();
     if (!chat || chat.suspended_at) return err(c, 404, "This website chat was turned off.");
-    if (!onSite(from, chat.site))
-      return err(c, 403, `This website chat only works on ${chat.site}.`);
+    // A browser leaves Origin out only when the page is on this same host, so without one it is the link.
+    const page = !from || from === deps.origin(c) ? chat.slug : onPage(from, chat, deps.origin(c));
+    if (!page && !onSite(from, chat.site))
+      return err(c, 403, `This website chat only works on ${chat.site || "its own link"}.`);
     if (c.req.method === "POST" && !/\/typing$/.test(c.req.path))
       if (!(await allowed(c.env.CHAT_SEND_LIMIT, who))) return slow(c);
     c.set("chat", chat);
@@ -690,7 +1535,7 @@ export function chatRoutes(deps: ChatDeps) {
             }>()
         : { results: [] },
     ]);
-    if (!chat.visited)
+    if (!chat.visited && onSite(c.req.header("origin") || "", chat.site))
       await c.env.DB.prepare("UPDATE website_chat SET visited = ? WHERE project_id = ?")
         .bind(now(), chat.project_id)
         .run();
@@ -699,6 +1544,7 @@ export function chatRoutes(deps: ChatDeps) {
       greeting: chat.greeting,
       hours: chat.hours,
       color: chat.color,
+      look: lookOf(chat.look),
       people,
       emails: emails === "on",
       customer: who?.id ? { name: who.name, email: who.email } : null,
@@ -741,7 +1587,6 @@ export function chatRoutes(deps: ChatDeps) {
   const EXPIRED = "Reload this page to carry on.";
   const PHOTOS = "A photo didn't upload. Remove it and add it again.";
   const body = async (c: C) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-  const words = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
   app.post(`${BASE}/conversations`, async (c) => {
     const chat = c.get("chat");
@@ -794,7 +1639,10 @@ export function chatRoutes(deps: ChatDeps) {
         type: TYPES.includes(words(b.type)) ? words(b.type) : "",
         priority: "normal",
         files,
-        url: page.length <= 2000 && onSite(page, chat.site) ? page : "",
+        url:
+          page.length <= 2000 && (onSite(page, chat.site) || onPage(page, chat, deps.origin(c)))
+            ? page
+            : "",
       },
       who.key,
     );
@@ -892,9 +1740,8 @@ export function chatRoutes(deps: ChatDeps) {
     return c.json(await shown(c, r));
   });
 
-  app.post(`${BASE}/photos`, async (c) => {
-    const who = await visitor(c);
-    if (!who) return err(c, 401, EXPIRED);
+  /** Keeps a photo sent as the body. `chat` says whose it is; past `max` a day the answer is `full`. */
+  async function receive(c: C, project: string, chat: string, max: number, full: string) {
     const bucket = c.env.SHOTS;
     if (!bucket) return err(c, 501, "Photos can't be added right now.");
     const type = (c.req.header("content-type") || "").split(";")[0]!.trim();
@@ -905,14 +1752,13 @@ export function chatRoutes(deps: ChatDeps) {
     if (!bytes.byteLength) return err(c, 400, "That photo is empty. Choose it again.");
     if (bytes.byteLength > PHOTO_MAX)
       return err(c, 413, "That photo is over 5 MB. Choose a smaller one.");
-    const { project_id } = c.get("chat");
     const count = await c.env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND created >= ?",
+      `SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND created >= ?
+          AND (chat = '${LOOKS}') = ?`,
     )
-      .bind(project_id, today())
+      .bind(project, today(), chat === LOOKS ? 1 : 0)
       .first<{ n: number }>();
-    if ((count?.n ?? 0) >= PHOTOS_A_DAY)
-      return err(c, 429, "We can't take more photos here today. Send your message without one.");
+    if ((count?.n ?? 0) >= max) return err(c, 429, full);
     const id = deps.rand(28);
     let name = "";
     try {
@@ -922,9 +1768,20 @@ export function chatRoutes(deps: ChatDeps) {
     await c.env.DB.prepare(
       "INSERT INTO chat_photo (id, project_id, chat, name, type, bytes, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
-      .bind(id, project_id, who.key, name, type, bytes.byteLength, now())
+      .bind(id, project, chat, name, type, bytes.byteLength, now())
       .run();
     return c.json({ id }, 201);
+  }
+  app.post(`${BASE}/photos`, async (c) => {
+    const who = await visitor(c);
+    if (!who) return err(c, 401, EXPIRED);
+    return receive(
+      c,
+      c.get("chat").project_id,
+      who.key,
+      PHOTOS_A_DAY,
+      "We can't take more photos here today. Send your message without one.",
+    );
   });
 
   // ---- setting it up, in the hub ----------------------------------------------------------------
@@ -950,14 +1807,24 @@ export function chatRoutes(deps: ChatDeps) {
       return err(c, 402, "This team's plan has lapsed. Its website chat can't be changed.");
     return project;
   }
+  const rowOf = (c: C, project: string) =>
+    c.env.DB.prepare("SELECT * FROM website_chat WHERE project_id = ?").bind(project).first<Chat>();
+  /** A link from the business's name, with a few letters after it when that one is taken. */
+  async function freeSlug(c: C, name: string): Promise<string> {
+    const slug = slugFrom(name);
+    const taken =
+      slug.length < 3 ||
+      OURS.test(slug) ||
+      (await c.env.DB.prepare("SELECT 1 FROM website_chat WHERE slug = ?").bind(slug).first());
+    return taken ? `${OURS.test(slug) || !slug ? "chat" : slug}-${deps.rand(6)}` : slug;
+  }
   const setup = async (c: C, project: string) => {
     const emails = await emailing(c.env, project);
-    const w = await c.env.DB.prepare("SELECT * FROM website_chat WHERE project_id = ?")
-      .bind(project)
-      .first<Chat>();
+    const w = await rowOf(c, project);
     return {
       people: await peopleOn(c.env.DB, project),
       emails,
+      look: lookOf(w?.look),
       chat: w && {
         id: w.public_id,
         name: w.name,
@@ -967,7 +1834,22 @@ export function chatRoutes(deps: ChatDeps) {
         color: w.color,
         visited: w.visited,
         signs: Boolean(w.secret),
+        slug: w.slug,
+        link: w.slug && `${deps.origin(c)}/chat/${w.slug}`,
       },
+      domain: offersDomains(c.env)
+        ? {
+            name: w?.domain ?? "",
+            step: w?.domain_live
+              ? "live"
+              : Date.now() - Date.parse(w?.domain_asked || now()) > LOOKING_MS
+                ? "stopped"
+                : w?.domain_found
+                  ? "certificate"
+                  : "dns",
+            target: w ? targetOf(c.env, w.public_id) : "",
+          }
+        : null,
     };
   };
 
@@ -987,24 +1869,146 @@ export function chatRoutes(deps: ChatDeps) {
     if (!greeting || greeting.length > 80)
       return err(c, 400, "Enter a greeting of up to 80 characters.");
     if (hours.length > 60) return err(c, 400, "Keep when you reply under 60 characters.");
-    if (!site) return err(c, 400, "Enter your website's address, like example.com.");
-    if (!COLORS.includes(words(b.color))) return err(c, 400, "Choose one of the colours.");
+    if (words(b.site) && !site)
+      return err(c, 400, "Enter your website's address, like example.com, or leave it empty.");
+    const had = await c.env.DB.prepare(
+      "SELECT slug, domain_live FROM website_chat WHERE project_id = ?",
+    )
+      .bind(project.id)
+      .first<Chat>();
+    if (!site && had && !had.slug && !had.domain_live)
+      return err(c, 400, "Enter your website's address, or turn on the chat's link first.");
+    // It goes into the email's HTML and the widget's styles, so nothing but a hex colour gets in.
+    const color = words(b.color).toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(color)) return err(c, 400, "Enter a hex colour, like #0f62fe.");
+    // Left out, the look stays as it is.
+    const look = b.look === undefined ? null : readLook(b.look);
+    if (typeof look === "string") return err(c, 400, look);
+    const images = look ? [...new Set([look.logo, look.image].filter(Boolean))] : [];
+    const kept = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND chat = '${LOOKS}'
+          AND id IN (SELECT value FROM json_each(?))`,
+    )
+      .bind(project.id, JSON.stringify(images))
+      .first<{ n: number }>();
+    if (kept?.n !== images.length) return err(c, 400, "An image is missing. Add it again.");
     await c.env.DB.prepare(
-      `INSERT INTO website_chat (project_id, public_id, name, greeting, hours, site, color, created)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO website_chat (project_id, public_id, name, greeting, hours, site, color, created, look, slug)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, COALESCE(?9, '{}'), ?10)
        ON CONFLICT (project_id) DO UPDATE SET name = excluded.name, greeting = excluded.greeting,
-         hours = excluded.hours, color = excluded.color,
+         hours = excluded.hours, color = excluded.color, look = COALESCE(?9, look),
          visited = CASE WHEN site = excluded.site THEN visited ELSE '' END, site = excluded.site`,
     )
-      .bind(project.id, deps.rand(16), name, greeting, hours, site, words(b.color), now())
+      .bind(
+        project.id,
+        deps.rand(16),
+        name,
+        greeting,
+        hours,
+        site,
+        color,
+        now(),
+        look && JSON.stringify(look),
+        had ? "" : await freeSlug(c, name),
+      )
       .run();
     return c.json(await setup(c, project.id));
   });
   app.delete(SETUP, async (c) => {
     const project = await owned(c);
     if (project instanceof Response) return project;
+    const had = await rowOf(c, project.id);
     await c.env.DB.prepare("DELETE FROM website_chat WHERE project_id = ?").bind(project.id).run();
+    if (had) await disconnect(c.env, had);
     return c.json(await setup(c, project.id));
+  });
+  // The link: its name, "" for one made from the chat's name, or null to turn it off.
+  app.put(`${SETUP}/link`, async (c) => {
+    const project = await owned(c, true);
+    if (project instanceof Response) return project;
+    const w = await rowOf(c, project.id);
+    if (!w) return err(c, 404, "Save the website chat first.");
+    const { slug: given } = await body(c);
+    let slug = "";
+    if (given === null) {
+      if (!w.site && !w.domain_live)
+        return err(c, 400, "Add your website first. Without it, customers reach you only here.");
+    } else if (!words(given)) slug = await freeSlug(c, w.name);
+    else {
+      slug = words(given).toLowerCase();
+      if (slug.length < 3 || slug.length > 40 || !SLUG.test(slug))
+        return err(c, 400, "Use 3 to 40 letters, numbers and hyphens, like halden-lamps.");
+      if (OURS.test(slug)) return err(c, 400, "That link is reserved. Try your business's name.");
+    }
+    // One statement, so two asking at once can't both have it.
+    const { meta } = await c.env.DB.prepare(
+      `UPDATE OR IGNORE website_chat SET slug = ? WHERE project_id = ?`,
+    )
+      .bind(slug, project.id)
+      .run();
+    if (!meta.changes) return err(c, 409, "Another business has that link. Try another.");
+    return c.json(await setup(c, project.id));
+  });
+  // Their own domain, or "" to stop using it. Sent again, it is looked for again.
+  app.put(`${SETUP}/domain`, async (c) => {
+    const project = await owned(c, true);
+    if (project instanceof Response) return project;
+    if (!offersDomains(c.env)) return err(c, 501, "Your own domain can't be added right now.");
+    const w = await rowOf(c, project.id);
+    if (!w) return err(c, 404, "Save the website chat first.");
+    const given = words((await body(c)).domain);
+    const domain = chatDomain(given);
+    if (given && !domain)
+      return err(c, 400, "Enter a subdomain of your own domain, like chat.example.com.");
+    if (!domain && !w.site && !w.slug)
+      return err(c, 400, "Turn on the chat's link first, so customers can still reach you.");
+    if (domain !== w.domain) {
+      await c.env.DB.prepare(
+        `UPDATE website_chat SET domain = ?, domain_asked = ?, domain_found = '', domain_live = ''
+          WHERE project_id = ?`,
+      )
+        .bind(domain, domain && now(), project.id)
+        .run();
+      await disconnect(c.env, w);
+    } else if (domain && !w.domain_live)
+      await c.env.DB.prepare("UPDATE website_chat SET domain_asked = ? WHERE project_id = ?")
+        .bind(now(), project.id)
+        .run();
+    const next = await rowOf(c, project.id);
+    if (next?.domain && !next.domain_live)
+      await connect(c.env, next).catch((e) => console.error(`connecting ${domain} failed`, e));
+    return c.json(await setup(c, project.id));
+  });
+  /** Every chat this person can see, one to a project, with its public address or ''. */
+  app.get("/v1/chats", async (c) => {
+    if (c.get("client") !== "hub") return err(c, 403, "This is for the hub.");
+    const { results } = await c.env.DB.prepare(
+      `SELECT w.name, w.slug, w.domain, w.domain_live, p.id, p.title, p.color FROM website_chat w JOIN project p ON p.id = w.project_id
+        WHERE (p.team_id = '' AND p.created_by = ?1)
+           OR p.team_id IN (SELECT team_id FROM membership WHERE account_id = ?1)
+        ORDER BY p.title COLLATE NOCASE`,
+    )
+      .bind(c.get("account"))
+      .all<Paged & { name: string; id: string; title: string; color: string }>();
+    return c.json({
+      chats: results.map((w) => ({
+        name: w.name,
+        url: pageOf(w, deps.origin(c)),
+        project: { id: w.id, title: w.title, color: w.color },
+      })),
+    });
+  });
+  // The logo or header image, before it is saved with the rest. Unsaved ones are swept after a day.
+  app.post(`${SETUP}/image`, async (c) => {
+    const project = await owned(c, true);
+    if (project instanceof Response) return project;
+    return receive(
+      c,
+      project.id,
+      LOOKS,
+      LOOKS_A_DAY,
+      "That's a lot of images for one day. Try again tomorrow.",
+    );
   });
   // Shown once. Making another stops every token the old one signed.
   app.post(`${SETUP}/secret`, async (c) => {

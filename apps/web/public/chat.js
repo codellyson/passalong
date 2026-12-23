@@ -1,7 +1,8 @@
 // Website chat: what a business pastes into its own website (docs/REQUESTS.md §4c, apps/api/src/chat.ts).
 //   <script src="https://passalong.dev/chat.js" data-id="…" async></script>
 // data-customer is a token from the business's server saying who is signed in; without it the chat
-// asks for a name and an email. It runs on somebody else's page: it lives in a shadow root, styles
+// asks for a name and an email. data-page is the chat with a page to itself (/chat/... in chat.ts):
+// always open, filling it, with nothing to close. It runs on somebody else's page: it lives in a shadow root, styles
 // with constructed sheets so their CSP can't unstyle it, and never puts words in as HTML.
 // Strings stay ASCII (\u2026): a page that names no charset would garble anything else.
 (() => {
@@ -33,6 +34,19 @@
     bug: "M12 9v4M12 16v.01M5 19h14a2 2 0 0 0 1.84 -2.75l-7.1 -12.25a2 2 0 0 0 -3.5 0l-7.1 12.25a2 2 0 0 0 1.75 2.75",
     feature:
       "M9 18h6M10 21h4M12 3a6 6 0 0 0 -3.5 10.9c.7 .5 1 1.3 1 2.1h5c0 -.8 .3 -1.6 1 -2.1A6 6 0 0 0 12 3",
+    // The rest a row can have (ROW_ICONS in chat.ts). Tabler outline, as the hub's are.
+    order:
+      "M7 17m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M17 17m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M5 17h-2v-4m-1 -8h11v12m-4 0h6m4 0h2v-6h-8m0 -5h5l3 5M3 9l4 0",
+    calendar:
+      "M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12zM16 3v4M8 3v4M4 11h16M11 15h1M12 15v3",
+    card: "M3 5m0 3a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3zM3 10l18 0M7 15l.01 0M11 15l2 0",
+    phone:
+      "M5 4h4l2 5l-2.5 1.5a11 11 0 0 0 5 5l1.5 -2.5l5 2v4a2 2 0 0 1 -2 2a16 16 0 0 1 -15 -15a2 2 0 0 1 2 -2",
+    book: "M19 4v16h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12zM19 16h-12a2 2 0 0 0 -2 2M9 8h6",
+    tag: "M7.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z",
+    user: "M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2",
+    pin: "M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0z",
+    out: "M17 7l-10 10M8 7l9 0l0 9",
     chat: "M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-6l-5 4v-4h-1a2 2 0 0 1 -2 -2zM8 9h8M8 12.5h5",
     star: "M12 3.2l2.7 5.5l6.1 .9l-4.4 4.3l1 6l-5.4 -2.9l-5.4 2.9l1 -6l-4.4 -4.3l6.1 -.9z",
   };
@@ -96,46 +110,53 @@
   const CSS = `
 :host{all:initial}
 *{box-sizing:border-box}
-.root{--ink:#1c2238;--mute:#5c6275;--rule:#e7e8ee;--wash:#f4f5f8;font-family:"Website Chat",ui-sans-serif,system-ui,sans-serif;font-size:16px;line-height:1.4;color:var(--ink);text-align:start;-webkit-font-smoothing:antialiased}
+.root{--ink:#1c2238;--mute:#5c6275;--rule:#e7e8ee;--wash:#f4f5f8;--bg:#fff;--lift:#fff;--line:#c6c9d4;--bad:#a3231c;--track:#e1e3ea;--focus:#4c63d2;--dot:#3f55b8;--star:#94690c;--hair:rgb(12 16 34/.08);--hover:rgb(12 16 34/.07);--from:100%;font-family:"Website Chat",ui-sans-serif,system-ui,sans-serif;font-size:16px;line-height:1.4;color:var(--ink);text-align:start;-webkit-font-smoothing:antialiased}
+.dark{--ink:#eceef4;--mute:#a4a9ba;--rule:#2c2f3a;--wash:#262933;--bg:#15171e;--lift:#1d2029;--line:#4a4f60;--bad:#ff9c92;--track:#383c49;--focus:#93a4ff;--dot:#93a4ff;--star:#d9a441;--hair:rgb(255 255 255/.12);--hover:rgb(255 255 255/.1);color-scheme:dark}
 .dock{position:fixed;right:24px;bottom:24px;z-index:2147483000;display:flex;flex-direction:column;align-items:flex-end;gap:14px}
+.left{--from:0%}.dock.left{right:auto;left:24px;align-items:flex-start}
 button,input,textarea{font:inherit;color:inherit;margin:0;letter-spacing:inherit}
 button{cursor:pointer;border:0;background:transparent;padding:0;text-align:start;-webkit-tap-highlight-color:transparent}
 button:disabled{opacity:.5;cursor:default}
 textarea,input{outline:none;border:0;background:transparent;border-radius:0;padding:0;appearance:none}
 a{color:inherit}
-:focus-visible{outline:2px solid #4c63d2;outline-offset:2px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 input:focus-visible,textarea:focus-visible{outline:none}
 .box{transition:box-shadow .15s}
-.box:focus-within{box-shadow:0 0 0 2px #4c63d2}
-::placeholder{color:#6d7285;opacity:1}
+.box:focus-within{box-shadow:0 0 0 2px var(--focus)}
+::placeholder{color:var(--mute);opacity:1}
 [hidden]{display:none!important}
 .launch{position:relative;width:68px;height:68px;border-radius:50%;background:var(--brand);color:var(--on);display:grid;place-items:center;box-shadow:0 10px 28px rgb(8 12 28/.35);transition:scale .2s cubic-bezier(.2,0,0,1)}
 @media (hover:hover){.launch:hover{scale:1.06}}
 .launch:active{scale:.96}
+.launch.wide{width:auto;height:56px;border-radius:28px;display:flex;align-items:center;gap:10px;padding:0 22px 0 18px;font-weight:600}
 .pop{animation:pop .36s cubic-bezier(.3,1.4,.5,1)}
 .badge{position:absolute;top:0;right:0;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#b3261e;color:#fff;font-size:13px;font-weight:600;display:grid;place-items:center;box-shadow:0 0 0 3px #fff}
-.peek{position:relative;width:290px;max-width:calc(100vw - 48px);background:#fff;border-radius:22px;box-shadow:0 0 0 1px rgb(12 16 34/.06),0 20px 48px rgb(8 12 28/.28)}
+.peek{position:relative;width:290px;max-width:calc(100vw - 48px);background:var(--bg);border-radius:22px;box-shadow:0 0 0 1px var(--hair),0 20px 48px rgb(8 12 28/.28)}
 .peek .open{display:flex;gap:12px;width:100%;padding:15px 44px 15px 16px;border-radius:22px}
 .peek b{display:block;font-size:14px;font-weight:600}
 .peek p{margin:2px 0 0;font-size:15px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .peek .x{position:absolute;top:4px;right:4px}
-.win{position:relative;width:396px;height:min(690px,calc(100vh - 48px));border-radius:28px;overflow:hidden;display:flex;flex-direction:column;background:#fff;box-shadow:0 0 0 1px rgb(12 16 34/.08),0 4px 10px rgb(12 16 34/.12),0 28px 64px rgb(12 16 34/.38)}
+.win{position:relative;width:396px;height:min(690px,calc(100vh - 48px));border-radius:28px;overflow:hidden;display:flex;flex-direction:column;background:var(--bg);box-shadow:0 0 0 1px var(--hair),0 4px 10px rgb(12 16 34/.12),0 28px 64px rgb(12 16 34/.38)}
+.win:has(>.top){background:none}.win>.top~*{background-color:var(--bg)}.win>.top~.home{background:linear-gradient(transparent 43px,var(--bg) 43px)}
 .win.fit{height:auto;max-height:min(690px,calc(100vh - 48px))}
-.ghost{position:absolute;inset:auto 0 0;display:flex;flex-direction:column;background:#fff;pointer-events:none;z-index:1}
+.ghost{position:absolute;inset:auto 0 0;display:flex;flex-direction:column;background:var(--bg);pointer-events:none;z-index:1}
 .round{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;transition:background-color .15s,opacity .15s,scale .15s}
 .round:active{scale:.96}
-@media (hover:hover){.round:not(.go):hover{background:rgb(12 16 34/.07)}}
+@media (hover:hover){.round:not(.go):hover{background:var(--hover)}}
 .face{border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:600;flex-shrink:0}
 .f28{width:28px;height:28px;font-size:11px}.f34{width:34px;height:34px;font-size:13px}.f36{width:36px;height:36px;font-size:14px}.f40{width:40px;height:40px;font-size:15px}
-.faces{display:flex}.faces .face{box-shadow:0 0 0 2px #fff}.faces .face+.face{margin-inline-start:-10px}
+.faces{display:flex}.faces .face{box-shadow:0 0 0 2px var(--bg)}.faces .face+.face{margin-inline-start:-10px}
 .top{background:var(--brand);color:var(--on);padding:18px 14px 66px 24px;flex-shrink:0}
 .top .faces .face{box-shadow:0 0 0 3px var(--brand)}
+.top.gradient{background:linear-gradient(135deg,var(--brand),color-mix(in oklab,var(--brand) 68%,var(--off)))}
+.top.image{background:var(--brand) center/cover;color:#fff}.top.image .faces .face{box-shadow:0 0 0 2px rgb(255 255 255/.6)}
+.logo{display:block;height:40px;max-width:200px;object-fit:contain;object-position:0 50%}
 .top>div{display:flex;align-items:center;justify-content:space-between;min-height:44px}
 .top h2{margin:20px 0 0;font-size:34px;line-height:1.08;font-weight:600;letter-spacing:-.025em;max-width:330px;white-space:pre-line;overflow-wrap:anywhere;text-wrap:balance}
 .top p{margin:10px 0 0;font-size:15px}
 .home{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-top:-44px;padding:0 16px 18px;display:flex;flex-direction:column;gap:14px}
-.lift{background:#fff;border-radius:20px;overflow:hidden;flex-shrink:0;box-shadow:0 0 0 1px rgb(28 34 56/.07),0 8px 22px rgb(28 34 56/.1)}
-.row{display:flex;align-items:center;gap:14px;width:100%;padding:12px 16px;min-height:62px;background:#fff;transition:background-color .15s}
+.lift{background:var(--lift);border-radius:20px;overflow:hidden;flex-shrink:0;box-shadow:0 0 0 1px var(--hair),0 8px 22px rgb(28 34 56/.1)}
+.row{display:flex;align-items:center;gap:14px;width:100%;padding:12px 16px;min-height:62px;background:var(--lift);text-decoration:none;transition:background-color .15s}
 .row>svg{transition:translate .2s cubic-bezier(.2,0,0,1)}
 .row+.row{border-top:1px solid var(--rule)}
 .row:focus-visible{outline-offset:-3px;border-radius:20px}
@@ -146,21 +167,22 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .row.past b{font-size:15px;font-weight:500;line-height:1.35}.row.new b{font-weight:600}
 .row.past b,.row.past small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pict{width:40px;height:40px;border-radius:12px;background:var(--soft);display:grid;place-items:center;flex-shrink:0}
-.dotnew{width:10px;height:10px;border-radius:50%;background:#3f55b8}
+.dotnew{width:10px;height:10px;border-radius:50%;background:var(--dot)}
 .bar{display:flex;align-items:center;gap:8px;padding:12px 10px 12px 8px;border-bottom:1px solid var(--rule);flex-shrink:0}
 .bar .t{flex:1 1 0;min-width:0;padding-inline-start:4px}
 .bar h2{margin:0;font-size:16px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar p{margin:0;font-size:13px;color:var(--mute)}
 .ask{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;padding:18px 16px 6px}
 .need{flex:1 1 0;min-height:190px;display:flex;flex-direction:column;background:var(--wash);border-radius:20px;padding:16px 16px 8px}
+.fit .ask{flex:0 1 auto}.fit .need{flex:none;height:250px}
 .need textarea{flex:1 1 0;min-height:90px;resize:none;font-size:18px;line-height:1.45}
 .add{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:500;padding-inline-end:8px}
-.who{border:1px solid #c6c9d4;border-radius:16px}
+.who{border:1px solid var(--line);border-radius:16px}
 .who label{display:block;padding:10px 16px;font-size:13px;color:var(--mute)}
 .who label+label{border-top:1px solid var(--rule)}
 .who input{display:block;width:100%;font-size:16px;margin-top:2px;color:var(--ink)}
-.err{margin:0;font-size:14px;color:#a3231c}
-.send{min-height:50px;border-radius:25px;background:var(--brand);color:var(--on);font-weight:600;text-align:center;padding:0 22px;flex-shrink:0;transition:scale .15s,opacity .15s}
+.err{margin:0;font-size:14px;color:var(--bad)}
+.send{min-height:50px;border-radius:25px;background:var(--brand);box-shadow:inset 0 0 0 1px var(--edge);color:var(--on);font-weight:600;text-align:center;padding:0 22px;flex-shrink:0;transition:scale .15s,opacity .15s}
 .send:active{scale:.98}
 .fine{margin:0;font-size:13px;color:var(--mute);text-align:center}
 .thread{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;padding:18px 16px}
@@ -169,12 +191,12 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .them{align-self:flex-start;max-width:86%;display:flex;align-items:flex-end;gap:8px}
 .them>div:not(.typing){display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
 .say{padding:10px 15px;overflow-wrap:anywhere;white-space:pre-wrap}
-.me .say{background:var(--brand);color:var(--on);border-radius:20px 20px 6px 20px}
+.me .say{background:var(--brand);box-shadow:inset 0 0 0 1px var(--edge);color:var(--on);border-radius:20px 20px 6px 20px}
 .them .say{background:var(--wash);border-radius:20px 20px 20px 6px}
 .shot{display:block;border-radius:14px;overflow:hidden;box-shadow:inset 0 0 0 1px rgb(0 0 0/.1);background:var(--wash)}
 .shot img{display:block;max-width:220px;max-height:220px;min-width:60px;min-height:60px;object-fit:cover}
 .cap{font-size:12px;color:var(--mute)}
-.cap button{font-weight:600;color:#a3231c;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
+.cap button{font-weight:600;color:var(--bad);text-decoration:underline;text-underline-offset:3px;padding:6px 0}
 .note{align-self:center;font-size:13px;color:var(--mute);text-align:center;padding:2px 0}
 .typing{display:flex;gap:5px;background:var(--wash);border-radius:20px;padding:14px 15px}
 .typing i{width:7px;height:7px;border-radius:50%;background:var(--mute);animation:dot 1.1s infinite}
@@ -184,25 +206,25 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .track b{font-size:17px;font-weight:600}.track span{font-size:13px;color:var(--mute)}
 .track p{margin:2px 0 0;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
 .steps{display:flex;gap:5px;margin-top:13px}
-.steps i{flex:1 1 0;height:7px;border-radius:4px;background:#e1e3ea}.steps i.on{background:linear-gradient(var(--brand),var(--brand)) no-repeat #e1e3ea}
+.steps i{flex:1 1 0;height:7px;border-radius:4px;background:var(--track)}.steps i.on{background:linear-gradient(var(--brand),var(--brand)) no-repeat var(--track);box-shadow:inset 0 0 0 1px var(--edge)}
 .now .steps .new{animation:fill .6s .15s cubic-bezier(.2,0,0,1) backwards}
 .rate{background:var(--soft);border-radius:22px;padding:20px 16px 16px;display:flex;flex-direction:column;gap:10px;text-align:center}
 .rate h3{margin:0;font-size:23px;font-weight:600;letter-spacing:-.015em}
-.home,.ask,.thread{scrollbar-width:thin;scrollbar-color:rgb(8 12 28/.22) transparent}
+.home,.ask,.thread{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .stars{display:flex;justify-content:center}
-.stars button{width:48px;height:48px;display:grid;place-items:center;color:#94690c}
-.stars svg{fill:#fff;transition:fill .15s}.stars .on svg{fill:#f6b941;animation:star .3s cubic-bezier(.3,1.4,.5,1) backwards}
+.stars button{width:48px;height:48px;display:grid;place-items:center;color:var(--star)}
+.stars svg{fill:var(--bg);transition:fill .15s}.stars .on svg{fill:#f6b941;animation:star .3s cubic-bezier(.3,1.4,.5,1) backwards}
 .stars :nth-child(2) svg{animation-delay:.03s}.stars :nth-child(3) svg{animation-delay:.06s}.stars :nth-child(4) svg{animation-delay:.09s}.stars :nth-child(5) svg{animation-delay:.12s}
 .rate form{display:flex;flex-direction:column;gap:10px}
 .rate b{font-size:15px;font-weight:600}
-.rate input{width:100%;min-height:48px;border:1px solid rgb(28 34 56/.3);border-radius:14px;background:#fff;padding:0 14px}
-.rate form button{min-height:48px;border-radius:24px;background:var(--ink);color:#fff;font-weight:600;text-align:center}
+.rate input{width:100%;min-height:48px;border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:0 14px}
+.rate form button{min-height:48px;border-radius:24px;background:var(--ink);color:var(--bg);font-weight:600;text-align:center}
 .comp{padding:10px 14px 4px;flex-shrink:0}
 .comp .err{padding:0 4px 8px}
 .comp .box{background:var(--wash);border-radius:26px;padding:4px}
 .comp .line{display:flex;align-items:flex-end}
 .comp textarea{flex:1 1 0;min-width:0;height:44px;max-height:132px;resize:none;padding:11px 4px;line-height:22px}
-.go{background:var(--ink);color:#fff}
+.go{background:var(--ink);color:var(--bg)}
 .pend{display:flex;align-items:center;gap:10px;padding:4px 8px 4px 12px;font-size:14px}
 .pend span{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pend button{min-height:36px;font-weight:600}
@@ -220,29 +242,46 @@ input:focus-visible,textarea:focus-visible{outline:none}
 @keyframes dot{30%{transform:translateY(-4px)}}
 .rise{animation:rise .28s cubic-bezier(.2,0,0,1)}
 .me.rise{animation-name:sent;transform-origin:100% 100%}
-.grow{animation:grow .38s cubic-bezier(.2,0,0,1);transform-origin:100% 100%}
+.grow{animation:grow .38s cubic-bezier(.2,0,0,1);transform-origin:var(--from) 100%}
 .win.grow :is(.top h2,.top p,.lift){animation:rise .4s .08s cubic-bezier(.2,0,0,1) backwards}
 .win.grow .top p{animation-delay:.13s}.win.grow .lift{animation-delay:.18s}.win.grow .lift+.lift{animation-delay:.24s}
+.sq :is(.win,.peek,.peek .open,.lift,.row,.pict,.need,.who,.send,.me .say,.them .say,.shot,.track,.steps i,.rate,.rate input,.rate form button,.comp .box,.typing,.round,.launch,.launch.wide){border-radius:4px}
+.dock.page{inset:0;align-items:center;justify-content:center;background:var(--wash)}
+.page .win{width:min(480px,100%);height:min(760px,calc(100% - 48px))}
 @media (max-width:480px){
-.dock{right:16px;bottom:16px}
+.dock{right:16px;bottom:16px}.dock.left{left:16px}
 .dock.up{inset:0;bottom:auto;height:var(--tall,100dvh)}
-.win,.win.fit{width:100%;height:100%;max-height:none;border-radius:0;box-shadow:none}
+.dock .win,.dock .win.fit{width:100%;height:100%;max-height:none;box-shadow:none}.dock.up .win.win.win{border-radius:0}
 .top{padding-top:calc(18px + env(safe-area-inset-top))}.bar{padding-top:calc(12px + env(safe-area-inset-top))}
 .by{padding-bottom:calc(4px + env(safe-area-inset-bottom))}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-.still{display:flex;justify-content:center}.still .win{max-width:100%}`;
+.still{display:flex;flex-direction:column;align-items:flex-end;gap:14px;width:396px;max-width:100%;margin:0 auto}.still.left{align-items:flex-start}.still .win{max-width:100%}`;
 
-  /** The colour's own light tint, and black or white words on it, whichever reads better. */
-  function paint(root, color) {
+  const night = matchMedia("(prefers-color-scheme:dark)");
+  const photo = (id) => `${ORIGIN}/v1/chat/photos/${encodeURIComponent(id)}`;
+  /** The business's look on `root`: its colour, black or white words on that, and the classes for the rest. */
+  function paint(root, { color, look }) {
     const [r, g, b] = [1, 3, 5].map((i) => {
       const v = Number.parseInt(color.slice(i, i + 2), 16) / 255;
       return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
     });
     const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    root.style.setProperty("--brand", color);
-    root.style.setProperty("--on", light > 0.3 ? "#1c2238" : "#fff");
-    root.style.setProperty("--soft", `color-mix(in srgb, ${color} 17%, #fff)`);
+    const dark = look.theme === "dark" || (look.theme === "auto" && night.matches);
+    root.classList.toggle("dark", dark);
+    root.classList.toggle("left", look.side === "left");
+    root.classList.toggle("sq", look.corners === "square");
+    const [on, off] = light > 0.179 ? ["#000", "#fff"] : ["#fff", "#000"];
+    // A colour close to the window's own needs an outline to be seen.
+    const faint = dark ? light < 0.06 : light > 0.7;
+    for (const [k, v] of Object.entries({
+      brand: color,
+      on,
+      off,
+      edge: faint ? (dark ? "rgb(255 255 255/.3)" : "rgb(8 12 28/.3)") : "transparent",
+      soft: `color-mix(in srgb, ${color} ${dark ? 30 : 17}%, var(--bg))`,
+    }))
+      root.style.setProperty(`--${k}`, v);
   }
   const EASE = "cubic-bezier(.2,0,0,1)";
   const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
@@ -291,15 +330,6 @@ input:focus-visible,textarea:focus-visible{outline:none}
   /** A decision in words: what it is called, and what it means. */
   const stepped = (x) =>
     x.step === "declined" ? ["Not for now", x.reason] : STEP[x.step].slice(1);
-  const TOPICS = {
-    question: ["Ask a question", "Get an answer from our team", "What would you like to know?"],
-    bug: ["Report a problem", "Something broke or looks wrong", "What went wrong?"],
-    feature: [
-      "Suggest an idea",
-      "Something we should make or change",
-      "What should we make or change?",
-    ],
-  };
   const iconButton = (name, label, onclick, cls = "") =>
     h(
       "button",
@@ -314,29 +344,46 @@ input:focus-visible,textarea:focus-visible{outline:none}
           `$1 ${cfg.customer.name.split(/\s+/)[0]}`,
         )
       : cfg.greeting;
+    const { logo, image, rows } = cfg.look;
+    const header = cfg.look.header === "image" && !image ? "solid" : cfg.look.header;
+    const mark = logo
+      ? h("img", {
+          class: "logo",
+          src: photo(logo),
+          alt: cfg.name,
+          onerror: () => mark.replaceWith(faces(cfg, 40)),
+        })
+      : faces(cfg, 40);
+    const top = h(
+      "div",
+      { class: `top ${header}` },
+      h("div", {}, mark, close && iconButton("x", "Close chat", close)),
+      h("h2", {}, hello.replace(/([.!?])\s+/, "$1\n")),
+      h("p", notice && { role: "alert" }, notice || replies(cfg)),
+    );
+    // Darkened enough that white words reach 4.5:1 on a white picture.
+    if (header === "image")
+      top.style.backgroundImage = `linear-gradient(rgb(0 0 0/.55),rgb(0 0 0/.55)),url("${photo(image)}")`;
     return [
-      h(
-        "div",
-        { class: "top" },
-        h("div", {}, faces(cfg, 40), iconButton("x", "Close chat", close)),
-        h("h2", {}, hello.replace(/([.!?])\s+/, "$1\n")),
-        h("p", notice && { role: "alert" }, notice || replies(cfg)),
-      ),
+      top,
       h(
         "div",
         { class: "home" },
         h(
           "div",
           { class: "lift" },
-          Object.entries(TOPICS).map(([type, [title, line]]) =>
-            h(
-              "button",
-              { type: "button", class: "row", onclick: () => pick(type) },
-              h("span", { class: "pict" }, icon(type, 21)),
-              h("span", { class: "t" }, h("b", {}, title), h("small", {}, line)),
-              icon("go", 18),
-            ),
-          ),
+          rows.map((x) => {
+            const link = x.does === "link";
+            return h(
+              link ? "a" : "button",
+              link
+                ? { class: "row", href: x.url, target: "_blank", rel: "noopener" }
+                : { type: "button", class: "row", onclick: () => pick(x) },
+              h("span", { class: "pict" }, icon(x.icon, 21)),
+              h("span", { class: "t" }, h("b", {}, x.title), x.line && h("small", {}, x.line)),
+              icon(link ? "out" : "go", 18),
+            );
+          }),
         ),
         cfg.conversations.length > 0 &&
           h(
@@ -377,28 +424,104 @@ input:focus-visible,textarea:focus-visible{outline:none}
     ];
   }
 
-  // The hub's setup page draws the real window from what is being typed there.
-  window.WebsiteChat = {
-    preview(host, cfg) {
-      const none = () => {};
-      const root = stage(host, "still");
-      paint(root, cfg.color);
-      root.append(
+  const drawBar = (cfg, title, line, back, close) =>
+    h(
+      "div",
+      { class: "bar" },
+      iconButton("back", "Back", back),
+      faces(cfg, 34),
+      h("div", { class: "t" }, h("h2", {}, title), line),
+      close && iconButton("x", "Close chat", close),
+    );
+
+  /** The form a choice opens, for a customer to write in or for the hub to show. */
+  function askForm(cfg, { title, hint }, known) {
+    const text = h("textarea", {
+      "aria-label": title,
+      placeholder: hint || "Write a message",
+      maxlength: 4000,
+    });
+    const name = h("input", { type: "text", autocomplete: "name", maxlength: 120 });
+    const email = h("input", { type: "email", autocomplete: "email", maxlength: 200 });
+    const trouble = h("p", { class: "err", role: "alert", hidden: true });
+    const button = h("button", { type: "submit", class: "send" }, `Send to ${cfg.name}`);
+    const add = h("button", { type: "button", class: "add" }, icon("clip", 19), "Add a photo");
+    const tools = h("div", {}, add);
+    const form = h(
+      "form",
+      { class: "ask", novalidate: true },
+      h("div", { class: "need box" }, text, tools),
+      !known &&
         h(
           "div",
-          { class: "win fit", inert: true },
-          drawHome(
-            { conversations: [], customer: null, ...cfg },
-            { close: none, pick: none, open: none },
-          ),
-          powered(),
+          { class: "who box" },
+          h("label", {}, "Your name", name),
+          h("label", {}, "Email", email),
         ),
+      trouble,
+      button,
+      h(
+        "p",
+        { class: "fine" },
+        cfg.emails
+          ? "We reply here, and by email if you leave."
+          : "We reply here, and you can come back any time.",
+      ),
+    );
+    return { form, text, name, email, trouble, button, add, tools };
+  }
+
+  /** The button that opens the chat, with the business's words on it when it has some. */
+  const launcher = (cfg, { cls = "", fresh = 0, onclick } = {}, badge = null) =>
+    h(
+      "button",
+      {
+        type: "button",
+        class: `launch ${cfg.look.label ? "wide" : ""} ${cls}`,
+        "aria-label": (cfg.look.label || "Open chat") + (fresh ? `, ${fresh} new` : ""),
+        onclick,
+      },
+      cfg.look.label ? icon("chat", 24, 1.8) : icon("chat", 30, 1.6),
+      cfg.look.label,
+      badge,
+    );
+
+  // The hub's setup page draws the real window from what is being typed there: the first screen, or
+  // the form that choice `at` opens. `go` is told which one is pressed, or -1 for Back.
+  window.WebsiteChat = {
+    icons: ICON,
+    preview(host, cfg, at = -1, go = () => {}) {
+      const none = () => {};
+      const held = host.shadowRoot?.activeElement;
+      const root = stage(host, "still");
+      paint(root, cfg);
+      const { rows } = cfg.look;
+      const row = rows[at];
+      const win = h(
+        "div",
+        { class: "win fit" },
+        row
+          ? [
+              drawBar(cfg, row.title, h("p", {}, cfg.name), () => go(-1), none),
+              askForm(cfg, row).form,
+            ]
+          : drawHome(
+              { conversations: [], customer: null, ...cfg },
+              { close: none, pick: (x) => go(rows.indexOf(x)), open: none },
+            ),
+        powered(),
       );
+      root.append(win, launcher(cfg));
+      // Only moving between the two screens works here: nothing sends, closes or leaves the page.
+      for (const n of root.querySelectorAll("form,a,.launch,[aria-label='Close chat']"))
+        n.inert = true;
+      if (held) win.querySelector("button:not([inert])")?.focus({ preventScroll: true });
     },
   };
 
   const id = script.dataset.id;
   if (!id) return;
+  const alone = script.dataset.page !== undefined;
 
   // ---- what this browser remembers, and calling the server --------------------------------------
 
@@ -480,14 +603,16 @@ input:focus-visible,textarea:focus-visible{outline:none}
     root.classList.toggle("up", isOpen);
     if (!isOpen) return drawShut();
     const win = h("div", {
-      class: `win ${view === "home" ? "fit" : ""}`,
-      role: "dialog",
+      class: `win ${view === "home" && !alone ? "fit" : ""}`,
+      role: alone ? "main" : "dialog",
       "aria-label": `Chat with ${cfg.name}`,
     });
     screen = {};
     times = ages(cfg);
     if (view === "home")
-      win.append(...drawHome(cfg, { close: shut, pick: ask, open: openConversation, notice }));
+      win.append(
+        ...drawHome(cfg, { close: !alone && shut, pick: ask, open: openConversation, notice }),
+      );
     else if (view === "ask") drawAsk(win);
     else drawTalk(win);
     win.append(powered());
@@ -496,7 +621,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
       height: was.offsetHeight,
       scroll: was.querySelector(".thread")?.scrollTop,
     };
-    if (!was) win.classList.add("grow");
+    if (!was && !alone) win.classList.add("grow");
     if (!was || focus) settled = Date.now() + (was ? 400 : 700);
     // Redrawn because of news, not by them: whatever had the focus keeps its place.
     const held = [...root.querySelectorAll("button")].indexOf(root.getRootNode().activeElement);
@@ -562,15 +687,9 @@ input:focus-visible,textarea:focus-visible{outline:none}
               "x",
             ),
           ),
-        h(
-          "button",
-          {
-            type: "button",
-            class: `launch ${had(".launch") ? "" : "pop"}`,
-            "aria-label": fresh.length ? `Open chat, ${fresh.length} new` : "Open chat",
-            onclick: show,
-          },
-          icon("chat", 30, 1.6),
+        launcher(
+          cfg,
+          { cls: had(".launch") ? "" : "pop", fresh: fresh.length, onclick: show },
           fresh.length > 0 &&
             h(
               "span",
@@ -593,7 +712,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
     isOpen = false;
     const win = root.querySelector(".win");
     win.inert = true;
-    win.style.transformOrigin = "100% 100%";
+    win.style.transformOrigin = "var(--from) 100%";
     move(win, [{}, { opacity: 0, transform: "translateY(16px) scale(.94)" }], 180, () => {
       if (isOpen) return;
       draw(false);
@@ -609,9 +728,10 @@ input:focus-visible,textarea:focus-visible{outline:none}
     draw();
     poll();
   }
-  let type = "question";
-  function ask(t) {
-    type = t;
+  /** The row they picked. */
+  let row;
+  function ask(x) {
+    row = x;
     view = "ask";
     draw();
   }
@@ -628,14 +748,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
   const bar = (title, line) => {
     const p = h("p", {}, line);
     screen.line = p;
-    return h(
-      "div",
-      { class: "bar" },
-      iconButton("back", "Back", home),
-      faces(cfg, 34),
-      h("div", { class: "t" }, h("h2", {}, title), p),
-      iconButton("x", "Close chat", shut),
-    );
+    return drawBar(cfg, title, p, home, !alone && shut);
   };
 
   // ---- photos
@@ -735,21 +848,17 @@ input:focus-visible,textarea:focus-visible{outline:none}
   // ---- starting one
 
   function drawAsk(win) {
-    const [title, , hint] = TOPICS[type];
+    const { title, type } = row;
     const known = cfg.customer?.name && cfg.customer?.email;
-    const key = `ask:${type}`;
-    const text = h("textarea", { "aria-label": title, placeholder: hint, maxlength: 4000 });
+    const key = `ask:${title}`;
+    const { form, text, name, email, trouble, button, add, tools } = askForm(cfg, row, known);
     text.value = drafts[key] || "";
-    const name = h("input", { type: "text", autocomplete: "name", maxlength: 120 });
-    const email = h("input", { type: "email", autocomplete: "email", maxlength: 200 });
     name.value = cfg.customer?.name || kept.name || "";
     email.value = cfg.customer?.email || kept.email || "";
-    const trouble = h("p", { class: "err", role: "alert", hidden: true });
     const say = (m) => {
       trouble.textContent = m;
       trouble.hidden = !m;
     };
-    const button = h("button", { type: "submit", class: "send" }, `Send to ${cfg.name}`);
     let sending = false;
     const pics = picker(() => {
       button.disabled = sending || pics?.busy();
@@ -804,46 +913,11 @@ input:focus-visible,textarea:focus-visible{outline:none}
       }
     }
     screen.focus = text;
-    win.append(
-      bar(title, cfg.name),
-      h(
-        "form",
-        { class: "ask", novalidate: true, onsubmit: submit, oninput: () => say("") },
-        h(
-          "div",
-          { class: "need box" },
-          text,
-          pics.list,
-          pics.input,
-          h(
-            "div",
-            {},
-            h(
-              "button",
-              { type: "button", class: "add", onclick: pics.pick },
-              icon("clip", 19),
-              "Add a photo",
-            ),
-          ),
-        ),
-        !known &&
-          h(
-            "div",
-            { class: "who box" },
-            h("label", {}, "Your name", name),
-            h("label", {}, "Email", email),
-          ),
-        trouble,
-        button,
-        h(
-          "p",
-          { class: "fine" },
-          cfg.emails
-            ? "We reply here, and by email if you leave."
-            : "We reply here, and you can come back any time.",
-        ),
-      ),
-    );
+    tools.before(pics.list, pics.input);
+    add.onclick = pics.pick;
+    form.onsubmit = submit;
+    form.oninput = () => say("");
+    win.append(bar(title, cfg.name), form);
   }
 
   // ---- one conversation
@@ -1244,6 +1318,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
     try {
       cfg = await call("");
     } catch (e) {
+      if (alone) document.querySelector("p").textContent = `${e.message} Then reload this page.`;
       return console.warn(`Website chat: ${e.message}`);
     }
     if (signed && !cfg.customer) {
@@ -1253,10 +1328,12 @@ input:focus-visible,textarea:focus-visible{outline:none}
     }
     const host = h("div", {});
     document.body.append(host);
-    root = stage(host, "dock");
-    paint(root, cfg.color);
+    if (alone) document.querySelector("p").remove();
+    root = stage(host, alone ? "dock page" : "dock");
+    paint(root, cfg);
+    night.addEventListener("change", () => paint(root, cfg));
     root.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && isOpen) shut();
+      if (e.key === "Escape" && isOpen && !alone) shut();
       // The page's own keyboard shortcuts must not hear what is typed here.
       e.stopPropagation();
     });
@@ -1273,6 +1350,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
       toEnd();
     });
     if (link) return arrive();
+    isOpen = alone;
     draw(false);
     const ms = wait();
     if (ms) timer = setTimeout(poll, ms);

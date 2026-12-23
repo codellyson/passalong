@@ -65,6 +65,17 @@ export function canonicalRedirect(url: string, hostHeader?: string, proto?: stri
 /** A development server: loopback, or a name under `.localhost` or `.test`. Never a real host. */
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|::1|.+\.localhost|.+\.test)$/;
 
+/** A business's own domain, pointed at its chat page: any host that is neither ours nor a development one. */
+export function isBusinessHost(host: string | undefined): boolean {
+  const h = bare(host).toLowerCase();
+  return (
+    h.includes(".") &&
+    !LOCAL.test(h) &&
+    !/^[\d.]+$/.test(h) &&
+    !/(^|\.)(passalong\.dev|kreativekorna\.com|workers\.dev)$/.test(h)
+  );
+}
+
 /**
  * The origin every link this server mints is written against: share links, invites, screenshots.
  *

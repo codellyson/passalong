@@ -218,6 +218,16 @@ function work(t: TeamDetail) {
 
       <HubSettingsSection
         v-if="t.role === 'owner'"
+        :id="`team-${t.slug}-review`"
+        :level="3"
+        title="Review"
+        blurb="Whether a person checks what agents finish before it is done."
+      >
+        <HubReviewFirst :team="t" />
+      </HubSettingsSection>
+
+      <HubSettingsSection
+        v-if="t.role === 'owner'"
         :id="`team-${t.slug}-channels`"
         :level="3"
         title="Channels"

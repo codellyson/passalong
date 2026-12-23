@@ -203,6 +203,12 @@ async function call(url: string, secret: string, body?: unknown, method = "POST"
     parsed = JSON.parse(text) as Record<string, unknown>;
   } catch {}
   if (!res.ok) {
+    // Subscriptions renew on a saved card, so Bachs refuses every one while the account's USD card
+    // payments are off. Its wording is about our account, not the buyer.
+    if (/CHECKOUT_CANNOT_SAVE_PAYMENT_METHOD|Saving a payment method requires a card/.test(text)) {
+      console.error("bachs refused checkout, USD card payments are off:", text.slice(0, 300));
+      throw new BillingError(CARDS_NOT_ON);
+    }
     // The provider's own words, which are usually the useful ones ("Product not found"), capped so
     // a stack trace of theirs cannot become a page of ours. Never the key, which is only in a header.
     const message =
@@ -222,6 +228,8 @@ async function call(url: string, secret: string, body?: unknown, method = "POST"
  * trying to pay.
  */
 export const PAYMENTS_NOT_SET_UP = "Payments aren't set up yet. Try again later.";
+
+export const CARDS_NOT_ON = "Premium can't be purchased yet. Card payments are being set up.";
 
 /**
  * Start a subscription, and hand back where to send the person.

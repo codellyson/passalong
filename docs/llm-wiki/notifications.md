@@ -13,6 +13,10 @@ the action that caused it — and drops anything addressed to whoever caused it.
   `request_reply` (2026-12-17, `requestReplied()`) is a customer writing on their request's thread:
   told to whoever decided the topic, or everyone who decides on the product while nobody has; never
   to the team's room. Same actor and note as `requested`, and the same **Customer requests** group.
+  In a website chat, a customer who has waited 5 minutes with nobody reading or answering is also
+  emailed to the team (2026-12-23, `emailTeams()` in chat.ts, every minute): once a wait
+  (`request.team_mailed`), 50 conversations a day for each product, to confirmed addresses, and off
+  with that group's Email switch. A hub tab in the background does not count as reading (`?reading=0`).
   A burst is one push (`about`). Room posts drop `<` and `>` from a stranger's words, and Discord is told to ping nobody.
 - **One sentence, and the next step.** `line()` in `notify.ts` is the only place wording lives. What
   reaches one person — the feed (CLI, MCP, hub), toasts and push — is `told()`: that sentence and

@@ -7,15 +7,27 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
   CHATS_A_DAY,
+  chatDomain,
+  chatMail,
   chatRoutes,
+  connectDomains,
+  conversationAt,
   EMAILS_A_DAY,
+  emailTeams,
   emailVisitors,
   onSite,
   readCustomer,
   siteHost,
   sweepLinks,
   sweepPhotos,
+  takeEmail,
+  waitingMail,
+  wordsIn,
+  wordsOn,
 } from "../src/chat.ts";
+import { freshText, threadHeaders } from "../src/customer-email.ts";
+import { parseEmail } from "../src/inbound.ts";
+import { button } from "../src/mail-html.ts";
 import {
   customerWrites,
   requestRoutes,
@@ -129,9 +141,9 @@ async function world() {
     try {
       json = JSON.parse(text);
     } catch {}
-    return { status: res.status, headers: res.headers, body: json };
+    return { status: res.status, headers: res.headers, body: json, text };
   };
-  const hub = (method, path, body) => call(method, path, body);
+  const hub = (method, path, body, env) => call(method, path, body, {}, env);
   const saved = await hub("PUT", "/v1/projects/lamps/chat", {
     name: "Halden Lamps",
     greeting: "Hello. How can we help?",
@@ -165,7 +177,20 @@ async function world() {
       as,
     );
   const topic = async () => (await hub("GET", "/v1/topics?state=received")).body.topics[0];
-  return { db, told, bytes, bucket, hub, call, web, start, topic, base, as: (...a) => (who = a) };
+  return {
+    db,
+    deps,
+    told,
+    bytes,
+    bucket,
+    hub,
+    call,
+    web,
+    start,
+    topic,
+    base,
+    as: (...a) => (who = a),
+  };
 }
 
 test("a website is compared by host, and its subdomains count but lookalikes do not", () => {
@@ -196,6 +221,7 @@ test("the chat opens only on the business's website, and a refusal says where it
   const away = await w.web("GET", "", undefined, "", { origin: "https://evil.example" });
   assert.equal(away.status, 403);
   assert.match(away.body.message, /only works on halden\.example/);
+  await w.hub("PUT", "/v1/projects/lamps/chat/link", { slug: null });
   assert.equal((await w.web("GET", "", undefined, "", { origin: "" })).status, 403);
   assert.equal((await w.web("OPTIONS", "/conversations")).status, 204);
   await w.hub("DELETE", "/v1/projects/lamps/chat");
@@ -249,6 +275,24 @@ test("a conversation goes both ways, closes, is rated once, and opens again", as
     [true, true, "open", `${SITE}/lamps/globe`],
   );
   assert.equal((await w.hub("GET", "/v1/topics?state=reply")).body.topics.length, 1);
+  // Narrowed to the chat or to a type, the tabs count only those; the menu's numbers stay whole.
+  const only = async (q) => (await w.hub("GET", `/v1/topics?${q}`)).body;
+  for (const [q, n] of [
+    ["from=chat", 1],
+    ["kind=feature", 1],
+    ["kind=bug", 0],
+    ["kind=bug&from=chat", 0],
+  ]) {
+    const got = await only(q);
+    assert.deepEqual([got.topics.length, got.counts.received, got.counts.reply], [n, n, n], q);
+    assert.deepEqual([got.kinds, got.chats], [{ feature: 1, bug: 0, question: 0 }, 1], q);
+  }
+  assert.equal((await w.hub("GET", "/v1/topics?kind=wish")).status, 400);
+  const recent = (await only("state=recent&from=chat")).topics;
+  assert.deepEqual(
+    recent.map((x) => [x.id, x.waiting]),
+    [[t.id, true]],
+  );
   const team = `/v1/topics/${t.id}/requests/${r.id}`;
   const at = `/conversations/${made.body.id}`;
 
@@ -442,6 +486,8 @@ test("setting it up is for whoever manages the project, signed in to the hub", a
     { greeting: "" },
     { site: "halden" },
     { color: "red" },
+    { color: "#fff" },
+    { color: '#0f62fe"><script>' },
     { hours: "x".repeat(61) },
   ])
     assert.equal((await w.hub("PUT", path, { ...good, ...bad })).status, 400, JSON.stringify(bad));
@@ -451,14 +497,101 @@ test("setting it up is for whoever manages the project, signed in to the hub", a
     id,
     "the code on the website keeps working",
   );
+  const own = await w.hub("PUT", path, { ...good, color: "#0F62FE" });
+  assert.equal(own.body.chat.color, "#0f62fe", "any hex colour is taken");
   w.as("ben", "hub");
   assert.equal((await w.hub("GET", path)).status, 404);
   w.as("ada", "token");
   assert.equal((await w.hub("PUT", path, good)).status, 403);
 });
 
+test("a business chooses its rows and its look, and a bad one is refused with what to change", async () => {
+  const w = await world();
+  const path = "/v1/projects/lamps/chat";
+  const first = (await w.hub("GET", path)).body;
+  assert.deepEqual(
+    first.look.rows.map((x) => x.title),
+    ["Ask a question", "Report a problem", "Suggest an idea"],
+  );
+  const good = { ...first.chat, look: first.look };
+  const put = (look) => w.hub("PUT", path, { ...good, look: { ...first.look, ...look } });
+  const [ask] = first.look.rows;
+  const help = { title: "Care", does: "link", url: "halden.example/care" };
+  const got = await put({ theme: "dark", side: "left", label: "Chat", rows: [help, ask] });
+  assert.equal(got.status, 200);
+  assert.equal(got.body.look.rows[0].url, "https://halden.example/care");
+  const seen = (await w.web("GET", "")).body.look;
+  assert.deepEqual(seen, got.body.look, "the website draws what was saved");
+  // A hub page loaded before this shipped sends no look, and must not reset it.
+  await w.hub("PUT", path, { ...good, look: undefined });
+  assert.equal((await w.web("GET", "")).body.look.theme, "dark");
+  for (const [bad, says] of [
+    [{ rows: [help] }, /starts a conversation/],
+    [{ rows: [] }, /starts a conversation/],
+    [{ rows: Array(6).fill(ask) }, /up to 5/],
+    [{ rows: [{ ...ask, title: " " }] }, /title/],
+    [{ rows: [ask, { ...help, url: "javascript:alert(1)" }] }, /web address/],
+    [{ rows: [ask, { ...help, url: "data:text/html,x" }] }, /web address/],
+    [{ rows: [ask, null] }, /title/],
+    [{ label: "x".repeat(25) }, /under 25/],
+    [{ header: "image" }, /header image/],
+    [{ logo: '");}' }, /image is missing/],
+  ]) {
+    const no = await put(bad);
+    assert.equal(no.status, 400, JSON.stringify(bad));
+    assert.match(no.body.message, says);
+  }
+  assert.equal((await put({ theme: "neon" })).body.look.theme, "light");
+});
+
+test("a logo belongs to its project, stays while it is used, and is swept once it is not", async () => {
+  const w = await world();
+  const path = "/v1/projects/lamps/chat";
+  const png = new Uint8Array([137, 80, 78, 71]);
+  const type = { "content-type": "image/png" };
+  const add = async (project = "lamps") =>
+    (await w.call("POST", `/v1/projects/${project}/chat/image`, png, type)).body.id;
+  const { chat, look } = (await w.hub("GET", path)).body;
+  const put = (logo) => w.hub("PUT", path, { ...chat, look: { ...look, logo } });
+  const later = () => sweepPhotos({ DB: w.db, SHOTS: w.bucket }, Date.now() + 25 * 3600_000);
+  const svg = { "content-type": "image/svg+xml" };
+  assert.equal((await w.call("POST", `${path}/image`, png, svg)).status, 415);
+  w.as("ben", "hub");
+  assert.equal((await w.call("POST", `${path}/image`, png, type)).status, 404);
+  const bens = await add("other");
+  w.as("ada", "hub");
+  assert.equal((await put(bens)).status, 400, "another project's image");
+  const visitors = (await w.web("POST", "/photos", png, MAYA, type)).body.id;
+  assert.equal((await put(visitors)).status, 400, "a customer's photo");
+  const [old, used] = [await add(), await add()];
+  assert.equal((await put(old)).status, 200);
+  assert.equal((await put(used)).status, 200);
+  assert.equal(await later(), 3, "ben's, the visitor's and the replaced one");
+  assert.equal((await w.call("GET", `/v1/chat/photos/${used}`)).status, 200);
+  await w.hub("DELETE", path);
+  assert.equal(await later(), 1);
+  assert.equal(w.bytes.size, 0);
+});
+
+test("words on a brand colour always reach 4.5:1", () => {
+  const light = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (let n = 0; n < 4096; n++) {
+    const color = `#${n.toString(16).padStart(3, "0").replace(/./g, "$&$&")}`;
+    const [a, b] = [light(color), light(wordsOn(color))].sort((x, y) => y - x);
+    const white = 1.05 / (light(wordsIn(color)) + 0.05);
+    assert.ok(white >= 4.5, `${color} on white: ${white}`);
+    assert.ok((a + 0.05) / (b + 0.05) >= 4.5, color);
+  }
+});
+
 /** The world with email on, and a run of the every-minute tick `min` minutes from now. */
-async function mailed() {
+async function mailed(inbox = "") {
   const w = await world();
   w.db.raw.exec("UPDATE account SET email_verified = 'x'");
   const out = [];
@@ -477,16 +610,53 @@ async function mailed() {
           rand: (len) => (++n).toString(36).padStart(len, "z"),
           sha256: async (s) => sha(s),
           titleFrom,
+          threadHeaders,
           origin: "https://passalong.dev",
+          inbox,
           send: async (m) => {
             if (!refuse) out.push(m);
-            return refuse;
+            return { failed: refuse, id: refuse ? "" : `<sent-${out.length}@mail.passalong.dev>` };
           },
         },
         Date.now() + min * 60_000,
       ),
   };
 }
+test("an email is a letter: each person's words run on, signed once, with nothing hidden", () => {
+  const mail = {
+    to: "maya@example.com",
+    customer: "Maya",
+    site: "halden.example",
+    business: "Halden",
+    color: "#ffb347",
+    logo: "",
+    title: "Lamp",
+    asked: "Does it come in brass?",
+    askedAt: "2026-12-22T16:40:00.000Z",
+    replies: [
+      { by: "Sade", text: "Yes.", photos: [] },
+      { by: "Sade", text: "Four are left.", photos: [] },
+      { by: "Ben", text: "I can post one.", photos: [] },
+    ],
+    decision: "",
+    reason: "",
+    open: "https://halden.example/",
+    stop: "https://passalong.dev/stop",
+    replyTo: "chat+x@passalong.dev",
+    origin: "https://passalong.dev",
+  };
+  const { html, lines } = chatMail(mail);
+  assert.match(
+    lines.join("\n"),
+    /^Hello Maya,\n\nYes\.\n\nFour are left\.\n\nSade\nHalden\n\nI can post one\.\n\nBen\nHalden\n\nYou wrote on 22 December: Does it come in brass\?/,
+  );
+  assert.equal(html.match(/>Sade</g).length, 1);
+  assert.doesNotMatch(html, /display:none|&zwnj;/);
+  assert.doesNotMatch(html, /[^-]color:#ffb347/, "too light to read on white");
+  const no = chatMail({ ...mail, replies: [], decision: "declined", reason: "No brass." });
+  assert.match(no.lines.join("\n"), /for now\.\n\nNo brass\.\n\nHalden\n/);
+});
+
 const codeIn = (m) => /#website-chat=([a-z0-9]{40})/.exec(m.lines.join("\n"))[1];
 const stopIn = (m) => /\/v1\/chat\/stop\/[a-z0-9]{40}/.exec(m.lines.join("\n"))[0];
 
@@ -502,9 +672,12 @@ test("a customer who left is emailed once, with replies close together in one", 
   assert.equal(await w.tick(5), 0, "once");
   const [m] = w.out;
   assert.equal(m.to, "maya@example.com");
-  assert.match(m.subject, /^Ada replied: /);
+  assert.equal(m.subject, "Re: Could the globe lamp have a dimmer?");
+  assert.equal(m.headers.References, undefined, "the first of its thread");
   assert.match(m.lines.join("\n"), /Yes, <b>it<\/b> does\.[^]*In brass too\./);
   assert.match(m.html, /&lt;b&gt;it/);
+  assert.match(m.html, /Could the globe lamp have a dimmer\?/, "with what they asked");
+  assert.match(m.html, /#f6b941/, "in the business's colour");
   assert.match(m.headers["List-Unsubscribe"], /^<https:\/\/passalong\.dev\/v1\/chat\/stop\//);
   assert.ok((await w.hub("GET", thread)).body.emailed, "the team sees it went");
 
@@ -516,6 +689,8 @@ test("a customer who left is emailed once, with replies close together in one", 
   await w.hub("POST", `/v1/topics/${topic_id}/decline`, { reason: "We are out of brass." });
   assert.equal(await w.tick(13), 1);
   assert.match(w.out[1].lines.join("\n"), /not to do this for now[^]*out of brass/);
+  assert.equal(w.out[1].subject, m.subject, "one thread, whatever the news");
+  assert.equal(w.out[1].headers["In-Reply-To"], "<sent-1@mail.passalong.dev>");
 });
 
 test("nobody is emailed for a team that has not confirmed its address, or past the day's limit", async () => {
@@ -594,4 +769,410 @@ test("an email refused for now is tried again, and an address refused for good i
   assert.equal(await w.tick(9), 0);
   w.refuse("");
   assert.equal(await w.tick(10), 0);
+});
+
+test("the link opens the chat on a page of its own, and nothing once it is off", async () => {
+  const w = await world();
+  const LINK = "/v1/projects/lamps/chat/link";
+  const { chat } = (await w.hub("GET", "/v1/projects/lamps/chat")).body;
+  assert.equal(chat.link, "https://passalong.dev/chat/halden-lamps", "made from its name");
+  const page = await w.call("GET", "/chat/halden-lamps");
+  assert.equal(page.status, 200);
+  assert.ok(page.text.includes(`data-id="${chat.id}" data-page`));
+  assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  // The page is on our own host, so its browser sends no Origin to read and its own to write.
+  assert.equal((await w.web("GET", "", undefined, "", { origin: "" })).status, 200);
+  const url = "https://passalong.dev/chat/halden-lamps";
+  const sent = await w.web(
+    "POST",
+    "/conversations",
+    { id: "1", text: "Hello", name: "Maya", email: "maya@example.com", type: "bug", page: url },
+    MAYA,
+    { origin: "https://passalong.dev" },
+  );
+  assert.equal(sent.status, 201);
+  assert.equal(w.db.raw.prepare("SELECT url FROM request").get().url, url);
+  assert.equal(
+    w.db.raw.prepare("SELECT visited FROM website_chat").get().visited,
+    "",
+    "opening the link does not say the code is on the website",
+  );
+  const [own] = (await w.hub("GET", "/v1/chats")).body.chats;
+  assert.deepEqual([own.name, own.url, own.project.title], ["Halden Lamps", url, "Lamps"]);
+
+  for (const slug of ["ab", "a b c", "-lamps", "passalong-help", "support", "../hub"])
+    assert.equal((await w.hub("PUT", LINK, { slug })).status, 400, slug);
+  assert.equal((await w.hub("PUT", LINK, { slug: "Halden" })).body.chat.slug, "halden");
+  assert.equal((await w.call("GET", "/chat/halden-lamps")).status, 404, "the old one");
+
+  w.as("ben", "hub");
+  assert.deepEqual((await w.hub("GET", "/v1/chats")).body.chats, [], "only their own");
+  const mine = { name: "Halden", greeting: "Hi", hours: "", site: "", color: "#111111" };
+  const other = await w.hub("PUT", "/v1/projects/other/chat", mine);
+  assert.equal(other.status, 200, "a business with no website");
+  assert.match(other.body.chat.slug, /^halden-\w{6}$/, "somebody has that one");
+  const taken = await w.hub("PUT", "/v1/projects/other/chat/link", { slug: "halden" });
+  assert.equal(taken.status, 409);
+  const last = await w.hub("PUT", "/v1/projects/other/chat/link", { slug: null });
+  assert.equal(last.status, 400, "it would leave no way in");
+
+  w.as("ada", "hub");
+  assert.equal((await w.hub("PUT", LINK, { slug: null })).body.chat.link, "");
+  assert.equal((await w.hub("GET", "/v1/chats")).body.chats[0].url, "", "listed without one");
+  assert.match((await w.call("GET", "/chat/halden")).text, /isn't available/);
+  assert.equal(
+    (await w.web("GET", "", undefined, "", { origin: "https://passalong.dev" })).status,
+    403,
+  );
+  w.as("ada", "token");
+  assert.equal((await w.hub("PUT", LINK, { slug: "x-y-z" })).status, 403, "only from the hub");
+});
+
+test("a business's own domain is a subdomain, and never one of ours", () => {
+  assert.equal(chatDomain(" https://Chat.Halden.com/ "), "chat.halden.com");
+  for (const bad of ["", "halden.com", "a.passalong.dev", "x.workers.dev", "10.0.0.1", "a b.c.d"])
+    assert.equal(chatDomain(bad), "", bad);
+});
+
+test("a domain works once its DNS names this chat, and moves only when the DNS does", async (t) => {
+  const w = await world();
+  const env = {
+    CHAT_DOMAIN_TARGET: "chats.passalong.dev",
+    CLOUDFLARE_ZONE_ID: "zone",
+    CLOUDFLARE_HOSTNAMES_TOKEN: "secret",
+  };
+  const dns = new Map();
+  const hosts = new Map();
+  let status = "pending";
+  t.mock.method(globalThis, "fetch", async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.host === "cloudflare-dns.com") {
+      const to = dns.get(url.searchParams.get("name"));
+      return Response.json({ Answer: to ? [{ data: `${to}.` }] : undefined });
+    }
+    assert.ok(url.pathname.startsWith("/client/v4/zones/zone/custom_hostnames"), url.href);
+    const shape = (name) => ({ id: `id-${name}`, status, ssl: { status } });
+    if (init.method === "POST") {
+      const { hostname } = JSON.parse(init.body);
+      hosts.set(`id-${hostname}`, hostname);
+      return Response.json({ result: shape(hostname) });
+    }
+    const id = url.pathname.split("/")[6];
+    if (init.method === "DELETE") {
+      hosts.delete(id);
+      return Response.json({ result: { id } });
+    }
+    const name = url.searchParams.get("hostname");
+    return Response.json({ result: [...hosts.values()].includes(name) ? [shape(name)] : [] });
+  });
+  const put = (project, domain) =>
+    w.hub("PUT", `/v1/projects/${project}/chat/domain`, { domain }, env);
+  const HOST = "chat.lamps.example";
+  const shows = async () => (await w.call("GET", `/chat-domain/${HOST}`)).text;
+  const tick = () => connectDomains({ DB: w.db, ...env });
+
+  assert.equal((await w.hub("GET", "/v1/projects/lamps/chat")).body.domain, null, "not set up");
+  assert.equal((await put("lamps", "halden.example")).status, 400);
+  const asked = (await put("lamps", HOST)).body;
+  const target = `${asked.chat.id}.chats.passalong.dev`;
+  assert.deepEqual(asked.domain, { name: HOST, step: "dns", target });
+  assert.equal(await tick(), 0);
+  assert.equal(hosts.size, 0, "nothing is asked of Cloudflare before the DNS is right");
+
+  w.db.raw.exec("UPDATE website_chat SET domain_asked = '2026-01-01T00:00:00.000Z'");
+  dns.set(HOST, target);
+  assert.equal(await tick(), 0, "not looked for any more");
+  assert.equal(
+    (await w.hub("GET", "/v1/projects/lamps/chat", undefined, env)).body.domain.step,
+    "stopped",
+  );
+  await put("lamps", HOST);
+  assert.equal(await tick(), 0);
+  const waiting = await w.hub("GET", "/v1/projects/lamps/chat", undefined, env);
+  assert.equal(waiting.body.domain.step, "certificate");
+  assert.match(await shows(), /isn't available/, "not before it is live");
+  status = "active";
+  assert.equal(await tick(), 1);
+  assert.match(await shows(), /Chat with Halden Lamps/);
+  const there = { origin: `https://${HOST}` };
+  assert.equal((await w.web("GET", "", undefined, "", there)).status, 200);
+
+  // Somebody else asks for the same domain: nothing changes until its DNS names their chat.
+  w.as("ben", "hub");
+  const mine = { name: "Other", greeting: "Hi", hours: "", site: "", color: "#111111" };
+  await w.hub("PUT", "/v1/projects/other/chat", mine);
+  const theirs = (await put("other", HOST)).body.domain;
+  assert.equal(await tick(), 0);
+  assert.match(await shows(), /Halden Lamps/);
+  dns.set(HOST, theirs.target);
+  assert.equal(await tick(), 1);
+  assert.match(await shows(), /Chat with Other/);
+  assert.equal((await w.web("GET", "", undefined, "", there)).status, 403);
+
+  assert.equal((await put("other", "")).body.domain.name, "");
+  assert.equal(hosts.size, 0, "taken off our zone");
+  assert.match(await shows(), /isn't available/);
+});
+
+test("the email to somebody who wrote from the link brings them back to it", async () => {
+  const w = await mailed();
+  const page = "https://passalong.dev/chat/halden-lamps";
+  await w.start({ page });
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  await w.hub("PUT", "/v1/projects/lamps/chat/link", { slug: "halden" });
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Yes." });
+  assert.equal(await w.tick(4), 1);
+  const text = w.out[0].lines.join("\n");
+  assert.match(text, /https:\/\/passalong\.dev\/chat\/halden#website-chat=/, "as it is now");
+  assert.match(text, /you wrote to Halden Lamps\./);
+});
+
+test("the team is emailed once when a customer has waited and nobody has read it", async () => {
+  const w = await world();
+  w.db.raw.exec(`UPDATE account SET email = id || '@halden.example', email_verified = 'x';
+    INSERT INTO team (id, slug, name, created_by, created) VALUES ('t', 'halden', 'Halden', 'ada', '${AT}');
+    INSERT INTO membership (team_id, account_id, role, joined) VALUES ('t', 'ada', 'owner', '${AT}'), ('t', 'ben', 'member', '${AT}');
+    UPDATE project SET team_id = 't' WHERE id = 'lamps'`);
+  const out = [];
+  let failed = "";
+  const tick = (min) =>
+    emailTeams(
+      { DB: w.db },
+      {
+        origin: "https://passalong.dev",
+        button,
+        send: async (m) => {
+          if (!failed) out.push(m);
+          return { failed };
+        },
+      },
+      Date.now() + min * 60_000,
+    );
+  const later = () => new Promise((done) => setTimeout(done, 3));
+  const { id } = (await w.start()).body;
+  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
+  const thread = `/v1/topics/${topic_id}/requests/${request}/messages`;
+  const says = (text) => w.web("POST", `/conversations/${id}/messages`, { id: text, text });
+
+  await later();
+  await says("Hello?");
+  assert.equal(await tick(4), 0, "not yet");
+  await w.hub("GET", `${thread}?reading=0`);
+  failed = "E_INTERNAL";
+  assert.equal(await tick(6), 0);
+  failed = "";
+  assert.equal(await tick(6), 1, "tried again after a passing failure");
+  assert.deepEqual(out.map((m) => m.to).sort(), ["ada@halden.example", "ben@halden.example"]);
+  assert.equal(out[0].subject, "Maya: Could the globe lamp have a dimmer?");
+  const words = out[0].lines.join("\n");
+  assert.match(
+    words,
+    /^Maya has waited \d minutes for an answer in the Halden Lamps chat\.\n\nCould [^]*\d\d:\d\d UTC\n\nHello\?\n/,
+  );
+  assert.ok(words.includes(`Answer Maya: https://passalong.dev/hub/requests?id=${topic_id}\n`));
+  assert.ok(words.includes("maya@example.com"));
+  assert.equal(await tick(9), 0, "once a wait");
+
+  w.db.raw.exec(`UPDATE request SET team_mailed = '${AT}'`);
+  await later();
+  await w.hub("GET", thread);
+  assert.equal(await tick(9), 0, "somebody read it");
+  await later();
+  await says("Still there?");
+  w.db.raw.exec("UPDATE account SET notify_off = 'requests:email' WHERE id = 'ben'");
+  out.length = 0;
+  assert.equal(await tick(9), 1, "a new wait");
+  assert.deepEqual(
+    out.map((m) => [m.to, m.subject]),
+    [["ada@halden.example", "Maya: Still there?"]],
+  );
+
+  w.db.raw.exec(`UPDATE request SET team_mailed = '${AT}'`);
+  await later();
+  await w.hub("POST", thread, { text: "Yes." });
+  assert.equal(await tick(9), 0, "answered");
+  await later();
+  await says("Thanks");
+  w.db.raw.exec("UPDATE topic SET kind = 'junk'");
+  assert.equal(await tick(9), 0, "junk is told to nobody");
+  w.db.raw.exec("UPDATE topic SET kind = ''; UPDATE account SET email_verified = ''");
+  assert.equal(await tick(9), 0, "nor to an address nobody confirmed");
+});
+
+test("the team's email carries a customer's words as words, and not all of a long wait", () => {
+  const mail = waitingMail({
+    to: "ada@halden.example",
+    business: "Halden",
+    customer: "",
+    email: "",
+    page: "",
+    minutes: 130,
+    said: ["<b>Friday</b> & more", "", "3", "4", "5", "6", "7"].map((text) => ({ at: AT, text })),
+    open: "https://passalong.dev/hub/requests?id=x",
+    origin: "https://passalong.dev",
+    button,
+  });
+  assert.match(mail.html, /&lt;b&gt;Friday&lt;\/b&gt; &amp; more/);
+  assert.match(
+    mail.lines.join("\n"),
+    /^A customer has waited 2 hours[^]*Sent a photo[^]*And 2 more/,
+  );
+  assert.match(mail.lines.join("\n"), /\nAnswer them: /);
+});
+
+const FROM = "chat@mail.passalong.dev";
+const INBOX = "in.passalong.dev";
+/** A conversation the team answered by email, and what an answer sent to that email does. */
+async function answered() {
+  const w = await mailed(INBOX);
+  await w.start();
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Yes, it does." });
+  assert.equal(await w.tick(4), 1);
+  const to = w.out[0].replyTo;
+  const env = { DB: w.db, SHOTS: w.bucket };
+  return {
+    ...w,
+    to,
+    said: () =>
+      w.db.raw
+        .prepare(
+          "SELECT text, files FROM request_message WHERE author = 'requester' ORDER BY rowid",
+        )
+        .all(),
+    receive: async (raw, at = to) => {
+      const mail = raw && (await parseEmail(new TextEncoder().encode(raw).buffer, "x@y.z"));
+      return takeEmail(
+        env,
+        {
+          rand: w.deps.rand,
+          origin: "https://passalong.dev",
+          send: async (m) => {
+            w.out.push(m);
+            return { failed: "", id: "" };
+          },
+          write: (request, m) => customerWrites(w.deps, { env }, request, m),
+        },
+        conversationAt(at, INBOX),
+        "maya@example.com",
+        mail && { ...mail, text: freshText(mail.text, [FROM, at]) },
+      );
+    },
+  };
+}
+const email = (body, more = {}) => {
+  const headers = {
+    From: "Maya <maya@example.com>",
+    Subject: "Re: Ada replied",
+    "Message-ID": "<1@mail.example>",
+    "Content-Type": "text/plain; charset=utf-8",
+    ...more,
+  };
+  const head = Object.entries(headers).map(([k, v]) => `${k}: ${v}`);
+  return [...head, "", ...body.split("\n")].join("\r\n");
+};
+
+test("only what was written above the quote is kept, whichever app sent it", () => {
+  const cut = (s) => freshText(s, [FROM]);
+  for (const quote of [
+    // Gmail in English over two lines, in French, and in German over two lines.
+    `On Wed, 23 Dec 2026 at 10:11, Halden Lamps <\n${FROM}> wrote:\n\n> Hello Maya,\n>\n> Yes.`,
+    `Le mer. 23 déc. 2026 à 10:11, Halden Lamps <${FROM}> a écrit :\n\n> Hello Maya,`,
+    `Am Mi., 23. Dez. 2026 um 10:11 Uhr schrieb Halden Lamps <\n${FROM}>:\n\n> Hello Maya,`,
+    // Apple Mail on an iPhone.
+    `Sent from my iPhone\n\n> On 23 Dec 2026, at 10:11, Halden Lamps <${FROM}> wrote:\n> \n> Hello Maya,`,
+    // Outlook on the web, on a phone, and on a German desktop, none of which mark the quote.
+    `________________________________\nFrom: Halden Lamps <${FROM}>\nSent: Wednesday, December 23, 2026 10:11 AM\nTo: Maya\n\nHello Maya,`,
+    `Get Outlook for iOS<https://aka.ms/o0ukef>\n________________________________\nFrom: Halden Lamps <${FROM}>\nSent: Wednesday\n\nHello Maya,`,
+    `Von: Halden Lamps <${FROM}>\nGesendet: Mittwoch, 23. Dezember 2026 10:11\nAn: Maya\n\nHello Maya,`,
+  ])
+    assert.equal(
+      cut(`Thank you.\n\nIs it 20 cm wide?\n\n${quote}`),
+      "Thank you.\n\nIs it 20 cm wide?",
+      quote,
+    );
+  const beneath = `On 23 Dec 2026, Halden <${FROM}> wrote:\n> Hello\n> Yes.\n\nBeneath it.`;
+  assert.equal(cut(beneath), "Beneath it.");
+  const named = `I wrote to ${FROM} yesterday.\nAnything?`;
+  assert.equal(cut(named), named);
+  assert.equal(cut("Fine.\n-- \nMaya Lindqvist\nDirector"), "Fine.");
+});
+
+test("the next email joins the thread the customer's reply is in", async () => {
+  const w = await answered();
+  await w.receive(email("Lovely, thanks.", { "Message-ID": "<maya-1@mail.example>" }));
+  await w.receive(email("One more.", { "Message-ID": `<${"x".repeat(900)}@mail.example>` }));
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Welcome." });
+  assert.equal(await w.tick(9), 1);
+  assert.equal(
+    w.out.at(-1).headers.References,
+    "<sent-1@mail.passalong.dev> <maya-1@mail.example>",
+    "ours, then theirs, and never one too long to send",
+  );
+});
+
+test("a reply to the email joins the conversation once, and opens it again", async () => {
+  const w = await answered();
+  assert.match(w.to, /^chat\+[a-z0-9]{24}@in\.passalong\.dev$/);
+  assert.match(w.out[0].lines.join("\n"), /Reply to this email, or continue in the chat: /);
+  w.db.raw.exec("UPDATE request SET state = 'resolved'");
+  const raw = email(`Lovely, thanks.\n\nOn 23 Dec 2026, Halden <${FROM}> wrote:\n> Yes, it does.`);
+  assert.equal(await w.receive(raw), "a customer's reply");
+  assert.equal(await w.receive(raw), "already here");
+  assert.deepEqual(
+    w.said().map((m) => m.text),
+    ["Lovely, thanks."],
+  );
+  assert.equal(w.db.raw.prepare("SELECT state FROM request").get().state, "open");
+  assert.equal(w.told.filter(([k]) => k === "replied").length, 1, "the team is told once");
+
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  await new Promise((done) => setTimeout(done, 2));
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Good." });
+  assert.equal(await w.tick(9), 1);
+  assert.equal(w.out[1].replyTo, w.to, "one address for the conversation");
+});
+
+test("somebody else, a machine or a wrong address writes nothing", async () => {
+  const w = await answered();
+  const eve = email("I am Maya", { From: "Eve <eve@example.com>" });
+  assert.equal(await w.receive(eve), "not the customer's address");
+  assert.equal(await w.receive(eve), "not the customer's address");
+  assert.equal(await w.receive(null), "too big");
+  assert.equal(w.out.length, 2, "told once a day");
+  assert.equal(w.out[1].to, "eve@example.com");
+  const told = w.out[1].lines.join("\n") + w.out[1].html;
+  assert.match(told, /different email address/);
+  assert.doesNotMatch(told, /website-chat=|maya@/, "and shown nothing of it");
+  const { hash } = w.db.raw.prepare("SELECT hash FROM chat_link WHERE hash LIKE 'refused%'").get();
+  assert.notEqual((await w.web("POST", "/open", { code: hash }, EVE)).status, 200);
+  const away = email("I am away.", { "Auto-Submitted": "auto-replied" });
+  assert.equal(await w.receive(away), "written by a machine");
+  const gone = `chat+${"q".repeat(24)}@${INBOX}`;
+  assert.equal(await w.receive(email("Hi"), gone), "no such conversation");
+  assert.equal(await w.receive(email("> only the quote")), "nothing written");
+  assert.deepEqual(w.said(), []);
+  assert.equal(conversationAt(`key+new@${INBOX}`, INBOX), "");
+  assert.equal(conversationAt(w.to, ""), "");
+  assert.equal(conversationAt(w.to.replace(INBOX, "evil.example"), INBOX), "");
+});
+
+test("photos in a reply are kept, a signature's logo is not, and anything else is named", async () => {
+  const w = await answered();
+  const part = (type, name, how) =>
+    `--b\nContent-Type: ${type}; name="${name}"\nContent-Disposition: ${how}; filename="${name}"\nContent-Transfer-Encoding: base64\n\n${Buffer.alloc(900, 7).toString("base64")}\n`;
+  const raw = email(
+    `--b\nContent-Type: text/plain\n\nHere it is.\n${part("image/jpeg", "lamp.jpg", "attachment")}${part("image/png", "logo.png", "inline")}${part("application/pdf", "bill.pdf", "attachment")}--b--\n`,
+    { "MIME-Version": "1.0", "Content-Type": 'multipart/mixed; boundary="b"' },
+  );
+  assert.equal(await w.receive(raw), "a customer's reply");
+  const [m] = w.said();
+  assert.match(m.text, /^Here it is\.\n\nNot kept from this email: bill\.pdf\./);
+  const files = JSON.parse(m.files);
+  assert.deepEqual(
+    files.map((f) => f.name),
+    ["lamp.jpg"],
+  );
+  assert.equal((await w.call("GET", new URL(files[0].url).pathname)).status, 200);
 });

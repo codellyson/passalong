@@ -32,11 +32,13 @@ test("what needs you, and each step of the loop on work you sent, is pushed; the
     "requested",
     "review_closed",
     "review_waiting",
+    "sent_back",
     "sent_to_you",
     "stalled",
     "stuck",
     "task_claimed",
     "task_finished",
+    "to_review",
     "untaken",
   ]);
   for (const quiet of ["joined", "shared", "archived", "said", "task_released"])
@@ -96,7 +98,7 @@ test("a push is shown even with the hub open: it is never closed for being looke
 test("your own agent finishing your task reaches you, without an actor", () => {
   assert.match(
     index,
-    /actor_id: kind === "task_finished" && c\.get\("account"\) === recipient \? "" : c\.get\("account"\)/,
+    /\(kind === "task_finished" \|\| kind === "to_review"\) && c\.get\("account"\) === recipient\s+\? ""\s+: c\.get\("account"\)/,
   );
 });
 

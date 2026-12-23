@@ -1074,8 +1074,9 @@ export function buildServer(call: Call, vocabulary: Vocabulary, origin = "https:
       annotations: ADDS,
       outputSchema: handInOut,
       description:
-        "Finished here, with proof. IT IS FINAL: the work goes to Done with what you showed, and " +
-        "nobody reviews it after you (anyone can reopen it with a reason). So SHOW IT: a " +
+        "Finished here, with proof. YOU ARE DONE WITH IT: the work goes to Done with what you showed, " +
+        "or waits In review for its pull request to merge or a person to approve it; the answer " +
+        "says which, and anyone can send it back with a reason. So SHOW IT: a " +
         "screenshot for anything with a screen (before and after, for a defect) or, for " +
         "backend work, the one command and the line of its output that shows it works. Send " +
         "`evidence`: the commands you ran and the lines that decided it, the test summary. The " +
