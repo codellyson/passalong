@@ -623,7 +623,15 @@ function letter(o: Brand & { title: string; body: string; foot: string; home: st
   const head = o.logo
     ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${o.color}" style="padding:10px 14px;background:${o.color};border-radius:8px"><img src="${esc(o.logo)}" alt="${esc(o.business)}" height="28" style="display:block;height:28px;max-width:180px;border:0;font-size:15px;font-weight:600;color:${wordsOn(o.color)}"></td></tr></table>`
     : `<span style="font-size:16px;font-weight:600;line-height:1.4;color:${wordsIn(o.color)}">${esc(o.business)}</span>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><title>${esc(o.title)}</title></head><body style="margin:0;padding:0;background:#ffffff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background:#ffffff"><tr><td align="center" style="padding:36px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:${INK};text-align:left"><tr><td style="padding-bottom:28px">${head}</td></tr><tr><td>${o.body}</td></tr><tr><td style="padding-top:16px;font-size:12px;line-height:1.7;color:${GREY}">${o.foot}Powered by ${mailLink(o.home, "Passalong")}</td></tr></table></td></tr></table></body></html>`;
+  return page({
+    ...o,
+    head,
+    foot: `${o.foot}Powered by ${mailLink(o.home, "Passalong")}`,
+  });
+}
+/** The page under every one of these: white, one narrow column. */
+function page(o: { title: string; head: string; body: string; foot: string }): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><title>${esc(o.title)}</title></head><body style="margin:0;padding:0;background:#ffffff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background:#ffffff"><tr><td align="center" style="padding:36px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:${INK};text-align:left"><tr><td style="padding-bottom:28px">${o.head}</td></tr><tr><td>${o.body}</td></tr><tr><td style="padding-top:16px;font-size:12px;line-height:1.7;color:${GREY}">${o.foot}</td></tr></table></td></tr></table></body></html>`;
 }
 
 /** Words of theirs an email repeats: long ones end early, because the whole message is in the chat. */
@@ -885,6 +893,189 @@ export async function emailVisitors(
         env.DB.prepare("UPDATE request SET chat_mailed = ? WHERE id = ?").bind(r.chat_mailed, r.id),
       );
     await env.DB.batch(undo);
+  }
+  return sent;
+}
+
+// ---- emailing the team about a customer nobody has read, from the same tick ----------------------
+
+/** How long a customer waits before the team is emailed. */
+const WAIT_MS = 5 * 60_000;
+/** A wait older than this is not news: the feed and Needs you have it. */
+const WAIT_STALE_MS = 24 * 3600_000;
+/** Conversations per product, so a flood of chats cannot fill the team's inboxes. */
+export const WAITS_A_DAY = 50;
+
+/** Messages the email shows; the rest are counted, because the whole of it is in the chat. */
+const WAIT_SHOWN = 5;
+
+export type TeamMail = { to: string; subject: string; lines: string[]; html: string };
+
+/** What the team gets: the customer's own words and when they wrote them, who they are, one button. */
+export function waitingMail(o: {
+  to: string;
+  business: string;
+  customer: string;
+  /** Their email address and the page they wrote from, "" for none. */
+  email: string;
+  page: string;
+  minutes: number;
+  said: { at: string; text: string }[];
+  open: string;
+  origin: string;
+  /** Passalong\'s own, from mail-html.ts. */
+  button(label: string, href: string): string;
+}): TeamMail {
+  const who = o.customer || "A customer";
+  const [n, unit] = o.minutes < 60 ? [o.minutes, "minute"] : [Math.floor(o.minutes / 60), "hour"];
+  const waited = `${who} has waited ${n} ${unit}${n === 1 ? "" : "s"} for an answer`;
+  const said = o.said.slice(0, WAIT_SHOWN).map((m) => ({
+    time: `${m.at.slice(11, 16)} UTC`,
+    text: (m.text.length > 600 ? `${m.text.slice(0, 600).trimEnd()}…` : m.text) || "Sent a photo",
+  }));
+  const more = o.said.length - said.length;
+  const rest = more ? `And ${more} more in the chat.` : "";
+  const about = [o.email, o.page && `writing from ${o.page}`].filter(Boolean).join(", ");
+  const answer = `Answer ${first(o.customer) || "them"}`;
+  const why = "Sent because nobody on your team has read this chat.";
+  const settings = `${o.origin}/hub/settings/notifications`;
+  const opening = said[0]!.text.replace(/\s+/g, " ");
+  return {
+    to: o.to,
+    subject: `${who}: ${opening.length > 70 ? `${opening.slice(0, 70).trimEnd()}…` : opening}`,
+    lines: [
+      `${waited} in the ${o.business} chat.`,
+      "",
+      ...said.flatMap((m) => [m.text, m.time, ""]),
+      ...(rest ? [rest, ""] : []),
+      `${answer}: ${o.open}`,
+      "",
+      ...(about ? [about, ""] : []),
+      "--",
+      why,
+      `Turn these emails off: ${settings}`,
+    ],
+    html: page({
+      title: waited,
+      // As mail-html.ts draws it: with images off, the name beside it still reads.
+      head: `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="line-height:0"><img src="${esc(o.origin)}/icon-192.png" width="26" height="26" alt="" style="display:block;width:26px;height:26px;border:0;border-radius:6px"></td><td style="padding-left:9px;font-size:13px;font-weight:700;line-height:1;letter-spacing:.14em">PASSALONG</td></tr></table>`,
+      body: [
+        `<p style="margin:0 0 4px;font-size:14px;line-height:1.5;color:${GREY}">${esc(o.business)} chat</p>`,
+        `<h1 style="margin:0 0 24px;font-size:20px;line-height:1.35;font-weight:600">${esc(waited)}</h1>`,
+        ...said.map(
+          (m) =>
+            `<p style="margin:0 0 20px;font-size:17px;line-height:1.55;word-break:break-word">${esc(m.text).replace(/\n/g, "<br>")}<br><span style="font-size:13px;color:${GREY}">${m.time}</span></p>`,
+        ),
+        ...(rest ? [para(rest, `font-size:14px;color:${GREY};`)] : []),
+        `<div style="padding:8px 0 12px">${o.button(answer, o.open)}</div>`,
+        ...(about ? [para(esc(about), `font-size:14px;color:${GREY};`)] : []),
+      ].join(""),
+      foot: `${why}<br>${mailLink(settings, "Turn these emails off")}`,
+    }),
+  };
+}
+
+/**
+ * Email the team about each customer who has waited `WAIT_MS` with nobody reading or answering: once
+ * a wait, however much they write, and again only after somebody has read it. Told is whoever
+ * decided on the request, or everyone when nobody has or that person cannot be emailed: at an
+ * address they confirmed, unless they turned it off in Settings.
+ */
+export async function emailTeams(
+  env: ChatEnv,
+  deps: {
+    origin: string;
+    button(label: string, href: string): string;
+    send(m: TeamMail): Promise<{ failed: string }>;
+  },
+  at = Date.now(),
+): Promise<number> {
+  const before = (ms: number) => new Date(at - ms).toISOString();
+  const { results } = await env.DB.prepare(
+    `WITH said AS (
+       SELECT id AS request_id, created AS at, text FROM request WHERE chat <> '' AND created > ?1
+       UNION ALL
+       SELECT request_id, created, text FROM request_message WHERE author = 'requester' AND created > ?1)
+     SELECT r.id, r.topic_id, r.from_name, r.from_email, r.url, r.team_mailed, w.name, w.site, t.decided_by, p.team_id, p.created_by,
+            MIN(s.at) AS since, json_group_array(json_array(s.at, s.text)) AS texts
+       FROM said s JOIN request r ON r.id = s.request_id JOIN topic t ON t.id = r.topic_id
+       JOIN project p ON p.id = r.project_id JOIN website_chat w ON w.project_id = p.id
+      WHERE r.chat <> '' AND r.state <> 'resolved' AND s.at > r.team_read AND s.at > t.decided_at
+        AND COALESCE(NULLIF(t.kind, ''), NULLIF(r.type, ''), r.kind) <> 'junk'
+        AND NOT EXISTS (SELECT 1 FROM request_message m
+                         WHERE m.request_id = r.id AND m.author = 'team' AND m.created >= s.at)
+        AND (SELECT COUNT(*) FROM request d WHERE d.project_id = p.id AND d.team_mailed >= ?3) < ${WAITS_A_DAY}
+      GROUP BY r.id HAVING since <= ?2 AND since > r.team_mailed
+      ORDER BY since LIMIT 50`,
+  )
+    .bind(before(WAIT_STALE_MS), before(WAIT_MS), before(0).slice(0, 10))
+    .all<{
+      id: string;
+      topic_id: string;
+      from_name: string;
+      from_email: string;
+      url: string;
+      team_mailed: string;
+      name: string;
+      site: string;
+      decided_by: string;
+      team_id: string;
+      created_by: string;
+      since: string;
+      texts: string;
+    }>();
+  let sent = 0;
+  for (const r of results) {
+    const { results: team } = await env.DB.prepare(
+      `SELECT a.id, a.email FROM account a
+        WHERE a.email <> '' AND a.email_verified <> '' AND a.suspended_at = ''
+          AND instr(',' || a.notify_off || ',', ',requests:email,') = 0
+          AND instr(',' || a.notify_off || ',', ',requests:feed,') = 0
+          AND CASE WHEN ?1 = '' THEN a.id = ?2
+                   ELSE a.id IN (SELECT account_id FROM membership WHERE team_id = ?1) END`,
+    )
+      .bind(r.team_id, r.created_by)
+      .all<{ id: string; email: string }>();
+    if (!team.length) continue;
+    const decider = team.filter((a) => a.id === r.decided_by);
+    const people = decider.length ? decider : team;
+    // Claimed first, so two runs never both send it.
+    const { meta } = await env.DB.prepare(
+      "UPDATE request SET team_mailed = ? WHERE id = ? AND team_mailed = ?",
+    )
+      .bind(before(0), r.id, r.team_mailed)
+      .run();
+    if (!meta.changes) continue;
+    const said = (JSON.parse(r.texts) as [string, string][])
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([when, text]) => ({ at: when, text }));
+    // Theirs to say, so only a page of the business's own website is repeated.
+    const from = onSite(r.url, r.site) ? new URL(r.url) : null;
+    let went = false;
+    let again = false;
+    for (const { email } of people) {
+      const { failed } = await deps.send(
+        waitingMail({
+          to: email,
+          business: r.name,
+          customer: r.from_name.replace(/\s+/g, " ").trim(),
+          email: r.from_email,
+          page: from ? `${from.host}${from.pathname.replace(/\/$/, "")}`.slice(0, 120) : "",
+          minutes: Math.floor((at - Date.parse(r.since)) / 60_000),
+          said,
+          open: `${deps.origin}/hub/requests?id=${r.topic_id}`,
+          origin: deps.origin,
+          button: deps.button,
+        }),
+      );
+      if (!failed) went = true;
+      else if (failed !== "E_RECIPIENT_SUPPRESSED" && failed !== "E_VALIDATION_ERROR") again = true;
+    }
+    if (went) sent++;
+    else if (again)
+      await env.DB.prepare("UPDATE request SET team_mailed = ? WHERE id = ?")
+        .bind(r.team_mailed, r.id)
+        .run();
   }
   return sent;
 }

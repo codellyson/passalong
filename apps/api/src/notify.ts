@@ -281,7 +281,10 @@ export const NOTIFY_GROUPS = {
 } satisfies Record<string, Kind[]>;
 export type NotifyGroup = keyof typeof NOTIFY_GROUPS;
 export const CHANNELS = ["feed", "push", "email"] as const;
-/** Kinds sent by email when they first happen (the `mail` callers, and untaken in claims.ts). */
+/**
+ * Kinds sent by email when they first happen (the `mail` callers, untaken in claims.ts, and a
+ * website chat nobody has read, `emailTeams` in chat.ts).
+ */
 export const MAILED = new Set<Kind>([
   "sent_to_you",
   "pulled",
@@ -289,6 +292,8 @@ export const MAILED = new Set<Kind>([
   "asked",
   "replied",
   "untaken",
+  "requested",
+  "request_reply",
 ]);
 
 export function groupOf(kind: Kind): NotifyGroup | "" {

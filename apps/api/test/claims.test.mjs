@@ -2286,6 +2286,7 @@ test("a group turned off in Settings is not pushed, mailed, or, off In Passalong
   assert.equal(cleanNotifyOff("code:push"), null);
   assert.deepEqual(notifyCells().team, ["feed"]);
   assert.deepEqual(notifyCells().needs, ["feed", "push", "email"]);
+  assert.deepEqual(notifyCells().requests, ["feed", "push", "email"]);
 });
 
 test("a note left before anyone takes it is handed to whoever does, and to the next one too", async () => {
