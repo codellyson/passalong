@@ -1020,6 +1020,7 @@ export function requestRoutes(deps: Deps) {
     work_outcome: string | null;
     holder: string | null;
     reviewing: number;
+    waiting: number;
     to_name: string | null;
     decider: string | null;
     label: string;
@@ -1040,6 +1041,7 @@ export function requestRoutes(deps: Deps) {
       (SELECT COALESCE(NULLIF(a.name, ''), a.handle) FROM account a WHERE a.id = w.to_account_id) AS to_name,
       (SELECT COALESCE(NULLIF(a.name, ''), NULLIF(a.handle, ''), 'Someone') FROM account a
         WHERE a.id = t.decided_by) AS decider,
+      EXISTS (SELECT 1 FROM request q WHERE q.topic_id = t.id AND ${NEEDS_REPLY}) AS waiting,
       ${KIND} AS label, CASE WHEN t.kind = '' THEN f.why END AS why,
       s.id AS like_id, s.title AS like_title,
       (SELECT ${PEOPLE} FROM request r WHERE r.topic_id = s.id) AS like_people
@@ -1065,6 +1067,7 @@ export function requestRoutes(deps: Deps) {
     asked: t.asked,
     first: t.first,
     latest: t.latest,
+    waiting: Boolean(t.waiting),
     decided: t.decided_at
       ? {
           at: t.decided_at,
@@ -1087,8 +1090,12 @@ export function requestRoutes(deps: Deps) {
   // shortcut: the 200 asked for most in each tab; page it when a team has more than that waiting.
   app.get("/v1/topics", async (c) => {
     const me = c.get("account");
-    const { project = "", state = "received" } = c.req.query();
-    const where = `${VISIBLE} AND (?2 = '' OR t.project_id = ?2)`;
+    const { project = "", state = "received", kind = "", from = "" } = c.req.query();
+    if (kind && !TYPES.includes(kind)) return err(c, 400, "There's no type by that name.");
+    const CHAT = "EXISTS (SELECT 1 FROM request h WHERE h.topic_id = t.id AND h.chat <> '')";
+    const mine = `${VISIBLE} AND (?2 = '' OR t.project_id = ?2)`;
+    const where = `${mine} AND (?3 = '' OR ${KIND} = ?3) AND (?4 = '' OR ${CHAT})`;
+    const only = from === "chat" ? from : "";
     const IN: Record<string, string> = {
       received: `t.status = 'received' AND ${KIND} <> 'junk'`,
       junk: `t.status = 'received' AND ${KIND} = 'junk'`,
@@ -1097,27 +1104,34 @@ export function requestRoutes(deps: Deps) {
       declined: "t.status = 'declined'",
       // Across the others: any customer here waiting on the team.
       reply: `EXISTS (SELECT 1 FROM request q WHERE q.topic_id = t.id AND ${NEEDS_REPLY})`,
+      // For the menu: the last few written in, wherever they stand.
+      recent: `${KIND} <> 'junk'`,
     };
     if (!Object.hasOwn(IN, state)) return err(c, 400, "There's no list by that name.");
-    const [counts, waiting, rows, products] = await Promise.all([
+    const [counts, waiting, rows, products, sorts] = await Promise.all([
       c.env.DB.prepare(
         `SELECT CASE WHEN ${IN.junk} THEN 'junk' ELSE t.status END AS list, COUNT(*) AS n
            FROM topic t JOIN project p ON p.id = t.project_id ${FIRST}
           WHERE ${where} GROUP BY list`,
       )
-        .bind(me, project)
+        .bind(me, project, kind, only)
         .all<{ list: string; n: number }>(),
       c.env.DB.prepare(
-        `SELECT COUNT(*) AS n FROM topic t JOIN project p ON p.id = t.project_id
+        `SELECT COUNT(*) AS n FROM topic t JOIN project p ON p.id = t.project_id ${FIRST}
           WHERE ${where} AND ${IN.reply}`,
       )
-        .bind(me, project)
+        .bind(me, project, kind, only)
         .first<{ n: number }>(),
       c.env.DB.prepare(
         `${ROWS} WHERE ${where} AND ${IN[state]}
-          GROUP BY t.id ORDER BY urgency DESC, people DESC, latest DESC LIMIT 200`,
+          GROUP BY t.id ORDER BY ${
+            state === "recent"
+              ? `MAX(latest, COALESCE((SELECT MAX(g.created) FROM request_message g JOIN request h
+                   ON h.id = g.request_id WHERE h.topic_id = t.id), '')) DESC LIMIT 5`
+              : "urgency DESC, people DESC, latest DESC LIMIT 200"
+          }`,
       )
-        .bind(me, project)
+        .bind(me, project, kind, only)
         .all<Row>(),
       // The products an app is connected to, or was: what the list can be narrowed to.
       c.env.DB.prepare(
@@ -1129,6 +1143,14 @@ export function requestRoutes(deps: Deps) {
       )
         .bind(me)
         .all<{ id: string; title: string; color: string }>(),
+      // What waits to be decided, by type and by chat, whichever of them the list is narrowed to.
+      c.env.DB.prepare(
+        `SELECT ${KIND} AS kind, COUNT(*) AS n, SUM(${CHAT}) AS chats
+           FROM topic t JOIN project p ON p.id = t.project_id ${FIRST}
+          WHERE ${mine} AND ${IN.received} GROUP BY 1`,
+      )
+        .bind(me, project)
+        .all<{ kind: string; n: number; chats: number }>(),
     ]);
     // The newest three who asked for each, for the row's faces and its line of their words.
     const said = rows.results.length
@@ -1154,6 +1176,10 @@ export function requestRoutes(deps: Deps) {
         declined: n.declined ?? 0,
         reply: waiting?.n ?? 0,
       },
+      kinds: Object.fromEntries(
+        TYPES.map((k) => [k, sorts.results.find((x) => x.kind === k)?.n ?? 0]),
+      ),
+      chats: sorts.results.reduce((sum, x) => sum + x.chats, 0),
       products: products.results,
       topics: rows.results.map((t) => {
         const of = said.filter((s) => s.topic_id === t.id);

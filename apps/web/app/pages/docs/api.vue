@@ -210,7 +210,7 @@ const open = ref(false);
           <div class="words">
             <h2>Get a key</h2>
             <ol>
-              <li>In the hub, open <a href="/hub/requests"><b>Requests</b></a> and press <b>Connect an app</b>.</li>
+              <li>In the hub, open <a href="/hub/requests?connect=1"><b>Connected apps</b></a>, under Customers in the menu.</li>
               <li>Choose the project for your product and press <b>Make a key</b>. It is shown once.</li>
               <li>Keep it on your server and send it with every call.</li>
             </ol>
@@ -280,7 +280,7 @@ const open = ref(false);
               your app tells them.
             </p>
             <ol>
-              <li>In <b>Connect an app</b>, under the key, add an address on your server that starts with https://.</li>
+              <li>In <b>Connected apps</b>, under the key, add an address on your server that starts with https://.</li>
               <li>Keep the secret it shows once. It is not the key.</li>
               <li>Check the signature with <code>fromPassalong</code>, save the new status, then tell the customer.</li>
               <li>Press <b>Send test event</b>. Your app gets <code>{"event": "test"}</code> and has to answer 200.</li>

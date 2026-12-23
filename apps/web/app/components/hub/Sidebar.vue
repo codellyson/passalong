@@ -1,12 +1,15 @@
 <!--
-  The hub's places, on a solid ink rail, top to bottom: the box; the places (Home, what needs you, the
-  team's work, support); then each project with its line colour and its open work, taking the rest
-  of the rail and scrolling inside it; and you at the foot. The projects used to sit between Needs
-  you and the other places, with the box after them all, so the places read as two lists and the
-  box moved down as projects were added (2026-11-04).
+  The hub's places, on a solid ink rail, top to bottom: Go to and the box; your own places (Home,
+  what needs you, all the work); then three named groups that fold: what customers
+  send in and the ways they reach you, each project with its line colour, and each team's board; and
+  what happened, Settings and you at the foot. Everything between the box and the foot scrolls as one.
 
-  A project is a top-level project for now. The light dot beside one means something in it changed
-  since you last looked. Coral is where you are, and the box.
+  Every place has its name here (2026-12-23). The website chat and connected apps were two small
+  buttons on Requests, a project's documents and history were tabs you met after opening it, and no
+  team was named at all. Only the open project lists its pages, so ten projects are still ten rows.
+
+  The light dot beside a project means something in it changed since you last looked. Where you are
+  is a fill and cream text; coral is the box alone.
 
   On a desktop it folds to a strip of icons (`small`, kept by HubShell), giving the page the room:
   the places as their icons, each project as its line and first letter, the box as +, and every one
@@ -14,36 +17,67 @@
 -->
 <script setup lang="ts">
 import { useQuery } from "@tanstack/vue-query";
-import { projectsFrom } from "~/utils/projects";
+import { projectsFrom, toneOf } from "~/utils/projects";
 
 const props = defineProps<{ small?: boolean }>();
 const emit = defineEmits<{ toggle: [] }>();
 
-const { needsQ, projectsQ, notificationsQ, signedIn, ready, reads } = useHub();
+const { data, scope, needsQ, projectsQ, notificationsQ, signedIn, ready, reads } = useHub();
 const route = useRoute();
 
 const waiting = computed(() => needsQ.data.value?.rows.length ?? 0);
 const unread = computed(() => notificationsQ.data.value?.unread ?? 0);
 const topicsQ = useQuery({ ...reads.topics("received"), enabled: ready });
+const chatsQ = useQuery({ ...reads.topics("recent", "", { from: "chat" }), enabled: ready });
+/** With one chat there is no telling apart to do; with more, each conversation carries its project's line. */
+const setupsQ = useQuery({ ...reads.chats(), enabled: ready });
+const several = computed(() => (setupsQ.data.value?.chats.length ?? 0) > 1);
+const chats = computed(() => chatsQ.data.value?.topics ?? []);
 const asked = computed(() => topicsQ.data.value?.counts.received ?? 0);
+const teams = computed(() => data.value.me?.teams ?? []);
 const projects = computed(() => projectsFrom(projectsQ.data.value?.projects ?? []));
 
+const openWork = computed(() => projects.value.reduce((n, p) => n + p.open, 0));
+
 const item =
-  "flex min-h-8 items-center gap-3 rounded-1 px-3 py-1 font-ui text-sm leading-5 no-underline transition-colors";
+  "flex min-h-8 md:min-h-7 items-center gap-3 rounded-1 px-3 py-1 font-ui text-sm leading-5 no-underline transition-colors";
 const tone = (on: boolean) =>
   on
-    ? "bg-rail-current font-medium text-coral"
-    : "text-on-rail-muted hover:bg-rail-hover hover:text-on-rail";
+    ? "bg-rail-current font-medium text-on-rail"
+    : "text-on-rail/80 hover:bg-rail-hover hover:text-on-rail [&>svg]:text-on-rail-muted";
+
+/** Requests or one of them, narrowed or not: not the chat's settings, and not connected apps. */
+const listing = computed(
+  () => route.path === "/hub/requests" && !route.query.setup && !route.query.connect,
+);
+const only = useTopicOnly();
+const kind = computed(() => (listing.value && !only.value.from ? only.value.kind : undefined));
 
 const at = {
   home: computed(() => route.path === "/hub"),
   needs: computed(() => route.path === "/hub/needs" || route.path === "/hub/next"),
   notifications: computed(() => route.path === "/hub/notifications"),
-  work: computed(() => route.path === "/hub/work" || route.path.startsWith("/hub/w/")),
-  requests: computed(() => route.path === "/hub/requests"),
+  work: computed(
+    () => route.path.startsWith("/hub/w/") || (route.path === "/hub/work" && !boardOf.value),
+  ),
+  requests: computed(() => listing.value && !only.value.from && !only.value.kind),
+  chat: computed(() => listing.value && only.value.from === "chat"),
+  setup: computed(() => route.path === "/hub/requests" && route.query.setup === "chat"),
+  apps: computed(() => route.path === "/hub/requests" && Boolean(route.query.connect)),
   projects: computed(() => route.path === "/hub/projects"),
-  settings: computed(() => route.path.startsWith("/hub/settings")),
+  members: computed(() => route.path === "/hub/settings/teams"),
+  settings: computed(
+    () => route.path.startsWith("/hub/settings") && route.path !== "/hub/settings/teams",
+  ),
 };
+/** The conversation listed under Chat that is open, so its row is lit and not Chat's. */
+const talk = computed(() =>
+  at.chat.value ? chats.value.find((x) => x.id === route.query.id)?.id : undefined,
+);
+/** The team whose board is open: the board follows `scope`, which its own picker also sets. */
+const boardOf = computed(() =>
+  route.path === "/hub/work" && teams.value.some((t) => t.slug === scope.value) ? scope.value : "",
+);
 /** The project on the rail that holds the page: a project inside another lights its top one. */
 const currentProject = computed(() => {
   const open = route.path.match(/^\/hub\/projects\/([^/]+)/)?.[1] || "";
@@ -53,6 +87,15 @@ const currentProject = computed(() => {
     f = byId.get(f.parent_id);
   return f?.id || open;
 });
+/** The open project's pages, and which is showing. The page picks its own when the address names none. */
+const PAGES = [
+  { tab: "work", label: "Work" },
+  { tab: "documents", label: "Documents" },
+  { tab: "history", label: "History" },
+];
+const page = computed(
+  () => route.query.tab ?? (route.query.doc || route.query.file ? "documents" : ""),
+);
 const isProject = (id: string) => currentProject.value === id;
 
 /** What folding changes, desktop only. A label hidden this way is still read aloud. */
@@ -76,43 +119,59 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
 
 <template>
   <div
-    class="rail flex h-full flex-col gap-4 border-r border-rail-line bg-rail px-3 pt-4 pb-3 text-on-rail"
+    class="rail flex h-full flex-col gap-4 bg-rail px-3 pt-4 pb-3 text-on-rail"
     :class="small ? 'md:px-2' : ''"
   >
-    <a
-      class="flex items-center gap-2 px-3 py-1 font-ui text-sm font-semibold text-on-rail no-underline"
-      :class="fold"
-      href="/hub"
-      :title="tip('Passalong')"
-    >
-      <img src="/favicon.svg" alt="" class="size-6" />
-      <span :class="hide">Passalong</span>
-    </a>
-    <HubGoTo v-if="signedIn" :class="small ? 'md:hidden' : ''" />
-    <button
-      v-if="signedIn && small"
-      type="button"
-      class="hidden h-8 cursor-pointer items-center justify-center rounded-1 border border-rail-line bg-rail-hover text-on-rail-muted hover:text-on-rail md:flex"
-      title="Go to… (⌘K)"
-      aria-label="Go to work by its id"
-      @click="openGoTo"
-    >
-      <AppIcon name="search" />
-    </button>
-
-    <nav class="flex min-h-0 flex-1 flex-col gap-4" aria-label="Hub">
-      <!-- The box: say it in your own words and the agent files it. -->
-      <NuxtLink
-        to="/hub/new"
-        class="btn primary"
-        :class="small ? 'md:px-0' : ''"
-        :title="tip('New')"
-        :aria-current="route.path === '/hub/new' ? 'page' : undefined"
+    <div class="flex items-center gap-1" :class="small ? 'md:flex-col md:gap-3' : ''">
+      <a
+        class="flex min-w-0 grow items-center gap-2 px-3 py-1 font-ui text-sm font-semibold text-on-rail no-underline"
+        :class="fold"
+        href="/hub"
+        :title="tip('Passalong')"
       >
-        <AppIcon name="plus" /><span :class="hide">New</span>
-      </NuxtLink>
+        <img src="/favicon.svg" alt="" class="size-5" />
+        <span :class="hide">Passalong</span>
+      </a>
+      <!-- Folding is a desktop thing: a phone's rail is a drawer, closed with the page. -->
+      <button
+        type="button"
+        class="hidden size-8 cursor-pointer place-items-center rounded-1 border-0 bg-transparent p-0 text-on-rail-muted hover:bg-rail-hover hover:text-on-rail md:grid"
+        :title="small ? 'Expand the sidebar' : 'Collapse the sidebar'"
+        :aria-label="small ? 'Expand the sidebar' : 'Collapse the sidebar'"
+        :aria-expanded="!small"
+        aria-controls="hub-rail"
+        @click="emit('toggle')"
+      >
+        <AppIcon name="rail" />
+      </button>
+    </div>
+    <nav class="flex min-h-0 flex-1 flex-col gap-4" aria-label="Hub">
+      <div class="flex items-center gap-2" :class="small ? 'md:flex-col' : ''">
+        <HubGoTo v-if="signedIn" class="grow" :class="small ? 'md:hidden' : ''" />
+        <button
+          v-if="signedIn && small"
+          type="button"
+          class="hidden h-8 cursor-pointer w-full items-center justify-center rounded-1 border border-rail-line bg-rail-hover text-on-rail-muted hover:text-on-rail md:flex"
+          title="Go to… (⌘K)"
+          aria-label="Go to work by its id"
+          @click="openGoTo"
+        >
+          <AppIcon name="search" />
+        </button>
+        <!-- The box: say it in your own words and the agent files it. -->
+        <NuxtLink
+          to="/hub/new"
+          class="btn primary size-8 min-h-0 shrink-0 p-0"
+          :class="small ? 'md:w-full' : ''"
+          title="New work"
+          :aria-current="route.path === '/hub/new' ? 'page' : undefined"
+        >
+          <AppIcon name="plus" /><span class="sr-only">New work</span>
+        </NuxtLink>
+      </div>
 
-      <ul class="m-0 flex list-none flex-col gap-0 p-0">
+      <div class="rail-scroll flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
+      <ul class="m-0 flex list-none flex-col gap-0.5 p-0">
         <li class="m-0">
           <NuxtLink to="/hub" :class="[item, tone(at.home.value), fold]" :title="tip('Home')" :aria-current="at.home.value ? 'page' : undefined">
             <AppIcon name="home" />
@@ -126,89 +185,140 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
             <!-- Folded, the count stays: a badge on the icon, since it is the reason to look. -->
             <span
               v-if="signedIn && waiting"
-              class="text-xs tabular-nums"
+              class="text-xs font-normal text-on-rail-muted tabular-nums"
               :class="small ? 'md:absolute md:top-0 md:right-1 md:rounded-full md:bg-coral md:px-1 md:text-[10px] md:leading-4 md:text-accent-fg' : ''"
             >{{ waiting }}</span>
           </NuxtLink>
         </li>
         <li class="m-0">
-          <NuxtLink to="/hub/notifications" :class="[item, tone(at.notifications.value), fold, 'relative']" :title="tip('Notifications')" :aria-current="at.notifications.value ? 'page' : undefined">
-            <AppIcon name="bell" />
-            <span class="grow" :class="hide">Notifications</span>
-            <span
-              v-if="signedIn && unread"
-              class="text-xs tabular-nums"
-              :class="small ? 'md:absolute md:top-0 md:right-1 md:rounded-full md:bg-rail-current md:px-1 md:text-[10px] md:leading-4 md:text-on-rail' : ''"
-            >{{ unread > 99 ? "99+" : unread }}<span class="sr-only"> unread</span></span>
-          </NuxtLink>
-        </li>
-        <li class="m-0">
-          <NuxtLink to="/hub/work" :class="[item, tone(at.work.value), fold]" :title="tip('Work')" :aria-current="at.work.value ? 'page' : undefined">
+          <NuxtLink :to="{ path: '/hub/work', query: { team: 'all' } }" :class="[item, tone(at.work.value), fold]" :title="tip('Work')" :aria-current="at.work.value ? 'page' : undefined">
             <AppIcon name="board" />
             <span class="grow" :class="hide">Work</span>
           </NuxtLink>
         </li>
-        <li class="m-0">
-          <NuxtLink to="/hub/requests" :class="[item, tone(at.requests.value), fold]" :title="tip('Requests')" :aria-current="at.requests.value ? 'page' : undefined">
-            <AppIcon name="asking" />
-            <span class="grow" :class="hide">Requests</span>
-            <span v-if="signedIn && asked" class="text-xs tabular-nums" :class="small ? 'md:hidden' : ''">{{ asked }}</span>
-          </NuxtLink>
-        </li>
       </ul>
 
-      <section aria-labelledby="rail-projects" class="flex min-h-0 flex-1 flex-col gap-1">
-        <NuxtLink
-          id="rail-projects"
-          to="/hub/projects"
-          class="px-3 font-ui text-xs font-medium tracking-wide uppercase no-underline hover:text-on-rail"
-          :class="[at.projects.value ? 'text-coral' : 'text-on-rail-muted', small ? 'md:flex md:justify-center md:px-0' : '']"
-          :title="tip('Projects')"
-          :aria-current="at.projects.value ? 'page' : undefined"
+      <HubRailSection id="rail-customers" label="Customers" :count="asked" :small="small">
+        <HubRailRow
+          id="rail-requests"
+          label="Requests"
+          icon="asking"
+          to="/hub/requests"
+          :count="asked"
+          :current="at.requests.value"
+          :within="at.requests.value || Boolean(kind)"
+          :look="[item, tone(at.requests.value || (small && Boolean(kind))), fold]"
+          :small="small"
         >
-          <AppIcon v-if="small" name="project" class="hidden md:block" />
-          <span :class="hide">Projects</span>
-        </NuxtLink>
-        <ul v-if="projects.length" class="m-0 flex min-h-0 list-none flex-col gap-0 overflow-y-auto p-0 rail-scroll">
-          <li v-for="p in projects" :key="p.id" class="m-0">
-            <NuxtLink
-              :to="`/hub/projects/${p.id}`"
-              :class="[item, tone(isProject(p.id)), small ? 'md:justify-center md:gap-1.5 md:px-0' : '']"
-              :title="small ? p.title : undefined"
-              :aria-current="isProject(p.id) ? 'page' : undefined"
-            >
-              <span class="project-mark h-3.5 w-[3px] shrink-0 rounded-[1px]" :data-tone="p.tone" aria-hidden="true" />
-              <!-- Folded: the project's first letter beside its line, its name on hover. -->
-              <span v-if="small" class="hidden font-medium md:inline" aria-hidden="true">{{ p.title.trim().charAt(0).toUpperCase() }}</span>
-              <!-- One line, as every rail row is: a long name ends in "…" and says itself in full on hover.
-                   It used to wrap, so one long name took three rows and pushed the list down. -->
-              <span class="min-w-0 grow truncate" :class="hide" :title="p.title">{{ p.title }}</span>
-              <span v-if="p.changed" class="size-1.5 shrink-0 rounded-full bg-changed" :class="small ? 'md:hidden' : ''" role="img" aria-label="Changed since you last looked" />
-              <span v-if="p.open" class="shrink-0 text-xs tabular-nums" :class="small ? 'md:hidden' : ''">{{ p.open }}</span>
+          <li v-for="k in TOPIC_KINDS" :key="k.id" class="m-0">
+            <NuxtLink :to="{ path: '/hub/requests', query: { kind: k.id } }" :class="[item, tone(kind === k.id), 'ps-5']" :aria-current="kind === k.id ? 'page' : undefined">
+              <span class="grow">{{ k.label }}</span>
+              <span v-if="topicsQ.data.value?.kinds[k.id]" class="text-xs font-normal text-on-rail-muted tabular-nums">{{ topicsQ.data.value.kinds[k.id] }}</span>
             </NuxtLink>
           </li>
-        </ul>
-        <p v-else-if="projectsQ.isSuccess.value" class="m-0 px-3 font-ui text-xs text-on-rail-muted" :class="small ? 'md:hidden' : ''">
-          No projects yet. <NuxtLink to="/hub/projects" class="text-on-rail">Start one</NuxtLink>
-        </p>
-      </section>
+        </HubRailRow>
+        <HubRailRow
+          id="rail-chat"
+          label="Chat"
+          icon="chat"
+          :to="{ path: '/hub/requests', query: { from: 'chat' } }"
+          :count="topicsQ.data.value?.chats"
+          :current="at.chat.value && !talk"
+          :within="at.chat.value || at.setup.value"
+          :look="[item, tone((at.chat.value && (small || !talk)) || (small && at.setup.value)), fold]"
+          :small="small"
+        >
+          <li v-for="x in chats" :key="x.id" class="m-0">
+            <NuxtLink
+              :to="{ path: '/hub/requests', query: { from: 'chat', id: x.id } }"
+              :class="[item, tone(talk === x.id), 'ps-5']"
+              :title="`${x.names[0] ? `${x.names[0]}: ` : ''}${x.title}${several ? ` (${x.project.title})` : ''}`"
+              :aria-current="talk === x.id ? 'page' : undefined"
+            >
+              <span v-if="several" class="project-mark -me-1.5 h-3.5 w-[3px] shrink-0 rounded-[1px]" :data-tone="toneOf(x.project)" role="img" :aria-label="x.project.title" />
+              <span class="min-w-0 grow truncate">{{ x.title }}</span>
+              <span v-if="x.waiting" class="size-1.5 shrink-0 rounded-full bg-changed" role="img" aria-label="Waiting for your reply" />
+            </NuxtLink>
+          </li>
+          <li class="m-0">
+            <NuxtLink :to="{ path: '/hub/requests', query: { setup: 'chat' } }" :class="[item, tone(at.setup.value), 'ps-5']" :aria-current="at.setup.value ? 'page' : undefined">Settings</NuxtLink>
+          </li>
+        </HubRailRow>
+        <li class="m-0">
+          <NuxtLink :to="{ path: '/hub/requests', query: { connect: '1' } }" :class="[item, tone(at.apps.value), fold]" :title="tip('Connected apps')" :aria-current="at.apps.value ? 'page' : undefined">
+            <AppIcon name="plug" />
+            <span class="grow" :class="hide">Connected apps</span>
+          </NuxtLink>
+        </li>
+      </HubRailSection>
+
+      <HubRailSection id="rail-projects" label="Projects" :count="openWork" :small="small">
+        <li v-for="p in projects" :key="p.id" class="m-0">
+          <NuxtLink
+            :to="`/hub/projects/${p.id}`"
+            :class="[item, tone(isProject(p.id) && (small || !page)), small ? 'md:justify-center md:gap-1.5 md:px-0' : '']"
+            :title="small ? p.title : undefined"
+            :aria-current="isProject(p.id) && !page ? 'page' : undefined"
+          >
+            <span class="project-mark mx-[6.5px] h-3.5 w-[3px] shrink-0 rounded-[1px]" :class="small ? 'md:mx-0' : ''" :data-tone="p.tone" aria-hidden="true" />
+            <!-- Folded: the project's first letter beside its line, its name on hover. -->
+            <span v-if="small" class="hidden font-medium md:inline" aria-hidden="true">{{ p.title.trim().charAt(0).toUpperCase() }}</span>
+            <!-- One line, as every rail row is: a long name ends in "…" and says itself in full on hover.
+                 It used to wrap, so one long name took three rows and pushed the list down. -->
+            <span class="min-w-0 grow truncate" :class="hide" :title="p.title">{{ p.title }}</span>
+            <span v-if="p.changed" class="size-1.5 shrink-0 rounded-full bg-changed" :class="small ? 'md:hidden' : ''" role="img" aria-label="Changed since you last looked" />
+            <span v-if="p.open" class="shrink-0 text-xs font-normal text-on-rail-muted tabular-nums" :class="small ? 'md:hidden' : ''">{{ p.open }}</span>
+          </NuxtLink>
+          <ul v-if="isProject(p.id)" class="my-0 me-0 ms-5 flex list-none flex-col gap-0.5 border-l border-rail-line p-0 pt-0.5 ps-2" :class="small ? 'md:hidden' : ''" :aria-label="p.title">
+            <li v-for="x in PAGES" :key="x.tab" class="m-0">
+              <NuxtLink
+                :to="{ path: `/hub/projects/${p.id}`, query: { tab: x.tab } }"
+                :class="[item, tone(page === x.tab && route.params.id === p.id), 'ps-5']"
+                :aria-current="page === x.tab && route.params.id === p.id ? 'page' : undefined"
+              >{{ x.label }}</NuxtLink>
+            </li>
+          </ul>
+        </li>
+        <li class="m-0">
+          <NuxtLink to="/hub/projects" :class="[item, tone(at.projects.value), fold]" :title="tip('All projects')" :aria-current="at.projects.value ? 'page' : undefined">
+            <AppIcon name="project" />
+            <span class="grow" :class="hide">{{ projectsQ.isSuccess.value && !projects.length ? "Start a project" : "All projects" }}</span>
+          </NuxtLink>
+        </li>
+      </HubRailSection>
+
+      <HubRailSection id="rail-teams" label="Teams" :small="small">
+        <li v-for="t in teams" :key="t.slug" class="m-0">
+          <NuxtLink
+            :to="{ path: '/hub/work', query: { team: t.slug } }"
+            :class="[item, tone(boardOf === t.slug), fold]"
+            :title="`${t.name || t.slug} board`"
+            :aria-current="boardOf === t.slug ? 'page' : undefined"
+          >
+            <span class="grid size-4 shrink-0 place-items-center rounded-[4px] bg-rail-current text-[10px] leading-none font-semibold" aria-hidden="true">{{ (t.name || t.slug).trim().charAt(0).toUpperCase() }}</span>
+            <span class="min-w-0 grow truncate" :class="hide">{{ t.name || t.slug }}</span>
+          </NuxtLink>
+        </li>
+        <li class="m-0">
+          <NuxtLink to="/hub/settings/teams" :class="[item, tone(at.members.value), fold]" :title="tip(data.me && !teams.length ? 'Start a team' : 'Members')" :aria-current="at.members.value ? 'page' : undefined">
+            <AppIcon name="users" />
+            <span class="grow" :class="hide">{{ data.me && !teams.length ? "Start a team" : "Members" }}</span>
+          </NuxtLink>
+        </li>
+      </HubRailSection>
+      </div>
     </nav>
 
-    <div class="flex flex-col gap-0 border-t border-rail-line pt-3">
-      <!-- Folding is a desktop thing: a phone's rail is a drawer, closed with the page. -->
-      <button
-        type="button"
-        class="hidden cursor-pointer border-0 bg-transparent text-left md:flex"
-        :class="[item, tone(false), fold]"
-        :title="small ? 'Expand the sidebar' : undefined"
-        :aria-label="small ? 'Expand the sidebar' : 'Collapse the sidebar'"
-        :aria-expanded="!small"
-        aria-controls="hub-rail"
-        @click="emit('toggle')"
-      >
-        <AppIcon name="rail" />
-        <span class="grow" :class="hide">Collapse</span>
-      </button>
+    <div class="flex flex-col gap-0.5 border-t border-rail-line pt-3">
+      <NuxtLink to="/hub/notifications" :class="[item, tone(at.notifications.value), fold, 'relative']" :title="tip('Notifications')" :aria-current="at.notifications.value ? 'page' : undefined">
+        <AppIcon name="bell" />
+        <span class="grow" :class="hide">Notifications</span>
+        <span
+          v-if="signedIn && unread"
+          class="text-xs font-normal text-on-rail-muted tabular-nums"
+          :class="small ? 'md:absolute md:top-0 md:right-1 md:rounded-full md:bg-rail-current md:px-1 md:text-[10px] md:leading-4 md:text-on-rail' : ''"
+        >{{ unread > 99 ? "99+" : unread }}<span class="sr-only"> unread</span></span>
+      </NuxtLink>
       <NuxtLink to="/hub/settings" :class="[item, tone(at.settings.value), fold]" :title="tip('Settings')" :aria-current="at.settings.value ? 'page' : undefined">
         <AppIcon name="gear" />
         <span class="grow" :class="hide">Settings</span>

@@ -210,7 +210,7 @@ needs a reason the app can show. Done tells customers nothing; a person presses 
 The reader labels each one (`askSorted()`), names it when the app did not, and says which open one it
 **Looks like**, with **Join them**; it decides nothing. Junk waits in its own list. A person's label wins
 over the app's, and the app's over the reader's.
-**Connect an app** on the same page makes the product's key
+**Connected apps** in the menu makes the product's key
 and sets the address the app is told at, with **Send a test** and the last failure in words. See [docs/REQUESTS.md](../REQUESTS.md).
 
 ## The work page — `/hub/w/:id`

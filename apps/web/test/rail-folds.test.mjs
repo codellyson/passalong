@@ -20,12 +20,12 @@ test("the choice is a cookie, so the page is drawn folded from the server", () =
 
 test("folding is desktop only: everything it hides is md:, and the toggle is not on a phone", () => {
   assert.match(rail, /const hide = computed\(\(\) => \(props\.small \? "md:sr-only" : ""\)\);/);
-  assert.match(rail, /class="hidden cursor-pointer border-0 bg-transparent text-left md:flex"/);
+  assert.match(rail, /class="hidden size-8 [^"]*\bmd:grid"/);
   assert.match(rail, /:aria-label="small \? 'Expand the sidebar' : 'Collapse the sidebar'"/);
 });
 
 test("folded, every place names itself on hover, and nothing is lost", () => {
-  for (const name of ["Home", "Needs you", "Work", "Settings", "New"])
+  for (const name of ["Home", "Needs you", "Work", "Notifications", "Connected apps", "Settings"])
     assert.match(rail, new RegExp(`:title="tip\\('${name}'\\)"`), name);
   // The count stays as a badge; each project keeps its line and first letter.
   assert.match(rail, /md:absolute md:top-0 md:right-1 md:rounded-full md:bg-coral/);

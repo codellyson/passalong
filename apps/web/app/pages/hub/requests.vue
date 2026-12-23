@@ -57,21 +57,53 @@ const TABS: { id: TopicTab; label: string; none: string; next: string }[] = [
   },
 ];
 const chat = computed(() => route.query.setup === "chat");
+const apps = computed(() => Boolean(route.query.connect));
 const id = computed(() => (typeof route.query.id === "string" ? route.query.id : ""));
 const tab = computed(() => TABS.find((t) => t.id === route.query.state) ?? TABS[0]!);
 const product = computed({
   get: () => (typeof route.query.product === "string" ? route.query.product : ""),
   set: (v) => void router.replace({ query: { ...route.query, product: v || undefined } }),
 });
+const only = useTopicOnly();
+const HEADS = {
+  feature: ["Feature requests", "What customers want your products to do."],
+  bug: ["Bug reports", "What customers say is broken in your products."],
+  question: ["Questions", "What customers want to know about your products."],
+};
+const head = computed(() =>
+  only.value.from
+    ? ["Chat", "What customers write to you, from every chat you have."]
+    : only.value.kind
+      ? HEADS[only.value.kind]
+      : ["Requests", "What customers ask for in your products."],
+);
 const listQ = useQuery({
-  queryKey: computed(() => [...hubKeys.topics, tab.value.id, product.value]),
-  queryFn: () => reads.topics(tab.value.id, product.value).queryFn(),
-  enabled: computed(() => ready.value && !id.value && !chat.value),
+  queryKey: computed(() => reads.topics(tab.value.id, product.value, only.value).queryKey),
+  queryFn: () => reads.topics(tab.value.id, product.value, only.value).queryFn(),
+  enabled: computed(() => ready.value && !id.value && !chat.value && !apps.value),
   placeholderData: keepPreviousData,
 });
 const rows = computed(() => listQ.data.value?.topics ?? []);
 const counts = computed(() => listQ.data.value?.counts);
 const products = computed(() => listQ.data.value?.products ?? []);
+/** The chosen stage is in sight on a phone, whichever link opened the page. */
+const stages = useTemplateRef<HTMLElement>("stages");
+watch(
+  [stages, tab],
+  () =>
+    stages.value
+      ?.querySelector("[aria-current]")
+      ?.scrollIntoView({ block: "nearest", inline: "center" }),
+  { flush: "post" },
+);
+/** The chats on this page: one to a project, or the one it is narrowed to. */
+const chatsQ = useQuery({
+  ...reads.chats(),
+  enabled: computed(() => ready.value && Boolean(only.value.from)),
+});
+const chats = computed(() =>
+  (chatsQ.data.value?.chats ?? []).filter((x) => !product.value || x.project.id === product.value),
+);
 const people = (n: number) => `${n} ${n === 1 ? "customer" : "customers"}`;
 
 /** Its news is read once you are where it leads; the bare list shows every product, so all of it. */
@@ -89,10 +121,11 @@ watch(
   { immediate: import.meta.client },
 );
 
-/** Open until an app is connected: before that, connecting one is all there is to do here. */
-const asked = ref<boolean | null>(route.query.connect ? true : null);
+/** Shown here until an app is connected: before that, connecting one is all there is to do. Kept once
+    a key is made, since the key is shown only then. */
+const made = ref(false);
 const connecting = computed(
-  () => asked.value ?? (listQ.isSuccess.value && products.value.length === 0),
+  () => !only.value.from && (made.value || (listQ.isSuccess.value && products.value.length === 0)),
 );
 
 const col = "font-ui text-[0.6875rem] font-medium tracking-wider text-muted uppercase";
@@ -103,20 +136,44 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
   <HubShell>
     <HubRequestPage v-if="id" :id="id" />
     <HubRequestChat v-else-if="chat" :project="product" />
+    <section v-else-if="apps" class="flex min-w-0 flex-col gap-6" aria-labelledby="apps-h">
+      <div class="flex flex-col gap-1">
+        <h1 id="apps-h" class="m-0 text-h2 font-medium tracking-tight">Connected apps</h1>
+        <p class="m-0 font-ui text-sm text-muted">Your own apps, sending what customers ask for to Requests.</p>
+      </div>
+      <HubRequestKeys :project="product" />
+    </section>
 
     <section v-else class="@container flex min-w-0 flex-col gap-6" aria-labelledby="req-h">
       <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div class="flex flex-col gap-1">
-          <h1 id="req-h" class="m-0 text-h2 font-medium tracking-tight">Requests</h1>
-          <p class="m-0 font-ui text-sm text-muted">What customers ask for in your products.</p>
+          <h1 id="req-h" class="m-0 text-h2 font-medium tracking-tight">{{ head[0] }}</h1>
+          <p class="m-0 font-ui text-sm text-muted">{{ head[1] }}</p>
         </div>
-        <div class="flex flex-wrap gap-2">
-          <NuxtLink :to="{ query: { setup: 'chat', product: product || undefined } }" class="btn sm">Website chat</NuxtLink>
-          <button v-if="products.length" type="button" class="btn sm" :aria-expanded="connecting" @click="asked = !connecting">{{ connecting ? "Close" : "Connect an app" }}</button>
-        </div>
+        <AppSelect v-if="products.length > 1" v-model="product" class="w-56 max-md:w-full" label="Product" :options="[{ value: '', label: 'All products' }, ...products.map((p) => ({ value: p.id, label: p.title }))]" />
       </div>
 
-      <HubRequestKeys v-if="connecting" :project="product" @changed="asked = true; listQ.refetch()" />
+      <details v-if="only.from && !id && chats.length" class="group rounded-3 bg-raised px-5 font-ui text-sm shadow-edge">
+        <summary class="-mx-5 flex cursor-pointer list-none items-center gap-2 rounded-3 px-5 py-3 font-medium focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+          <AppIcon name="reveal" :size="14" class="-rotate-90 text-muted transition-transform group-open:rotate-0 motion-reduce:transition-none" />
+          Chat links<span class="font-normal text-muted tabular-nums">{{ chats.length }}</span>
+        </summary>
+      <ul class="m-0 list-none border-t border-line p-0" aria-label="Your chats">
+        <li v-for="x in chats" :key="x.project.id" class="m-0 flex flex-wrap items-center gap-x-6 gap-y-3 border-line py-4 not-first:border-t">
+          <div class="flex min-w-0 grow basis-64 flex-col gap-1">
+            <p class="m-0 flex flex-wrap items-center gap-x-3 gap-y-1"><span class="text-base font-semibold">{{ x.name }}</span><HubProjectChip :project="x.project" /></p>
+            <a v-if="x.url" :href="x.url" target="_blank" rel="noopener" class="self-start break-all text-muted">{{ x.url.replace(/^https?:\/\//, "") }}</a>
+            <p v-else class="m-0 text-muted">Its link is off. Customers write from your website.</p>
+          </div>
+          <div class="flex gap-3">
+            <button v-if="x.url" class="btn sm" type="button" @click="copy(x.url, $event.currentTarget)"><AppIcon name="copy" /><span data-label>Copy link</span></button>
+            <NuxtLink class="btn sm" :to="{ query: { setup: 'chat', product: x.project.id } }" :aria-label="`Settings for ${x.name}`">Settings</NuxtLink>
+          </div>
+        </li>
+      </ul>
+      </details>
+
+      <HubRequestKeys v-if="connecting" :project="product" @changed="made = true; listQ.refetch()" />
 
       <HubSkeleton v-if="listQ.isPending.value" variant="lines" :rows="6" label="Loading requests" />
       <div v-else-if="listQ.isError.value" role="alert" class="flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3">
@@ -124,19 +181,27 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
         <button class="btn outline danger sm" type="button" @click="listQ.refetch()">Try again</button>
       </div>
 
-      <template v-else-if="products.length">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap gap-2" role="group" aria-label="Which requests">
-            <button v-for="t in TABS.filter((x) => (x.id !== 'junk' && x.id !== 'reply') || counts?.[x.id] || tab.id === x.id)" :key="t.id" type="button" class="btn sm" :class="tab.id === t.id ? 'primary' : ''" :aria-pressed="tab.id === t.id" @click="router.replace({ query: { ...route.query, state: t.id === 'received' ? undefined : t.id } })">
-              {{ t.label }} <span class="font-normal tabular-nums opacity-70">{{ counts?.[t.id] ?? 0 }}</span>
-            </button>
-          </div>
-          <AppSelect v-if="products.length > 1" v-model="product" class="w-56 max-md:w-full" label="Product" :options="[{ value: '', label: 'All products' }, ...products.map((p) => ({ value: p.id, label: p.title }))]" />
-        </div>
+      <template v-else-if="products.length || only.from">
+        <!-- One line at any width: a phone scrolls it sideways, edge to edge, so a cut-off name shows there is more. -->
+        <nav ref="stages" class="flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none] max-md:-mx-4 max-md:gap-5 max-md:px-4" aria-label="Which requests">
+          <NuxtLink
+            v-for="t in TABS.filter((x) => (x.id !== 'junk' && x.id !== 'reply') || counts?.[x.id] || tab.id === x.id)"
+            :key="t.id"
+            replace
+            :to="{ query: { ...route.query, state: t.id === 'received' ? undefined : t.id } }"
+            class="tab flex shrink-0 items-baseline gap-1.5 border-b-2 py-2 font-ui text-sm whitespace-nowrap no-underline focus-visible:-outline-offset-2"
+            :class="tab.id === t.id ? 'border-accent font-medium text-fg' : 'border-transparent text-muted hover:text-fg'"
+            :aria-current="tab.id === t.id ? 'page' : undefined"
+          >
+            {{ t.label }}
+            <span v-if="counts?.[t.id]" class="text-xs font-normal text-muted tabular-nums">{{ counts[t.id] }}</span>
+          </NuxtLink>
+        </nav>
 
         <div v-if="!rows.length" class="flex flex-col gap-2 rounded-2 p-5 shadow-[inset_0_0_0_1px_var(--line)]">
           <p class="m-0 font-ui text-base font-semibold">{{ tab.none }}</p>
-          <p class="m-0 font-ui text-sm text-muted">{{ tab.next }}</p>
+          <p class="m-0 font-ui text-sm text-muted">{{ only.from && tab.id === "received" ? "When a customer writes in your chat, it shows here first." : tab.next }}</p>
+          <NuxtLink v-if="only.from && tab.id === 'received' && chatsQ.isSuccess.value && !chats.length" :to="{ query: { setup: 'chat' } }" class="btn sm mt-2 self-start">Chat settings</NuxtLink>
         </div>
 
         <div v-else :class="listQ.isPlaceholderData.value ? 'opacity-60' : ''">
@@ -147,7 +212,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
             <li v-for="x in rows" :key="x.id" class="relative m-0 grid items-center gap-x-6 gap-y-2 border-b border-line px-3 py-4 transition-colors hover:bg-surface" :class="cols">
               <div class="min-w-0">
                 <p class="m-0 break-words">
-                  <NuxtLink :to="{ query: { id: x.id } }" class="mr-2 font-ui text-base font-medium text-fg no-underline after:absolute after:inset-0">{{ x.title }}</NuxtLink>
+                  <NuxtLink :to="{ query: { ...only, id: x.id } }" class="mr-2 font-ui text-base font-medium text-fg no-underline after:absolute after:inset-0">{{ x.title }}</NuxtLink>
                   <HubWorkTag v-if="x.kind !== 'unsure' && tab.id !== 'junk'" :tags="[x.kind]" class="relative -top-px inline-block" />
                   <HubPriority :priority="x.priority" class="relative -top-px ml-1 inline-block" />
                 </p>

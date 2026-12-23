@@ -2,6 +2,9 @@
 export type TopicStatus = "received" | "planned" | "started" | "shipped" | "declined";
 /** The tabs: what is being built is one of them, taken or not, and junk waits in its own. */
 export type TopicTab = Exclude<TopicStatus, "started"> | "junk" | "reply";
+export type TopicKind = "feature" | "bug" | "question";
+/** What the list is narrowed to, as the address and `/v1/topics` both say it. */
+export type TopicOnly = { kind?: TopicKind; from?: "chat" };
 /** One customer's conversation, apart from the work's status. "" until anyone writes. */
 export type RequestState = "" | "open" | "waiting" | "resolved";
 export type RequestPriority = "low" | "normal" | "urgent";
@@ -61,7 +64,12 @@ export interface ChatSetup {
     color: string;
     visited: string;
     signs: boolean;
+    /** The link's own part, and the whole of it. '' while it is off. */
+    slug: string;
+    link: string;
   } | null;
+  /** The business's own domain for the chat, or null where that isn't offered. `stopped` is after three days of looking. `target` is what its CNAME names. */
+  domain: { name: string; step: "dns" | "certificate" | "live" | "stopped"; target: string } | null;
 }
 
 export interface Topic {
@@ -82,6 +90,8 @@ export interface Topic {
   asked: number;
   first: string;
   latest: string;
+  /** A customer wrote last and the team has not answered. */
+  waiting: boolean;
   decided: { at: string; by: string } | null;
   work: {
     id: string;
@@ -99,6 +109,9 @@ export interface TopicRow extends Topic {
 }
 export interface TopicList {
   counts: Record<TopicTab, number>;
+  /** What waits to be decided, by type and from the website chat. Neither follows the list's filter. */
+  kinds: Record<TopicKind, number>;
+  chats: number;
   products: { id: string; title: string; color: string }[];
   topics: TopicRow[];
 }

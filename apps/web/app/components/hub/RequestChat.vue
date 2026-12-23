@@ -1,6 +1,6 @@
 <!--
-  Setting up a project's website chat (docs/REQUESTS.md §4c): what customers see, where it runs, and
-  the code to paste. The preview is the real window, drawn by the script the website loads
+  Setting up a project's chat (docs/REQUESTS.md §4c): what customers see, the link to share
+  (ChatLink.vue), where it runs, and the code to paste. The preview is the real window, drawn by the script the website loads
   (public/chat.js), from what is being typed here.
 -->
 <script setup lang="ts">
@@ -33,8 +33,12 @@ const chatQ = useQuery({
   queryFn: async () => (await api<ChatSetup>(base.value)) as ChatSetup,
   enabled: computed(() => ready.value && Boolean(product.value)),
   retry: false,
-  // Until the script is seen on the website, which happens in another tab.
-  refetchInterval: (q) => (q.state.data?.chat && !q.state.data.chat.visited ? 5000 : false),
+  // Until the script is seen on the website and the domain is live, which happen elsewhere.
+  refetchInterval: ({ state: { data } }) =>
+    (data?.chat?.site && !data.chat.visited) ||
+    (data?.domain?.name && !["live", "stopped"].includes(data.domain.step))
+      ? 5000
+      : false,
 });
 const chat = computed(() => chatQ.data.value?.chat ?? null);
 
@@ -108,6 +112,10 @@ watch(product, () => {
   open.value = shown.value = -1;
   trouble.value = told.value = secret.value = sure.value = "";
 });
+function keepSetup({ people, emails, look, chat, domain }: ChatSetup, at = key.value) {
+  queryClient.setQueryData(at, { people, emails, look, chat, domain });
+  queryClient.invalidateQueries({ queryKey: ["chats"] });
+}
 async function act(what: "save" | "off" | "secret", run: () => Promise<ChatSetup | null>) {
   if (busy.value) return;
   busy.value = what;
@@ -115,13 +123,7 @@ async function act(what: "save" | "off" | "secret", run: () => Promise<ChatSetup
   const at = key.value;
   try {
     const got = await run();
-    if (got)
-      queryClient.setQueryData(at, {
-        people: got.people,
-        emails: got.emails,
-        look: got.look,
-        chat: got.chat,
-      });
+    if (got) keepSetup(got, at);
     sure.value = "";
   } catch (e) {
     trouble.value = (e as Error).message;
@@ -142,14 +144,16 @@ const save = () =>
         color: got.chat.color,
         look: copyOf(got.look),
       };
-    told.value = had ? "Saved. Your website shows it now." : "Saved. Add the code to your website.";
+    told.value = had
+      ? "Saved. Customers see it now."
+      : "Saved. Share the link, or add the code to your website.";
     return got;
   });
 const turnOff = () =>
   act("off", async () => {
     const got = await api<ChatSetup>(base.value, { method: "DELETE" });
     secret.value = "";
-    told.value = "The website chat is off. Its conversations are still in Requests.";
+    told.value = "The chat is off. Its conversations are still in Chat.";
     return got;
   });
 const makeSecret = () =>
@@ -277,9 +281,9 @@ watch(
 <template>
   <section class="flex min-w-0 flex-col gap-6 font-ui text-sm" aria-labelledby="chat-h">
     <div class="flex flex-col gap-1">
-      <NuxtLink :to="{ query: product ? { product } : {} }" class="mb-3 inline-flex items-center gap-1 self-start text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Requests</NuxtLink>
-      <h1 id="chat-h" class="m-0 text-h2 font-medium tracking-tight">Website chat</h1>
-      <p class="m-0 text-muted">Customers write from your website. You answer in Requests.</p>
+      <NuxtLink :to="{ query: { from: 'chat', product: product || undefined } }" class="mb-3 inline-flex items-center gap-1 self-start text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Chat</NuxtLink>
+      <h1 id="chat-h" class="m-0 text-h2 font-medium tracking-tight">Chat settings</h1>
+      <p class="m-0 text-muted">Customers write from a link or your website. You answer in Chat.</p>
     </div>
 
     <p v-if="projectsQ.isSuccess.value && !options.length" class="m-0">You need a project for the product first. <NuxtLink to="/hub/projects">Start one</NuxtLink></p>
@@ -294,7 +298,7 @@ watch(
           <label class="m-0 flex flex-col gap-2 font-medium">Name customers see<input v-model="form.name" required maxlength="60" class="font-normal"></label>
           <label class="m-0 flex flex-col gap-2 font-medium">Greeting<input v-model="form.greeting" required maxlength="80" class="font-normal"></label>
           <label class="m-0 flex flex-col gap-2 font-medium">When you reply<input v-model="form.hours" maxlength="60" placeholder="Monday to Friday" class="font-normal"><span class="font-normal text-muted">Leave it empty to show no days or hours.</span></label>
-          <label class="m-0 flex flex-col gap-2 font-medium">Website<input v-model="form.site" required maxlength="200" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" class="font-normal"><span class="font-normal text-muted">The chat works only on this address and its subdomains.</span></label>
+          <label class="m-0 flex flex-col gap-2 font-medium">Website<input v-model="form.site" maxlength="200" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" class="font-normal"><span class="font-normal text-muted">Where the chat window can run, with its subdomains. Leave it empty if you only share the link.</span></label>
 
           <section class="flex flex-col gap-3 border-t border-line pt-6" aria-labelledby="chat-rows">
             <div class="flex flex-col gap-1">
@@ -361,7 +365,9 @@ watch(
         </form>
 
         <template v-if="chat">
-          <div class="flex flex-col gap-3 rounded-3 bg-raised px-5 py-4 shadow-edge">
+          <HubChatLink :key="product" :base="base" :setup="chatQ.data.value!" @saved="keepSetup" />
+
+          <div v-if="chat.site" class="flex flex-col gap-3 rounded-3 bg-raised px-5 py-4 shadow-edge">
             <div class="flex flex-col gap-1">
               <h2 class="m-0 font-ui text-base font-semibold">Add the chat to your website</h2>
               <p class="m-0 text-muted">Paste this before <code class="font-code text-xs">&lt;/body&gt;</code> on every page.</p>
@@ -410,11 +416,11 @@ watch(
 
           <div class="flex flex-wrap items-center gap-3">
             <template v-if="sure === 'off'">
-              <p class="m-0 min-w-0 grow basis-64" role="alert">Turn off the website chat? It disappears from {{ chat.site }}, and customers can't open their conversations there. Turning it on again makes a new code.</p>
+              <p class="m-0 min-w-0 grow basis-64" role="alert">Turn off the chat? Its link and the window on your website stop working, and customers can't open their conversations. Turning it on again makes a new link and code.</p>
               <button class="btn sm outline danger" type="button" :disabled="Boolean(busy)" @click="turnOff">Turn off</button>
               <button class="btn sm" type="button" @click="sure = ''">Keep it</button>
             </template>
-            <button v-else class="btn sm" type="button" @click="sure = 'off'">Turn off…</button>
+            <button v-else class="btn sm" type="button" @click="sure = 'off'">Turn off the chat…</button>
           </div>
         </template>
       </div>

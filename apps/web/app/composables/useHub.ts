@@ -28,7 +28,7 @@ import type {
   Working,
 } from "~/types/hub";
 import type { ProjectPage, ProjectViewData } from "~/types/project";
-import type { TopicList, TopicTab, TopicWhole } from "~/types/requests";
+import type { TopicList, TopicOnly, TopicTab, TopicWhole } from "~/types/requests";
 import { HttpError, SignedOut } from "~/utils/http";
 import {
   ctxFinished,
@@ -291,12 +291,24 @@ function build(queryClient: QueryClient) {
       queryFn: async () => (await api<ProjectPage>(`/v1/projects/${id}`)) ?? null,
     }),
     /** What customers ask for, one tab of it, in one product or all of them. */
-    topics: (state: TopicTab, project = "") => ({
-      queryKey: [...hubKeys.topics, state, project] as const,
+    topics: (state: TopicTab | "recent", project = "", only: TopicOnly = {}) => ({
+      queryKey: [...hubKeys.topics, state, project, only.kind ?? "", only.from ?? ""] as const,
       queryFn: async () =>
         (await api<TopicList>(
-          `/v1/topics?state=${state}&project=${encodeURIComponent(project)}`,
+          `/v1/topics?${new URLSearchParams({ state, project, ...only })}`,
         )) as TopicList,
+    }),
+    /** The chats, one to a project: what customers see it called, and its link or "". */
+    chats: () => ({
+      queryKey: ["chats"] as const,
+      queryFn: async () =>
+        (await api<{
+          chats: {
+            name: string;
+            url: string;
+            project: { id: string; title: string; color: string };
+          }[];
+        }>("/v1/chats")) ?? { chats: [] },
     }),
     topic: (id: string) => ({
       queryKey: hubKeys.topic(id),

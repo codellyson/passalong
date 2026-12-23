@@ -1,7 +1,7 @@
 // The www host resolves but never serves; the apex and the legacy host both do.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canonicalRedirect } from "../src/hosts.ts";
+import { canonicalRedirect, isBusinessHost } from "../src/hosts.ts";
 
 test("www is sent to the apex, path and query intact", () => {
   assert.equal(
@@ -115,4 +115,12 @@ test("a development server mints its own address, so a local upload is a local l
 test("with no public origin set, the request's own origin is used", async () => {
   const { mintOrigin } = await import("../src/hosts.ts");
   assert.equal(mintOrigin(undefined, "https://example.org/v1/x"), "https://example.org");
+});
+
+test("a business's own domain is any host that is not ours or a development one", () => {
+  assert.ok(isBusinessHost("chat.halden.com"));
+  for (const h of ["passalong.dev", "staging.passalong.dev", "json.localhost:3000", "localhost"])
+    assert.ok(!isBusinessHost(h), h);
+  for (const h of ["127.0.0.1:3040", "192.168.1.4", "x.workers.dev", "", undefined])
+    assert.ok(!isBusinessHost(h), String(h));
 });

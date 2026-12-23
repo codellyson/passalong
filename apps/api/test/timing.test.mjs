@@ -111,7 +111,7 @@ test("every API request is timed where the web server hands it to the app", () =
     mw,
     /if \(env\.DB && typeof env\.DB === "object"\) env\.DB = timedDB\(env\.DB, timing\);/,
   );
-  assert.match(mw, /const res = await api\.fetch\(toWebRequest\(event\), env, cf\?\.context\);/);
+  assert.match(mw, /const res = await api\.fetch\(request, env, cf\?\.context\);/);
   assert.match(mw, /timed\.headers\.append\("server-timing", serverTiming\(total, timing\)\);/);
   assert.match(mw, /if \(total >= SLOW_MS\)/);
 });

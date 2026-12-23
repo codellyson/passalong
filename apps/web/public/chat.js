@@ -1,7 +1,8 @@
 // Website chat: what a business pastes into its own website (docs/REQUESTS.md §4c, apps/api/src/chat.ts).
 //   <script src="https://passalong.dev/chat.js" data-id="…" async></script>
 // data-customer is a token from the business's server saying who is signed in; without it the chat
-// asks for a name and an email. It runs on somebody else's page: it lives in a shadow root, styles
+// asks for a name and an email. data-page is the chat with a page to itself (/chat/... in chat.ts):
+// always open, filling it, with nothing to close. It runs on somebody else's page: it lives in a shadow root, styles
 // with constructed sheets so their CSP can't unstyle it, and never puts words in as HTML.
 // Strings stay ASCII (\u2026): a page that names no charset would garble anything else.
 (() => {
@@ -245,6 +246,8 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .win.grow :is(.top h2,.top p,.lift){animation:rise .4s .08s cubic-bezier(.2,0,0,1) backwards}
 .win.grow .top p{animation-delay:.13s}.win.grow .lift{animation-delay:.18s}.win.grow .lift+.lift{animation-delay:.24s}
 .sq :is(.win,.peek,.peek .open,.lift,.row,.pict,.need,.who,.send,.me .say,.them .say,.shot,.track,.steps i,.rate,.rate input,.rate form button,.comp .box,.typing,.round,.launch,.launch.wide){border-radius:4px}
+.dock.page{inset:0;align-items:center;justify-content:center;background:var(--wash)}
+.page .win{width:min(480px,100%);height:min(760px,calc(100% - 48px))}
 @media (max-width:480px){
 .dock{right:16px;bottom:16px}.dock.left{left:16px}
 .dock.up{inset:0;bottom:auto;height:var(--tall,100dvh)}
@@ -354,7 +357,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
     const top = h(
       "div",
       { class: `top ${header}` },
-      h("div", {}, mark, iconButton("x", "Close chat", close)),
+      h("div", {}, mark, close && iconButton("x", "Close chat", close)),
       h("h2", {}, hello.replace(/([.!?])\s+/, "$1\n")),
       h("p", notice && { role: "alert" }, notice || replies(cfg)),
     );
@@ -428,7 +431,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
       iconButton("back", "Back", back),
       faces(cfg, 34),
       h("div", { class: "t" }, h("h2", {}, title), line),
-      iconButton("x", "Close chat", close),
+      close && iconButton("x", "Close chat", close),
     );
 
   /** The form a choice opens, for a customer to write in or for the hub to show. */
@@ -518,6 +521,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 
   const id = script.dataset.id;
   if (!id) return;
+  const alone = script.dataset.page !== undefined;
 
   // ---- what this browser remembers, and calling the server --------------------------------------
 
@@ -599,14 +603,16 @@ input:focus-visible,textarea:focus-visible{outline:none}
     root.classList.toggle("up", isOpen);
     if (!isOpen) return drawShut();
     const win = h("div", {
-      class: `win ${view === "home" ? "fit" : ""}`,
-      role: "dialog",
+      class: `win ${view === "home" && !alone ? "fit" : ""}`,
+      role: alone ? "main" : "dialog",
       "aria-label": `Chat with ${cfg.name}`,
     });
     screen = {};
     times = ages(cfg);
     if (view === "home")
-      win.append(...drawHome(cfg, { close: shut, pick: ask, open: openConversation, notice }));
+      win.append(
+        ...drawHome(cfg, { close: !alone && shut, pick: ask, open: openConversation, notice }),
+      );
     else if (view === "ask") drawAsk(win);
     else drawTalk(win);
     win.append(powered());
@@ -615,7 +621,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
       height: was.offsetHeight,
       scroll: was.querySelector(".thread")?.scrollTop,
     };
-    if (!was) win.classList.add("grow");
+    if (!was && !alone) win.classList.add("grow");
     if (!was || focus) settled = Date.now() + (was ? 400 : 700);
     // Redrawn because of news, not by them: whatever had the focus keeps its place.
     const held = [...root.querySelectorAll("button")].indexOf(root.getRootNode().activeElement);
@@ -742,7 +748,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
   const bar = (title, line) => {
     const p = h("p", {}, line);
     screen.line = p;
-    return drawBar(cfg, title, p, home, shut);
+    return drawBar(cfg, title, p, home, !alone && shut);
   };
 
   // ---- photos
@@ -1312,6 +1318,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
     try {
       cfg = await call("");
     } catch (e) {
+      if (alone) document.querySelector("p").textContent = `${e.message} Then reload this page.`;
       return console.warn(`Website chat: ${e.message}`);
     }
     if (signed && !cfg.customer) {
@@ -1321,11 +1328,12 @@ input:focus-visible,textarea:focus-visible{outline:none}
     }
     const host = h("div", {});
     document.body.append(host);
-    root = stage(host, "dock");
+    if (alone) document.querySelector("p").remove();
+    root = stage(host, alone ? "dock page" : "dock");
     paint(root, cfg);
     night.addEventListener("change", () => paint(root, cfg));
     root.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && isOpen) shut();
+      if (e.key === "Escape" && isOpen && !alone) shut();
       // The page's own keyboard shortcuts must not hear what is typed here.
       e.stopPropagation();
     });
@@ -1342,6 +1350,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
       toEnd();
     });
     if (link) return arrive();
+    isOpen = alone;
     draw(false);
     const ms = wait();
     if (ms) timer = setTimeout(poll, ms);

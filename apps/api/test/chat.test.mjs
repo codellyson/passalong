@@ -7,7 +7,9 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
   CHATS_A_DAY,
+  chatDomain,
   chatRoutes,
+  connectDomains,
   EMAILS_A_DAY,
   emailVisitors,
   onSite,
@@ -130,9 +132,9 @@ async function world() {
     try {
       json = JSON.parse(text);
     } catch {}
-    return { status: res.status, headers: res.headers, body: json };
+    return { status: res.status, headers: res.headers, body: json, text };
   };
-  const hub = (method, path, body) => call(method, path, body);
+  const hub = (method, path, body, env) => call(method, path, body, {}, env);
   const saved = await hub("PUT", "/v1/projects/lamps/chat", {
     name: "Halden Lamps",
     greeting: "Hello. How can we help?",
@@ -197,6 +199,7 @@ test("the chat opens only on the business's website, and a refusal says where it
   const away = await w.web("GET", "", undefined, "", { origin: "https://evil.example" });
   assert.equal(away.status, 403);
   assert.match(away.body.message, /only works on halden\.example/);
+  await w.hub("PUT", "/v1/projects/lamps/chat/link", { slug: null });
   assert.equal((await w.web("GET", "", undefined, "", { origin: "" })).status, 403);
   assert.equal((await w.web("OPTIONS", "/conversations")).status, 204);
   await w.hub("DELETE", "/v1/projects/lamps/chat");
@@ -250,6 +253,24 @@ test("a conversation goes both ways, closes, is rated once, and opens again", as
     [true, true, "open", `${SITE}/lamps/globe`],
   );
   assert.equal((await w.hub("GET", "/v1/topics?state=reply")).body.topics.length, 1);
+  // Narrowed to the chat or to a type, the tabs count only those; the menu's numbers stay whole.
+  const only = async (q) => (await w.hub("GET", `/v1/topics?${q}`)).body;
+  for (const [q, n] of [
+    ["from=chat", 1],
+    ["kind=feature", 1],
+    ["kind=bug", 0],
+    ["kind=bug&from=chat", 0],
+  ]) {
+    const got = await only(q);
+    assert.deepEqual([got.topics.length, got.counts.received, got.counts.reply], [n, n, n], q);
+    assert.deepEqual([got.kinds, got.chats], [{ feature: 1, bug: 0, question: 0 }, 1], q);
+  }
+  assert.equal((await w.hub("GET", "/v1/topics?kind=wish")).status, 400);
+  const recent = (await only("state=recent&from=chat")).topics;
+  assert.deepEqual(
+    recent.map((x) => [x.id, x.waiting]),
+    [[t.id, true]],
+  );
   const team = `/v1/topics/${t.id}/requests/${r.id}`;
   const at = `/conversations/${made.body.id}`;
 
@@ -682,4 +703,160 @@ test("an email refused for now is tried again, and an address refused for good i
   assert.equal(await w.tick(9), 0);
   w.refuse("");
   assert.equal(await w.tick(10), 0);
+});
+
+test("the link opens the chat on a page of its own, and nothing once it is off", async () => {
+  const w = await world();
+  const LINK = "/v1/projects/lamps/chat/link";
+  const { chat } = (await w.hub("GET", "/v1/projects/lamps/chat")).body;
+  assert.equal(chat.link, "https://passalong.dev/chat/halden-lamps", "made from its name");
+  const page = await w.call("GET", "/chat/halden-lamps");
+  assert.equal(page.status, 200);
+  assert.ok(page.text.includes(`data-id="${chat.id}" data-page`));
+  assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  // The page is on our own host, so its browser sends no Origin to read and its own to write.
+  assert.equal((await w.web("GET", "", undefined, "", { origin: "" })).status, 200);
+  const url = "https://passalong.dev/chat/halden-lamps";
+  const sent = await w.web(
+    "POST",
+    "/conversations",
+    { id: "1", text: "Hello", name: "Maya", email: "maya@example.com", type: "bug", page: url },
+    MAYA,
+    { origin: "https://passalong.dev" },
+  );
+  assert.equal(sent.status, 201);
+  assert.equal(w.db.raw.prepare("SELECT url FROM request").get().url, url);
+  assert.equal(
+    w.db.raw.prepare("SELECT visited FROM website_chat").get().visited,
+    "",
+    "opening the link does not say the code is on the website",
+  );
+  const [own] = (await w.hub("GET", "/v1/chats")).body.chats;
+  assert.deepEqual([own.name, own.url, own.project.title], ["Halden Lamps", url, "Lamps"]);
+
+  for (const slug of ["ab", "a b c", "-lamps", "passalong-help", "support", "../hub"])
+    assert.equal((await w.hub("PUT", LINK, { slug })).status, 400, slug);
+  assert.equal((await w.hub("PUT", LINK, { slug: "Halden" })).body.chat.slug, "halden");
+  assert.equal((await w.call("GET", "/chat/halden-lamps")).status, 404, "the old one");
+
+  w.as("ben", "hub");
+  assert.deepEqual((await w.hub("GET", "/v1/chats")).body.chats, [], "only their own");
+  const mine = { name: "Halden", greeting: "Hi", hours: "", site: "", color: "#111111" };
+  const other = await w.hub("PUT", "/v1/projects/other/chat", mine);
+  assert.equal(other.status, 200, "a business with no website");
+  assert.match(other.body.chat.slug, /^halden-\w{6}$/, "somebody has that one");
+  const taken = await w.hub("PUT", "/v1/projects/other/chat/link", { slug: "halden" });
+  assert.equal(taken.status, 409);
+  const last = await w.hub("PUT", "/v1/projects/other/chat/link", { slug: null });
+  assert.equal(last.status, 400, "it would leave no way in");
+
+  w.as("ada", "hub");
+  assert.equal((await w.hub("PUT", LINK, { slug: null })).body.chat.link, "");
+  assert.equal((await w.hub("GET", "/v1/chats")).body.chats[0].url, "", "listed without one");
+  assert.match((await w.call("GET", "/chat/halden")).text, /isn't available/);
+  assert.equal(
+    (await w.web("GET", "", undefined, "", { origin: "https://passalong.dev" })).status,
+    403,
+  );
+  w.as("ada", "token");
+  assert.equal((await w.hub("PUT", LINK, { slug: "x-y-z" })).status, 403, "only from the hub");
+});
+
+test("a business's own domain is a subdomain, and never one of ours", () => {
+  assert.equal(chatDomain(" https://Chat.Halden.com/ "), "chat.halden.com");
+  for (const bad of ["", "halden.com", "a.passalong.dev", "x.workers.dev", "10.0.0.1", "a b.c.d"])
+    assert.equal(chatDomain(bad), "", bad);
+});
+
+test("a domain works once its DNS names this chat, and moves only when the DNS does", async (t) => {
+  const w = await world();
+  const env = {
+    CHAT_DOMAIN_TARGET: "chats.passalong.dev",
+    CLOUDFLARE_ZONE_ID: "zone",
+    CLOUDFLARE_HOSTNAMES_TOKEN: "secret",
+  };
+  const dns = new Map();
+  const hosts = new Map();
+  let status = "pending";
+  t.mock.method(globalThis, "fetch", async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.host === "cloudflare-dns.com") {
+      const to = dns.get(url.searchParams.get("name"));
+      return Response.json({ Answer: to ? [{ data: `${to}.` }] : undefined });
+    }
+    assert.ok(url.pathname.startsWith("/client/v4/zones/zone/custom_hostnames"), url.href);
+    const shape = (name) => ({ id: `id-${name}`, status, ssl: { status } });
+    if (init.method === "POST") {
+      const { hostname } = JSON.parse(init.body);
+      hosts.set(`id-${hostname}`, hostname);
+      return Response.json({ result: shape(hostname) });
+    }
+    const id = url.pathname.split("/")[6];
+    if (init.method === "DELETE") {
+      hosts.delete(id);
+      return Response.json({ result: { id } });
+    }
+    const name = url.searchParams.get("hostname");
+    return Response.json({ result: [...hosts.values()].includes(name) ? [shape(name)] : [] });
+  });
+  const put = (project, domain) =>
+    w.hub("PUT", `/v1/projects/${project}/chat/domain`, { domain }, env);
+  const HOST = "chat.lamps.example";
+  const shows = async () => (await w.call("GET", `/chat-domain/${HOST}`)).text;
+  const tick = () => connectDomains({ DB: w.db, ...env });
+
+  assert.equal((await w.hub("GET", "/v1/projects/lamps/chat")).body.domain, null, "not set up");
+  assert.equal((await put("lamps", "halden.example")).status, 400);
+  const asked = (await put("lamps", HOST)).body;
+  const target = `${asked.chat.id}.chats.passalong.dev`;
+  assert.deepEqual(asked.domain, { name: HOST, step: "dns", target });
+  assert.equal(await tick(), 0);
+  assert.equal(hosts.size, 0, "nothing is asked of Cloudflare before the DNS is right");
+
+  w.db.raw.exec("UPDATE website_chat SET domain_asked = '2026-01-01T00:00:00.000Z'");
+  dns.set(HOST, target);
+  assert.equal(await tick(), 0, "not looked for any more");
+  assert.equal(
+    (await w.hub("GET", "/v1/projects/lamps/chat", undefined, env)).body.domain.step,
+    "stopped",
+  );
+  await put("lamps", HOST);
+  assert.equal(await tick(), 0);
+  const waiting = await w.hub("GET", "/v1/projects/lamps/chat", undefined, env);
+  assert.equal(waiting.body.domain.step, "certificate");
+  assert.match(await shows(), /isn't available/, "not before it is live");
+  status = "active";
+  assert.equal(await tick(), 1);
+  assert.match(await shows(), /Chat with Halden Lamps/);
+  const there = { origin: `https://${HOST}` };
+  assert.equal((await w.web("GET", "", undefined, "", there)).status, 200);
+
+  // Somebody else asks for the same domain: nothing changes until its DNS names their chat.
+  w.as("ben", "hub");
+  const mine = { name: "Other", greeting: "Hi", hours: "", site: "", color: "#111111" };
+  await w.hub("PUT", "/v1/projects/other/chat", mine);
+  const theirs = (await put("other", HOST)).body.domain;
+  assert.equal(await tick(), 0);
+  assert.match(await shows(), /Halden Lamps/);
+  dns.set(HOST, theirs.target);
+  assert.equal(await tick(), 1);
+  assert.match(await shows(), /Chat with Other/);
+  assert.equal((await w.web("GET", "", undefined, "", there)).status, 403);
+
+  assert.equal((await put("other", "")).body.domain.name, "");
+  assert.equal(hosts.size, 0, "taken off our zone");
+  assert.match(await shows(), /isn't available/);
+});
+
+test("the email to somebody who wrote from the link brings them back to it", async () => {
+  const w = await mailed();
+  const page = "https://passalong.dev/chat/halden-lamps";
+  await w.start({ page });
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  await w.hub("PUT", "/v1/projects/lamps/chat/link", { slug: "halden" });
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Yes." });
+  assert.equal(await w.tick(4), 1);
+  const text = w.out[0].lines.join("\n");
+  assert.match(text, /https:\/\/passalong\.dev\/chat\/halden#website-chat=/, "as it is now");
+  assert.match(text, /you wrote to Halden Lamps\. To answer/);
 });
