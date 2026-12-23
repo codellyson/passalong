@@ -73,6 +73,8 @@ export async function sendMail(
     headers?: Record<string, string>;
     /** Told the service's error code when it did not go out, for a caller that tries again. */
     failed?: (code: string) => void;
+    /** Told its Message-ID when it went, for a caller whose next email joins the same thread. */
+    sent?: (messageId: string) => void;
   } = {},
 ): Promise<boolean> {
   if (!env.EMAIL || !to) return false;
@@ -86,9 +88,12 @@ export async function sendMail(
     ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
     ...(opts.headers ? { headers: opts.headers } : {}),
   };
-  try {
-    await env.EMAIL.send({ from: named, ...message });
+  const went = (result: unknown) => {
+    opts.sent?.((result as { messageId?: string } | undefined)?.messageId || "");
     return true;
+  };
+  try {
+    return went(await env.EMAIL.send({ from: named, ...message }));
   } catch (e) {
     let code = (e as { code?: string }).code || "";
     console.error("email", code, (e as Error).message);
@@ -97,9 +102,9 @@ export async function sendMail(
     // validator would otherwise stop every notification with nothing to show for it.
     if (named !== address) {
       try {
-        await env.EMAIL.send({ from: address, ...message });
+        const result = await env.EMAIL.send({ from: address, ...message });
         console.error("email", "sender-name-refused", "sent as the bare address");
-        return true;
+        return went(result);
       } catch (retry) {
         code = (retry as { code?: string }).code || code;
         console.error("email", "retry", (retry as Error).message);

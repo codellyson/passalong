@@ -23,7 +23,7 @@ import {
   wordsIn,
   wordsOn,
 } from "../src/chat.ts";
-import { freshText } from "../src/customer-email.ts";
+import { freshText, threadHeaders } from "../src/customer-email.ts";
 import { parseEmail } from "../src/inbound.ts";
 import {
   customerWrites,
@@ -607,11 +607,12 @@ async function mailed(inbox = "") {
           rand: (len) => (++n).toString(36).padStart(len, "z"),
           sha256: async (s) => sha(s),
           titleFrom,
+          threadHeaders,
           origin: "https://passalong.dev",
           inbox,
           send: async (m) => {
             if (!refuse) out.push(m);
-            return refuse;
+            return { failed: refuse, id: refuse ? "" : `<sent-${out.length}@mail.passalong.dev>` };
           },
         },
         Date.now() + min * 60_000,
@@ -668,7 +669,8 @@ test("a customer who left is emailed once, with replies close together in one", 
   assert.equal(await w.tick(5), 0, "once");
   const [m] = w.out;
   assert.equal(m.to, "maya@example.com");
-  assert.match(m.subject, /^Ada replied: /);
+  assert.equal(m.subject, "Re: Could the globe lamp have a dimmer?");
+  assert.equal(m.headers.References, undefined, "the first of its thread");
   assert.match(m.lines.join("\n"), /Yes, <b>it<\/b> does\.[^]*In brass too\./);
   assert.match(m.html, /&lt;b&gt;it/);
   assert.match(m.html, /Could the globe lamp have a dimmer\?/, "with what they asked");
@@ -684,6 +686,8 @@ test("a customer who left is emailed once, with replies close together in one", 
   await w.hub("POST", `/v1/topics/${topic_id}/decline`, { reason: "We are out of brass." });
   assert.equal(await w.tick(13), 1);
   assert.match(w.out[1].lines.join("\n"), /not to do this for now[^]*out of brass/);
+  assert.equal(w.out[1].subject, m.subject, "one thread, whatever the news");
+  assert.equal(w.out[1].headers["In-Reply-To"], "<sent-1@mail.passalong.dev>");
 });
 
 test("nobody is emailed for a team that has not confirmed its address, or past the day's limit", async () => {
@@ -949,7 +953,7 @@ async function answered() {
           origin: "https://passalong.dev",
           send: async (m) => {
             w.out.push(m);
-            return "";
+            return { failed: "", id: "" };
           },
           write: (request, m) => customerWrites(w.deps, { env }, request, m),
         },
@@ -996,6 +1000,20 @@ test("only what was written above the quote is kept, whichever app sent it", () 
   const named = `I wrote to ${FROM} yesterday.\nAnything?`;
   assert.equal(cut(named), named);
   assert.equal(cut("Fine.\n-- \nMaya Lindqvist\nDirector"), "Fine.");
+});
+
+test("the next email joins the thread the customer's reply is in", async () => {
+  const w = await answered();
+  await w.receive(email("Lovely, thanks.", { "Message-ID": "<maya-1@mail.example>" }));
+  await w.receive(email("One more.", { "Message-ID": `<${"x".repeat(900)}@mail.example>` }));
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Welcome." });
+  assert.equal(await w.tick(9), 1);
+  assert.equal(
+    w.out.at(-1).headers.References,
+    "<sent-1@mail.passalong.dev> <maya-1@mail.example>",
+    "ours, then theirs, and never one too long to send",
+  );
 });
 
 test("a reply to the email joins the conversation once, and opens it again", async () => {

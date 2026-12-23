@@ -194,7 +194,7 @@ import {
   seal,
   unseal,
 } from "./connect.js";
-import { customerEmailRoutes, emailCustomers, freshText } from "./customer-email.js";
+import { customerEmailRoutes, emailCustomers, freshText, threadHeaders } from "./customer-email.js";
 import { deleteAccount } from "./delete-account.js";
 import {
   type MailEnv,
@@ -1318,15 +1318,17 @@ export const emailRequestCustomers = (env: Env) => emailCustomers(env, rid);
 /** Look again for the domains businesses pointed at their chat (chat.ts). */
 export const connectChatDomains = (env: Env) => connectDomains(env);
 
-/** What the chat's emails go out with. "" from `send` when it went. */
+/** What the chat's emails go out with. */
 const chatMailer = (env: Env) => ({
   rand: rid,
   sha256,
   titleFrom,
+  threadHeaders,
   origin: (env.PUBLIC_ORIGIN || "https://passalong.dev").replace(/\/$/, ""),
   inbox: inboundDomain(env),
   async send(m: ChatMail) {
     let failed = "";
+    let id = "";
     const from = env.CHAT_FROM ? { ...env, EMAIL_FROM: env.CHAT_FROM } : env;
     const went = await sendMail(from, m.to, m.subject, m.lines, m.html, {
       fromName: m.fromName,
@@ -1335,8 +1337,11 @@ const chatMailer = (env: Env) => ({
       failed: (code) => {
         failed = code;
       },
+      sent: (messageId) => {
+        id = messageId;
+      },
     });
-    return went ? "" : failed || "unknown";
+    return { failed: went ? "" : failed || "unknown", id };
   },
 });
 
