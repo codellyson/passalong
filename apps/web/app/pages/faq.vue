@@ -44,7 +44,7 @@ const QUESTIONS = [
   },
   {
     q: "What does it cost?",
-    a: "Starter is free for a team of four with 100 pieces of work. Premium is $20 a month, or $200 a year, for a team of up to ten people. Reading a share link is always free. For anything else, write to contact@passalong.dev.",
+    a: "Starter is free for a team of two with 100 pieces of work. Premium is $20 a month, or $200 a year, for a team of up to ten people. Reading a share link is always free. For anything else, write to contact@passalong.dev.",
   },
   {
     q: "Is my work public?",

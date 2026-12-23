@@ -106,4 +106,4 @@ Requests are one part of it. [Your team's planned work](/learn/project-managemen
 and [errors from your server](/docs/integrations#errors) are on the same board, so nobody copies
 anything between tools.
 
-The Starter plan is free for a team of four. [Start in the browser](/hub).
+The Starter plan is free for a team of two. [Start in the browser](/hub).
