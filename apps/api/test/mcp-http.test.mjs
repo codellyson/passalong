@@ -710,9 +710,11 @@ test("add_file with no file mints a one-time link, for work or for a project", a
   const { call, seen } = recorder(minted);
   const r = await tool(call, "add_file", { name: "error.log", kind: "file" });
   assert.deepEqual(seen[0].body, { name: "error.log", kind: "file" });
-  assert.match(
-    r.structuredContent.command,
-    /curl .*-X PUT --data-binary @FILE_PATH 'https:\/\/passalong\.dev\/v1\/uploads\/up_x'/,
+  assert.equal(r.structuredContent.upload_url, "https://passalong.dev/v1/uploads/up_x");
+  assert.doesNotMatch(
+    JSON.stringify(r),
+    /curl/,
+    "the answer is an address, never a command to run",
   );
   await tool(call, "add_file", { project: "f1", name: "brief.pdf" });
   assert.deepEqual(seen[1].body, { project: "f1", name: "brief.pdf" });
