@@ -23,7 +23,6 @@ import {
   takeEmail,
   waitingMail,
   wordsIn,
-  wordsOn,
 } from "../src/chat.ts";
 import { freshText, threadHeaders } from "../src/customer-email.ts";
 import { parseEmail } from "../src/inbound.ts";
@@ -573,7 +572,7 @@ test("a logo belongs to its project, stays while it is used, and is swept once i
   assert.equal(w.bytes.size, 0);
 });
 
-test("words on a brand colour always reach 4.5:1", () => {
+test("a brand colour used for words on white always reaches 4.5:1", () => {
   const light = (hex) => {
     const [r, g, b] = [1, 3, 5].map((i) => {
       const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -583,10 +582,8 @@ test("words on a brand colour always reach 4.5:1", () => {
   };
   for (let n = 0; n < 4096; n++) {
     const color = `#${n.toString(16).padStart(3, "0").replace(/./g, "$&$&")}`;
-    const [a, b] = [light(color), light(wordsOn(color))].sort((x, y) => y - x);
     const white = 1.05 / (light(wordsIn(color)) + 0.05);
     assert.ok(white >= 4.5, `${color} on white: ${white}`);
-    assert.ok((a + 0.05) / (b + 0.05) >= 4.5, color);
   }
 });
 
@@ -653,6 +650,9 @@ test("an email is a letter: each person's words run on, signed once, with nothin
   assert.equal(html.match(/>Sade</g).length, 1);
   assert.doesNotMatch(html, /display:none|&zwnj;/);
   assert.doesNotMatch(html, /[^-]color:#ffb347/, "too light to read on white");
+  // A logo stands on the white: the chat's colour behind it hides a logo of that colour.
+  const logo = chatMail({ ...mail, logo: "https://passalong.dev/v1/chat/photos/x" }).html;
+  assert.match(logo, /<td style="padding-bottom:28px"><img src="[^"]*photos\/x" alt="Halden"/);
   const no = chatMail({ ...mail, replies: [], decision: "declined", reason: "No brass." });
   assert.match(no.lines.join("\n"), /for now\.\n\nNo brass\.\n\nHalden\n/);
 });

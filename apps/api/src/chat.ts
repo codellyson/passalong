@@ -590,8 +590,6 @@ const lightness = (color: string) => {
   }) as [number, number, number];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-/** Black or white words on a colour, whichever reads better; `paint` in chat.js does the same. */
-export const wordsOn = (color: string) => (lightness(color) > 0.179 ? "#000000" : "#ffffff");
 /** The colour for words on white, or ink when it is too light to read there (4.5:1). */
 export const wordsIn = (color: string) => (lightness(color) <= 0.183 ? color : INK);
 const INK = "#1d2321";
@@ -617,11 +615,11 @@ const para = (html: string, more = "") =>
  * An email that reads as a letter from the business: its name or logo, then plain words on white. No
  * hidden preview text, no banner and no button, so it looks like the person's reply it is. Tables and
  * inline styles, because Outlook on Windows reads little else, and light on purpose, as every email
- * here is (mail-html.ts). A logo keeps the chat's colour behind it, since it was picked to sit on it.
+ * here is (mail-html.ts). A logo stands on the white as it is: a colour behind it hid logos of that colour.
  */
 function letter(o: Brand & { title: string; body: string; foot: string; home: string }): string {
   const head = o.logo
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${o.color}" style="padding:10px 14px;background:${o.color};border-radius:8px"><img src="${esc(o.logo)}" alt="${esc(o.business)}" height="28" style="display:block;height:28px;max-width:180px;border:0;font-size:15px;font-weight:600;color:${wordsOn(o.color)}"></td></tr></table>`
+    ? `<img src="${esc(o.logo)}" alt="${esc(o.business)}" height="40" style="display:block;height:40px;max-width:200px;border:0;font-size:16px;font-weight:600;color:${INK}">`
     : `<span style="font-size:16px;font-weight:600;line-height:1.4;color:${wordsIn(o.color)}">${esc(o.business)}</span>`;
   return page({
     ...o,
