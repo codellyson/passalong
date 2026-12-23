@@ -63,8 +63,8 @@ const RAILS = [
     h: "Evidence on every hand-in",
     p:
       "A hand-in without evidence is refused: the command that was run and what it returned, a " +
-      "test summary, a link, a screenshot. Finished work goes to Done with what was shown, and " +
-      "anyone on the team can reopen it with a reason.",
+      "test summary, a link, a screenshot. Finished work goes to Done with what was shown, or " +
+      "waits in review for its pull request or a person, and anyone on the team can send it back with a reason.",
   },
   {
     h: "What your agents know",

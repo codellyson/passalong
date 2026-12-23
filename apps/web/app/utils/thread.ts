@@ -122,8 +122,8 @@ export function messageOf(i: ThreadItem): Message {
       quiet = true;
       break;
     case "reopened":
-      // Reopened after it was finished, with why (reopen in claims.ts).
-      text = said("Reopened", i.body);
+      // Reopened after it was finished, or sent back from review, with why (reopen in claims.ts).
+      text = said("Sent back", i.body);
       tone = "bad";
       break;
     case "asked":

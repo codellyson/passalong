@@ -736,12 +736,25 @@ export function changeAt(text: string) {
     /^(https:\/\/[^/\s]+)\/(\S+?)\/-\/merge_requests\/(\d+)(?:[/?#]\S*)?$/i.exec(text.trim());
   if (!m) return null;
   const host = (m[1] ?? "").toLowerCase();
+  const github = host === "https://github.com";
+  const repo = m[2] ?? "";
   return {
-    provider: host === "https://github.com" ? ("github" as const) : ("gitlab" as const),
+    provider: github ? ("github" as const) : ("gitlab" as const),
     host,
-    repo: m[2] ?? "",
+    repo,
     number: Number(m[3]),
+    url: `${host}/${repo}/${github ? "pull" : "-/merge_requests"}/${m[3]}`,
   };
+}
+
+/** Every change linked anywhere in a hand-in, each once, five at most. */
+export function changesIn(text: string) {
+  const found = new Map<string, NonNullable<ReturnType<typeof changeAt>>>();
+  for (const link of text.match(/https:\/\/[^\s<>()[\]"'`]+/g) ?? []) {
+    const to = changeAt(link.replace(/[.,;:!?]+$/, ""));
+    if (to) found.set(to.url.toLowerCase(), to);
+  }
+  return [...found.values()].slice(0, 5);
 }
 
 /** One pull request as it is now. Null when GitHub refuses. */

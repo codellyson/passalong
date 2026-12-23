@@ -157,6 +157,7 @@ import { halfSet } from "./config.js";
 import {
   type CodeEnv,
   changeAt,
+  changesIn,
   cleanHost,
   GITLAB_COM,
   GITLAB_HOOK_VERSION,
@@ -606,6 +607,8 @@ interface TeamRow {
   plan_until?: string;
   /** What it calls its board's columns, as JSON (migration 0100, columns.ts). */
   columns?: string;
+  /** Finished work waits for review (migration 0112). */
+  review_first?: number;
 }
 interface WorkRow {
   id: string;
@@ -2709,6 +2712,7 @@ app.get("/v1/me", async (c) => {
     role: t.role,
     plan: t.plan,
     columns: columnsOf(t.columns),
+    review_first: Boolean(t.review_first),
     // When a plan that won't renew ends, for whoever can renew it: the hub's last-week banner.
     ...(t.role === "owner" && t.plan === "team"
       ? { plan_until: t.plan_until || "", plan_ends: t.plan_ends || "" }
@@ -3066,7 +3070,7 @@ async function makeTeam(c: Ctx, account: string, clean: string) {
   const t = now();
   await c.env.DB.batch([
     c.env.DB.prepare(
-      "INSERT INTO team (id, slug, name, created_by, created) VALUES (?, ?, ?, ?, ?)",
+      "INSERT INTO team (id, slug, name, created_by, created, review_first) VALUES (?, ?, ?, ?, ?, 1)",
     ).bind(id, slug, clean, account, t),
     c.env.DB.prepare(
       "INSERT INTO membership (team_id, account_id, role, joined) VALUES (?, ?, 'owner', ?)",
@@ -3162,6 +3166,19 @@ app.patch("/v1/teams/:slug/columns", async (c) => {
     .bind(JSON.stringify(patch), team.id)
     .first<{ columns: string }>();
   return c.json({ columns: columnsOf(row?.columns) });
+});
+
+/** Whether what agents finish in the team waits In review for a person (claims.ts inReview). */
+app.patch("/v1/teams/:slug/review", async (c) => {
+  const team = await teamBySlug(c, c.req.param("slug"));
+  if (!team) return err(c, 404, "You're not in that team any more, or it was deleted.");
+  if (team.role !== "owner") return err(c, 403, "Only an admin of the team can change this.");
+  const { on } = (await c.req.json().catch(() => ({}))) as { on?: unknown };
+  if (typeof on !== "boolean") return err(c, 400, "Send `on` as true or false.");
+  await c.env.DB.prepare("UPDATE team SET review_first = ? WHERE id = ?")
+    .bind(on ? 1 : 0, team.id)
+    .run();
+  return c.json({ review_first: on });
 });
 
 /**
@@ -5656,7 +5673,7 @@ app.get("/v1/work/:id/context", async (c) => {
     found.owner ? Promise.resolve(false) : ownsTeam(c, row),
     // Pull and merge requests that named it (code.ts), newest first.
     c.env.DB.prepare(
-      "SELECT url, provider, repo, number, title, state, closes, checks FROM code_link WHERE work_id = ? ORDER BY at DESC LIMIT 20",
+      "SELECT url, provider, repo, number, title, state, closes, checks, connection_id FROM code_link WHERE work_id = ? ORDER BY at DESC LIMIT 20",
     )
       .bind(row.id)
       .all<{
@@ -5668,6 +5685,7 @@ app.get("/v1/work/:id/context", async (c) => {
         state: string;
         closes: number;
         checks: string;
+        connection_id: string;
       }>(),
     // "auto" for the people it is about, who hear its news anyway (claims.involved).
     Promise.all([claims.involved(c.env.DB, row.id), claims.followers(c.env.DB, row.id)]).then(
@@ -5688,8 +5706,9 @@ app.get("/v1/work/:id/context", async (c) => {
     owner: found.owner,
     admin,
     follow,
-    code: codeRows.results.map((k) => ({
+    code: codeRows.results.map(({ connection_id, ...k }) => ({
       ...k,
+      connected: Boolean(connection_id),
       closes: Boolean(k.closes),
       checks: checksSay(k.checks),
     })),
@@ -7822,7 +7841,7 @@ function agentOf(c: Ctx, raw: unknown): claims.Agent & Record<string, unknown> {
 async function taskEvent(
   c: Ctx & { env: Env },
   id: string,
-  kind: "task_claimed" | "task_finished" | "task_released",
+  kind: "task_claimed" | "task_finished" | "task_released" | "to_review",
   to: string,
   note = "",
 ) {
@@ -7839,7 +7858,10 @@ async function taskEvent(
     // Your own agent finishing your work is the hand-in you most need to hear about, and with you
     // as its actor notify() would drop it as something you did to yourself. It is sent without an
     // actor and reads "Your agent finished …". Every other event keeps its actor.
-    actor_id: kind === "task_finished" && c.get("account") === recipient ? "" : c.get("account"),
+    actor_id:
+      (kind === "task_finished" || kind === "to_review") && c.get("account") === recipient
+        ? ""
+        : c.get("account"),
     team_id: row.team_id,
     note,
   });
@@ -8092,7 +8114,7 @@ app.post("/v1/tasks/:id/person-hand_in", async (c) => {
   if (!note) return err(c, 400, "Say in one sentence what you did.");
   const who = { account, agent: personAgent(account) };
   const evidence = typeof body.evidence === "string" ? body.evidence : "";
-  await linkHandedIn(c.env, c.req.param("id"), who, evidence, now());
+  await linkHandedIn(c.env, c.req.param("id"), who, [evidence, note, body.writeup], now());
   const result = await claims.handIn(c.env.DB, c.req.param("id"), who, {
     at: now(),
     note,
@@ -8110,8 +8132,11 @@ app.post("/v1/tasks/:id/person-hand_in", async (c) => {
     result.claim.work_id,
     `${body.evidence ?? ""}\n${body.writeup ?? ""}`,
   );
-  if (await claims.inReview(c.env.DB, result.claim.work_id))
+  const waits = await claims.inReview(c.env.DB, result.claim.work_id);
+  if (waits) {
+    if (waits === "person") await taskEvent(c, result.claim.work_id, "to_review", "", note);
     return c.json({ id: result.claim.work_id, state: "review" });
+  }
   const ended = await claims.complete(c.env.DB, result.claim.work_id, { account, at: now() });
   count(c, "task_finished", {});
   await taskEvent(c, result.claim.work_id, "task_finished", "");
@@ -8642,22 +8667,12 @@ app.post("/v1/work/:id/reply", async (c) => {
   return c.json({ id: found.row.id, noted: done.noted });
 });
 
-/**
- * The open pull or merge request a hand-in brings, linked as the one that finishes the work, so it
- * waits In review for the merge even when the change never names the work or its webhook is still on
- * the way. Read through a connection that covers the repo, since only its webhook reports the merge;
- * with none, or a change that is not open, nothing is linked and the hand-in finishes as it did.
- */
-async function linkHandedIn(
+/** A change as it is now, read through whichever connection covers its repo; null when none can. */
+async function readThrough(
   env: Env,
-  id: string,
-  who: { account: string; agent: string },
-  link: string,
-  at: string,
+  connections: CodeConnection[],
+  to: NonNullable<ReturnType<typeof changeAt>>,
 ) {
-  const to = changeAt(link);
-  if (!to || !(await claims.claimFor(env.DB, id, who))) return;
-  const connections = await claims.connectionsFor<CodeConnection>(env.DB, id, who.account, to);
   // A slow GitHub or GitLab must not hold the hand-in up.
   const quick: typeof fetch = (url, init) =>
     fetch(url, { ...init, signal: AbortSignal.timeout(5000) });
@@ -8668,27 +8683,113 @@ async function linkHandedIn(
         )
       : gitlabAccess(env, k).then((token) => gitlabChange(k.host, token, to.repo, to.number, quick))
     ).catch(() => null);
-    if (!change) continue;
-    if (change.state !== "open") return;
-    const linked = await claims.linkChange(
+    if (change) return { k, change };
+  }
+  return null;
+}
+
+/**
+ * The pull and merge requests a hand-in brings, linked as the ones that finish the work, so it waits
+ * In review for the merge even when a change never names the work or its webhook is still on the way.
+ * One merged already is kept as merged. One Passalong cannot read (no connection covers the repo, or
+ * GitHub did not answer) counts as open: a person says it merged, or it is read later. `said` is in
+ * order: the first text with a change in it is the one read, so with `pr` given, another change
+ * mentioned in the evidence neither holds the work nor stands for its review.
+ */
+async function linkHandedIn(
+  env: Env,
+  id: string,
+  who: { account: string; agent: string },
+  said: unknown[],
+  at: string,
+) {
+  const links =
+    said.map((s) => (typeof s === "string" ? changesIn(s) : [])).find((l) => l.length) ?? [];
+  if (!links.length || !(await claims.claimFor(env.DB, id, who))) return;
+  await Promise.all(
+    links.map(async (to) => {
+      const connections = await claims.connectionsFor<CodeConnection>(env.DB, id, who.account, to);
+      const got = await readThrough(env, connections, to);
+      if (got?.change.state === "closed") return;
+      if (got?.change.state === "open") {
+        const linked = await claims.linkChange(
+          env.DB,
+          got.k.account_id,
+          {
+            ...got.change,
+            provider: got.k.provider,
+            refs: [{ id, closes: true }],
+            by: who.account,
+          },
+          at,
+        );
+        if (linked.length) await connectChange(env, id, got.change.url, got.k.id);
+        return;
+      }
+      await claims.keepChange(
+        env.DB,
+        id,
+        {
+          url: got?.change.url ?? to.url,
+          provider: to.provider,
+          repo: to.repo,
+          number: to.number,
+          title: got?.change.title ?? "",
+          state: got ? "merged" : "open",
+          connection: got?.k.id ?? connections[0]?.id ?? "",
+        },
+        at,
+      );
+    }),
+  );
+}
+
+const connectChange = (env: Env, id: string, url: string, connection: string) =>
+  env.DB.prepare(
+    "UPDATE code_link SET connection_id = ? WHERE work_id = ? AND url = ? AND connection_id = ''",
+  )
+    .bind(connection, id, url)
+    .run();
+
+/**
+ * Hourly: hand-ins waiting on a change nobody could read are read again, for a GitHub that was down
+ * or a repo connected since. Open, the merge is waited for as usual; merged, the work is done.
+ */
+export async function readHeldChanges(env: Env, at: string): Promise<number> {
+  let n = 0;
+  for (const h of await claims.heldChanges(env.DB)) {
+    const to = changeAt(h.url);
+    if (!to) continue;
+    const got = await readThrough(
+      env,
+      await claims.connectionsFor<CodeConnection>(env.DB, h.id, h.account_id, to),
+      to,
+    );
+    if (!got) continue;
+    n++;
+    // Its own address there may be spelled another way than the hand-in had it.
+    await env.DB.prepare("UPDATE OR IGNORE code_link SET url = ? WHERE work_id = ? AND url = ?")
+      .bind(got.change.url, h.id, h.url)
+      .run();
+    const moved = await claims.linkChange(
       env.DB,
-      k.account_id,
-      {
-        ...change,
-        provider: k.provider,
-        refs: [{ id, closes: true }],
-        by: who.account,
-      },
+      got.k.account_id,
+      { ...got.change, provider: got.k.provider, refs: [{ id: h.id, closes: true }] },
       at,
     );
-    if (!linked.length) continue;
-    await env.DB.prepare(
-      "UPDATE code_link SET connection_id = ? WHERE work_id = ? AND url = ? AND connection_id = ''",
-    )
-      .bind(k.id, id, change.url)
-      .run();
-    return;
+    await connectChange(env, h.id, got.change.url, got.k.id);
+    for (const m of moved.filter((m) => m.finished || m.back))
+      for (const to of await claims.workPeople(env.DB, m.id))
+        await notify(env, {
+          to,
+          kind: m.finished ? "code_merged" : "review_closed",
+          work_id: m.id,
+          actor_id: "",
+          team_id: m.team_id,
+          note: got.change.url,
+        });
   }
+  return n;
 }
 
 app.post("/v1/work/:id/hand_in", async (c) => {
@@ -8719,7 +8820,13 @@ app.post("/v1/work/:id/hand_in", async (c) => {
     );
 
   const pr = typeof who.pr === "string" ? who.pr : "";
-  await linkHandedIn(c.env, found.row.id, who, pr || evidence, at);
+  await linkHandedIn(
+    c.env,
+    found.row.id,
+    who,
+    [pr, evidence, note, writeup, ...checks.flatMap((k) => [k.ran, k.says])],
+    at,
+  );
   const done = await claims.handIn(c.env.DB, found.row.id, who, {
     at,
     note,
@@ -8734,9 +8841,17 @@ app.post("/v1/work/:id/hand_in", async (c) => {
     return done.status === 409 ? stopWith(c, done.error) : err(c, done.status, done.error);
   await claimEvidenceShots(c, who.account, found.row.id, `${evidence}\n${writeup}`);
   // A pull or merge request that will finish it is still open: it waits In review, and the merge
-  // finishes it (linkChange). Otherwise finishing is final: Done, with what was shown kept on it.
-  if (await claims.inReview(c.env.DB, found.row.id))
-    return c.json({ id: found.row.id, state: "review", ...claims.steps("in_review") });
+  // finishes it (linkChange). Or it waits for a person (claims.inReview). Otherwise finishing is
+  // final: Done, with what was shown kept on it.
+  const waits = await claims.inReview(c.env.DB, found.row.id);
+  if (waits) {
+    if (waits === "person") await taskEvent(c, found.row.id, "to_review", "", note);
+    return c.json({
+      id: found.row.id,
+      state: "review",
+      ...claims.steps(waits === "person" ? "to_review" : "in_review"),
+    });
+  }
   const ended = await claims.complete(c.env.DB, found.row.id, { account: who.account, at });
   count(c, "task_finished", {});
   await taskEvent(c, found.row.id, "task_finished", "");
@@ -8992,7 +9107,12 @@ app.post("/v1/work/:id/finish", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { note?: unknown };
   const note = typeof body.note === "string" ? body.note : "";
   const id = c.req.param("id");
-  const r = await claims.finish(c.env.DB, id, { account: c.get("account"), at: now(), note });
+  const r = await claims.finish(c.env.DB, id, {
+    account: c.get("account"),
+    at: now(),
+    note,
+    approve: true,
+  });
   if ("error" in r) return err(c, r.status, r.error);
   count(c, "work_finished_by_hand", {});
   const found = await readableWork(c, id);
@@ -9010,13 +9130,13 @@ app.post("/v1/work/:id/reopen", async (c) => {
   for (const to of r.finishers)
     await notify(c.env, {
       to,
-      kind: "reopened",
+      kind: r.review ? "sent_back" : "reopened",
       work_id: id,
       actor_id: c.get("account"),
       team_id: found?.row.team_id || "",
       note: why.trim().slice(0, 280),
     });
-  count(c, "work_reopened", {});
+  count(c, r.review ? "work_sent_back" : "work_reopened", {});
   return c.json({ id, state: "ready" });
 });
 

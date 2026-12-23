@@ -71,7 +71,7 @@ const GROUPS = [
       },
       {
         cmd: "passalong hand-in <id> <note> --evidence TEXT [--writeup TEXT] [--pr LINK]",
-        note: "Done: it goes to Done with what you showed.",
+        note: "Finished: it goes to Done with what you showed, or waits In review for its pull request or for a person to approve it.",
       },
       { cmd: "passalong pass <id> <why>", note: "Not yours, or stuck: back with your reason." },
     ],

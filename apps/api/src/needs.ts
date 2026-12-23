@@ -9,7 +9,7 @@
 // Imports no sibling, so test/needs.test.mjs can run it against real SQLite with every migration.
 
 /** Why a row is waiting on you, most pressing first. The order is the rank. */
-export const REASONS = ["asking", "stuck", "untaken", "came_back"] as const;
+export const REASONS = ["asking", "review", "stuck", "untaken", "came_back"] as const;
 export type Reason = (typeof REASONS)[number];
 
 export interface Project {
@@ -91,6 +91,8 @@ const CHANGE_WORDS: Record<string, string> = {
   code_merged: "Merged",
   review_closed: "Change closed",
   review_waiting: "Waiting on review",
+  to_review: "Finished, to review",
+  sent_back: "Sent back",
   code_changed: "Code change",
   requested: "New request",
   request_reply: "Customer replied",
@@ -138,7 +140,7 @@ export async function needs(
       .then((r) => r.results);
 
   type Base = { id: string; title: string; summary: string; changed: string };
-  const [held, untaken, back, closed] = await Promise.all([
+  const [held, review, untaken, back, closed] = await Promise.all([
     // Held work an agent is asking about, or that went quiet: the holder's own account and the
     // author are the people it waits on.
     q<
@@ -170,6 +172,27 @@ export async function needs(
           AND (e.id IS NOT NULL OR c.lease_until <= ?2)`,
       account,
       at,
+    ),
+    // Yours, handed in and waiting on a person rather than on a merge (claims.ts inReview).
+    q<
+      Base & {
+        updated: string;
+        note: string;
+        agent_id: string;
+        host: string;
+        holder: string;
+        by_name: string;
+        by_handle: string;
+      }
+    >(
+      `SELECT g.id, g.title, g.summary, ${CHANGED} AS changed, c.updated, c.note, c.agent_id, c.host,
+              c.account_id AS holder, COALESCE(a.name, '') AS by_name, COALESCE(a.handle, '') AS by_handle
+         FROM claim c JOIN work g ON g.id = c.work_id LEFT JOIN account a ON a.id = c.account_id
+        WHERE c.state = 'review' AND c.evidence <> '' AND g.status <> 'done' AND g.account_id = ?1
+          AND NOT EXISTS (SELECT 1 FROM code_link l WHERE l.work_id = g.id AND l.closes = 1
+                           AND l.state = 'open' AND l.title <> '')
+        ORDER BY c.updated`,
+      account,
     ),
     // Sent to you, or to a group you are in, that nobody has taken.
     q<Base & { created: string; group_slug: string }>(
@@ -232,7 +255,7 @@ export async function needs(
   ]);
 
   const projects = await projectsOf(db, account, [
-    ...new Set([...held, ...untaken, ...back, ...closed].map((r) => r.id)),
+    ...new Set([...held, ...review, ...untaken, ...back, ...closed].map((r) => r.id)),
   ]);
   const projectOf = (id: string) => projects.get(id) ?? null;
 
@@ -254,7 +277,9 @@ export async function needs(
     });
   };
 
-  const holder = (r: (typeof held)[number]) =>
+  const holder = (
+    r: Pick<(typeof held)[number], "agent_id" | "by_name" | "by_handle" | "holder" | "host">,
+  ) =>
     r.agent_id.startsWith("person-")
       ? person(r.by_name, r.by_handle, r.holder)
       : agentName(person(r.by_name, r.by_handle, r.holder), r.host, r.holder === account);
@@ -281,6 +306,8 @@ export async function needs(
       ...(choices.length ? { choices } : {}),
     });
   }
+  for (const r of review)
+    add(r, { reason: "review", with: holder(r), since: r.updated, said: r.note });
   for (const r of held.sort((a, b) => a.lease_until.localeCompare(b.lease_until)))
     add(r, { reason: "stuck", with: holder(r), since: r.lease_until, said: "" });
   for (const r of untaken.sort((a, b) => a.created.localeCompare(b.created)))
