@@ -31,7 +31,7 @@ const ROWS = [
   {
     id: "new" as const,
     label: "Inbound email",
-    note: "The agent sorts it and reads its pictures. On a phone, share a screenshot to Mail and send it here.",
+    note: "Screenshots and attached images are read too.",
   },
 ];
 const busy = ref("");
@@ -67,7 +67,7 @@ const shown = computed(() =>
           {
             id: "hook",
             label: "Webhook URL",
-            note: "The agent sorts what arrives.",
+            note: "Accepts JSON by POST.",
             value: hook.value,
           },
         ],
@@ -126,7 +126,7 @@ const choices = [
     <HubSettingsSection
       id="integrations"
       title="Email and errors"
-      blurb="Errors from Sentry and PostHog and email sent to you turn into work here. Passalong's agent sorts each one to whoever it's for."
+      blurb="Create work from email, Sentry, PostHog and webhooks. Passalong's agent routes each item."
     >
       <div v-if="problem && !state" role="alert" class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3">
         <p class="m-0 min-w-0 grow font-ui text-sm text-danger">Integrations didn't load. {{ problem }}</p>
@@ -137,15 +137,15 @@ const choices = [
         Integrations aren't set up on this server yet.
       </p>
 
-      <HubSettingRow v-else-if="!state.addresses" label="Addresses" hint="For email, Sentry, PostHog and your own code.">
+      <HubSettingRow v-else-if="!state.addresses" label="Addresses">
         <button class="btn primary sm self-start" type="button" :disabled="Boolean(busy)" @click="make">
           {{ busy === "make" ? "Generating…" : "Generate address and URL" }}
         </button>
       </HubSettingRow>
 
       <template v-else>
-        <HubSettingRow label="Where it comes from">
-          <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Where does the work come from?">
+        <HubSettingRow label="Source">
+          <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Source">
             <label v-for="c in choices" :key="c.id" class="chip-pick font-ui text-sm">
               <input v-model="source" type="radio" name="work-source" :value="c.id" />
               <AppMark :name="c.mark" :size="14" />
@@ -163,17 +163,16 @@ const choices = [
           </div>
         </HubSettingRow>
 
-        <HubSettingRow label="Setting it up">
+        <HubSettingRow label="Setup">
           <div v-if="source === 'email'" class="flex max-w-[44rem] flex-col gap-2 text-muted">
             <p class="m-0">
-              Give an address to anything that sends email (an uptime monitor, a form, a colleague)
-              or add it as a BCC where your backend sends mail. A sender's first email asks to be
-              allowed below. To pass on one email, forward it from {{ myEmail }}.
+              Send or BCC email to an address above. New senders need approval below. Email forwarded from {{ myEmail }}
+              needs no approval.
             </p>
             <p class="m-0">
-              For mail you can't change, forward it from Gmail: Settings, then
-              <b class="font-medium text-fg">Forwarding</b>, add an address, and Gmail's confirmation
-              code shows up below as a sender. Then make a filter for the mail you want.
+              To forward from Gmail, add the address under
+              <b class="font-medium text-fg">Settings → Forwarding</b>. The confirmation code appears
+              under Senders. Then create a filter for the mail to forward.
             </p>
           </div>
           <ol v-else-if="source === 'sentry'" class="m-0 flex max-w-[44rem] flex-col gap-1 pl-5 text-muted">
@@ -188,8 +187,7 @@ const choices = [
               send only what an alert rule picks. Save.
             </li>
             <li>
-              Repeats of one Sentry issue stay one piece of work; resolved, assigned and other updates
-              are ignored. Add <code>{{ team ? "&" : "?" }}repo=owner/repo</code> so it arrives pointed at that repo.
+              Repeat events update the same work. Resolved and assigned events are ignored. Append <code>{{ team ? "&" : "?" }}repo=owner/repo</code> to set the repository.
             </li>
           </ol>
           <ol v-else-if="source === 'posthog'" class="m-0 flex max-w-[44rem] flex-col gap-1 pl-5 text-muted">
@@ -197,18 +195,17 @@ const choices = [
               In PostHog, open <b class="font-medium text-fg">Error tracking → Configuration →
               Alerting</b> and add an <b class="font-medium text-fg">HTTP Webhook</b> for issues created.
             </li>
-            <li>Paste the URL above, and leave the body as it is.</li>
+            <li>Paste the URL above. Keep the default body.</li>
             <li>
               Use <b class="font-medium text-fg">Test function</b>, then
-              <b class="font-medium text-fg">Create &amp; enable</b>. Repeats of one issue stay one piece of
-              work. The URL takes <code>{{ team ? "&" : "?" }}repo=owner/repo</code> too.
+              <b class="font-medium text-fg">Create &amp; enable</b>. Repeat events update the same work. Append <code>{{ team ? "&" : "?" }}repo=owner/repo</code> to set the repository.
             </li>
           </ol>
           <div v-else class="flex min-w-0 flex-col gap-2 text-muted">
             <p class="m-0 max-w-[44rem]">
-              POST JSON to the URL above. Only <code>title</code> is required; send the same
-              <code>id</code> again and it adds to the open work instead of making a new one. Add
-              <code>{{ team ? "&" : "?" }}repo=owner/repo</code> to say which repo it is for.
+              POST JSON to the URL above. Only <code>title</code> is required; a repeated
+              <code>id</code> updates the open work. Append
+              <code>{{ team ? "&" : "?" }}repo=owner/repo</code> to set the repository.
             </p>
             <code class="block overflow-x-auto rounded-2 border border-line bg-field px-3 py-2 font-code text-sm whitespace-pre text-fg">curl -X POST {{ hook }} \
   -H 'content-type: application/json' \
@@ -216,12 +213,12 @@ const choices = [
           </div>
           <p class="m-0 max-w-[44rem] text-muted">
             <template v-if="team">
-              These {{ source === "email" ? "addresses" : "URLs" }} put what arrives on
+              Work from these {{ source === "email" ? "addresses" : "URLs" }} goes to
               <b class="font-medium text-fg">{{ team }}</b>'s board.
-              <template v-if="source !== 'email'">Add <code>&amp;to=@handle</code> for one person.</template>
-              If you set one up earlier without a team, it files only for you. Replace it with this one.
+              <template v-if="source !== 'email'">Append <code>&amp;to=@handle</code> to assign one person.</template>
+              {{ source === "email" ? "Addresses" : "URLs" }} without a team create work for you only.
             </template>
-            <template v-else>Pick a team at the top to get {{ source === "email" ? "addresses" : "URLs" }} that file onto its board; without one, what arrives is only yours.</template>
+            <template v-else>These {{ source === "email" ? "addresses" : "URLs" }} create work for you only. Select a team to use its board.</template>
           </p>
         </HubSettingRow>
 
@@ -249,7 +246,7 @@ const choices = [
       v-if="state?.available && state.addresses"
       id="email-in"
       title="Senders"
-      blurb="Who can email you work. A new sender's first email waits here. Allowing them doesn't turn what they already sent into work; their next email does."
+      blurb="New senders wait here for approval. Approval applies to their next email, not to email already received."
     >
       <div v-if="senders.length" class="@container">
         <div aria-hidden="true" class="register-label hidden grid-cols-[minmax(0,1fr)_minmax(0,14rem)_3.5rem_5rem_9rem] gap-x-4 border-b border-line pt-3 pb-2 @2xl:grid">
@@ -271,7 +268,7 @@ const choices = [
         </ul>
       </div>
       <p v-else class="m-0 border-b border-line py-3 font-ui text-sm text-muted">
-        No senders yet. The first email from someone new waits here for you to allow it.
+        No senders yet.
       </p>
     </HubSettingsSection>
   </div>
