@@ -13,6 +13,7 @@ import {
   connectDomains,
   conversationAt,
   EMAILS_A_DAY,
+  emailTeams,
   emailVisitors,
   onSite,
   readCustomer,
@@ -20,11 +21,13 @@ import {
   sweepLinks,
   sweepPhotos,
   takeEmail,
+  waitingMail,
   wordsIn,
   wordsOn,
 } from "../src/chat.ts";
 import { freshText, threadHeaders } from "../src/customer-email.ts";
 import { parseEmail } from "../src/inbound.ts";
+import { button } from "../src/mail-html.ts";
 import {
   customerWrites,
   requestRoutes,
@@ -922,6 +925,99 @@ test("the email to somebody who wrote from the link brings them back to it", asy
   const text = w.out[0].lines.join("\n");
   assert.match(text, /https:\/\/passalong\.dev\/chat\/halden#website-chat=/, "as it is now");
   assert.match(text, /you wrote to Halden Lamps\./);
+});
+
+test("the team is emailed once when a customer has waited and nobody has read it", async () => {
+  const w = await world();
+  w.db.raw.exec(`UPDATE account SET email = id || '@halden.example', email_verified = 'x';
+    INSERT INTO team (id, slug, name, created_by, created) VALUES ('t', 'halden', 'Halden', 'ada', '${AT}');
+    INSERT INTO membership (team_id, account_id, role, joined) VALUES ('t', 'ada', 'owner', '${AT}'), ('t', 'ben', 'member', '${AT}');
+    UPDATE project SET team_id = 't' WHERE id = 'lamps'`);
+  const out = [];
+  let failed = "";
+  const tick = (min) =>
+    emailTeams(
+      { DB: w.db },
+      {
+        origin: "https://passalong.dev",
+        button,
+        send: async (m) => {
+          if (!failed) out.push(m);
+          return { failed };
+        },
+      },
+      Date.now() + min * 60_000,
+    );
+  const later = () => new Promise((done) => setTimeout(done, 3));
+  const { id } = (await w.start()).body;
+  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
+  const thread = `/v1/topics/${topic_id}/requests/${request}/messages`;
+  const says = (text) => w.web("POST", `/conversations/${id}/messages`, { id: text, text });
+
+  await later();
+  await says("Hello?");
+  assert.equal(await tick(4), 0, "not yet");
+  await w.hub("GET", `${thread}?reading=0`);
+  failed = "E_INTERNAL";
+  assert.equal(await tick(6), 0);
+  failed = "";
+  assert.equal(await tick(6), 1, "tried again after a passing failure");
+  assert.deepEqual(out.map((m) => m.to).sort(), ["ada@halden.example", "ben@halden.example"]);
+  assert.equal(out[0].subject, "Maya: Could the globe lamp have a dimmer?");
+  const words = out[0].lines.join("\n");
+  assert.match(
+    words,
+    /^Maya has waited \d minutes for an answer in the Halden Lamps chat\.\n\nCould [^]*\d\d:\d\d UTC\n\nHello\?\n/,
+  );
+  assert.ok(words.includes(`Answer Maya: https://passalong.dev/hub/requests?id=${topic_id}\n`));
+  assert.ok(words.includes("maya@example.com"));
+  assert.equal(await tick(9), 0, "once a wait");
+
+  w.db.raw.exec(`UPDATE request SET team_mailed = '${AT}'`);
+  await later();
+  await w.hub("GET", thread);
+  assert.equal(await tick(9), 0, "somebody read it");
+  await later();
+  await says("Still there?");
+  w.db.raw.exec("UPDATE account SET notify_off = 'requests:email' WHERE id = 'ben'");
+  out.length = 0;
+  assert.equal(await tick(9), 1, "a new wait");
+  assert.deepEqual(
+    out.map((m) => [m.to, m.subject]),
+    [["ada@halden.example", "Maya: Still there?"]],
+  );
+
+  w.db.raw.exec(`UPDATE request SET team_mailed = '${AT}'`);
+  await later();
+  await w.hub("POST", thread, { text: "Yes." });
+  assert.equal(await tick(9), 0, "answered");
+  await later();
+  await says("Thanks");
+  w.db.raw.exec("UPDATE topic SET kind = 'junk'");
+  assert.equal(await tick(9), 0, "junk is told to nobody");
+  w.db.raw.exec("UPDATE topic SET kind = ''; UPDATE account SET email_verified = ''");
+  assert.equal(await tick(9), 0, "nor to an address nobody confirmed");
+});
+
+test("the team's email carries a customer's words as words, and not all of a long wait", () => {
+  const mail = waitingMail({
+    to: "ada@halden.example",
+    business: "Halden",
+    customer: "",
+    email: "",
+    page: "",
+    minutes: 130,
+    said: ["<b>Friday</b> & more", "", "3", "4", "5", "6", "7"].map((text) => ({ at: AT, text })),
+    open: "https://passalong.dev/hub/requests?id=x",
+    origin: "https://passalong.dev",
+    button,
+  });
+  assert.match(mail.html, /&lt;b&gt;Friday&lt;\/b&gt; &amp; more/);
+  assert.match(
+    mail.lines.join("\n"),
+    /^A customer has waited 2 hours[^]*Sent a photo[^]*And 2 more/,
+  );
+  assert.match(mail.lines.join("\n"), /\nAnswer them: /);
 });
 
 const FROM = "chat@mail.passalong.dev";

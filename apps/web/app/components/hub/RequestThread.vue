@@ -28,7 +28,8 @@ const queryClient = useQueryClient();
 const base = computed(() => `/v1/topics/${props.topic}/requests/${props.request.id}`);
 const threadQ = useQuery({
   queryKey: computed(() => ["request-thread", props.request.id]),
-  queryFn: () => api<ThreadView>(`${base.value}/messages`),
+  // A tab in the background still hears the news, and must not mark a customer's words as read.
+  queryFn: () => api<ThreadView>(`${base.value}/messages${document.hidden ? "?reading=0" : ""}`),
   enabled: computed(() => ready.value),
   // A chat is somebody waiting on their screen, so it is kept up with.
   refetchInterval: () => (props.request.chat ? 4000 : false),

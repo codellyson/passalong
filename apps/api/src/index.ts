@@ -135,6 +135,7 @@ import {
   chatRoutes,
   connectDomains,
   conversationAt,
+  emailTeams,
   emailVisitors,
   takeEmail,
 } from "./chat.js";
@@ -244,7 +245,7 @@ import {
   withPictures,
 } from "./inbound.js";
 import { logFeed, summary as logSummary, SINCE_RE } from "./log.js";
-import { BRAND } from "./mail-html.js";
+import { BRAND, button } from "./mail-html.js";
 import { fromLine } from "./mail-send.js";
 import { handleMcp } from "./mcp-http.js";
 import { type MetaEnv, type MetaEvent, metaEvent } from "./meta.js";
@@ -1348,6 +1349,24 @@ const chatMailer = (env: Env) => ({
 /** Email website chat customers who left before the team answered (chat.ts). */
 export const emailChatCustomers = async (env: Env): Promise<number> =>
   env.EMAIL ? emailVisitors(env, chatMailer(env)) : 0;
+
+/** Email teams about website chat customers nobody has read (chat.ts). */
+export const emailWaitingTeams = async (env: Env): Promise<number> =>
+  env.EMAIL
+    ? emailTeams(env, {
+        button,
+        origin: (env.PUBLIC_ORIGIN || "https://passalong.dev").replace(/\/$/, ""),
+        async send(m) {
+          let failed = "";
+          const went = await sendMail(env, m.to, m.subject, m.lines, m.html, {
+            failed: (code) => {
+              failed = code;
+            },
+          });
+          return { failed: went ? "" : failed || "unknown" };
+        },
+      })
+    : 0;
 
 /** The customer requests this work was made from follow it. Never fails the write that moved it. */
 const requestsFollow = (env: Env, work: string) =>

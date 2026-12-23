@@ -1514,7 +1514,8 @@ export function requestRoutes(deps: Deps) {
   app.get("/v1/topics/:id/requests/:request/messages", async (c) => {
     const r = await customer(c, false);
     if (r instanceof Response) return r;
-    if (r.chat)
+    // `reading=0` is a hub tab nobody is looking at, keeping itself current.
+    if (r.chat && c.req.query("reading") !== "0")
       await c.env.DB.prepare(
         `UPDATE request SET team_read = ?1 WHERE id = ?2 AND team_read < COALESCE(
             (SELECT MAX(created) FROM request_message WHERE request_id = ?2 AND author = 'requester'), created)`,
