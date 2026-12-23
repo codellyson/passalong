@@ -69,7 +69,8 @@ const TOC = [
         </p>
         <p>
           Customers can also write from a chat on your website. Set it up in <b>Requests → Website chat</b> and paste
-          one line of code. Each conversation arrives as a request.
+          one line of code. Each conversation arrives as a request. You choose the options customers see, and the
+          chat's colour, logo, theme and position.
         </p>
       </section>
 

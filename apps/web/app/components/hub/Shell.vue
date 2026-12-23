@@ -82,7 +82,9 @@ const measure = computed(() =>
           route.path === "/hub/new" ||
           route.path === "/hub/start"
         ? "max-w-[70rem]"
-        : "max-w-[54rem]",
+        : route.path === "/hub/requests" && route.query.setup
+          ? "max-w-[65rem]"
+          : "max-w-[54rem]",
 );
 /**
  * The board stops at the window's bottom edge from md up: the page is the window's height, its

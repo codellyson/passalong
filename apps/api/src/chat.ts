@@ -35,6 +35,7 @@ type Chat = {
   hours: string;
   site: string;
   color: string;
+  look: string;
   secret: string;
   visited: string;
 };
@@ -94,14 +95,15 @@ export type Asked = {
 const now = () => new Date().toISOString();
 const err = (c: C, status: number, message: string) => c.json({ message }, status as 400);
 
-export const COLORS = ["#f6b941", "#3f55b8", "#1f7a57", "#b3261e", "#111318"];
 export const TEXT_MAX = 4000;
 const PHOTO_MAX = 5 * 1024 * 1024;
 const PHOTOS_A_MESSAGE = 4;
 /** Per product, so a flood cannot fill the bucket or bury a team. */
 export const PHOTOS_A_DAY = 500;
 export const CHATS_A_DAY = 500;
-const TYPES = ["question", "bug", "feature"];
+/** `chat_photo.chat` of a business's own logo and header image: no visitor's key, which is a SHA-256. */
+const LOOKS = "look";
+const LOOKS_A_DAY = 50;
 const EXT: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -172,10 +174,12 @@ export async function readCustomer(token: string, secret: string, at = Date.now(
 
 const photoKey = (id: string, type: string) => `chat/${id}.${EXT[type] ?? "png"}`;
 
-/** Photos nobody sent within a day, and those of conversations that were deleted. */
+/** Photos nobody sent within a day, those of conversations that were deleted, and logos no chat uses. */
 export async function sweepPhotos(env: ChatEnv, at = Date.now()): Promise<number> {
   const { results } = await env.DB.prepare(
-    `SELECT id, type FROM chat_photo WHERE (request_id = '' AND created < ?)
+    `SELECT id, type FROM chat_photo WHERE (request_id = '' AND created < ?1 AND (chat <> '${LOOKS}'
+          OR NOT EXISTS (SELECT 1 FROM website_chat w WHERE w.project_id = chat_photo.project_id
+                AND chat_photo.id IN (w.look ->> 'logo', w.look ->> 'image'))))
         OR (request_id <> '' AND NOT EXISTS (SELECT 1 FROM request r WHERE r.id = chat_photo.request_id))
       LIMIT 500`,
   )
@@ -232,6 +236,149 @@ const filesOf = (json: string): File[] => {
   }
 };
 
+// ---- what a business chooses about its chat, drawn by chat.js -------------------------------------
+
+const words = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const TYPES = ["question", "bug", "feature"];
+/** The icons a row can have. Their shapes are in chat.js. */
+export const ROW_ICONS = [
+  "question",
+  "bug",
+  "feature",
+  "chat",
+  "order",
+  "calendar",
+  "card",
+  "phone",
+  "book",
+  "tag",
+  "user",
+  "pin",
+];
+export const ROWS_MAX = 5;
+
+type Row = {
+  title: string;
+  line: string;
+  icon: string;
+  /** Starts a conversation, or opens `url`. */
+  does: "chat" | "link";
+  /** A conversation's label in Requests. Customers never see it. */
+  type: string;
+  /** What the message box says before they write. */
+  hint: string;
+  url: string;
+};
+export type Look = {
+  theme: "light" | "dark" | "auto";
+  header: "solid" | "gradient" | "image";
+  corners: "rounded" | "square";
+  side: "right" | "left";
+  /** Words on the button that opens the chat; '' for the icon alone. */
+  label: string;
+  /** Photo ids, or ''. */
+  logo: string;
+  image: string;
+  rows: Row[];
+};
+
+const starts = (type: string, title: string, line: string, hint: string): Row => ({
+  title,
+  line,
+  icon: type,
+  does: "chat",
+  type,
+  hint,
+  url: "",
+});
+export const LOOK: Look = {
+  theme: "light",
+  header: "solid",
+  corners: "rounded",
+  side: "right",
+  label: "",
+  logo: "",
+  image: "",
+  rows: [
+    starts(
+      "question",
+      "Ask a question",
+      "Get an answer from our team",
+      "What would you like to know?",
+    ),
+    starts("bug", "Report a problem", "Something broke or looks wrong", "What went wrong?"),
+    starts(
+      "feature",
+      "Suggest an idea",
+      "Something we should make or change",
+      "What should we make or change?",
+    ),
+  ],
+};
+
+const lookOf = (json: string | undefined): Look => {
+  try {
+    return { ...LOOK, ...JSON.parse(json || "{}") };
+  } catch {
+    return LOOK;
+  }
+};
+
+/** A web address as a link: "shop.com/help" gains its https. '' for anything that isn't one. */
+function webAddress(input: string): string {
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(input) ? input : `https://${input}`);
+    return /^https?:$/.test(url.protocol) && url.hostname.includes(".") ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+/** What the hub sent as a look, or the sentence saying what to change. */
+export function readLook(raw: unknown): Look | string {
+  const b = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const pick = <T extends string>(key: string, all: readonly T[]): T =>
+    all.find((x) => x === b[key]) ?? all[0]!;
+  const look: Look = {
+    theme: pick("theme", ["light", "dark", "auto"] as const),
+    header: pick("header", ["solid", "gradient", "image"] as const),
+    corners: pick("corners", ["rounded", "square"] as const),
+    side: pick("side", ["right", "left"] as const),
+    label: words(b.label),
+    logo: words(b.logo),
+    image: words(b.image),
+    rows: [],
+  };
+  if (look.label.length > 24) return "Keep the button's words under 25 characters.";
+  if (look.header === "image" && !look.image)
+    return "Add a header image, or choose another header style.";
+  const rows = Array.isArray(b.rows) ? b.rows : [];
+  if (rows.length > ROWS_MAX) return `Keep up to ${ROWS_MAX} choices for customers.`;
+  for (const x of rows as Record<string, unknown>[]) {
+    const title = words(x?.title);
+    const line = words(x?.line);
+    const hint = words(x?.hint);
+    if (!title || title.length > 40) return "Give each choice a title of up to 40 characters.";
+    if (line.length > 60) return `Keep the line under “${title}” to 60 characters.`;
+    if (hint.length > 80) return `Keep the message box hint for “${title}” to 80 characters.`;
+    const link = x.does === "link";
+    const url = link ? webAddress(words(x.url).slice(0, 1000)) : "";
+    if (link && !url) return `Enter a web address for “${title}”, like https://example.com/help.`;
+    look.rows.push({
+      title,
+      line,
+      icon: ROW_ICONS.includes(words(x.icon)) ? words(x.icon) : "question",
+      does: link ? "link" : "chat",
+      type: TYPES.includes(words(x.type)) ? words(x.type) : "question",
+      hint: link ? "" : hint,
+      url,
+    });
+  }
+  if (!look.rows.some((x) => x.does === "chat"))
+    return "Keep at least one choice that starts a conversation.";
+  return look;
+}
+
 // ---- emailing a customer who left the page, from the every-minute tick --------------------------
 
 /** Sent once the team has been quiet this long, so replies close together are one email… */
@@ -266,6 +413,15 @@ const esc = (s: string) =>
   s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
 const and = (names: string[]) =>
   names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!;
+
+/** Black or white words on a colour, whichever reads better; `paint` in chat.js does the same. */
+export function wordsOn(color: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = Number.parseInt(color.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
+}
 
 /** What a customer who left gets: the replies and the decision, and one button back. */
 export function chatMail(o: {
@@ -325,7 +481,7 @@ export function chatMail(o: {
       .map((s) => p(s, "padding:12px 16px;border-radius:14px;background:#f3f4f8;"))
       .join(
         "",
-      )}<p style="margin:24px 0 32px"><a href="${esc(o.open)}" style="display:inline-block;padding:12px 20px;border-radius:12px;font-weight:600;text-decoration:none;background:${o.color};color:${o.color === "#f6b941" ? "#111318" : "#ffffff"}">Open the conversation</a></p>${p(why, small)}<p style="margin:0;${small}">${link(o.stop, "Stop these emails")} &middot; Powered by ${link(home, "Passalong")}</p></div></body></html>`,
+      )}<p style="margin:24px 0 32px"><a href="${esc(o.open)}" style="display:inline-block;padding:12px 20px;border-radius:12px;font-weight:600;text-decoration:none;background:${o.color};color:${wordsOn(o.color)}">Open the conversation</a></p>${p(why, small)}<p style="margin:0;${small}">${link(o.stop, "Stop these emails")} &middot; Powered by ${link(home, "Passalong")}</p></div></body></html>`,
     // The header takes only https, so a local server leaves it out.
     headers: {
       "Auto-Submitted": "auto-generated",
@@ -699,6 +855,7 @@ export function chatRoutes(deps: ChatDeps) {
       greeting: chat.greeting,
       hours: chat.hours,
       color: chat.color,
+      look: lookOf(chat.look),
       people,
       emails: emails === "on",
       customer: who?.id ? { name: who.name, email: who.email } : null,
@@ -741,7 +898,6 @@ export function chatRoutes(deps: ChatDeps) {
   const EXPIRED = "Reload this page to carry on.";
   const PHOTOS = "A photo didn't upload. Remove it and add it again.";
   const body = async (c: C) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-  const words = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
   app.post(`${BASE}/conversations`, async (c) => {
     const chat = c.get("chat");
@@ -892,9 +1048,8 @@ export function chatRoutes(deps: ChatDeps) {
     return c.json(await shown(c, r));
   });
 
-  app.post(`${BASE}/photos`, async (c) => {
-    const who = await visitor(c);
-    if (!who) return err(c, 401, EXPIRED);
+  /** Keeps a photo sent as the body. `chat` says whose it is; past `max` a day the answer is `full`. */
+  async function receive(c: C, project: string, chat: string, max: number, full: string) {
     const bucket = c.env.SHOTS;
     if (!bucket) return err(c, 501, "Photos can't be added right now.");
     const type = (c.req.header("content-type") || "").split(";")[0]!.trim();
@@ -905,14 +1060,13 @@ export function chatRoutes(deps: ChatDeps) {
     if (!bytes.byteLength) return err(c, 400, "That photo is empty. Choose it again.");
     if (bytes.byteLength > PHOTO_MAX)
       return err(c, 413, "That photo is over 5 MB. Choose a smaller one.");
-    const { project_id } = c.get("chat");
     const count = await c.env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND created >= ?",
+      `SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND created >= ?
+          AND (chat = '${LOOKS}') = ?`,
     )
-      .bind(project_id, today())
+      .bind(project, today(), chat === LOOKS ? 1 : 0)
       .first<{ n: number }>();
-    if ((count?.n ?? 0) >= PHOTOS_A_DAY)
-      return err(c, 429, "We can't take more photos here today. Send your message without one.");
+    if ((count?.n ?? 0) >= max) return err(c, 429, full);
     const id = deps.rand(28);
     let name = "";
     try {
@@ -922,9 +1076,20 @@ export function chatRoutes(deps: ChatDeps) {
     await c.env.DB.prepare(
       "INSERT INTO chat_photo (id, project_id, chat, name, type, bytes, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
-      .bind(id, project_id, who.key, name, type, bytes.byteLength, now())
+      .bind(id, project, chat, name, type, bytes.byteLength, now())
       .run();
     return c.json({ id }, 201);
+  }
+  app.post(`${BASE}/photos`, async (c) => {
+    const who = await visitor(c);
+    if (!who) return err(c, 401, EXPIRED);
+    return receive(
+      c,
+      c.get("chat").project_id,
+      who.key,
+      PHOTOS_A_DAY,
+      "We can't take more photos here today. Send your message without one.",
+    );
   });
 
   // ---- setting it up, in the hub ----------------------------------------------------------------
@@ -958,6 +1123,7 @@ export function chatRoutes(deps: ChatDeps) {
     return {
       people: await peopleOn(c.env.DB, project),
       emails,
+      look: lookOf(w?.look),
       chat: w && {
         id: w.public_id,
         name: w.name,
@@ -988,15 +1154,38 @@ export function chatRoutes(deps: ChatDeps) {
       return err(c, 400, "Enter a greeting of up to 80 characters.");
     if (hours.length > 60) return err(c, 400, "Keep when you reply under 60 characters.");
     if (!site) return err(c, 400, "Enter your website's address, like example.com.");
-    if (!COLORS.includes(words(b.color))) return err(c, 400, "Choose one of the colours.");
+    // It goes into the email's HTML and the widget's styles, so nothing but a hex colour gets in.
+    const color = words(b.color).toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(color)) return err(c, 400, "Enter a hex colour, like #0f62fe.");
+    // Left out, the look stays as it is.
+    const look = b.look === undefined ? null : readLook(b.look);
+    if (typeof look === "string") return err(c, 400, look);
+    const images = look ? [...new Set([look.logo, look.image].filter(Boolean))] : [];
+    const kept = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND chat = '${LOOKS}'
+          AND id IN (SELECT value FROM json_each(?))`,
+    )
+      .bind(project.id, JSON.stringify(images))
+      .first<{ n: number }>();
+    if (kept?.n !== images.length) return err(c, 400, "An image is missing. Add it again.");
     await c.env.DB.prepare(
-      `INSERT INTO website_chat (project_id, public_id, name, greeting, hours, site, color, created)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO website_chat (project_id, public_id, name, greeting, hours, site, color, created, look)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, COALESCE(?9, '{}'))
        ON CONFLICT (project_id) DO UPDATE SET name = excluded.name, greeting = excluded.greeting,
-         hours = excluded.hours, color = excluded.color,
+         hours = excluded.hours, color = excluded.color, look = COALESCE(?9, look),
          visited = CASE WHEN site = excluded.site THEN visited ELSE '' END, site = excluded.site`,
     )
-      .bind(project.id, deps.rand(16), name, greeting, hours, site, words(b.color), now())
+      .bind(
+        project.id,
+        deps.rand(16),
+        name,
+        greeting,
+        hours,
+        site,
+        color,
+        now(),
+        look && JSON.stringify(look),
+      )
       .run();
     return c.json(await setup(c, project.id));
   });
@@ -1005,6 +1194,18 @@ export function chatRoutes(deps: ChatDeps) {
     if (project instanceof Response) return project;
     await c.env.DB.prepare("DELETE FROM website_chat WHERE project_id = ?").bind(project.id).run();
     return c.json(await setup(c, project.id));
+  });
+  // The logo or header image, before it is saved with the rest. Unsaved ones are swept after a day.
+  app.post(`${SETUP}/image`, async (c) => {
+    const project = await owned(c, true);
+    if (project instanceof Response) return project;
+    return receive(
+      c,
+      project.id,
+      LOOKS,
+      LOOKS_A_DAY,
+      "That's a lot of images for one day. Try again tomorrow.",
+    );
   });
   // Shown once. Making another stops every token the old one signed.
   app.post(`${SETUP}/secret`, async (c) => {

@@ -247,6 +247,17 @@ shipped in the same place. Every screen ends with **Powered by Passalong**, link
 `passalong.dev/?ref=website-chat`. Server side in `apps/api/src/chat.ts`,
 migration 0108, set up at `/hub/requests?setup=chat`.
 
+**What a business chooses** (migration 0110, `website_chat.look`, checked by `readLook`):
+
+- **Rows:** one to five things a customer can choose. Each starts a conversation, with its own message
+  box hint and its label in Requests, or opens a link. At least one starts a conversation.
+- **Appearance:** any hex colour, a logo, a solid, gradient or image header, light, dark or automatic
+  theme, rounded or square corners, bottom left or right, and words on the chat button. No custom CSS:
+  it would break as the widget changes, and could hide **Powered by Passalong**.
+
+The logo and header image are `chat_photo` rows with `chat = 'look'`, swept a day after nothing uses
+them. SVG is refused, because it can carry a script.
+
 **Who can read what.** The script's `data-id` is public and opens only the chat's name and look.
 An `Origin` can be forged outside a browser, so the website check keeps other sites from using the
 chat and is never what protects a conversation. That is one of two things:

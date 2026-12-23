@@ -15,6 +15,7 @@ import {
   siteHost,
   sweepLinks,
   sweepPhotos,
+  wordsOn,
 } from "../src/chat.ts";
 import {
   customerWrites,
@@ -442,6 +443,8 @@ test("setting it up is for whoever manages the project, signed in to the hub", a
     { greeting: "" },
     { site: "halden" },
     { color: "red" },
+    { color: "#fff" },
+    { color: '#0f62fe"><script>' },
     { hours: "x".repeat(61) },
   ])
     assert.equal((await w.hub("PUT", path, { ...good, ...bad })).status, 400, JSON.stringify(bad));
@@ -451,10 +454,95 @@ test("setting it up is for whoever manages the project, signed in to the hub", a
     id,
     "the code on the website keeps working",
   );
+  const own = await w.hub("PUT", path, { ...good, color: "#0F62FE" });
+  assert.equal(own.body.chat.color, "#0f62fe", "any hex colour is taken");
   w.as("ben", "hub");
   assert.equal((await w.hub("GET", path)).status, 404);
   w.as("ada", "token");
   assert.equal((await w.hub("PUT", path, good)).status, 403);
+});
+
+test("a business chooses its rows and its look, and a bad one is refused with what to change", async () => {
+  const w = await world();
+  const path = "/v1/projects/lamps/chat";
+  const first = (await w.hub("GET", path)).body;
+  assert.deepEqual(
+    first.look.rows.map((x) => x.title),
+    ["Ask a question", "Report a problem", "Suggest an idea"],
+  );
+  const good = { ...first.chat, look: first.look };
+  const put = (look) => w.hub("PUT", path, { ...good, look: { ...first.look, ...look } });
+  const [ask] = first.look.rows;
+  const help = { title: "Care", does: "link", url: "halden.example/care" };
+  const got = await put({ theme: "dark", side: "left", label: "Chat", rows: [help, ask] });
+  assert.equal(got.status, 200);
+  assert.equal(got.body.look.rows[0].url, "https://halden.example/care");
+  const seen = (await w.web("GET", "")).body.look;
+  assert.deepEqual(seen, got.body.look, "the website draws what was saved");
+  // A hub page loaded before this shipped sends no look, and must not reset it.
+  await w.hub("PUT", path, { ...good, look: undefined });
+  assert.equal((await w.web("GET", "")).body.look.theme, "dark");
+  for (const [bad, says] of [
+    [{ rows: [help] }, /starts a conversation/],
+    [{ rows: [] }, /starts a conversation/],
+    [{ rows: Array(6).fill(ask) }, /up to 5/],
+    [{ rows: [{ ...ask, title: " " }] }, /title/],
+    [{ rows: [ask, { ...help, url: "javascript:alert(1)" }] }, /web address/],
+    [{ rows: [ask, { ...help, url: "data:text/html,x" }] }, /web address/],
+    [{ rows: [ask, null] }, /title/],
+    [{ label: "x".repeat(25) }, /under 25/],
+    [{ header: "image" }, /header image/],
+    [{ logo: '");}' }, /image is missing/],
+  ]) {
+    const no = await put(bad);
+    assert.equal(no.status, 400, JSON.stringify(bad));
+    assert.match(no.body.message, says);
+  }
+  assert.equal((await put({ theme: "neon" })).body.look.theme, "light");
+});
+
+test("a logo belongs to its project, stays while it is used, and is swept once it is not", async () => {
+  const w = await world();
+  const path = "/v1/projects/lamps/chat";
+  const png = new Uint8Array([137, 80, 78, 71]);
+  const type = { "content-type": "image/png" };
+  const add = async (project = "lamps") =>
+    (await w.call("POST", `/v1/projects/${project}/chat/image`, png, type)).body.id;
+  const { chat, look } = (await w.hub("GET", path)).body;
+  const put = (logo) => w.hub("PUT", path, { ...chat, look: { ...look, logo } });
+  const later = () => sweepPhotos({ DB: w.db, SHOTS: w.bucket }, Date.now() + 25 * 3600_000);
+  const svg = { "content-type": "image/svg+xml" };
+  assert.equal((await w.call("POST", `${path}/image`, png, svg)).status, 415);
+  w.as("ben", "hub");
+  assert.equal((await w.call("POST", `${path}/image`, png, type)).status, 404);
+  const bens = await add("other");
+  w.as("ada", "hub");
+  assert.equal((await put(bens)).status, 400, "another project's image");
+  const visitors = (await w.web("POST", "/photos", png, MAYA, type)).body.id;
+  assert.equal((await put(visitors)).status, 400, "a customer's photo");
+  const [old, used] = [await add(), await add()];
+  assert.equal((await put(old)).status, 200);
+  assert.equal((await put(used)).status, 200);
+  assert.equal(await later(), 3, "ben's, the visitor's and the replaced one");
+  assert.equal((await w.call("GET", `/v1/chat/photos/${used}`)).status, 200);
+  await w.hub("DELETE", path);
+  assert.equal(await later(), 1);
+  assert.equal(w.bytes.size, 0);
+});
+
+test("words on a brand colour always reach 4.5:1", () => {
+  const light = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (let n = 0; n < 4096; n++) {
+    const color = `#${n.toString(16).padStart(3, "0").replace(/./g, "$&$&")}`;
+    const [a, b] = [light(color), light(wordsOn(color))].sort((x, y) => y - x);
+    assert.ok((a + 0.05) / (b + 0.05) >= 4.5, color);
+  }
 });
 
 /** The world with email on, and a run of the every-minute tick `min` minutes from now. */
