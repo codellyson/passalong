@@ -17,7 +17,7 @@
 -->
 <script setup lang="ts">
 import { useQuery } from "@tanstack/vue-query";
-import { projectsFrom, toneOf } from "~/utils/projects";
+import { projectPlaces, projectsFrom, toneOf } from "~/utils/projects";
 
 const props = defineProps<{ small?: boolean }>();
 const emit = defineEmits<{ toggle: [] }>();
@@ -36,8 +36,27 @@ const chats = computed(() => chatsQ.data.value?.topics ?? []);
 const asked = computed(() => topicsQ.data.value?.counts.received ?? 0);
 const teams = computed(() => data.value.me?.teams ?? []);
 const projects = computed(() => projectsFrom(projectsQ.data.value?.projects ?? []));
+/** Which team's projects the rail lists. A team since left lists them all. */
+const places = computed(() => projectPlaces(projects.value, teams.value));
+const chosenPlace = useCookie<string>("rail-projects-team", {
+  default: () => "all",
+  maxAge: 60 * 60 * 24 * 365,
+  sameSite: "lax",
+});
+const place = computed({
+  get: () => (places.value.some((x) => x.value === chosenPlace.value) ? chosenPlace.value : "all"),
+  set: (to) => {
+    chosenPlace.value = to;
+  },
+});
+/** The open project stays listed whatever is picked, so the rail always shows where you are. */
+const listed = computed(() =>
+  projects.value.filter(
+    (p) => place.value === "all" || (p.team || "mine") === place.value || isProject(p.id),
+  ),
+);
 
-const openWork = computed(() => projects.value.reduce((n, p) => n + p.open, 0));
+const openWork = computed(() => listed.value.reduce((n, p) => n + p.open, 0));
 
 const item =
   "flex min-h-8 md:min-h-7 items-center gap-3 rounded-1 px-3 py-1 font-ui text-sm leading-5 no-underline transition-colors";
@@ -253,7 +272,16 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
       </HubRailSection>
 
       <HubRailSection id="rail-projects" label="Projects" :count="openWork" :small="small">
-        <li v-for="p in projects" :key="p.id" class="m-0">
+        <template v-if="places.length" #aside>
+          <AppSelect
+            v-model="place"
+            class="rail-pick min-w-0"
+            label="Show projects from"
+            :options="places"
+            :short-at="16"
+          />
+        </template>
+        <li v-for="p in listed" :key="p.id" class="m-0">
           <NuxtLink
             :to="`/hub/projects/${p.id}`"
             :class="[item, tone(isProject(p.id) && (small || !page)), small ? 'md:justify-center md:gap-1.5 md:px-0' : '']"
