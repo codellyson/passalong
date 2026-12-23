@@ -7,7 +7,13 @@
 // is ours to get wrong, and it is what is pinned here.
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { BillingError, portalSession, startCheckout, yearlyOn } from "../src/billing.ts";
+import {
+  BillingError,
+  CARDS_NOT_ON,
+  portalSession,
+  startCheckout,
+  yearlyOn,
+} from "../src/billing.ts";
 
 const KEYS = {
   BACHS_SECRET: "sk_sandbox_example",
@@ -103,6 +109,17 @@ test("Bachs's own words come back, and an answer with no page is not a success",
   });
   stub({ json: {} });
   await assert.rejects(startCheckout(KEYS, team), /no checkout page/);
+});
+
+test("a checkout refused because card payments are off is worded for the buyer", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  const detail =
+    "Saving a payment method requires a card. This checkout does not offer one, so no card could be saved.";
+  for (const yearly of [false, true]) {
+    stub({ ok: false, status: 400, json: { detail } });
+    await assert.rejects(startCheckout(KEYS, { ...team, yearly }), { message: CARDS_NOT_ON });
+  }
+  assert.equal(logged.mock.callCount(), 2);
 });
 
 test("the billing page reads the customer off the subscription, then asks for a portal", async () => {
