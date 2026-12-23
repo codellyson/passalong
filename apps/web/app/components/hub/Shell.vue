@@ -396,7 +396,8 @@ const nearLimit = computed(() => {
           </p>
           <p class="mt-1 mb-0 font-ui text-sm text-muted">{{ error || loadError }}</p>
         </div>
-        <button class="btn outline danger sm" @click="load()">Try again</button>
+        <!-- Reloads the page's data; it cannot repeat an action that was refused. -->
+        <button v-if="loadError" class="btn outline danger sm" @click="load()">Try again</button>
         <button class="btn sm" @click="error = null">Dismiss</button>
       </div>
 
