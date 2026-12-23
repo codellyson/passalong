@@ -230,7 +230,7 @@ const disconnect = (k: Connection) =>
   <HubSettingsSection
     id="code"
     title="Code"
-    blurb="Connect where your code lives. Pull and merge requests that name a piece of work show on it and start it. Write &quot;Fixes &lt;id&gt;&quot; in the description, or use its branch name, and the merge moves it to Done. A build that fails on the default branch becomes work."
+    blurb="Pull and merge requests link to work by branch name, or by &quot;Fixes &lt;id&gt;&quot; in the description. Merging moves the work to Done. Failed builds on the default branch create work."
   >
     <div v-if="problem && !state" role="alert" class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3">
       <p class="m-0 min-w-0 grow font-ui text-sm text-danger">Code connections didn't load. {{ problem }}</p>
@@ -238,9 +238,6 @@ const disconnect = (k: Connection) =>
     </div>
     <HubSkeleton v-else-if="!state" variant="lines" :rows="2" label="Loading code connections" />
     <template v-else>
-      <p class="m-0 my-3 font-ui text-sm text-muted">
-        Connect each one once. Its pull and merge requests link to {{ !teams.length ? "your work" : connections.some((k) => !k.mine) ? "work in any team the person who connected it is in" : "work in any team you're in" }}.
-      </p>
       <p v-if="back" class="m-0 mt-3 font-ui text-sm" :class="back.ok ? 'text-ok' : 'text-danger'" role="status">{{ back.text }}</p>
       <p v-if="problem && !own" class="m-0 mt-3 font-ui text-sm text-danger" role="alert">{{ problem }}</p>
 
@@ -266,7 +263,7 @@ const disconnect = (k: Connection) =>
             <input type="checkbox" class="mt-1" :checked="k.comments" :disabled="Boolean(busy)" @change="setComments(k, ($event.target as HTMLInputElement).checked)" />
             <span>
               Comment on pull requests
-              <span class="block text-xs text-muted">One comment on each pull request linked to work, saying where the work stands.</span>
+              <span class="block text-xs text-muted">Posts the work's status on each linked pull request.</span>
             </span>
           </label>
           </div>
@@ -279,7 +276,7 @@ const disconnect = (k: Connection) =>
             <span class="min-w-0"><b class="font-medium">{{ k.name }}</b> <span class="text-muted">· already connected for {{ k.place }}</span></span>
           </div>
           <p v-if="taken" class="m-0 text-muted">
-            Each GitHub account connects once, and it already links work for everyone in that person's teams. Install on another account to add one.
+            Each GitHub account connects once and covers every team of the person who connected it.
           </p>
           <div>
             <button v-if="taken" class="btn sm primary" type="button" :disabled="Boolean(busy)" @click="connect('github', true)">
@@ -313,7 +310,7 @@ const disconnect = (k: Connection) =>
               <input type="checkbox" class="mt-1" :checked="k.comments" :disabled="Boolean(busy)" @change="setComments(k, ($event.target as HTMLInputElement).checked)" />
               <span>
                 Comment on merge requests
-                <span class="block text-xs text-muted">One comment on each merge request linked to work, written as {{ k.name }}, saying where the work stands.</span>
+                <span class="block text-xs text-muted">Posts the work's status on each linked merge request, as {{ k.name }}.</span>
               </span>
             </label>
 
@@ -368,7 +365,7 @@ const disconnect = (k: Connection) =>
       </HubSettingRow>
 
       <p class="m-0 mt-3 max-w-[44rem] font-ui text-sm text-muted">
-        Can't install apps on your org? Paste the webhook URL from <b class="font-medium text-fg">Your own code</b> below into the repo's webhooks instead, with pull or merge request, pipeline and push events ticked.
+        No permission to install apps? Add the <b class="font-medium text-fg">Your own code</b> webhook URL below to the repository, with pull or merge request, pipeline and push events enabled.
       </p>
     </template>
   </HubSettingsSection>
