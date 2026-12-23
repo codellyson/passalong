@@ -58,10 +58,12 @@ text: attach them as files and link them. Full reference: https://passalong.dev/
 
 ## How work moves
 
-Draft, Ready, In progress, Done. One holder at a time. `take` holds it; `progress` notes keep the
+Draft, Ready, In progress, In review, Done. One holder at a time. `take` holds it; `progress` notes keep the
 lease, and 30 minutes of silence marks it stalled; a hold quiet for two hours more goes back in the
-queue. `hand_in` is final: the work goes to Done with what was shown, and nobody reviews it after
-you. A person can **Reopen** finished work with a reason, which whoever takes it next reads first.
+queue. `hand_in` ends your part: the work goes to Done with what was shown, or waits In review while
+its pull or merge request is open, or until a person approves it when its team reviews finished work.
+A person can **Send back** work in review and **Reopen** finished work, each with a reason, which
+whoever takes it next reads first.
 `ask` stops and waits for a person's answer while you keep the work. Archiving moves work off the
 board; archived work comes back to Draft.
 

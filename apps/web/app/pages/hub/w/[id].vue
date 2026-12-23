@@ -240,6 +240,20 @@ const addressed = computed(() => {
 const mayAct = computed(() => Boolean(ctx.value));
 const mayArchive = computed(() => Boolean(ctx.value?.owner || ctx.value?.admin));
 
+const inReview = computed(() => Boolean(ctx.value?.claims.some((k) => k.state === "review")));
+/** The change it waits on that Passalong could not read: it has no title yet (claims.ts keepChange). */
+const unread = computed(() =>
+  ctx.value?.code?.find((k) => k.closes && k.state === "open" && !k.title),
+);
+const change = computed(() =>
+  unread.value?.provider === "gitlab" ? "merge request" : "pull request",
+);
+/** What work in review waits on: a merge that will be reported, one that won't be, or an approval. */
+const waitsOn = computed<"merge" | "unread" | "person">(() => {
+  if (ctx.value?.code?.some((k) => k.closes && k.state === "open" && k.title)) return "merge";
+  return unread.value ? "unread" : "person";
+});
+
 /** One line saying where the work stands, before any detail. */
 const standing = computed(() => {
   const c = ctx.value;
@@ -248,7 +262,11 @@ const standing = computed(() => {
   if (g.value.status === "done")
     return g.value.outcome === "archived" || !g.value.outcome ? "Archived." : "Finished.";
   if (g.value.status === "draft") return "A draft. Nobody can take it until it is ready.";
-  if (c.claims.some((k) => k.state === "review")) {
+  if (inReview.value && waitsOn.value === "person")
+    return `In review. Approve it to move it to ${nameOf("done")}, or send it back with a reason.`;
+  if (inReview.value && waitsOn.value === "unread")
+    return `In review. Passalong can't tell whether its ${change.value} has merged. Mark it as done once it has.`;
+  if (inReview.value) {
     const gitlab = c.code?.some((k) => k.closes && k.state === "open" && k.provider === "gitlab");
     return `In review. It goes to ${nameOf("done")} when its ${gitlab ? "merge" : "pull"} request merges.`;
   }
@@ -300,6 +318,7 @@ const follow = () =>
   run("follow", () =>
     api(`/v1/work/${id.value}/follow`, { method: following.value ? "DELETE" : "PUT" }),
   );
+const approve = () => run("approve", () => onFinish(id.value, ""));
 const takeBack = () => run("release", () => onTakeBack({ id: id.value } as Working));
 const archive = () => run("archive", async () => g.value && (await onArchive(g.value, true)));
 const unarchive = () => run("unarchive", async () => g.value && (await onArchive(g.value, false)));
@@ -333,22 +352,29 @@ const givenTo = computed(() =>
 
 /** Finished, not archived: what Reopen is for, and what leads with the proof it was finished with. */
 const finished = computed(() => g.value?.status === "done" && g.value.outcome !== "archived");
-/** What it was finished with: the latest hand-in, kept after its claim. */
-const shown = computed(() => (ctx.value?.proofs ?? []).find((v) => v.ok) ?? null);
+/** What it was finished with: the latest hand-in, kept after its claim, or the one in review. */
+const shown = computed(() => {
+  const k = ctx.value?.claims.find((c) => c.state === "review" && (c.evidence || c.note));
+  if (k)
+    return { who: holder(k), note: k.note, pr: k.pr, detail: k.evidence, writeup: k.writeup || "" };
+  const v = finished.value ? ctx.value?.proofs.find((p) => p.ok) : undefined;
+  return v ? { ...v, who: actorOf(v) } : null;
+});
 
 /**
  * The one act the work's state asks for, shown as the lead; everything else is under More. Draft:
  * Ready. Ready and free: I'll do this, with Give to… beside it. Finished: Reopen.
- * Archived: Unarchive to Draft. While someone holds it there is no lead: the work is going, the
+ * Archived: Unarchive to Draft. In review on a person: Approve, with Send back beside it. While someone holds it there is no lead: the work is going, the
  * conversation is the thing to use, and Stop this agent is in More rather than the first button a
  * person meets (2026-11-07).
  */
-type Act = "ready" | "take" | "give" | "stop" | "reopen" | "unarchive" | "";
+type Act = "ready" | "take" | "give" | "stop" | "approve" | "reopen" | "unarchive" | "";
 const lead = computed<Act>(() => {
   const x = g.value;
   if (!x) return "";
   if (x.status === "done") return finished.value ? "reopen" : mayArchive.value ? "unarchive" : "";
   if (x.status === "draft") return mayAct.value ? "ready" : "";
+  if (inReview.value) return waitsOn.value === "merge" ? "" : "approve";
   if (holding.value) return "";
   if (canTake.value) return "take";
   return canGive.value ? "give" : "";
@@ -694,7 +720,10 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
           class="m-0 font-ui text-sm"
           :class="expiry.soon ? 'text-warn' : 'text-muted'"
         >{{ expiry.text }}</p>
-        <p class="m-0 font-ui text-base text-muted">{{ standing }}</p>
+        <p class="m-0 font-ui text-base text-muted">
+          {{ standing }}
+          <NuxtLink v-if="inReview && waitsOn === 'unread' && !unread?.connected" to="/hub/settings/integrations">Connect {{ unread?.provider === "gitlab" ? "GitLab" : "GitHub" }}</NuxtLink>
+        </p>
         <!-- One act for where it stands, at most one beside it, and the rest under More. -->
         <div class="mt-2 flex flex-wrap items-center gap-2">
           <form
@@ -733,6 +762,14 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
           >
             Reopen<AppIcon name="reveal" class="transition-transform" :class="panel === 'reopen' ? 'rotate-180' : ''" />
           </button>
+          <template v-else-if="lead === 'approve'">
+            <button class="btn primary" type="button" :disabled="Boolean(busy)" @click="approve">
+              <AppIcon name="check" />{{ waitsOn === "unread" ? (busy === "approve" ? "Marking as done…" : "Mark as done") : busy === "approve" ? "Approving…" : "Approve" }}
+            </button>
+            <button class="btn" type="button" :aria-expanded="panel === 'reopen'" :disabled="Boolean(busy)" @click="show('reopen')">
+              Send back<AppIcon name="reveal" class="transition-transform" :class="panel === 'reopen' ? 'rotate-180' : ''" />
+            </button>
+          </template>
           <button v-else-if="lead === 'unarchive'" class="btn primary" type="button" :disabled="Boolean(busy)" @click="unarchive">
             {{ busy === "unarchive" ? "Unarchiving…" : `Unarchive to ${nameOf("draft")}` }}
           </button>
@@ -781,7 +818,13 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
               <button v-if="g.status === 'ready' && !holding" role="menuitem" class="menu-item" type="button" @click="pick(taskDraft)">
                 <span class="flex flex-col"><span>Move to {{ nameOf("draft") }}</span><span class="text-xs text-muted">Nobody can take it until it is ready again.</span></span>
               </button>
-              <button v-if="holding" role="menuitem" class="menu-item" type="button" @click="pick(takeBack)">
+              <template v-if="inReview && waitsOn === 'merge'">
+                <button role="menuitem" class="menu-item" type="button" @click="pick(approve)">
+                  <span class="flex flex-col"><span>Mark as done</span><span class="text-xs text-muted">Without waiting for the merge.</span></span>
+                </button>
+                <button role="menuitem" class="menu-item" type="button" @click="open('reopen')">Send back…</button>
+              </template>
+              <button v-if="holding && !inReview" role="menuitem" class="menu-item" type="button" @click="pick(takeBack)">
                 <span class="flex flex-col"><span>Stop this agent</span><span class="text-xs text-muted">It goes back to waiting and the agent is sent a stop signal. Nothing is deleted.</span></span>
               </button>
               <button v-if="mayArchive && g.status !== 'done'" role="menuitem" class="menu-item" type="button" @click="pick(archive)">
@@ -857,9 +900,9 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
         <div ref="panelEl" class="contents">
           <!-- Reopen asks why, and the reason goes at the top of the work for whoever takes it next. -->
           <form v-if="panel === 'reopen'" class="flex flex-wrap items-center gap-2" @submit.prevent="sendReopen($event.target as HTMLFormElement)">
-            <label class="sr-only" for="reopen-why">Why reopen it?</label>
+            <label class="sr-only" for="reopen-why">{{ inReview ? "Why send it back?" : "Why reopen it?" }}</label>
             <input id="reopen-why" name="why" class="min-w-0 flex-1" required maxlength="280" placeholder="What's wrong? Whoever finished it is notified." />
-            <button class="btn primary" type="submit" :disabled="Boolean(busy)">{{ busy === "reopen-why" ? "Reopening…" : "Reopen" }}</button>
+            <button class="btn primary" type="submit" :disabled="Boolean(busy)">{{ inReview ? (busy === "reopen-why" ? "Sending back…" : "Send back") : busy === "reopen-why" ? "Reopening…" : "Reopen" }}</button>
           </form>
           <!-- Finish asks what was done, and never insists: it is kept as what it was finished with. -->
           <form v-if="panel === 'finish'" class="flex flex-col gap-2" @submit.prevent="sendFinish($event.target as HTMLFormElement)">
@@ -905,10 +948,10 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
 
       <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div class="flex min-w-0 flex-col gap-6">
-        <!-- What it was finished with, first: finishing is final, so this is the record of it. -->
-        <section v-if="finished && shown" :class="card" class="flex flex-col gap-3" aria-label="What it was finished with">
-          <h2 :class="label">Finished with</h2>
-          <p class="m-0 font-reading text-base"><b class="font-ui text-sm font-medium">{{ actorOf(shown) }}</b><template v-if="shown.note">: {{ shown.note }}</template></p>
+        <!-- What it was finished with, first: the record of it, or in review, what to check. -->
+        <section v-if="shown" :class="card" class="flex flex-col gap-3" :aria-label="inReview ? 'What to review' : 'What it was finished with'">
+          <h2 :class="label">{{ inReview ? "To review" : "Finished with" }}</h2>
+          <p class="m-0 font-reading text-base"><b class="font-ui text-sm font-medium">{{ shown.who }}</b><template v-if="shown.note">: {{ shown.note }}</template></p>
           <!-- Where the change is, named and not printed: reviewing the work used to mean going to
                the repo to find it (2026-11-07). -->
           <p v-if="shown.pr && changeLabel(shown.pr)" class="m-0 font-ui text-sm">

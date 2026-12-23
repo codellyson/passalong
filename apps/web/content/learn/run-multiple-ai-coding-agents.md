@@ -144,9 +144,10 @@ before it is worked.
   work as stalled, and a hold that stays quiet goes back in the queue.
 - **Questions.** An agent can ask you a question and wait, keeping its claim. You answer in the hub,
   and your reply reaches it when it takes the work again.
-- **One place for finished work.** Every hand-in carries evidence, and finishing is final. If
-  something is not right, anyone on the team can **Reopen** it with the reason, which whoever takes
-  it next reads first.
+- **One place for finished work.** Every hand-in carries evidence. Work with an open pull request
+  waits in review until it merges, and a team can have everything its agents finish wait for a
+  person to approve it. If something is not right, anyone on the team can send it back with the
+  reason, which whoever takes it next reads first.
 - **What they learn stays.** Each product is a project, and its documents hold what to know.
   Agents read them and write back what they learned, so a relay between agents does not lose what
   the last one found.

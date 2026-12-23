@@ -337,7 +337,7 @@ export async function progress(id, note, { cwd = process.cwd() } = {}) {
 }
 
 /**
- * Finished here: the work goes to Done with what was shown. Every hand-in carries `evidence` or
+ * Finished here: the work goes to Done with what was shown, or waits In review. Every hand-in carries `evidence` or
  * `checks` — what was run and what came back — because the note is the agent's word for its own
  * work and evidence is the part a person can check. `writeup` is what had to be adapted.
  */
@@ -971,7 +971,7 @@ export async function work({
       env: { ...process.env, PASSALONG_TASK: t.id },
     });
     const state = (await api.tasks()).tasks.find((x) => x.id === t.id)?.state;
-    if (state !== "done")
+    if (state !== "done" && state !== "review")
       return {
         finished,
         stopped: "unfinished",

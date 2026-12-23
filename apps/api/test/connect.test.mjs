@@ -4,6 +4,7 @@ import { createHmac, createVerify, generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import {
   changeAt,
+  changesIn,
   cleanHost,
   githubAppJwt,
   githubAppToken,
@@ -298,12 +299,14 @@ test("a change's address is read apart, and nothing else is one", () => {
     host: "https://github.com",
     repo: "acme/shop",
     number: 12,
+    url: "https://github.com/acme/shop/pull/12",
   });
   assert.deepEqual(changeAt("https://git.example.com/a/b/c/-/merge_requests/3#note_1"), {
     provider: "gitlab",
     host: "https://git.example.com",
     repo: "a/b/c",
     number: 3,
+    url: "https://git.example.com/a/b/c/-/merge_requests/3",
   });
   for (const no of [
     "",
@@ -312,6 +315,17 @@ test("a change's address is read apart, and nothing else is one", () => {
     "broken by https://github.com/acme/shop/pull/12",
   ])
     assert.equal(changeAt(no), null, no);
+});
+
+test("changes are found wherever a hand-in links them, each once", () => {
+  const said =
+    "Opened https://github.com/acme/shop/pull/12, see (https://github.com/acme/shop/pull/12/files).\n" +
+    "Also [the site](https://gitlab.com/a/b/-/merge_requests/3). Docs: https://example.com/x";
+  assert.deepEqual(
+    changesIn(said).map((k) => k.url),
+    ["https://github.com/acme/shop/pull/12", "https://gitlab.com/a/b/-/merge_requests/3"],
+  );
+  assert.deepEqual(changesIn("nothing here"), []);
 });
 
 test("one change is read as it is now, and a refusal is null", async () => {

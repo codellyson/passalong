@@ -126,6 +126,28 @@ test("the register ranks questions, stalls, untaken work and work that came back
   assert.equal(by.b1.said, "Not my area");
 });
 
+test("finished work waiting on a person needs its author, not work waiting on a merge", async () => {
+  const { db, work, claim } = world();
+  for (const id of ["r1", "r2", "r3"]) {
+    work(id, { by: "mark" });
+    claim(id, "bo", "agent-9", ago(8), ago(2));
+  }
+  db.raw.exec(`UPDATE claim SET state = 'review', evidence = 'x', note = 'Added the total';
+    INSERT INTO code_link (work_id, url, provider, repo, number, title, branch, state, closes, at, updated) VALUES
+      ('r2', 'https://github.com/o/r/pull/2', 'github', 'o/r', 2, 'Total', '', 'open', 1, '${NOW}', '${NOW}'),
+      ('r3', 'https://github.com/o/r/pull/3', 'github', 'o/r', 3, '', '', 'open', 1, '${NOW}', '${NOW}')`);
+  const { rows } = await needs(db, "mark", NOW);
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.reason]),
+    [
+      ["r1", "review"],
+      ["r3", "review"],
+    ],
+  );
+  assert.equal(rows[0].said, "Added the total");
+  assert.equal(rows[0].with, "Bo's agent");
+});
+
 test("a row is changed while an unread notification is on it, and names the project", async () => {
   const { db, x, work } = world();
   work("u1", { to: "mark" });

@@ -786,7 +786,7 @@ export function openapi(origin: string) {
           operationId: "handIn",
           summary: "Done here.",
           description:
-            "Done, with proof: it goes to Done, and nobody reviews it after. `note` is one plain sentence saying what you did. `evidence` (or `checks`) is what you ran and what came back. `writeup` is anything you had to adapt, and why.",
+            "Finished, with proof: it goes to Done, or waits In review for its open pull request or for a person to approve it. `note` is one plain sentence saying what you did. `evidence` (or `checks`) is what you ran and what came back. `writeup` is anything you had to adapt, and why.",
           parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
           requestBody: agentBody(
             {

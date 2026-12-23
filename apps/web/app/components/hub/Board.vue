@@ -11,11 +11,11 @@
 
   Dragging between columns does what the work's own page offers, under the same rules: Draft to
   Ready marks it Ready (keeping the repo it names), Ready to Draft is Move to Draft (not while held), In
-  progress to Ready is Stop this agent (asked first, above the board), into Done is Archive
-  (`manage`), finished work back to Ready is Reopen (with a reason, asked above the board), and
+  progress to Ready is Stop this agent (asked first, above the board), In review to Done approves it
+  and to Ready sends it back (with a reason), anything else into Done is Archive (`manage`), finished work back to Ready is Reopen (with a reason, asked above the board), and
   anything out of Done to Draft is Unarchive. Nothing is dropped into In progress: taking work is
   "I'll do this" on its page, or an agent's `take`. Nothing is dropped into In review either: work is
-  there while its hand-in waits on a pull request to merge, and the merge moves it to Done. The card menu has every one of these, which is
+  there while its hand-in waits on a pull request to merge, or on a person to approve it. The card menu has every one of these, which is
   the way from a keyboard. Dragging is by pointer (see "dragging" below): the card lifts and
   follows, where it would land opens up, and a scroller under it scrolls near its edge. Dropped,
   it is in its new place at once — the hub's optimistic patch, the same one the work page's acts
@@ -190,7 +190,7 @@ const dim = (c: Shown) =>
 
 // ---- moving --------------------------------------------------------------------------------
 
-const { onArchive, onAssign, onReopen, onTaskDraft, onTaskReady, onTakeBack } = useHub();
+const { onArchive, onAssign, onFinish, onReopen, onTaskDraft, onTaskReady, onTakeBack } = useHub();
 const holding = (g: Work) => Boolean(g.held_by?.length);
 const finished = (g: Work) => g.status === "done" && g.outcome !== "archived";
 
@@ -267,8 +267,10 @@ function moveTo(g: Work, to: string): (() => void) | null {
   if (from === "todo" && to === "draft" && !holding(g))
     return () =>
       act(g, () => onTaskDraft({ id: g.id } as Task), `Moved ${name} to ${col("draft").label}.`);
-  if ((from === "working" || from === "review") && to === "todo")
-    return () => (asking.value = { kind: "stop", work: g });
+  if (from === "review" && to === "todo") return () => (asking.value = { kind: "reopen", work: g });
+  if (from === "review" && to === "done")
+    return () => act(g, () => onFinish(g.id, ""), `Moved ${name} to ${col("done").label}.`);
+  if (from === "working" && to === "todo") return () => (asking.value = { kind: "stop", work: g });
   if (to === "done" && g.manage && g.status !== "done")
     return () =>
       act(g, () => onArchive(g, true), `Archived ${name}. It's in ${col("done").label}.`);
@@ -311,7 +313,7 @@ async function reopen(form: HTMLFormElement) {
   await act(
     g,
     () => onReopen(g.id, why),
-    `Reopened "${g.title}". It's back in ${col("todo").label}.`,
+    `${g.stage === "review" ? "Sent back" : "Reopened"} "${g.title}". It's back in ${col("todo").label}.`,
   );
 }
 const askField = ref<HTMLInputElement | null>(null);
@@ -611,9 +613,9 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
       class="flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-3"
       @submit.prevent="reopen($event.target as HTMLFormElement)"
     >
-      <label for="board-why" class="m-0 font-ui text-sm">Reopen "{{ asking.work.title }}"? Whoever finished it is notified with your reason.</label>
+      <label for="board-why" class="m-0 font-ui text-sm">{{ asking.work.stage === "review" ? "Send back" : "Reopen" }} "{{ asking.work.title }}"? Whoever finished it is notified with your reason.</label>
       <input id="board-why" ref="askField" name="why" class="h-8 min-w-0 grow basis-48 text-sm" placeholder="What's still wrong" required @keydown.esc="asking = null" />
-      <button class="btn sm primary" type="submit">Reopen</button>
+      <button class="btn sm primary" type="submit">{{ asking.work.stage === "review" ? "Send back" : "Reopen" }}</button>
       <button class="btn sm" type="button" @click="asking = null">Keep it</button>
     </form>
 
