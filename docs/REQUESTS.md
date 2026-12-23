@@ -299,7 +299,15 @@ first, so replies close together are one email. Read from the conversations by t
 
 - **From** the business's name on our own address, through Cloudflare Email Service: `CHAT_FROM`, or
   `EMAIL_FROM` without it. A project with its own verified address (§4b) sends from there instead, and
-  this sends it nothing. Nobody reads replies to these emails, and each one says so.
+  this sends it nothing.
+- **Answering by email.** Each conversation has its own address, `chat+<token>@INBOUND_DOMAIN`
+  (`request.reply_token`), set as Reply-To. It works for as long as the conversation exists. Email
+  Routing hands the message to `receiveEmail`, and `takeEmail` (`chat.ts`) puts it on the thread like
+  any message, which opens a closed conversation again. Only the address the customer gave may write.
+  Quoted text, signatures and automatic replies are dropped; photos are kept under the chat's limits,
+  and any other file is named in the message. Somebody writing from another address, or sending more
+  than 15 MB, is told so once a day for each conversation, with a link to the chat and nothing from
+  the conversation. Without `INBOUND_DOMAIN` the email says replies aren't read.
 - **The button** goes to the page they wrote from, with a random code after the `#`, which browsers
   never send to a server. The script takes it out of the address and trades it for access to that one
   conversation (`POST /v1/chat/:chat/open`, `chat_access`). It works for 30 days and more than once,
@@ -313,7 +321,7 @@ first, so replies close together are one email. Read from the conversations by t
 A server without the `EMAIL` binding (local) sends none and does not say it will.
 
 **Not built.** A socket: the script asks every 3 seconds while a conversation is open, 20 when the
-window is shut. Answering by email from our own address.
+window is shut.
 
 ## 5. The classifier
 

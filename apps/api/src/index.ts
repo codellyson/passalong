@@ -130,7 +130,14 @@ import {
   yearlyOn,
 } from "./billing.js";
 import { type BoardClaim, boardPlace, lanesOf, type WorkListScope, workList } from "./board.js";
-import { chatRoutes, connectDomains, emailVisitors } from "./chat.js";
+import {
+  type ChatMail,
+  chatRoutes,
+  connectDomains,
+  conversationAt,
+  emailVisitors,
+  takeEmail,
+} from "./chat.js";
 import * as claims from "./claims.js";
 import { CLIENT_HEADER, tooOld, writtenBy } from "./clients.js";
 import {
@@ -186,7 +193,7 @@ import {
   seal,
   unseal,
 } from "./connect.js";
-import { customerEmailRoutes, emailCustomers } from "./customer-email.js";
+import { customerEmailRoutes, emailCustomers, freshText } from "./customer-email.js";
 import { deleteAccount } from "./delete-account.js";
 import {
   type MailEnv,
@@ -1308,28 +1315,31 @@ export const emailRequestCustomers = (env: Env) => emailCustomers(env, rid);
 /** Look again for the domains businesses pointed at their chat (chat.ts). */
 export const connectChatDomains = (env: Env) => connectDomains(env);
 
+/** What the chat's emails go out with. "" from `send` when it went. */
+const chatMailer = (env: Env) => ({
+  rand: rid,
+  sha256,
+  titleFrom,
+  origin: (env.PUBLIC_ORIGIN || "https://passalong.dev").replace(/\/$/, ""),
+  inbox: inboundDomain(env),
+  async send(m: ChatMail) {
+    let failed = "";
+    const from = env.CHAT_FROM ? { ...env, EMAIL_FROM: env.CHAT_FROM } : env;
+    const went = await sendMail(from, m.to, m.subject, m.lines, m.html, {
+      fromName: m.fromName,
+      replyTo: m.replyTo,
+      headers: m.headers,
+      failed: (code) => {
+        failed = code;
+      },
+    });
+    return went ? "" : failed || "unknown";
+  },
+});
+
 /** Email website chat customers who left before the team answered (chat.ts). */
-export async function emailChatCustomers(env: Env): Promise<number> {
-  if (!env.EMAIL) return 0;
-  const from = env.CHAT_FROM ? { ...env, EMAIL_FROM: env.CHAT_FROM } : env;
-  return emailVisitors(env, {
-    rand: rid,
-    sha256,
-    titleFrom,
-    origin: (env.PUBLIC_ORIGIN || "https://passalong.dev").replace(/\/$/, ""),
-    async send(m) {
-      let failed = "";
-      const went = await sendMail(from, m.to, m.subject, m.lines, m.html, {
-        fromName: m.fromName,
-        headers: m.headers,
-        failed: (code) => {
-          failed = code;
-        },
-      });
-      return went ? "" : failed || "unknown";
-    },
-  });
-}
+export const emailChatCustomers = async (env: Env): Promise<number> =>
+  env.EMAIL ? emailVisitors(env, chatMailer(env)) : 0;
 
 /** The customer requests this work was made from follow it. Never fails the write that moved it. */
 const requestsFollow = (env: Env, work: string) =>
@@ -7299,6 +7309,9 @@ app.delete("/v1/code/:id", async (c) => {
 /** How long the webhook answer waits for its filing before saying "accepted" (see /v1/in/:key). */
 const HOOK_ANSWER_MS = 2000;
 
+/** The biggest message read. */
+const MAIL_MAX = 15 * 1024 * 1024;
+
 /**
  * One message from Email Routing. Never throws and never bounces: see the header of inbound.ts for
  * why each refusal here is silent.
@@ -7309,12 +7322,14 @@ export async function receiveEmail(
   ctx?: ExecutionContext,
 ): Promise<void> {
   try {
+    const talk = conversationAt(message.to, inboundDomain(env));
+    if (talk) return void console.log("inbound", await receiveReply(message, env, talk));
     const to = addressOf(message.to, inboundDomain(env));
     // Nothing is bounced (inbound.ts), so each mail that is let go says why in the log, without
     // whose it was: otherwise a message that went nowhere leaves nothing to find.
     if (!to) return void console.log("inbound", "not one of our addresses");
     // Alerts and notes are small; a message may carry screenshots, so it gets more.
-    if (message.rawSize > 15 * 1024 * 1024) return void console.log("inbound", "too big");
+    if (message.rawSize > MAIL_MAX) return void console.log("inbound", "too big");
     const box = await env.DB.prepare(
       `SELECT i.account_id, a.email, a.email_verified FROM inbound i
          JOIN account a ON a.id = i.account_id WHERE i.key = ?`,
@@ -7378,6 +7393,28 @@ export async function receiveEmail(
   } catch (e) {
     console.error("inbound", (e as Error).message);
   }
+}
+
+/** A customer answering one of the chat's emails (takeEmail in chat.ts). */
+async function receiveReply(
+  message: { from: string; to: string; raw: ReadableStream; rawSize: number },
+  env: Env,
+  token: string,
+): Promise<string> {
+  if (env.CHAT_SEND_LIMIT && !(await env.CHAT_SEND_LIMIT.limit({ key: `mail:${token}` })).success)
+    return "too many at once";
+  const mail = message.rawSize > MAIL_MAX ? null : await parseEmail(message.raw, message.from);
+  const ours = [env.CHAT_FROM || env.EMAIL_FROM || "", message.to];
+  return takeEmail(
+    env,
+    {
+      ...chatMailer(env),
+      write: (request, m) => customerWrites(requestDeps, { env } as never, request, m),
+    },
+    token,
+    message.from,
+    mail && { ...mail, text: freshText(mail.text, ours) },
+  );
 }
 
 /**
