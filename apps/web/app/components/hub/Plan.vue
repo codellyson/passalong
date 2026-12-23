@@ -62,7 +62,7 @@ const ownerName = computed(() => {
 });
 
 /** What each Starter team may hold; mirrors STARTER_SEATS and STARTER_WORK in apps/api/src/quota.ts. */
-const STARTER_SEATS = 4;
+const STARTER_SEATS = 2;
 const STARTER_WORK = 100;
 
 interface PlanCopy {

@@ -114,5 +114,5 @@ Planned work is one part of it. [What customers ask for](/learn/track-customer-f
 and [errors from your server](/docs/integrations#errors) reach the same board, so a small team does
 not need a separate tool for each.
 
-The Starter plan is free for a team of four. [Start in the browser](/hub), or [connect your
+The Starter plan is free for a team of two. [Start in the browser](/hub), or [connect your
 agent](/connect).

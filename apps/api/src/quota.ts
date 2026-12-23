@@ -175,15 +175,15 @@ export function planNow(plan: string, until: unknown, at: string): string {
 export const acceptsNewWork = (plan: string): boolean => plan !== "lapsed";
 
 /**
- * How many people a Starter team (plan `free`) holds: you and three you invite (2026-12-17). Nobody
- * runs agentic project management alone, so the free plan is a small team, not one person; the
- * Premium plan is what lifts it.
+ * How many people a Starter team (plan `free`) holds: you and one you invite (2026-12-23, four
+ * before). Nobody runs agentic project management alone, so the free plan is a pair, not one
+ * person; the Premium plan is what lifts it. A team already over keeps its people.
  */
-export const STARTER_SEATS = 4;
+export const STARTER_SEATS = 2;
 
 /**
  * How much work a Starter team may make, counted on the team (`team.work_made`, migration 0104):
- * enough for four people to finish work many times over a few weeks, so the limit comes once the
+ * enough for a small team to finish work many times over a few weeks, so the limit comes once the
  * habit has (2026-12-17). One piece each was gone on the first day.
  */
 export const STARTER_WORK = 100;
