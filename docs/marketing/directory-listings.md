@@ -92,6 +92,44 @@ Remote (Streamable HTTP, OAuth or a bearer token): `https://passalong.dev/v1/mcp
 - License: MIT
 - Icon: https://passalong.dev/icon-512.png
 
+## Claude's connector directory
+
+Refused 2026-12-13, automatically, for two things: `add_file` returned a curl command for Claude to
+run, and the listing did not say which tools send or delete. The server now returns only the upload
+address. Paste this as the description, which the reviewer reads as the README. The hosted server
+has 16 tools: all of the above but `accounts`.
+
+> Passalong keeps a team's work and what it knows in one place. Claude can take a piece of work,
+> report progress, ask you a question, and hand the work in with evidence. It can also read and
+> update your projects' documents.
+>
+> **What Claude can read:** the work, projects, documents and files your Passalong account can open
+> (`find_work`, `find_projects`, `read_document`, `read_file`).
+>
+> **What Claude can send or publish to your team:**
+>
+> - `create_work` writes new work and sends it to the teammate, group or team it is for. They are
+>   notified in Passalong, and by email, push or a connected chat room if they turned those on.
+>   With `draft`, nobody is sent it until a person marks it ready.
+> - `take`, `progress`, `ask`, `pass` and `hand_in` change the state of a piece of work, and can
+>   notify the people on it. `hand_in` finishes the work or puts it up for review.
+> - `save_project` and `save_document` create and change projects and documents. In a team's project,
+>   the whole team sees the change.
+> - `add_file` uploads one file: one you gave Claude, or a screenshot or log it made for the work.
+>   Anyone who has a picture's link can open the picture. The upload goes to a one-time passalong.dev
+>   address.
+>
+> **What Claude can change or delete:**
+>
+> - `update_work` replaces the text of a piece of work, moves it to a project, archives it, or
+>   changes who it is for. Changing who it is for changes who is asked to do it, and takes it back
+>   from anyone left out.
+> - `delete_document` permanently deletes a document and its earlier versions.
+> - `delete_file` permanently deletes a file from a project.
+>
+> **What Claude cannot do here:** no tool makes a payment, changes a plan, invites or removes team
+> members, or deletes a whole project. Claude is told to delete only what you asked it to delete.
+
 ## Official MCP Registry: `server.json`
 
 Generate the skeleton with `mcp-publisher init` so the `$schema` URL is current, then set these
