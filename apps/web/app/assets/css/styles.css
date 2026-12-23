@@ -2892,6 +2892,31 @@ button.chip-pick:focus-visible {
   }
 }
 
+/* A picker beside a group's name on the rail (Sidebar.vue): as quiet as the name, and its menu keeps
+   inside the rail, which would cut it off. */
+.rail-pick > .btn {
+  height: 1.75rem;
+  gap: var(--s-1);
+  padding: 0 var(--s-2);
+  border-color: transparent;
+  border-radius: var(--r-1);
+  background: none;
+  box-shadow: none;
+  color: var(--on-rail-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.rail-pick > .btn:hover,
+.rail-pick > .btn[aria-expanded="true"] {
+  background: var(--rail-hover);
+  color: var(--on-rail);
+}
+.rail-pick > .menu.under-field {
+  right: 0;
+  left: auto;
+  width: 13rem;
+}
+
 /* Dragging a card on the board (Board.vue). The card in the air is lifted: tilted a little, with a
    floating surface's shadow. Where it came from stays as its outline, and where it would land opens
    to its height. */
@@ -3043,6 +3068,7 @@ article.prose a.forge-ref:hover {
   .border-transparent,
   .rounded-none,
   .border-0,
+  .rail-pick > *,
   [class*="!bg-"]
 ) {
   background: linear-gradient(
@@ -3063,6 +3089,7 @@ article.prose a.forge-ref:hover {
     .border-transparent,
     .rounded-none,
     .border-0,
+    .rail-pick > *,
     [class*="!bg-"]
   ):hover {
   background: linear-gradient(
