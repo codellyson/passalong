@@ -5,7 +5,7 @@
       <a class="btn primary lg" href="/hub">Start free</a>
       <a class="agent" href="/connect">Connect your agent</a>
     </div>
-    <p>Free for a team of four. No card needed.</p>
+    <p>Free for a team of two. No card needed.</p>
   </div>
 </template>
 

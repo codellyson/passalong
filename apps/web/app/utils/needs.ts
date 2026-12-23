@@ -8,6 +8,7 @@ import type { NeedRow } from "~/types/hub";
 export const NEED_VERB: Record<NeedRow["reason"], string> = {
   asking: "Reply",
   review: "Review",
+  ship: "Shipped",
   stuck: "Open",
   untaken: "I'll do this",
   came_back: "Open",
@@ -17,6 +18,7 @@ export const NEED_VERB: Record<NeedRow["reason"], string> = {
 export const NEED_GROUP: Record<NeedRow["reason"], string> = {
   asking: "Agents asking",
   review: "Waiting for review",
+  ship: "Finished, not shipped",
   stuck: "Went quiet",
   untaken: "Nobody took it",
   came_back: "Came back to you",
@@ -30,10 +32,15 @@ const plainWords = (t: string) =>
 
 /** The line under a title: what was said, or the summary unless it only restates the title. */
 export function needSecondLine(r: NeedRow): string {
+  if (r.reason === "ship") return `${r.with} asked for this. Press Shipped once they have it.`;
   if (r.said) return r.reason === "asking" ? questionOf(r.said) : r.said;
   const s = plainWords(r.summary);
   const t = plainWords(r.title);
   return !s || s.includes(t) || t.includes(s) ? "" : r.summary;
 }
+
+/** Where a row opens: its work, or the request to mark shipped. */
+export const needHref = (r: NeedRow) =>
+  r.topic ? `/hub/requests?id=${r.topic}` : `/hub/w/${r.id}`;
 
 export const needWith = (r: NeedRow) => r.with || "Nobody";

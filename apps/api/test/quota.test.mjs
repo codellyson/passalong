@@ -41,7 +41,7 @@ test("a missing or unreadable env default still leaves a working ceiling", () =>
 
 test("a Starter team and a paying team take members; a lapsed one does not", () => {
   assert.equal(takesMembers("team"), true);
-  assert.equal(takesMembers("free"), true, "Starter: you and three others");
+  assert.equal(takesMembers("free"), true, "Starter: you and one other");
   assert.equal(takesMembers("lapsed"), false);
 });
 
@@ -87,12 +87,13 @@ test("a sync plan is one field with three values", () => {
   assert.deepEqual([...SYNC_PLANS], ["unlimited", "free", "none"]);
 });
 
-test("seats limit a paid team to what it bought, and a Starter team to four", () => {
+test("seats limit a paid team to what it bought, and a Starter team to two", () => {
   assert.equal(seatsFull("team", 3, 3), true, "the third member fills three seats");
   assert.equal(seatsFull("team", 3, 2), false);
   assert.equal(seatsFull("team", 0, 99), false, "a paid team with no seat count is not full");
-  assert.equal(seatsFull("free", 0, 3), false, "you and two others: room for one more");
-  assert.equal(seatsFull("free", 0, 4), true, "you and three others fill a Starter team");
+  assert.equal(seatsFull("free", 0, 1), false, "you alone: room for one more");
+  assert.equal(seatsFull("free", 0, 2), true, "you and one other fill a Starter team");
+  assert.equal(seatsFull("free", 0, 4), true, "a team from before the limit fell takes nobody new");
   assert.equal(
     seatsFull("lapsed", 1, 99),
     false,

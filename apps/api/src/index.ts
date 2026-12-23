@@ -1138,13 +1138,16 @@ const publicWebhook = (method: string, path: string) =>
 const INTERNAL = Symbol("passalong.internal.account");
 /** What wrote it, when that is not the MCP server: a piece of work from email is `email`. */
 const INTERNAL_CLIENT = Symbol("passalong.internal.client");
+/** The project new work was made for, so it never passes through its team's General. */
+const INTERNAL_PROJECT = Symbol("passalong.internal.project");
 
 type Marked = Record<symbol, unknown>;
 
 /** Dispatch a request as an account this app has already authenticated. */
-function asAccount(request: Request, account: string, client?: string): Request {
+function asAccount(request: Request, account: string, client?: string, project?: string): Request {
   (request as unknown as Marked)[INTERNAL] = account;
   if (client) (request as unknown as Marked)[INTERNAL_CLIENT] = client;
+  if (project) (request as unknown as Marked)[INTERNAL_PROJECT] = project;
   return request;
 }
 
@@ -5268,6 +5271,24 @@ app.put("/v1/work/:id", async (c) => {
   // Every piece of work goes into a project: its repo's, one made for a new repo, or its team's
   // General (claims.fileWork). Not a draft: a project's page lists its work to the whole team, and
   // a draft reaches nobody until it is ready, which files it then.
+  // Made for a project: into it first, through its own route, so who may put work there is decided
+  // in one place. Refused, it is filed like any other.
+  const chosen = (c.req.raw as unknown as Marked)[INTERNAL_PROJECT];
+  if (typeof chosen === "string") {
+    const filed = await app.fetch(
+      asAccount(
+        new Request(`${origin(c)}/v1/projects/${chosen}/work`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ work: id }),
+        }),
+        account,
+        "hub",
+      ),
+      c.env,
+    );
+    if (!filed.ok) console.error("new work not filed in its project", filed.status);
+  }
   if (status !== "draft")
     await claims.fileWork(
       c.env.DB,
@@ -7760,6 +7781,7 @@ app.post("/v1/compose", async (c) => {
   if (team) markdown = setField(markdown, "team", team.slug);
   if (team && proof.route) markdown = setField(markdown, "to", `#${proof.route}`);
   const id = rid(8);
+  const into = await composeProject(c, me, body.project, proof.project, projects);
   const res = await app.fetch(
     asAccount(
       new Request(`${origin(c)}/v1/work/${id}`, {
@@ -7770,6 +7792,7 @@ app.post("/v1/compose", async (c) => {
       me,
       // The box in the hub, or mail to `key+new@` filed through it.
       c.get("client") === "email" ? "email" : "hub",
+      into?.id,
     ),
     c.env,
     (() => {
@@ -7782,33 +7805,15 @@ app.post("/v1/compose", async (c) => {
   );
   if (!res.ok) return err(c, res.status, (await res.text()).slice(0, 300));
   const routed = proof.route ? groups.find((g) => g.slug === proof.route) : undefined;
-  // Into its project through the project route, so who may link what is decided in one place.
-  let project = await composeProject(c, me, body.project, proof.project, projects);
-  if (project) {
-    const linked = await app.fetch(
-      asAccount(
-        new Request(`${origin(c)}/v1/projects/${project.id}/work`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ work: id }),
-        }),
-        me,
-        "hub",
-      ),
-      c.env,
-    );
-    if (!linked.ok) project = null;
-  }
-  // Nothing chose one: it was filed when it was written (claims.fileWork), in its team's General
-  // or its repo's project. Say where, rather than that it is in none.
-  if (!project)
-    project =
-      (await c.env.DB.prepare(
-        `SELECT p.id, p.title, p.color FROM project_work pw JOIN project p ON p.id = pw.project_id
-          WHERE pw.work_id = ? ORDER BY pw.added LIMIT 1`,
-      )
-        .bind(id)
-        .first<ComposeProject>()) ?? null;
+  // Where it went: the project chosen, or, with none, wherever it was filed when it was written
+  // (claims.fileWork), its team's General or its repo's project.
+  const project =
+    (await c.env.DB.prepare(
+      `SELECT p.id, p.title, p.color FROM project_work pw JOIN project p ON p.id = pw.project_id
+        WHERE pw.work_id = ? ORDER BY pw.added LIMIT 1`,
+    )
+      .bind(id)
+      .first<ComposeProject>()) ?? null;
   await claims.noteOn(c.env.DB, id, {
     account: me,
     body: !read
@@ -9836,32 +9841,24 @@ async function makeWork(
   put("team", w.team);
   put("to", w.to);
   if (w.tags.length) markdown = setList(markdown, "tags", w.tags);
-  const send = (method: string, path: string, body: string, type: string) =>
-    app.fetch(
-      asAccount(
-        new Request(`${origin(c)}${path}`, {
-          method,
-          body,
-          headers: { "content-type": type },
-        }),
-        c.get("account"),
-        "hub",
-      ),
-      c.env,
-      c.executionCtx as ExecutionContext,
-    );
-  const made = await send("PUT", `/v1/work/${w.id}`, markdown, "text/markdown");
+  const made = await app.fetch(
+    asAccount(
+      new Request(`${origin(c)}/v1/work/${w.id}`, {
+        method: "PUT",
+        body: markdown,
+        headers: { "content-type": "text/markdown" },
+      }),
+      c.get("account"),
+      "hub",
+      w.project,
+    ),
+    c.env,
+    c.executionCtx as ExecutionContext,
+  );
   if (!made.ok) {
     const said = (await made.json().catch(() => ({}))) as { message?: string };
     return { status: made.status, message: said.message || "The work couldn't be made." };
   }
-  const filed = await send(
-    "POST",
-    `/v1/projects/${w.project}/work`,
-    JSON.stringify({ work: w.id }),
-    "application/json",
-  );
-  if (!filed.ok) console.error("work from a request not filed in its project", filed.status);
   return null;
 }
 

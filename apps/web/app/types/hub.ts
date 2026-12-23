@@ -394,12 +394,14 @@ export interface NeedRow {
   id: string;
   title: string;
   summary: string;
-  reason: "asking" | "review" | "stuck" | "untaken" | "came_back";
+  reason: "asking" | "review" | "ship" | "stuck" | "untaken" | "came_back";
   with: string;
   since: string;
   said: string;
   /** A question's options, to pick from right on the row (apps/api/src/needs.ts). */
   choices?: { label: string; detail: string; picture: string }[];
+  /** Only on `ship`: the request to mark shipped. */
+  topic?: string;
   project: NeedProject | null;
   /** What changed since you last looked; '' when nothing did. */
   changed: string;

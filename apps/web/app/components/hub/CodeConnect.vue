@@ -230,7 +230,7 @@ const disconnect = (k: Connection) =>
   <HubSettingsSection
     id="code"
     title="Code"
-    blurb="Connect where your code lives. Pull and merge requests that name a piece of work show on it and start it. Write "Fixes <id>" in the description, or use its branch name, and the merge moves it to Done. A build that fails on the default branch becomes work."
+    blurb="Connect where your code lives. Pull and merge requests that name a piece of work show on it and start it. Write &quot;Fixes &lt;id&gt;&quot; in the description, or use its branch name, and the merge moves it to Done. A build that fails on the default branch becomes work."
   >
     <div v-if="problem && !state" role="alert" class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3">
       <p class="m-0 min-w-0 grow font-ui text-sm text-danger">Code connections didn't load. {{ problem }}</p>

@@ -36,14 +36,14 @@ function setup() {
       /^http:\/\/(?:localhost|127\.0\.0\.1)[:/]/,
       "only ever against a local server",
     );
-    const { token, account } = await newAccount();
+    const { token, account, cookie } = await newAccount();
     await sql(`UPDATE account SET plan = 'solo' WHERE id = '${account}'`);
     process.env.PASSALONG_API = API;
     process.env.PASSALONG_TOKEN = token;
     process.env.PASSALONG_HOME = mkdtempSync(join(tmpdir(), "passalong-e2e-"));
     const work = await import("../src/work.js");
     const p = await import("../src/passalong.js");
-    return { account, p, ...work };
+    return { account, cookie, p, ...work };
   })();
   return ready;
 }
@@ -604,7 +604,7 @@ async function newAccount({ name } = {}) {
     });
     if (!minted.ok)
       throw new Error(`could not make a token: ${minted.status} ${await minted.text()}`);
-    return { account, token: (await minted.json()).token };
+    return { account, cookie, token: (await minted.json()).token };
   }
   throw new Error("could not make an account: still rate-limited after two minutes");
 }
@@ -1393,6 +1393,48 @@ test("work is always filed: a new repo gets a project, asked once whether it joi
     await projectOf(w3),
     ["Acme app"],
     "moving it to a project takes it out of General",
+  );
+});
+
+test("work made for a project goes straight there, and leaves its team no empty General", {
+  skip,
+}, async () => {
+  const { cookie } = await setup();
+  // As the person in the hub: a token may neither make product keys nor decide on requests.
+  const hub = async (method, path, body) => {
+    const res = await fetch(`${API}${path}`, {
+      method,
+      headers: { "content-type": "application/json", origin: API, cookie },
+      body: body && JSON.stringify(body),
+    });
+    return { ...(await res.json()), status: res.status };
+  };
+  const api = await import("../src/api.js");
+  const team = await api.createTeam(`straight there ${Date.now()}`);
+  const { project } = await call("POST", "/v1/projects", { title: "Shop", team: team.slug });
+
+  const text = "Add delivery fees to the prices page.";
+  const filed = await call("POST", "/v1/compose", { text, team: team.slug, project: project.id });
+  assert.equal(filed.status, 201);
+  assert.equal(filed.project.title, "Shop");
+
+  const { key } = await hub("POST", `/v1/projects/${project.id}/keys`, { name: "e2e" });
+  const asked = await fetch(`${API}/v1/requests`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({ id: "1", text: "Do you deliver?", from: { id: "c1", name: "Maya" } }),
+  });
+  assert.equal(asked.status, 201);
+  const { topics } = await hub("GET", "/v1/topics");
+  const topic = topics.find((t) => t.title === "Do you deliver?");
+  assert.equal((await hub("POST", `/v1/topics/${topic.id}/build`, {})).status, 200);
+
+  const { work } = await call("GET", `/v1/projects/${project.id}`);
+  assert.equal(work.length, 2, "both are in the project");
+  const { projects } = await call("GET", "/v1/projects?brief=1");
+  assert.deepEqual(
+    projects.filter((x) => x.space.endsWith(`(${team.slug})`)).map((x) => x.title),
+    ["Shop"],
   );
 });
 

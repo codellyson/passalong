@@ -146,7 +146,7 @@ const CONTACT = "support@passalong.dev";
         <div class="say">
           <ul>
             <li>
-              <strong>Starter</strong> is free, for a team of up to four people and 100 pieces of
+              <strong>Starter</strong> is free, for a team of up to two people and 100 pieces of
               work.
             </li>
             <li>

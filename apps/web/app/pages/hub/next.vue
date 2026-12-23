@@ -93,6 +93,7 @@ onBeforeUnmount(() => {
 const GROUP: Record<NeedRow["reason"], string> = {
   asking: "Agent asking",
   review: "Waiting for review",
+  ship: "Finished, not shipped",
   stuck: "Went quiet",
   untaken: "Nobody took it",
   came_back: "Came back to you",
@@ -100,6 +101,7 @@ const GROUP: Record<NeedRow["reason"], string> = {
 const VERB: Record<NeedRow["reason"], string> = {
   asking: "Answer",
   review: "Review",
+  ship: "Open",
   stuck: "Open",
   untaken: "Open",
   came_back: "Open",
@@ -188,7 +190,7 @@ const SAID: Partial<Record<NeedRow["reason"], string>> = {
           </p>
         </div>
 
-        <p v-if="item.summary" class="m-0 max-w-[65ch] font-ui text-sm leading-relaxed break-words"><AppLinked :text="item.summary" /></p>
+        <p v-if="item.topic || item.summary" class="m-0 max-w-[65ch] font-ui text-sm leading-relaxed break-words"><AppLinked :text="item.topic ? needSecondLine(item) : item.summary" /></p>
         <div v-if="item.said && SAID[item.reason]" class="flex max-w-[40rem] flex-col gap-1">
           <p class="m-0 font-ui text-xs font-medium text-muted">{{ SAID[item.reason] }}</p>
           <div class="m-0 rounded-3 border border-line-strong bg-field px-4 py-3 font-ui text-sm leading-relaxed break-words whitespace-pre-wrap">
@@ -196,7 +198,8 @@ const SAID: Partial<Record<NeedRow["reason"], string>> = {
             <AppLinked v-else :text="item.said" />
           </div>
         </div>
-        <NuxtLink :to="`/hub/w/${item.id}`" class="btn self-start" :class="done ? '' : 'primary'">{{ VERB[item.reason] }} on its page</NuxtLink>
+        <HubNeedShip v-if="item.topic && !done" :topic="item.topic" class="btn primary self-start" />
+        <NuxtLink v-else :to="needHref(item)" class="btn self-start" :class="done ? '' : 'primary'">{{ VERB[item.reason] }} on its page</NuxtLink>
         <section aria-label="Thread" class="flex max-w-[48rem] flex-col border-t border-line pt-4">
           <HubThread
             :key="`t-${item.id}`"

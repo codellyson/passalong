@@ -9,7 +9,7 @@
 // Imports no sibling, so test/needs.test.mjs can run it against real SQLite with every migration.
 
 /** Why a row is waiting on you, most pressing first. The order is the rank. */
-export const REASONS = ["asking", "review", "stuck", "untaken", "came_back"] as const;
+export const REASONS = ["asking", "review", "ship", "stuck", "untaken", "came_back"] as const;
 export type Reason = (typeof REASONS)[number];
 
 export interface Project {
@@ -34,6 +34,8 @@ export interface NeedRow {
    * here, without opening anything. Only on `asking` rows whose question offered some.
    */
   choices?: { label: string; detail: string; picture: string }[];
+  /** Only on `ship`: the request whose customers wait to hear, where Shipped is pressed. */
+  topic?: string;
   project: Project | null;
   /** What changed since you last looked, in a few words; '' when nothing unread is on it. */
   changed: string;
@@ -140,7 +142,7 @@ export async function needs(
       .then((r) => r.results);
 
   type Base = { id: string; title: string; summary: string; changed: string };
-  const [held, review, untaken, back, closed] = await Promise.all([
+  const [held, review, ship, untaken, back, closed] = await Promise.all([
     // Held work an agent is asking about, or that went quiet: the holder's own account and the
     // author are the people it waits on.
     q<
@@ -192,6 +194,18 @@ export async function needs(
           AND NOT EXISTS (SELECT 1 FROM code_link l WHERE l.work_id = g.id AND l.closes = 1
                            AND l.state = 'open' AND l.title <> '')
         ORDER BY c.updated`,
+      account,
+    ),
+    // Customers asked for it, you chose to build it, and it is finished: they hear only once somebody
+    // says they have it, since merged is not always live.
+    q<Base & { updated: string; topic: string; customers: number }>(
+      `SELECT g.id, g.title, g.summary, ${CHANGED} AS changed, g.updated, t.id AS topic,
+              (SELECT COUNT(DISTINCT CASE WHEN r.from_id <> '' THEN 'f' || r.from_id ELSE 'r' || r.id END)
+                 FROM request r WHERE r.topic_id = t.id) AS customers
+         FROM topic t JOIN work g ON g.id = t.work_id
+        WHERE t.work_id <> '' AND t.status IN ('planned', 'started') AND t.decided_by = ?1
+          AND g.status = 'done' AND g.outcome <> 'archived' AND ${VISIBLE}
+        ORDER BY g.updated`,
       account,
     ),
     // Sent to you, or to a group you are in, that nobody has taken.
@@ -255,7 +269,7 @@ export async function needs(
   ]);
 
   const projects = await projectsOf(db, account, [
-    ...new Set([...held, ...review, ...untaken, ...back, ...closed].map((r) => r.id)),
+    ...new Set([...held, ...review, ...ship, ...untaken, ...back, ...closed].map((r) => r.id)),
   ]);
   const projectOf = (id: string) => projects.get(id) ?? null;
 
@@ -308,6 +322,14 @@ export async function needs(
   }
   for (const r of review)
     add(r, { reason: "review", with: holder(r), since: r.updated, said: r.note });
+  for (const r of ship)
+    add(r, {
+      reason: "ship",
+      with: `${r.customers} ${r.customers === 1 ? "customer" : "customers"}`,
+      since: r.updated,
+      said: "",
+      topic: r.topic,
+    });
   for (const r of held.sort((a, b) => a.lease_until.localeCompare(b.lease_until)))
     add(r, { reason: "stuck", with: holder(r), since: r.lease_until, said: "" });
   for (const r of untaken.sort((a, b) => a.created.localeCompare(b.created)))

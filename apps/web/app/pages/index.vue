@@ -6,7 +6,7 @@ import { AGENT_TILES, SOURCE_TILES } from "~/utils/landing-logos";
 usePage({
   title: "Passalong: agents carry the work, you make the calls",
   description:
-    "One place for a small team's plans, customer requests, bugs and server errors. Your agents take the work, report on it and finish it with proof. Free for a team of four.",
+    "One place for a small team's plans, customer requests, bugs and server errors. Your agents take the work, report on it and finish it with proof. Free for a team of two.",
   image: `${APEX}/og.png`,
   url: `${APEX}/`,
 });
@@ -60,7 +60,7 @@ const STRUCTURED = {
         {
           "@type": "Offer",
           name: "Starter",
-          description: "A team of four and 100 pieces of work, every feature, to try Passalong.",
+          description: "A team of two and 100 pieces of work, every feature, to try Passalong.",
           price: 0,
           priceCurrency: "USD",
         },
@@ -246,7 +246,7 @@ const PLANS = computed(() => [
     name: "Starter",
     price: "$0",
     line: "For a small team getting started.",
-    has: ["Up to 4 people", "100 pieces of work", "Every feature, Requests included"],
+    has: ["Up to 2 people", "100 pieces of work", "Every feature, Requests included"],
     cta: { label: "Start free", href: "/hub" },
   },
   {
