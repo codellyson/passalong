@@ -157,7 +157,7 @@ const heading =
           <!-- Next: the server's first row, said in full, and the way into the rest one at a time. -->
           <section v-if="lead" aria-labelledby="lead-h" data-work-list class="relative flex flex-col gap-3 rounded-3 border border-line bg-raised py-4 pr-4 pl-5">
             <h2 id="lead-h" class="m-0 flex flex-wrap items-baseline gap-x-2 text-h3 font-medium tracking-tight break-words">
-              <NuxtLink :to="href(lead)" class="text-fg no-underline hover:underline"><AppLinked :text="lead.title" inert /></NuxtLink>
+              <NuxtLink :to="needHref(lead)" class="text-fg no-underline hover:underline"><AppLinked :text="lead.title" inert /></NuxtLink>
               <!-- A question with options says what it is once, in the line under them. -->
               <span v-if="lead.changed && !lead.choices?.length" class="changed font-ui text-xs font-medium text-changed">Changed · {{ lead.changed }}</span>
             </h2>
@@ -183,7 +183,7 @@ const heading =
             <!-- Picking is the one thing to do on a question with options: the other ways on are
                  links, not buttons beside four cards. -->
             <p v-if="lead.choices?.length" class="m-0 flex flex-wrap gap-x-2 font-ui text-xs text-muted">
-              <NuxtLink :to="href(lead)" class="text-muted">Answer in words</NuxtLink>
+              <NuxtLink :to="needHref(lead)" class="text-muted">Answer in words</NuxtLink>
               <template v-if="rows.length > 1">
                 <span aria-hidden="true">·</span>
                 <NuxtLink :to="{ path: '/hub/next', query: { id: lead.id } }" class="text-muted">Go through all {{ rows.length }}</NuxtLink>
@@ -209,7 +209,8 @@ const heading =
               >
                 {{ taking === lead.id ? "Taking…" : NEED_VERB.untaken }}
               </button>
-              <NuxtLink v-else :to="href(lead)" class="btn">{{ NEED_VERB[lead.reason] }}</NuxtLink>
+              <HubNeedShip v-else-if="lead.topic" :topic="lead.topic" class="btn" />
+              <NuxtLink v-else :to="needHref(lead)" class="btn">{{ NEED_VERB[lead.reason] }}</NuxtLink>
               <span v-if="rows.length > 1" class="font-ui text-xs text-muted">
                 Start goes through all {{ rows.length }}, one at a time.
               </span>

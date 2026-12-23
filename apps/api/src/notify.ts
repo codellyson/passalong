@@ -180,6 +180,9 @@ export interface Row {
   product: string;
   asker: string;
   ask: string;
+  /** On finished work: how many customers wait to hear it shipped, and the request that tells them. */
+  customers: number;
+  topic: string;
 }
 
 /**
@@ -424,7 +427,11 @@ export async function notify(env: NotifyEnv, e: Event): Promise<void> {
           text: told(full),
           work: e.work_id || "",
           kind: e.kind,
-          ...(ABOUT_REQUEST.has(e.kind) ? { page: pageOf(full), about: e.actor_id } : {}),
+          ...(ABOUT_REQUEST.has(e.kind)
+            ? { page: pageOf(full), about: e.actor_id }
+            : full.topic
+              ? { page: pageOf(full) }
+              : {}),
         }).catch((err) => console.error("push", e.kind, (err as Error).message));
     }
     if (!row || !e.mail || off.has("email") || row.times !== 1 || row.emailed_at) return;
@@ -1037,11 +1044,18 @@ const FIRST = `LEFT JOIN request f ON f.id =
   (SELECT id FROM request WHERE topic_id = q.id ORDER BY created, id LIMIT 1)`;
 const ASK = "COALESCE(NULLIF(q.kind, ''), NULLIF(f.type, ''), f.kind, '')";
 
+/** The request finished work was made for, until somebody says it shipped. */
+const UNSHIPPED = `n.kind IN ('code_merged', 'task_finished') AND g.status = 'done'
+  AND z.work_id <> '' AND z.work_id = n.work_id AND z.status IN ('planned', 'started')`;
+
 const FEED_SQL = `SELECT n.id, n.kind, n.work_id, n.actor_id, n.team_id, n.at, n.times, n.read_at, n.note,
          COALESCE(g.title, q.title, '') AS title, COALESCE(a.handle, '') AS actor,
          COALESCE(a.name, '') AS actor_real, COALESCE(t.slug, '') AS team,
          COALESCE(t.name, '') AS team_name, COALESCE(p.title, '') AS product,
-         COALESCE(f.from_name, '') AS asker, ${ASK} AS ask
+         COALESCE(f.from_name, '') AS asker, ${ASK} AS ask,
+         COALESCE((SELECT z.id FROM topic z WHERE ${UNSHIPPED}), '') AS topic,
+         (SELECT COUNT(DISTINCT CASE WHEN r.from_id <> '' THEN 'f' || r.from_id ELSE 'r' || r.id END)
+            FROM topic z JOIN request r ON r.topic_id = z.id WHERE ${UNSHIPPED}) AS customers
   FROM notification n
   LEFT JOIN work g ON g.id = n.work_id
   LEFT JOIN account a ON a.id = n.actor_id
@@ -1172,6 +1186,8 @@ export interface LineFacts {
   product?: string;
   asker?: string;
   ask?: string;
+  /** On finished work: how many customers wait to hear it shipped. */
+  customers?: number;
 }
 
 /**
@@ -1341,10 +1357,14 @@ const NEXT: Partial<Record<string, string>> = {
   blocked: "Reply and it carries on.",
   asked: "Reply and it carries on.",
 };
+const nextFor = (r: LineFacts) =>
+  r.customers
+    ? `${r.customers} ${r.customers === 1 ? "customer" : "customers"} asked for this. Press Shipped once they have it.`
+    : (NEXT[r.kind] ?? "");
 /** line() and, after it, what to do next: the sentence a notification says to its one reader. */
 export function told(r: LineFacts): string {
   const said = line(r);
-  const next = NEXT[r.kind];
+  const next = nextFor(r);
   if (!next) return said;
   return `${said}${/[.?!…]$/.test(said) ? "" : "."} ${next}`;
 }
@@ -1361,6 +1381,7 @@ const actorName = (r: Row) =>
 
 /** The hub page it opens, '' when there is none: deleted work leaves its line and no page. */
 const pageOf = (r: Row): string => {
+  if (r.topic) return `/hub/requests?id=${r.topic}`;
   if (!ABOUT_REQUEST.has(r.kind)) return r.work_id && r.title ? `/hub/w/${r.work_id}` : "";
   if (r.times === 1 && r.title) return `/hub/requests?id=${r.note}`;
   return r.product ? `/hub/requests?product=${r.actor_id}` : "/hub/requests";
@@ -1383,5 +1404,5 @@ export const summary = (r: Row) => ({
   text: told(r),
   // The same sentence in its two halves, for a page that sets them apart.
   said: line(r),
-  next: NEXT[r.kind] ?? "",
+  next: nextFor(r),
 });
