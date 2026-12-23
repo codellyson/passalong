@@ -93,12 +93,9 @@ const TOC = [
     <AppMasthead />
     <DocsNav />
 
-    <header class="hero">
-      <h1>
-        Markdown with frontmatter,
-        <span class="turn">and whatever shape the work needs.</span>
-      </h1>
-      <p class="dlede">A title, a summary, and what the next reader needs. No kinds, no templates. Plain markdown, yours to keep.</p>
+    <header class="hero on-rust">
+      <h1>The work format is plain markdown.</h1>
+      <p>A title, a summary, and what the next reader needs. No kinds, no templates. Plain markdown, yours to keep.</p>
     </header>
 
     <DocsPage :toc="TOC">

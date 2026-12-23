@@ -21,6 +21,9 @@ often it is asked for.
 - The agent drafting a reply from the project's documents.
 - A request becoming work, and the customer told when it ships.
 - Telling the team when a customer replies.
+- A chat on the business's own website (§4c), decided 2026-12-22: it is how a customer without an app
+  to write from raises a request, and it stays open until that request is closed.
+- One rating each time a chat conversation closes, shown on that conversation and nowhere else.
 
 **Out** (it runs a support team or manages customers):
 
@@ -29,8 +32,8 @@ often it is asked for.
 - SLAs, breach alerts, escalation rules, business hours.
 - Seats or pricing for support agents, shifts, round-robin assignment.
 - Canned replies and macro libraries.
-- CSAT surveys and agent performance reports.
-- Live chat widgets, phone, social inboxes, a shared support mailbox.
+- Agent performance reports, and ratings added up by person or team.
+- Phone, social inboxes, a shared support mailbox, and a queue of live chats to staff.
 - A public help centre or knowledge base.
 
 **Grey, decided case by case against the test:** replies going out by email are in; a shared inbox
@@ -235,6 +238,55 @@ spam complaint stops emails to that customer, and the thread says why.
 
 Left out for now: attachments on emailed replies (the thread keeps text only), a customer's own SES
 account (Kowa's role-based sender ports over when one asks), and choosing which events are emailed.
+
+## 4c. Website chat
+
+One script on the business's own website (`apps/web/public/chat.js`), so a customer can write without
+an app or an account. Each conversation is a request with `request.chat` set: decided, built and
+shipped in the same place. Every screen ends with **Powered by Passalong**, linking to
+`passalong.dev/?ref=website-chat`. Server side in `apps/api/src/chat.ts`,
+migration 0108, set up at `/hub/requests?setup=chat`.
+
+**Who can read what.** The script's `data-id` is public and opens only the chat's name and look.
+An `Origin` can be forged outside a browser, so the website check keeps other sites from using the
+chat and is never what protects a conversation. That is one of two things:
+
+- A visitor's token, made at random in their browser when they first send something. Only its
+  SHA-256 is stored. Another browser or cleared storage gets back in only from an email (below).
+- `data-customer`, a JWT (HS256, `sub` and `exp` required) signed on the business's server with the
+  chat's secret, which finds the same conversations on any device.
+
+The team is told that somebody is writing, never what, until it is sent.
+
+**Limits**, per address and minute: 240 calls, 20 sent, 5 new conversations. Per product and day: 500
+conversations and 500 photos. Photos are at most 5 MB, four to a message, kept under `chat/` in the
+screenshots bucket, and deleted by the hourly sweep once unsent for a day or once their request is gone.
+
+**Kept apart from the app.** `/v1/requests` never lists chat requests, and the webhook is never sent
+them: their ids mean nothing to the app. The team deletes one from its conversation.
+
+**Emailing a customer who left** (migration 0109). Replies, **Shipped** and **Not now** that the
+customer has not opened are emailed once the team has been quiet for 3 minutes, at most 15 after the
+first, so replies close together are one email. Read from the conversations by the every-minute tick
+(`emailVisitors`), never queued. Nothing older than 3 days is sent.
+
+- **From** the business's name on our own address, through Cloudflare Email Service: `CHAT_FROM`, or
+  `EMAIL_FROM` without it. A project with its own verified address (§4b) sends from there instead, and
+  this sends it nothing. Nobody reads replies to these emails, and each one says so.
+- **The button** goes to the page they wrote from, with a random code after the `#`, which browsers
+  never send to a server. The script takes it out of the address and trades it for access to that one
+  conversation (`POST /v1/chat/:chat/open`, `chat_access`). It works for 30 days and more than once,
+  because mail scanners open links and people have two devices. Whoever has the email can read the
+  conversation. Only its SHA-256 is stored.
+- **Stopping them:** a link in each email and the mail app's own Unsubscribe button (RFC 8058). It
+  covers every conversation that address has with the product. The thread says so.
+- **Against abuse:** only when whoever made the project, or a team owner, has confirmed their own
+  email, and at most 200 a product a day. These share a sending domain with sign-in emails.
+
+A server without the `EMAIL` binding (local) sends none and does not say it will.
+
+**Not built.** A socket: the script asks every 3 seconds while a conversation is open, 20 when the
+window is shut. Answering by email from our own address.
 
 ## 5. The classifier
 

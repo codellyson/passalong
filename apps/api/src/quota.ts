@@ -177,7 +177,7 @@ export const acceptsNewWork = (plan: string): boolean => plan !== "lapsed";
 /**
  * How many people a Starter team (plan `free`) holds: you and three you invite (2026-12-17). Nobody
  * runs agentic project management alone, so the free plan is a small team, not one person; the
- * Team plan is what lifts it.
+ * Premium plan is what lifts it.
  */
 export const STARTER_SEATS = 4;
 

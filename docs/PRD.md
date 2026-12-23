@@ -114,8 +114,7 @@ finishes with proof, and the documents it learned from.
   made (`account.work_made`), so neither archiving nor deleting makes room. Only a team on a paid
   plan can invite people. Nobody is grandfathered: while `FREE_SIGNUP` is `"1"` every account
   without a plan has the same one try.
-- **Solo:** $5 a month, no ceiling for one person.
-- **Team:** $20 a month for up to ten people. It covers the work sent to the team, whoever sends it; a member's own work outside the team counts against the free limit until they buy Solo.
+- **Premium:** $20 a month for up to ten people. It covers the work sent to the team, whoever sends it; a member's own work outside the team counts against the free limit. (Solo, one person's plan, stopped being sold on 2026-12-22.)
 - **Target buyer:** the lead tired of re-explaining. Land with one person, expand to the team.
 
 A lapsed plan is read-only, not dark: new work stops flowing in, but work in flight still closes

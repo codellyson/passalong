@@ -1,0 +1,597 @@
+// A business's website chat: the real routes against a real SQLite with every migration. Who can
+// read what comes first, because the window runs on somebody else's website.
+import assert from "node:assert/strict";
+import { createHash, createHmac } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import {
+  CHATS_A_DAY,
+  chatRoutes,
+  EMAILS_A_DAY,
+  emailVisitors,
+  onSite,
+  readCustomer,
+  siteHost,
+  sweepLinks,
+  sweepPhotos,
+} from "../src/chat.ts";
+import {
+  customerWrites,
+  requestRoutes,
+  startRequest,
+  tellProducts,
+  titleFrom,
+} from "../src/requests.ts";
+
+const MIGRATIONS = new URL("../migrations/", import.meta.url);
+const AT = "2026-12-01T09:00:00.000Z";
+const SITE = "https://halden.example";
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+const token = (c) => `cv_${c.repeat(40)}`;
+const [MAYA, EVE] = [token("m"), token("e")];
+
+function d1() {
+  const sql = new DatabaseSync(":memory:");
+  for (const f of readdirSync(MIGRATIONS).sort())
+    sql.exec(readFileSync(new URL(f, MIGRATIONS), "utf8"));
+  sql.exec("PRAGMA foreign_keys = ON");
+  const prepare = (q) => {
+    const bound = (args) => ({
+      first: async () => sql.prepare(q).get(...args) ?? null,
+      all: async () => ({ results: sql.prepare(q).all(...args) }),
+      run: async () => ({ meta: { changes: Number(sql.prepare(q).run(...args).changes) } }),
+    });
+    return { ...bound([]), bind: (...args) => bound(args) };
+  };
+  return {
+    raw: sql,
+    prepare,
+    async batch(list) {
+      sql.exec("BEGIN");
+      try {
+        for (const s of list) await s.run();
+        sql.exec("COMMIT");
+      } catch (e) {
+        sql.exec("ROLLBACK");
+        throw e;
+      }
+    },
+  };
+}
+
+async function world() {
+  const db = d1();
+  db.raw.exec(`
+    INSERT INTO account (id, token_hash, created, name, handle) VALUES
+      ('ada', 'h1', '${AT}', 'Ada Obi', 'ada'), ('ben', 'h2', '${AT}', 'Ben', 'ben');
+    INSERT INTO project (id, created_by, team_id, title, created, updated) VALUES
+      ('lamps', 'ada', '', 'Lamps', '${AT}', '${AT}'), ('other', 'ben', '', 'Other', '${AT}', '${AT}');
+    INSERT INTO product_key (id, project_id, hash, made_by, created) VALUES ('k', 'lamps', '${sha("pr_lamps")}', 'ada', '${AT}');`);
+  let n = 0;
+  let who = ["ada", "hub"];
+  const told = [];
+  const bytes = new Map();
+  const bucket = {
+    put: async (k, v) => bytes.set(k, v),
+    get: async (k) => (bytes.has(k) ? { body: bytes.get(k) } : null),
+    delete: async (ks) => ks.forEach((k) => bytes.delete(k)),
+  };
+  const deps = {
+    rand: (len) => (++n).toString(36).padStart(len, "0"),
+    sha256: async (s) => sha(s),
+    origin: () => "https://passalong.dev",
+    findVisible: async (_db, account, id) =>
+      db.raw.prepare("SELECT * FROM project WHERE id = ? AND created_by = ?").get(id, account) ??
+      null,
+    manages: async () => true,
+    writable: async () => true,
+    makeWork: async (_c, w) => {
+      db.raw
+        .prepare(
+          `INSERT INTO work (id, account_id, share_key, title, status, outcome, markdown, created, updated)
+           VALUES (?, 'ada', 'k', ?, 'done', 'done', '', ?, ?)`,
+        )
+        .run(w.id, w.title, AT, AT);
+      return null;
+    },
+    hub: () => "",
+    reader: () => null,
+    arrived: async (_c, topic) => void told.push(["arrived", topic]),
+    replied: async (_c, request) => void told.push(["replied", request]),
+  };
+  const requests = requestRoutes(deps);
+  const app = new requests.constructor();
+  app.use("*", async (c, next) => {
+    c.set("account", who[0]);
+    c.set("client", who[1]);
+    await next();
+  });
+  app.route("/", requests);
+  app.route(
+    "/",
+    chatRoutes({
+      titleFrom,
+      ...deps,
+      start: (c, ...a) => startRequest(deps, c, ...a),
+      write: (c, ...a) => customerWrites(deps, c, ...a),
+    }),
+  );
+  const call = async (method, path, body, headers = {}, env = {}) => {
+    const raw = body instanceof Uint8Array;
+    const res = await app.request(
+      path,
+      { method, headers, body: body === undefined || raw ? body : JSON.stringify(body) },
+      { DB: db, SHOTS: bucket, ...env },
+    );
+    const text = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {}
+    return { status: res.status, headers: res.headers, body: json };
+  };
+  const hub = (method, path, body) => call(method, path, body);
+  const saved = await hub("PUT", "/v1/projects/lamps/chat", {
+    name: "Halden Lamps",
+    greeting: "Hello. How can we help?",
+    hours: "Monday to Friday",
+    site: "https://www.Halden.example/shop",
+    color: "#f6b941",
+  });
+  assert.equal(saved.status, 200);
+  const base = `/v1/chat/${saved.body.chat.id}`;
+  /** A browser on the business's website, holding `token`. */
+  const web = (method, path, body, as = MAYA, { origin = SITE, env, ...headers } = {}) =>
+    call(
+      method,
+      base + path,
+      body,
+      { ...(origin && { origin }), ...(as && { authorization: `Bearer ${as}` }), ...headers },
+      env,
+    );
+  const start = async (more = {}, as = MAYA) =>
+    web(
+      "POST",
+      "/conversations",
+      {
+        id: "1",
+        text: "Could the globe lamp have a dimmer?",
+        name: "Maya",
+        email: "maya@example.com",
+        type: "feature",
+        ...more,
+      },
+      as,
+    );
+  const topic = async () => (await hub("GET", "/v1/topics?state=received")).body.topics[0];
+  return { db, told, bytes, bucket, hub, call, web, start, topic, base, as: (...a) => (who = a) };
+}
+
+test("a website is compared by host, and its subdomains count but lookalikes do not", () => {
+  assert.equal(siteHost("https://www.Shop.com/a?b"), "shop.com");
+  assert.equal(siteHost("localhost:3000"), "localhost:3000");
+  for (const bad of ["", "com", "not a site", "javascript:alert(1)"])
+    assert.equal(siteHost(bad), "", bad);
+  assert.ok(onSite("https://shop.com", "shop.com"));
+  assert.ok(onSite("https://help.shop.com", "shop.com"));
+  for (const bad of [
+    "https://evilshop.com",
+    "https://shop.com.evil.com",
+    "null",
+    "",
+    "https://shop.com:81",
+  ])
+    assert.ok(!onSite(bad, "shop.com"), bad);
+});
+
+test("the chat opens only on the business's website, and a refusal says where it works", async () => {
+  const w = await world();
+  const ok = await w.web("GET", "", undefined, "");
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("access-control-allow-origin"), SITE);
+  assert.deepEqual(ok.body.people, ["Ada"]);
+  assert.deepEqual(ok.body.conversations, []);
+  assert.ok(!JSON.stringify(ok.body).includes("lamps"), "nothing of the hub's own is in it");
+  const away = await w.web("GET", "", undefined, "", { origin: "https://evil.example" });
+  assert.equal(away.status, 403);
+  assert.match(away.body.message, /only works on halden\.example/);
+  assert.equal((await w.web("GET", "", undefined, "", { origin: "" })).status, 403);
+  assert.equal((await w.web("OPTIONS", "/conversations")).status, 204);
+  await w.hub("DELETE", "/v1/projects/lamps/chat");
+  assert.equal((await w.web("GET", "")).status, 404);
+});
+
+test("one visitor can never read, write to, close out or list another's conversation", async () => {
+  const w = await world();
+  const { id } = (await w.start()).body;
+  const signed = jwt({ sub: "1", exp: 9e9 }, "not-the-secret");
+  for (const as of [EVE, "", token("M"), "cv_short", signed, "pr_lamps", sha(MAYA)]) {
+    for (const [method, path, body] of [
+      ["GET", ""],
+      ["POST", "/messages", { text: "hi" }],
+      ["POST", "/typing", {}],
+      ["POST", "/rating", { stars: 1 }],
+    ])
+      assert.equal(
+        (await w.web(method, `/conversations/${id}${path}`, body, as)).status,
+        404,
+        `${as} ${path}`,
+      );
+    assert.deepEqual((await w.web("GET", "", undefined, as)).body.conversations, []);
+  }
+  assert.equal((await w.web("GET", `/conversations/${id}`)).body.messages.length, 1);
+  assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS n FROM request_message").get().n, 0);
+  assert.ok(
+    !w.db.raw.prepare("SELECT chat FROM request").get().chat.includes(MAYA),
+    "kept as a hash",
+  );
+});
+
+test("a conversation goes both ways, closes, is rated once, and opens again", async () => {
+  const w = await world();
+  assert.equal((await w.start({ email: "nope" })).status, 400);
+  assert.equal((await w.start({ text: " " })).status, 400);
+  const made = await w.start({ page: `${SITE}/lamps/globe` });
+  assert.equal(made.status, 201);
+  assert.equal((await w.start()).body.id, made.body.id, "Send pressed twice is one conversation");
+  assert.deepEqual(
+    w.told.map((t) => t[0]),
+    ["arrived"],
+  );
+
+  const t = await w.topic();
+  assert.equal(t.kind, "feature");
+  const { requests } = (await w.hub("GET", `/v1/topics/${t.id}`)).body;
+  const [r] = requests;
+  assert.deepEqual(
+    [r.chat, r.needs_reply, r.state, r.url],
+    [true, true, "open", `${SITE}/lamps/globe`],
+  );
+  assert.equal((await w.hub("GET", "/v1/topics?state=reply")).body.topics.length, 1);
+  const team = `/v1/topics/${t.id}/requests/${r.id}`;
+  const at = `/conversations/${made.body.id}`;
+
+  assert.equal((await w.web("GET", at)).body.seen, "");
+  await w.web("POST", `${at}/typing`, {});
+  assert.equal((await w.hub("GET", `${team}/messages`)).body.typing, true);
+  assert.ok((await w.web("GET", at)).body.seen, "the team opened it");
+  await w.hub("POST", `${team}/typing`, {});
+  assert.equal((await w.web("GET", at)).body.typing, true);
+  await w.hub("POST", `${team}/messages`, { text: "Would three levels do?" });
+  // The classifier's title is for the team. The customer keeps their own words.
+  w.db.raw.exec("UPDATE request SET title = 'Asks for a dimmer'");
+  const list = (await w.web("GET", "")).body.conversations;
+  assert.notEqual(list[0].title, "Asks for a dimmer");
+  assert.deepEqual(
+    [list[0].unread, list[0].by, list[0].text],
+    [true, "Ada", "Would three levels do?"],
+  );
+  const got = (await w.web("GET", `${at}?reading=1`)).body;
+  assert.deepEqual([got.typing, got.messages[1].by, got.messages[1].mine], [false, "Ada", false]);
+  assert.equal((await w.web("GET", "")).body.conversations[0].unread, false);
+
+  await w.web("POST", `${at}/messages`, { id: "2", text: "Three is plenty." });
+  await w.web("POST", `${at}/messages`, { id: "2", text: "Three is plenty." });
+  assert.equal((await w.web("GET", at)).body.messages.length, 3);
+  assert.deepEqual(
+    w.told.map((x) => x[0]),
+    ["arrived", "replied"],
+  );
+
+  assert.equal((await w.web("POST", `${at}/rating`, { stars: 5 })).status, 409);
+  await w.hub("PATCH", team, { state: "resolved" });
+  await w.hub("PATCH", team, { state: "resolved" });
+  assert.equal((await w.web("POST", `${at}/rating`, { stars: 6 })).status, 400);
+  await w.web("POST", `${at}/rating`, { stars: 4, comment: "Quick" });
+  const rated = (await w.web("POST", `${at}/rating`, { stars: 1 })).body;
+  assert.deepEqual([rated.closed, rated.closes.map((x) => x.stars)], [true, [4]]);
+  const seen = (await w.hub("GET", `${team}/messages`)).body.closes;
+  assert.deepEqual([seen.length, seen[0].stars, seen[0].comment], [1, 4, "Quick"]);
+  assert.equal(
+    (await w.web("POST", `${at}/messages`, { text: "One more thing" })).body.closed,
+    false,
+  );
+  await w.hub("PATCH", team, { state: "resolved" });
+  assert.deepEqual(
+    (await w.web("GET", at)).body.closes.map((x) => x.stars),
+    [4, 0],
+    "asked again",
+  );
+});
+
+test("a chat request is built and shipped like any other, and the customer sees each step", async () => {
+  const w = await world();
+  const { id } = (await w.start()).body;
+  const t = await w.topic();
+  await w.hub("POST", `/v1/topics/${t.id}/build`, {});
+  const planned = (await w.web("GET", `/conversations/${id}`)).body;
+  assert.equal(planned.status, "planned");
+  const listed = async () => (await w.web("GET", "")).body.conversations[0];
+  assert.deepEqual([(await listed()).unread, (await listed()).step], [true, "planned"]);
+  await w.web("GET", `/conversations/${id}?reading=1`);
+  assert.equal((await listed()).unread, false);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(planned.decided);
+  assert.equal((await w.hub("POST", `/v1/topics/${t.id}/shipped`, {})).status, 200);
+  assert.deepEqual([(await listed()).unread, (await listed()).step], [true, "shipped"]);
+  const done = (await w.web("GET", `/conversations/${id}`)).body;
+  assert.deepEqual([done.status, done.closed, done.closes.length], ["shipped", true, 1]);
+});
+
+test("the team can delete a chat conversation, and it is gone from the website too", async () => {
+  const w = await world();
+  const { id } = (await w.start()).body;
+  const t = await w.topic();
+  const { requests } = (await w.hub("GET", `/v1/topics/${t.id}`)).body;
+  const path = `/v1/topics/${t.id}/requests/${requests[0].id}`;
+  w.as("ben", "hub");
+  assert.equal((await w.hub("DELETE", path)).status, 404);
+  w.as("ada", "token");
+  assert.equal((await w.hub("DELETE", path)).status, 403);
+  w.as("ada", "hub");
+  assert.equal((await w.hub("DELETE", path)).status, 204);
+  assert.equal((await w.web("GET", `/conversations/${id}`)).status, 404);
+  assert.equal(await w.topic(), undefined);
+});
+
+test("the app's own door never sees chat requests, and is not sent them", async () => {
+  const w = await world();
+  await w.start();
+  const key = { authorization: "Bearer pr_lamps" };
+  assert.deepEqual((await w.call("GET", "/v1/requests", undefined, key)).body.requests, []);
+  const { sender_id, topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  assert.equal((await w.call("GET", `/v1/requests/${sender_id}`, undefined, key)).status, 404);
+  w.db.raw.exec(
+    `INSERT INTO product_app (project_id, url, secret, since) VALUES ('lamps', 'https://app.example', 's', '${AT}')`,
+  );
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Hello" });
+  await w.hub("POST", `/v1/topics/${topic_id}/decline`, { reason: "Not this year" });
+  assert.equal(
+    await tellProducts(w.db, async () => "", new Date(Date.now() + 60_000).toISOString()),
+    0,
+  );
+});
+
+const b64 = (o) => Buffer.from(typeof o === "string" ? o : JSON.stringify(o)).toString("base64url");
+function jwt(claims, secret, head = { alg: "HS256", typ: "JWT" }) {
+  const body = `${b64(head)}.${b64(claims)}`;
+  return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
+}
+test("a signed-in customer is who the business's server signed, and nothing else passes", async () => {
+  const w = await world();
+  const exp = Math.floor(Date.now() / 1000) + 600;
+  const claims = { sub: "cus_42", name: "Máya", email: "maya@example.com", exp };
+  assert.equal(await readCustomer(jwt(claims, ""), ""), null, "no secret made yet signs nobody");
+  const { body } = await w.hub("POST", "/v1/projects/lamps/chat/secret", {});
+  assert.ok(
+    !JSON.stringify((await w.hub("GET", "/v1/projects/lamps/chat")).body).includes(body.secret),
+  );
+  const good = jwt(claims, body.secret);
+  const open = (await w.web("GET", "", undefined, good)).body;
+  assert.deepEqual(open.customer, { name: "Máya", email: "maya@example.com" });
+  const { id } = (await w.start({ name: "", email: "" }, good)).body;
+  // Another device, later: the same id, another token.
+  const later = jwt({ ...claims, exp: exp + 60 }, body.secret);
+  assert.equal((await w.web("GET", "", undefined, later)).body.conversations[0].id, id);
+  const [h, , sig] = good.split(".");
+  for (const bad of [
+    jwt(claims, "guess"),
+    jwt({ ...claims, exp: 1 }, body.secret),
+    jwt({ ...claims, exp: undefined }, body.secret),
+    jwt({ ...claims, sub: "" }, body.secret),
+    jwt(claims, body.secret, { alg: "none" }),
+    `${h}.${b64({ ...claims, sub: "cus_43" })}.${sig}`,
+    `${h}.${b64(claims)}.`,
+    jwt({ ...claims, sub: "cus_43" }, body.secret),
+  ])
+    assert.equal((await w.web("GET", `/conversations/${id}`, undefined, bad)).status, 404, bad);
+  await w.hub("POST", "/v1/projects/lamps/chat/secret", {});
+  assert.equal((await w.web("GET", `/conversations/${id}`, undefined, good)).status, 404);
+});
+
+test("photos go with the message of whoever added them, and are swept when nobody sent them", async () => {
+  const w = await world();
+  const png = new Uint8Array([137, 80, 78, 71]);
+  const type = { "content-type": "image/png", "x-photo-name": encodeURIComponent("lampé.png") };
+  const add = async (as) => (await w.web("POST", "/photos", png, as, type)).body.id;
+  assert.equal(
+    (await w.web("POST", "/photos", png, MAYA, { "content-type": "image/svg+xml" })).status,
+    415,
+  );
+  assert.equal((await w.web("POST", "/photos", png, "", type)).status, 401);
+  const [mine, eves, spare] = [await add(MAYA), await add(EVE), await add(MAYA)];
+  assert.equal((await w.start({ photos: [eves] })).status, 400, "someone else's photo");
+  const { messages } = (await w.start({ photos: [mine] })).body;
+  assert.deepEqual(messages[0].files, [
+    { url: `https://passalong.dev/v1/chat/photos/${mine}`, name: "lampé.png" },
+  ]);
+  const got = await w.call("GET", `/v1/chat/photos/${mine}`);
+  assert.equal(got.status, 200);
+  assert.match(got.headers.get("content-security-policy"), /sandbox/);
+  assert.equal(await sweepPhotos({ DB: w.db, SHOTS: w.bucket }), 0, "a day to send it");
+  assert.equal(await sweepPhotos({ DB: w.db, SHOTS: w.bucket }, Date.now() + 25 * 3600_000), 2);
+  assert.deepEqual([...w.bytes.keys()], [`chat/${mine}.png`]);
+  assert.equal((await w.call("GET", `/v1/chat/photos/${spare}`)).status, 404);
+  w.db.raw.exec("DELETE FROM request");
+  assert.equal((await w.call("GET", `/v1/chat/photos/${mine}`)).status, 404, "gone at once");
+  assert.equal(await sweepPhotos({ DB: w.db, SHOTS: w.bucket }), 1);
+  assert.equal(w.bytes.size, 0);
+});
+
+test("a flood is slowed by address and stopped for the day by product", async () => {
+  const w = await world();
+  const env = { CHAT_START_LIMIT: { limit: async () => ({ success: false }) } };
+  const body = { id: "9", text: "Hi", name: "M", email: "m@example.com" };
+  const slow = await w.web("POST", "/conversations", body, MAYA, { env });
+  assert.deepEqual([slow.status, slow.headers.get("retry-after")], [429, "60"]);
+  await w.start();
+  const at = new Date().toISOString();
+  w.db.raw.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${CHATS_A_DAY})
+    INSERT INTO request (id, project_id, sender_id, topic_id, title, text, created, changed, chat)
+    SELECT 'f' || i, 'lamps', 'f' || i, (SELECT id FROM topic), 't', 't', '${at}', '${at}', 'x' FROM n`);
+  assert.equal((await w.web("POST", "/conversations", body, EVE)).status, 429);
+});
+
+test("setting it up is for whoever manages the project, signed in to the hub", async () => {
+  const w = await world();
+  const path = "/v1/projects/lamps/chat";
+  const good = { name: "H", greeting: "Hi", hours: "", site: "halden.example", color: "#3f55b8" };
+  for (const bad of [
+    { name: "" },
+    { greeting: "" },
+    { site: "halden" },
+    { color: "red" },
+    { hours: "x".repeat(61) },
+  ])
+    assert.equal((await w.hub("PUT", path, { ...good, ...bad })).status, 400, JSON.stringify(bad));
+  const { id } = (await w.hub("GET", path)).body.chat;
+  assert.equal(
+    (await w.hub("PUT", path, good)).body.chat.id,
+    id,
+    "the code on the website keeps working",
+  );
+  w.as("ben", "hub");
+  assert.equal((await w.hub("GET", path)).status, 404);
+  w.as("ada", "token");
+  assert.equal((await w.hub("PUT", path, good)).status, 403);
+});
+
+/** The world with email on, and a run of the every-minute tick `min` minutes from now. */
+async function mailed() {
+  const w = await world();
+  w.db.raw.exec("UPDATE account SET email_verified = 'x'");
+  const out = [];
+  let refuse = "";
+  let n = 0;
+  return {
+    ...w,
+    out,
+    refuse: (code) => {
+      refuse = code;
+    },
+    tick: (min) =>
+      emailVisitors(
+        { DB: w.db, EMAIL: {} },
+        {
+          rand: (len) => (++n).toString(36).padStart(len, "z"),
+          sha256: async (s) => sha(s),
+          titleFrom,
+          origin: "https://passalong.dev",
+          send: async (m) => {
+            if (!refuse) out.push(m);
+            return refuse;
+          },
+        },
+        Date.now() + min * 60_000,
+      ),
+  };
+}
+const codeIn = (m) => /#website-chat=([a-z0-9]{40})/.exec(m.lines.join("\n"))[1];
+const stopIn = (m) => /\/v1\/chat\/stop\/[a-z0-9]{40}/.exec(m.lines.join("\n"))[0];
+
+test("a customer who left is emailed once, with replies close together in one", async () => {
+  const w = await mailed();
+  const { id } = (await w.start()).body;
+  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
+  const thread = `/v1/topics/${topic_id}/requests/${request}/messages`;
+  await w.hub("POST", thread, { text: "Yes, <b>it</b> does." });
+  await w.hub("POST", thread, { text: "In brass too." });
+  assert.equal(await w.tick(1), 0, "they may still be there");
+  assert.equal(await w.tick(4), 1);
+  assert.equal(await w.tick(5), 0, "once");
+  const [m] = w.out;
+  assert.equal(m.to, "maya@example.com");
+  assert.match(m.subject, /^Ada replied: /);
+  assert.match(m.lines.join("\n"), /Yes, <b>it<\/b> does\.[^]*In brass too\./);
+  assert.match(m.html, /&lt;b&gt;it/);
+  assert.match(m.headers["List-Unsubscribe"], /^<https:\/\/passalong\.dev\/v1\/chat\/stop\//);
+  assert.ok((await w.hub("GET", thread)).body.emailed, "the team sees it went");
+
+  await w.hub("POST", thread, { text: "Anything else?" });
+  await w.web("GET", `/conversations/${id}?reading=1`);
+  assert.equal(await w.tick(9), 0, "they read it in the chat");
+  // Later than what they read: a test does both in one millisecond.
+  await new Promise((done) => setTimeout(done, 2));
+  await w.hub("POST", `/v1/topics/${topic_id}/decline`, { reason: "We are out of brass." });
+  assert.equal(await w.tick(13), 1);
+  assert.match(w.out[1].lines.join("\n"), /not to do this for now[^]*out of brass/);
+});
+
+test("nobody is emailed for a team that has not confirmed its address, or past the day's limit", async () => {
+  const w = await mailed();
+  await w.start();
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Yes." });
+  w.db.raw.exec("UPDATE account SET email_verified = ''");
+  assert.equal(await w.tick(4), 0);
+  assert.equal((await w.web("GET", "")).body.emails, false, "and the chat does not promise it");
+  w.db.raw.exec("UPDATE account SET email_verified = 'x'");
+  w.db.raw.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${EMAILS_A_DAY})
+    INSERT INTO chat_link SELECT 'h' || i, 's' || i, 'gone', 'lamps', '${new Date(Date.now() + 4 * 60_000).toISOString()}' FROM n`);
+  assert.equal(await w.tick(4), 0);
+  w.db.raw.exec("DELETE FROM chat_link");
+  assert.equal(await w.tick(4), 1);
+});
+
+test("the link in an email opens that conversation elsewhere, and nothing else", async () => {
+  const w = await mailed();
+  const { id } = (await w.start()).body;
+  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
+  const other = (await w.start({ id: "second", text: "Something private" })).body.id;
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${request}/messages`, { text: "Yes." });
+  await w.tick(4);
+  const code = codeIn(w.out[0]);
+  assert.equal((await w.web("GET", `/conversations/${id}`, undefined, EVE)).status, 404);
+  assert.equal((await w.web("POST", "/open", { code: "z".repeat(40) }, EVE)).status, 404);
+  assert.equal((await w.web("POST", "/open", { code }, EVE)).body.id, id);
+  assert.equal((await w.web("POST", "/open", { code }, EVE)).status, 200, "and again");
+  assert.equal((await w.web("GET", `/conversations/${id}?reading=1`, undefined, EVE)).status, 200);
+  assert.equal((await w.web("GET", `/conversations/${other}`, undefined, EVE)).status, 404);
+  assert.deepEqual(
+    (await w.web("GET", "", undefined, EVE)).body.conversations.map((x) => x.id),
+    [id],
+  );
+  assert.equal((await w.web("GET", "")).body.conversations.length, 2, "still theirs");
+  assert.ok(!JSON.stringify(w.db.raw.prepare("SELECT * FROM chat_link").all()).includes(code));
+
+  w.db.raw.exec("UPDATE chat_link SET created = '2026-01-01T00:00:00.000Z'");
+  assert.equal((await w.web("POST", "/open", { code }, token("n"))).status, 404, "expired");
+  await sweepLinks({ DB: w.db });
+  assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS n FROM chat_link").get().n, 0);
+  w.db.raw.exec("DELETE FROM request");
+  assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS n FROM chat_access").get().n, 0);
+});
+
+test("opening the stop link asks, and pressing it stops the emails", async () => {
+  const w = await mailed();
+  await w.start();
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  const thread = `/v1/topics/${topic_id}/requests/${id}/messages`;
+  await w.hub("POST", thread, { text: "Yes." });
+  await w.tick(4);
+  const stopped = () => w.db.raw.prepare("SELECT mail_stopped AS s FROM request").get().s;
+  assert.equal((await w.call("GET", stopIn(w.out[0]))).status, 200);
+  assert.equal(stopped(), "", "a mail scanner opens links");
+  assert.equal((await w.call("POST", stopIn(w.out[0]))).status, 200);
+  assert.ok(stopped());
+  await w.hub("POST", thread, { text: "Still there?" });
+  assert.equal(await w.tick(30), 0);
+  assert.match((await w.hub("GET", thread)).body.email.stopped, /stopped/);
+});
+
+test("an email refused for now is tried again, and an address refused for good is not", async () => {
+  const w = await mailed();
+  await w.start();
+  const { topic_id, id } = w.db.raw.prepare("SELECT * FROM request").get();
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "Yes." });
+  w.refuse("E_DAILY_LIMIT_EXCEEDED");
+  assert.equal(await w.tick(4), 0);
+  w.refuse("");
+  assert.equal(await w.tick(5), 1);
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${id}/messages`, { text: "More." });
+  w.refuse("E_RECIPIENT_SUPPRESSED");
+  assert.equal(await w.tick(9), 0);
+  w.refuse("");
+  assert.equal(await w.tick(10), 0);
+});

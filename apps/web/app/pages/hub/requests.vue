@@ -23,13 +23,13 @@ const TABS: { id: TopicTab; label: string; none: string; next: string }[] = [
     id: "received",
     label: "To decide",
     none: "Nothing to decide.",
-    next: "When a customer asks for something in your app, it shows here first.",
+    next: "When a customer asks for something in your app or your website chat, it shows here first.",
   },
   {
     id: "reply",
     label: "Needs reply",
     none: "No one is waiting on a reply.",
-    next: "When a customer writes on their request from your app, it shows here until you answer.",
+    next: "When a customer writes on their request, it shows here until you answer.",
   },
   {
     id: "planned",
@@ -56,6 +56,7 @@ const TABS: { id: TopicTab; label: string; none: string; next: string }[] = [
     next: "Advertising and tests wait here, out of the way of what customers really ask for.",
   },
 ];
+const chat = computed(() => route.query.setup === "chat");
 const id = computed(() => (typeof route.query.id === "string" ? route.query.id : ""));
 const tab = computed(() => TABS.find((t) => t.id === route.query.state) ?? TABS[0]!);
 const product = computed({
@@ -65,7 +66,7 @@ const product = computed({
 const listQ = useQuery({
   queryKey: computed(() => [...hubKeys.topics, tab.value.id, product.value]),
   queryFn: () => reads.topics(tab.value.id, product.value).queryFn(),
-  enabled: computed(() => ready.value && !id.value),
+  enabled: computed(() => ready.value && !id.value && !chat.value),
   placeholderData: keepPreviousData,
 });
 const rows = computed(() => listQ.data.value?.topics ?? []);
@@ -101,6 +102,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
 <template>
   <HubShell>
     <HubRequestPage v-if="id" :id="id" />
+    <HubRequestChat v-else-if="chat" :project="product" />
 
     <section v-else class="@container flex min-w-0 flex-col gap-6" aria-labelledby="req-h">
       <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
@@ -108,7 +110,10 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
           <h1 id="req-h" class="m-0 text-h2 font-medium tracking-tight">Requests</h1>
           <p class="m-0 font-ui text-sm text-muted">What customers ask for in your products.</p>
         </div>
-        <button v-if="products.length" type="button" class="btn sm" :aria-expanded="connecting" @click="asked = !connecting">{{ connecting ? "Close" : "Connect an app" }}</button>
+        <div class="flex flex-wrap gap-2">
+          <NuxtLink :to="{ query: { setup: 'chat', product: product || undefined } }" class="btn sm">Website chat</NuxtLink>
+          <button v-if="products.length" type="button" class="btn sm" :aria-expanded="connecting" @click="asked = !connecting">{{ connecting ? "Close" : "Connect an app" }}</button>
+        </div>
       </div>
 
       <HubRequestKeys v-if="connecting" :project="product" @changed="asked = true; listQ.refetch()" />

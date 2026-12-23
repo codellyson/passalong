@@ -10,17 +10,17 @@
   without the attribute — the switch went through, and the page fell back to the system's theme.
   Same state as AppThemeToggle, so the two never disagree.
 
-  No attribute at all is the default and the third state: the operating system decides, which is
-  the right answer for everyone who has never asked for anything else.
+  Dark is the default. "System" is the third state: no attribute at all, so the operating system
+  decides.
 -->
 <script setup lang="ts">
+import { themeOf } from "#shared/theme";
+
 const cookie = useCookie<string | undefined>("theme", { readonly: true });
-const theme = useState<string | undefined>("theme:choice", () => cookie.value);
+const theme = useState("theme:choice", () => themeOf(cookie.value));
 useHead({
   htmlAttrs: {
-    "data-theme": computed(() =>
-      theme.value === "light" || theme.value === "dark" ? theme.value : undefined,
-    ),
+    "data-theme": computed(() => (theme.value === "system" ? undefined : theme.value)),
   },
 });
 </script>

@@ -2,8 +2,9 @@
  * The paid tier's one dependency on somebody else's API: Bachs (docs.bachs.io), a merchant of
  * record that sells subscriptions through a hosted checkout and tells us about them by webhook.
  *
- * Two products, both flat: Team ($20 a month for up to `TEAM_SEATS` people) and Solo ($5 a month,
- * one person). Each may also have a yearly product (Team $200, Solo $50); the plan it grants is the same. Neither has a quantity, so there is no seat count to change from here — a team that
+ * One product, flat: Premium, $20 a month for up to `TEAM_SEATS` people. It may also have a yearly
+ * product ($200); the plan it grants is the same. Solo, one person's plan, is no longer sold
+ * (2026-12-22): a subscription somebody already has keeps working. There is no quantity, so there is no seat count to change from here — a team that
  * outgrows ten is arranged by hand until a recurring quantity has been proven in the sandbox.
  *
  * WHAT THIS MODULE OWNS is exactly two things: proving a webhook really came from Bachs, and turning
@@ -40,7 +41,7 @@ async function hmac(secret: string, message: string) {
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message)));
 }
 
-/** How many people the Team product covers. The product is flat-priced, so this is fixed here. */
+/** How many people the Premium product covers. The product is flat-priced, so this is fixed here. */
 export const TEAM_SEATS = 10;
 
 /**
@@ -175,14 +176,11 @@ const apiBase = (key: string) =>
 export interface BillingKeys {
   BACHS_SECRET?: string;
   BACHS_TEAM_PRODUCT?: string;
-  BACHS_SOLO_PRODUCT?: string;
   BACHS_TEAM_YEARLY_PRODUCT?: string;
-  BACHS_SOLO_YEARLY_PRODUCT?: string;
 }
 
-/** Yearly checkout is offered only once both yearly products exist. */
-export const yearlyOn = (keys: BillingKeys) =>
-  !!(keys.BACHS_TEAM_YEARLY_PRODUCT && keys.BACHS_SOLO_YEARLY_PRODUCT);
+/** Yearly checkout is offered only once its product exists. */
+export const yearlyOn = (keys: BillingKeys) => !!keys.BACHS_TEAM_YEARLY_PRODUCT;
 
 /** Where to send somebody to start paying, or to manage what they pay for. */
 export interface Checkout {
@@ -229,38 +227,31 @@ export const PAYMENTS_NOT_SET_UP = "Payments aren't set up yet. Try again later.
  * Start a subscription, and hand back where to send the person.
  *
  * A hosted page rather than a card form, because the alternative is this product handling card
- * details — which it will not do. The subject rides along in metadata under its own key, `team` or
- * `account`, which is how the first webhook about a new subscription finds its way home (see
+ * details — which it will not do. The team rides along in metadata, which is how the first webhook about a new subscription finds its way home (see
  * `PlanChange.team_id`).
  */
 export async function startCheckout(
   keys: BillingKeys,
   {
-    subject,
+    team,
     email,
     returnTo,
     yearly = false,
   }: {
-    subject: { kind: "team" | "account"; id: string };
+    team: string;
     email: string;
     returnTo: string;
     yearly?: boolean;
   },
 ): Promise<Checkout> {
   const secret = keys.BACHS_SECRET || "";
-  const product = yearly
-    ? subject.kind === "team"
-      ? keys.BACHS_TEAM_YEARLY_PRODUCT
-      : keys.BACHS_SOLO_YEARLY_PRODUCT
-    : subject.kind === "team"
-      ? keys.BACHS_TEAM_PRODUCT
-      : keys.BACHS_SOLO_PRODUCT;
+  const product = yearly ? keys.BACHS_TEAM_YEARLY_PRODUCT : keys.BACHS_TEAM_PRODUCT;
   if (!secret || !product) throw new BillingError(PAYMENTS_NOT_SET_UP);
   const out = await call(`${apiBase(secret)}/v1/checkout-sessions`, secret, {
     product_cart: [{ product_id: product, quantity: 1 }],
     customer: { email },
     billing_currency: "USD",
-    metadata: { [subject.kind]: subject.id },
+    metadata: { team },
     success_url: `${returnTo}?billing=done`,
     cancel_url: `${returnTo}?billing=cancelled`,
   });

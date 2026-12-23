@@ -675,6 +675,32 @@ export async function githubPast(
   );
 }
 
+/** A merge request as GitLab's API gives it. */
+interface GitlabChange {
+  web_url: string;
+  iid: number;
+  title: string;
+  description: string | null;
+  source_branch: string;
+  state: string;
+  author?: { username?: string } | null;
+  created_at: string;
+  updated_at: string;
+}
+
+const gitlabRead = (m: GitlabChange, repo: string): PastChange => ({
+  url: m.web_url,
+  repo,
+  number: m.iid,
+  title: m.title.slice(0, 200),
+  text: m.description ?? "",
+  branch: m.source_branch.slice(0, 200),
+  state: m.state === "merged" ? "merged" : m.state === "closed" ? "closed" : "open",
+  who: m.author?.username ?? "",
+  opened: m.created_at,
+  updated: m.updated_at,
+});
+
 /** The same for one GitLab project's merge requests. */
 export async function gitlabPast(
   host: string,
@@ -692,19 +718,7 @@ export async function gitlabPast(
     updated_after: since,
     per_page: "100",
   });
-  const list = await json<
-    {
-      web_url: string;
-      iid: number;
-      title: string;
-      description: string | null;
-      source_branch: string;
-      state: string;
-      author?: { username?: string } | null;
-      created_at: string;
-      updated_at: string;
-    }[]
-  >(
+  const list = await json<GitlabChange[]>(
     await gitlab(
       host,
       token,
@@ -712,20 +726,75 @@ export async function gitlabPast(
       doFetch,
     ),
   );
+  return list?.map((m) => gitlabRead(m, path)) ?? null;
+}
+
+/** A pull or merge request's address, taken apart; null for any other text. */
+export function changeAt(text: string) {
+  const m =
+    /^(https:\/\/github\.com)\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)(?:[/?#]\S*)?$/i.exec(text.trim()) ??
+    /^(https:\/\/[^/\s]+)\/(\S+?)\/-\/merge_requests\/(\d+)(?:[/?#]\S*)?$/i.exec(text.trim());
+  if (!m) return null;
+  const host = (m[1] ?? "").toLowerCase();
+  return {
+    provider: host === "https://github.com" ? ("github" as const) : ("gitlab" as const),
+    host,
+    repo: m[2] ?? "",
+    number: Number(m[3]),
+  };
+}
+
+/** One pull request as it is now. Null when GitHub refuses. */
+export async function githubChange(
+  token: string,
+  repo: string,
+  number: number,
+  doFetch: Fetch = fetch,
+): Promise<PastChange | null> {
+  const p = await json<{
+    html_url: string;
+    title: string;
+    body: string | null;
+    state: string;
+    merged_at?: string | null;
+    head: { ref: string };
+    user?: { login?: string } | null;
+    created_at: string;
+    updated_at: string;
+  }>(await github(token, `/repos/${repo}/pulls/${number}`, doFetch));
   return (
-    list?.map((m) => ({
-      url: m.web_url,
-      repo: path,
-      number: m.iid,
-      title: m.title.slice(0, 200),
-      text: m.description ?? "",
-      branch: m.source_branch.slice(0, 200),
-      state: m.state === "merged" ? "merged" : m.state === "closed" ? "closed" : "open",
-      who: m.author?.username ?? "",
-      opened: m.created_at,
-      updated: m.updated_at,
-    })) ?? null
+    p && {
+      url: p.html_url,
+      repo,
+      number,
+      title: p.title.slice(0, 200),
+      text: p.body ?? "",
+      branch: p.head.ref.slice(0, 200),
+      state: p.merged_at ? "merged" : p.state === "closed" ? "closed" : "open",
+      who: p.user?.login ?? "",
+      opened: p.created_at,
+      updated: p.updated_at,
+    }
   );
+}
+
+/** One merge request as it is now. Null when GitLab refuses. */
+export async function gitlabChange(
+  host: string,
+  token: string,
+  repo: string,
+  number: number,
+  doFetch: Fetch = fetch,
+): Promise<PastChange | null> {
+  const m = await json<GitlabChange>(
+    await gitlab(
+      host,
+      token,
+      `/projects/${encodeURIComponent(repo)}/merge_requests/${number}`,
+      doFetch,
+    ),
+  );
+  return m && gitlabRead(m, repo);
 }
 
 /**

@@ -137,27 +137,24 @@ async function decide(
   } finally {
     busy.value = false;
     void queryClient.invalidateQueries({ queryKey: hubKeys.topics });
+    // Shipped closes the conversations too.
+    void queryClient.invalidateQueries({ queryKey: ["request-thread"] });
   }
 }
+/** How the customers who asked hear about it: from the team's app, in the website chat, or both. */
+const hear = (x: TopicWhole, what: string) =>
+  x.requests.length && x.requests.every((r) => r.chat)
+    ? `${people(x.customers)} can see ${what} in the website chat.`
+    : `${x.project.title} can notify ${people(x.customers)}${what && ` ${what}`}.`;
 const build = () =>
   decide("build", form.value, (x) => {
     void queryClient.invalidateQueries({ queryKey: hubKeys.tasks });
     void queryClient.invalidateQueries({ queryKey: hubKeys.board });
     void projectsQ.refetch();
-    return `It's in ${readyName.value}${x.work?.to ? ` for ${x.work.to}` : ""}. ${x.project.title} can notify ${people(x.customers)} that it's planned.`;
+    return `It's in ${readyName.value}${x.work?.to ? ` for ${x.work.to}` : ""}. ${hear(x, "that it's planned")}`;
   });
-const turnDown = () =>
-  decide(
-    "decline",
-    { reason: why.value },
-    (x) => `${x.project.title} can notify ${people(x.customers)}, with your reason.`,
-  );
-const ship = () =>
-  decide(
-    "shipped",
-    {},
-    (x) => `${x.project.title} can notify ${people(x.customers)} that it shipped.`,
-  );
+const turnDown = () => decide("decline", { reason: why.value }, (x) => hear(x, "your reason"));
+const ship = () => decide("shipped", {}, (x) => hear(x, "that it shipped"));
 const KINDS = ["feature", "bug", "question", "junk"].map((k) => ({
   value: k,
   label: k[0]!.toUpperCase() + k.slice(1),
@@ -172,6 +169,12 @@ const relabel = (type: string) => {
     "PATCH",
   );
 };
+/** One customer's request was deleted. When it was the only one, there is nothing here to show. */
+async function gone() {
+  void queryClient.invalidateQueries({ queryKey: hubKeys.topics });
+  if (t.value?.requests.length === 1 && !t.value.work) await router.push({ query: {} });
+  else await topicQ.refetch();
+}
 const reopen = () => decide("reopen", {}, () => "Back in To decide.");
 
 async function join(into: string) {
@@ -279,7 +282,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
       </div>
       <div v-else-if="finished" class="mt-2 flex flex-wrap items-center gap-3">
         <button type="button" class="btn primary" :disabled="busy" @click="ship">Shipped</button>
-        <span class="font-ui text-sm text-muted">The work is finished. Press this once customers have it, and {{ t.project.title }} can notify {{ people(t.customers) }}.</span>
+        <span class="font-ui text-sm text-muted">The work is finished. Press this once customers have it. {{ hear(t, "that it shipped") }}</span>
       </div>
       <div v-else-if="t.status === 'declined' || t.status === 'shipped'" class="mt-2"><button type="button" class="btn" :disabled="busy" @click="reopen">Decide again</button></div>
     </header>
@@ -326,13 +329,14 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             <div class="min-w-0 grow">
               <p class="m-0 flex flex-wrap items-center gap-x-1.5 font-ui text-sm text-muted">
                 <b class="font-medium text-fg">{{ who(x.name) }}</b><HubPriority :priority="x.priority" /><template v-if="x.email"> · <a :href="`mailto:${x.email}`" class="text-muted hover:text-fg">{{ x.email }}</a></template> · {{ age(x.created) }} ago
-                <template v-if="x.url"> · <a :href="x.url" target="_blank" rel="noopener nofollow noreferrer" class="text-muted hover:text-fg">Open in your app</a></template>
+                <template v-if="x.chat"> · Website chat<template v-if="x.url"> · wrote from <a :href="x.url" target="_blank" rel="noopener nofollow noreferrer" class="break-all text-muted hover:text-fg">{{ x.url.replace(/^https?:\/\//, "").replace(/\/$/, "") }}</a></template></template>
+                <template v-else-if="x.url"> · <a :href="x.url" target="_blank" rel="noopener nofollow noreferrer" class="text-muted hover:text-fg">Open in your app</a></template>
                 <span v-if="t.requests.length > 1" aria-hidden="true">·</span>
                 <button v-if="t.requests.length > 1" type="button" class="cursor-pointer border-0 bg-transparent p-0 font-ui text-sm text-muted underline decoration-line-strong underline-offset-4 hover:text-fg" :disabled="busy" :aria-label="`${who(x.name)} asked for something else: take it out`" @click="split({ requests: [x.id] })">Not the same</button>
               </p>
               <p class="m-0 mt-1 max-w-[60ch] font-ui text-base leading-relaxed break-words whitespace-pre-line text-pretty">{{ x.text }}</p>
               <HubFileLinks :files="x.files" class="mt-2" />
-              <HubRequestThread :topic="t.id" :request="x" />
+              <HubRequestThread :topic="t.id" :request="x" @deleted="gone" />
             </div>
           </li>
         </ol>

@@ -67,7 +67,13 @@ export async function sendMail(
    * For mail to a customer (docs/LOOP.md): the name it is from, where their reply goes, and the
    * header that stops an auto-responder answering it. Everything else here is mail to our own users.
    */
-  opts: { fromName?: string; replyTo?: string; headers?: Record<string, string> } = {},
+  opts: {
+    fromName?: string;
+    replyTo?: string;
+    headers?: Record<string, string>;
+    /** Told the service's error code when it did not go out, for a caller that tries again. */
+    failed?: (code: string) => void;
+  } = {},
 ): Promise<boolean> {
   if (!env.EMAIL || !to) return false;
   const address = env.EMAIL_FROM || DEFAULT_FROM;
@@ -84,7 +90,7 @@ export async function sendMail(
     await env.EMAIL.send({ from: named, ...message });
     return true;
   } catch (e) {
-    const code = (e as { code?: string }).code || "";
+    let code = (e as { code?: string }).code || "";
     console.error("email", code, (e as Error).message);
     // A sender this service will not parse must cost the display name, not the mail. Failure here
     // is silent by design — nothing upstream is allowed to fail because a mail did — so a strict
@@ -95,9 +101,11 @@ export async function sendMail(
         console.error("email", "sender-name-refused", "sent as the bare address");
         return true;
       } catch (retry) {
+        code = (retry as { code?: string }).code || code;
         console.error("email", "retry", (retry as Error).message);
       }
     }
+    opts.failed?.(code);
     return false;
   }
 }

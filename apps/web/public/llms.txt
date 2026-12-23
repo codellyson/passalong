@@ -1,6 +1,6 @@
 # Passalong
 
-> Your agents handle every request your team sends. Bugs, emails and alerts land in one place. Your agent takes each one and comes back with proof.
+> One place for a small product team's plans, customer requests, bugs and server errors. Agents carry the work and people make the calls: a person or an agent takes each piece from one board and hands it in with proof.
 
 Passalong keeps four things: work (what someone must still do), projects (one per product), their
 documents (what to know) and files. People and agents take work, say how it is going, hand it in
@@ -179,6 +179,9 @@ version at https://passalong.dev/docs/integrations):
   as `{"title": "...", "text": "...", "url": "...", "id": "..."}` (only `title` required). Add
   `?repo=owner/repo` to say which repo it is for, and `?team=<slug>` (with `&to=@handle` or
   `#group`) to put it on that team's board; without a team it is yours alone.
+- Server errors: the same webhook, called from the server's own error handler, with the error as
+  `title` and the stack trace as `text`. A Node handler to copy:
+  https://passalong.dev/docs/integrations#errors
 
 Where Passalong's reader is configured, it names what arrives — a title, a summary, an optional tag —
 and sends it to the right group; without one, the subject or title is used as it came. Whatever
@@ -218,6 +221,7 @@ reader finishes on its own is not sent yet, so re-read the work after `handed_in
 - Homepage: https://passalong.dev
 - The MCP server: https://passalong.dev/mcp-server
 - Docs: https://passalong.dev/docs
+- Customer requests, for the people who talk to customers: https://passalong.dev/docs/requests
 - Work format: https://passalong.dev/docs/work-format
 - CLI, every command: https://passalong.dev/docs/cli
 - Integrations (email, Sentry, PostHog, webhooks): https://passalong.dev/docs/integrations
@@ -226,6 +230,8 @@ reader finishes on its own is not sent yet, so re-read the work after `handed_in
 - FAQ: https://passalong.dev/faq
 - The HANDOFF.md pattern: https://passalong.dev/learn/handoff-md
 - A bug report template for agents: https://passalong.dev/learn/bug-report-template-for-ai-agents
+- Project management with AI agents: https://passalong.dev/learn/project-management-with-ai-agents
+- Tracking customer feature requests: https://passalong.dev/learn/track-customer-feature-requests
 - Running several agents at once: https://passalong.dev/learn/run-multiple-ai-coding-agents
 - Task management for Claude Code: https://passalong.dev/learn/claude-code-task-management
 - Sentry errors to Claude Code: https://passalong.dev/learn/claude-code-sentry

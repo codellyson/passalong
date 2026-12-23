@@ -412,6 +412,10 @@ change. Its README says how.
   <id>` closes; `Part of/Refs <id>`, `Passalong <id>`, its hub link or its share link only link. A
   mention starts work when the change opens and never finishes it (`moveForChange()`), for the
   change's author, or for whoever the work was sent to when the author is linked to nobody here.
+  A hand-in links its own (2026-12-22): the open change sent as `pr`, or as the whole evidence, is
+  read through a connection covering its repo and linked as closing (`linkHandedIn()` in index.ts),
+  so it waits even when the change never names the work. With no such connection nothing would
+  report the merge, so the hand-in finishes as before.
   Raise `CODE_MATCH_VERSION` when `refsOf()` reads more: each connection's last 14 days are then
   linked once, quietly (`linkPastChanges()`). A commit pushed to the default branch is read by its
   message the same way (`code.ts readPush()`, Linear's commit linking), already merged; a merge or
@@ -434,7 +438,8 @@ change. Its README says how.
   username checked through a team connection. A proven identity moves from whoever claimed it
   before; a typed one never takes a proven one. As Linear does (`claims.moveForChange()`): a
   change opened by a linked author on Ready, unheld work takes it for them; ready for review moves
-  their claim to In review and back to draft returns it; a merge finishes their claim with the
+  their claim to In review (as does opening it as no draft, for a person's hold only: an agent opens its
+  change before it is finished) and back to draft returns it; a merge finishes their claim with the
   change as proof. It is never a hand-in. "Changes requested" and line comments
   (`code.ts readReview()`, `claims.reviewChange()`) go on the thread and send In review back to In
   progress; approvals go on the thread; plain comments are ignored. A merge that finishes work no
@@ -590,8 +595,8 @@ change. Its README says how.
   Payments go through **Bachs** (docs.bachs.io), a merchant of record — not Stripe, not Paystack,
   both of which were removed. Bachs hands back a page of its own for checkout and another for
   billing (`POST /v1/billing/portal`, a fresh link per click, the customer read off the
-  subscription), because the alternative is this product handling card details. Both products are
-  **flat**: Team is $20 a month for up to `TEAM_SEATS` (10) people and Solo is $5, so there is no
+  subscription), because the alternative is this product handling card details. The product is
+  **flat**: Premium is $20 a month for up to `TEAM_SEATS` (10) people, so there is no
   seat count to change and no seat route; `POST /v1/teams/:slug/subscribe` is **owner only** and
   refuses a team already over ten, which is set up by hand until a recurring quantity has been
   proven in the sandbox. `modeOf()` derives test-versus-live — and the host — from the key itself
@@ -656,11 +661,10 @@ change. Its README says how.
   answer "why does this account have no ceiling" without going and looking at four other tables.
   **Lapsing falls back rather than down**: a lapsed plan lands on whatever that account would have
   had without one, which for somebody who predates the cutover is their grandfathered ceiling and
-  never zero by surprise. `POST /v1/subscribe` is the personal checkout and takes no seat count —
-  the plan is one person by definition, and a quantity field would be a way to ask a question with
-  one answer. The webhook resolves an account the same two ways it resolves a team, by
+  never zero by surprise. Solo is no longer sold (2026-12-22): there is no checkout for it, and an
+  existing one can still be cancelled or given. The webhook resolves an account the same two ways it resolves a team, by
   `subscription_id` and then by the metadata key, because a first subscription has an id nothing has
-  stored yet; checkout writes exactly one of `team` or `account` into that metadata, so the two
+  stored yet; checkout wrote exactly one of `team` or `account` into that metadata, so the two
   subjects can never both match.
 - **What an account may sync is a name, not a number.**
   `Ceiling` is `{ plan, limit }` with three plans — `unlimited` (a seat on a paid team), `free` (a
@@ -694,7 +698,7 @@ change. Its README says how.
   hub. Now `tellIfLimitReached()` runs after both acts that make a piece of work count (publishing
   Ready work, and marking a draft Ready): reaching `nearAt()` (80%) or the limit (`limitReached()`
   in quota.ts) sends `near_limit` / `at_limit` by feed, push and mail to the account, and at the
-  limit also to its teams' owners, since a Team plan is theirs to buy. Equality is the trigger, so
+  limit also to its teams' owners, since a Premium plan is theirs to buy. Equality is the trigger, so
   each moment is said once and again only after the count goes below and comes back. The 402 itself
   ends with "Agents: tell the person this in your reply…" when the client is an agent (`mcp`,
   `cli@…`), never in the hub (`limitRefusal()`). **Marking work Ready is held to the limit too**:

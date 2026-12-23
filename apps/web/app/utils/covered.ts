@@ -1,5 +1,5 @@
 /**
- * The teams whose Team plan covers what is sent to them, and the sentence that says so.
+ * The teams whose Premium plan covers what is sent to them, and the sentence that says so.
  *
  * A paying team covers the work in it and nothing else (apps/api/src/quota.ts): your own work
  * outside it counts against the free limit until you have Solo. So wherever the hub shows that

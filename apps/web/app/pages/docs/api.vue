@@ -190,8 +190,8 @@ const open = ref(false);
     <AppMasthead />
     <DocsNav />
 
-    <header>
-      <h1>API</h1>
+    <header class="hero on-rust">
+      <h1>The Requests API</h1>
       <p>Send in what your customers ask for, from your own app. Your team decides what to build, and your app tells each customer when theirs ships.</p>
     </header>
 
@@ -359,32 +359,10 @@ const open = ref(false);
 main.api {
   max-width: 88rem;
 }
-.api :deep(.docs-nav) {
-  margin-inline: 0;
-}
-header {
-  margin: var(--s-7) 0 var(--s-6);
-  padding: 0;
-  border: 0;
-}
-h1 {
-  margin: 0;
-  font: 500 2.5rem / 1.1 var(--font-serif);
-  letter-spacing: -0.02em;
-}
-header p {
-  max-width: 38rem;
-  margin: var(--s-3) 0 0;
-  color: var(--muted);
-  font-size: var(--t-lede);
-  line-height: 1.5;
-  text-wrap: pretty;
-}
 .cols {
   display: grid;
   grid-template-columns: 11.5rem minmax(0, 1fr);
   gap: var(--s-7);
-  border-top: 1px solid var(--line);
 }
 .side nav {
   position: sticky;
@@ -513,19 +491,15 @@ tbody code {
   }
 }
 @media (max-width: 48rem) {
-  h1 {
-    font-size: 2.25rem;
-  }
   .cols {
     display: block;
-    border-top: 0;
   }
   .side {
     position: sticky;
     z-index: 2;
     top: 0;
-    margin-inline: calc(-1 * var(--s-4));
-    padding-inline: var(--s-4);
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: var(--pad);
     border-block: 1px solid var(--line);
     background: var(--bg);
   }

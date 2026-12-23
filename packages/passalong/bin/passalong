@@ -30,7 +30,7 @@
 //   passalong admin list          who runs it
 //   passalong admin grant|revoke <@handle>   make an existing account an admin, or stop it being one
 //   passalong gift <who> --until <date> [--why "..."] [--seats N]
-//                                 give Solo to @handle, or Team to team/slug, until a date (operator only)
+//                                 give Solo to @handle, or Premium to team/slug, until a date (operator only)
 //   passalong gifts               what has been given away, and what is still running
 //   passalong ungift <gift id>    take one back now
 //   passalong login               sign in from the browser

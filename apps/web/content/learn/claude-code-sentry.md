@@ -1,6 +1,6 @@
 ---
 title: Claude Code and Sentry: turn each error into work your agent can take
-date: 2026-11-30
+date: 2026-12-22
 description: How to get Sentry errors to Claude Code: the Sentry MCP server, Sentry's own handoff, or a queue where each issue becomes work an agent takes and hands in.
 draft: false
 ---
@@ -62,7 +62,8 @@ time: reproduce the error before changing anything.
 
 ## Sentry to Claude Code with Passalong
 
-[Passalong](/) is a task board built as an MCP server, and Sentry can post to it directly. Each
+[Passalong](/) is one place for a small team's plans, customer requests, bugs and server errors, and
+agents take the work from its board. Claude Code reaches that board over MCP, and Sentry can post to it directly. Each
 new issue arrives as a piece of work, Ready, with the fields above and a plain summary.
 
 To connect it, get your webhook address in the hub under **Settings → Integrations**, then in

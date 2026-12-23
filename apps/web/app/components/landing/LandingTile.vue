@@ -137,15 +137,6 @@ svg {
   background: linear-gradient(160deg, #2b3138, #0d1117);
   color: #fff;
 }
-.t-jira,
-.t-trello {
-  background: #0052cc;
-  color: #fff;
-}
-.t-linear {
-  background: #5e6ad2;
-  color: #fff;
-}
 .t-windsurf {
   background: #f9f3e9;
 }

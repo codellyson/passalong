@@ -130,6 +130,7 @@ import {
   yearlyOn,
 } from "./billing.js";
 import { type BoardClaim, boardPlace, lanesOf, type WorkListScope, workList } from "./board.js";
+import { chatRoutes, emailVisitors } from "./chat.js";
 import * as claims from "./claims.js";
 import { CLIENT_HEADER, tooOld, writtenBy } from "./clients.js";
 import {
@@ -148,10 +149,12 @@ import { columnPatch, columnsOf } from "./columns.js";
 import { halfSet } from "./config.js";
 import {
   type CodeEnv,
+  changeAt,
   cleanHost,
   GITLAB_COM,
   GITLAB_HOOK_VERSION,
   githubAppToken,
+  githubChange,
   githubComment,
   githubInstallations,
   githubInstallUrl,
@@ -164,6 +167,7 @@ import {
   githubUser,
   gitlabAddHook,
   gitlabAuthorizeUrl,
+  gitlabChange,
   gitlabComment,
   gitlabComReady,
   gitlabEditHook,
@@ -322,7 +326,17 @@ import {
   type ReaderImage,
   readerReady,
 } from "./reader.js";
-import { followWork, type NewWork, requestRoutes, saidFor, tellProducts } from "./requests.js";
+import {
+  customerWrites,
+  followWork,
+  type NewWork,
+  type Deps as RequestDeps,
+  requestRoutes,
+  saidFor,
+  startRequest,
+  tellProducts,
+  titleFrom,
+} from "./requests.js";
 import { sizeProblem } from "./sections.js";
 import { getSetup, type SetupChange, saveSetup, setupProblem } from "./setup.js";
 import {
@@ -394,6 +408,10 @@ type Env = MailEnv &
     OAUTH_REGISTER_LIMIT?: RateLimiter;
     /** Per product, on what its app sends and reads (requests.ts). */
     REQUESTS_LIMIT?: RateLimiter;
+    /** Per visitor address on a website chat: every call, what it sends, and new conversations (chat.ts). */
+    CHAT_LIMIT?: RateLimiter;
+    CHAT_SEND_LIMIT?: RateLimiter;
+    CHAT_START_LIMIT?: RateLimiter;
     /** "0" closes the free ceiling to new accounts. Unset means it is still open — see quota.ts. */
     FREE_SIGNUP?: string;
     /** Billing. Optional, like every other integration here: without them a deployment runs
@@ -401,9 +419,7 @@ type Env = MailEnv &
     BACHS_SECRET?: string;
     BACHS_WEBHOOK_SECRET?: string;
     BACHS_TEAM_PRODUCT?: string;
-    BACHS_SOLO_PRODUCT?: string;
     BACHS_TEAM_YEARLY_PRODUCT?: string;
-    BACHS_SOLO_YEARLY_PRODUCT?: string;
     /** Shared with the owner's admin hub; unset means `GET /v1/admin-hub/users` refuses everyone. */
     ADMIN_SECRET?: string;
     /** Signs the hub's writes (POST …/actions/:action). Separate, so the read secret changes nothing. */
@@ -422,6 +438,8 @@ type Env = MailEnv &
      * Unset sends it from EMAIL_FROM like everything else.
      */
     NEWS_FROM?: string;
+    /** The address website chat emails come from, as NEWS_FROM: their complaints then land apart from sign-in email. */
+    CHAT_FROM?: string;
     /**
      * "1" turns on the one-click demo sign-in at POST /v1/auth/demo, for working on the hub
      * without an account. Unset — the default, and what every wrangler.jsonc ships — means the
@@ -1080,6 +1098,8 @@ const publicIntake = (method: string, path: string) =>
  */
 /** A team's own app sending its customers' requests (requests.ts): a product key opens it, checked there. */
 const publicRequests = (path: string) => /^\/v1\/requests(\/|$)/.test(path);
+/** A business's website chat (chat.ts): the visitor's own token opens their conversations, checked there. */
+const publicChat = (path: string) => path.startsWith("/v1/chat/");
 const publicCode = (method: string, path: string) =>
   (method === "GET" && (path === "/v1/code/github/back" || path === "/v1/code/gitlab/back")) ||
   (method === "POST" &&
@@ -1180,6 +1200,7 @@ app.use("/v1/*", async (c, next) => {
   if (publicIntake(c.req.method, c.req.path)) return next();
   if (publicCode(c.req.method, c.req.path)) return next();
   if (publicRequests(c.req.path)) return next();
+  if (publicChat(c.req.path)) return next();
 
   const auth = c.req.header("authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
@@ -1279,6 +1300,29 @@ export const tellRequestApps = (env: Env) => tellProducts(env.DB, signature);
 
 /** Email each customer the team's replies and decisions from their project's own address (customer-email.ts). */
 export const emailRequestCustomers = (env: Env) => emailCustomers(env, rid);
+
+/** Email website chat customers who left before the team answered (chat.ts). */
+export async function emailChatCustomers(env: Env): Promise<number> {
+  if (!env.EMAIL) return 0;
+  const from = env.CHAT_FROM ? { ...env, EMAIL_FROM: env.CHAT_FROM } : env;
+  return emailVisitors(env, {
+    rand: rid,
+    sha256,
+    titleFrom,
+    origin: (env.PUBLIC_ORIGIN || "https://passalong.dev").replace(/\/$/, ""),
+    async send(m) {
+      let failed = "";
+      const went = await sendMail(from, m.to, m.subject, m.lines, m.html, {
+        fromName: m.fromName,
+        headers: m.headers,
+        failed: (code) => {
+          failed = code;
+        },
+      });
+      return went ? "" : failed || "unknown";
+    },
+  });
+}
 
 /** The customer requests this work was made from follow it. Never fails the write that moved it. */
 const requestsFollow = (env: Env, work: string) =>
@@ -2286,7 +2330,7 @@ app.delete("/v1/admin/accounts/:id", async (c) => {
   return c.json({ account: who.id, name: who.name, role: "" });
 });
 
-/** Give Solo to a person or Team to a team, until a date. */
+/** Give Solo to a person or Premium to a team, until a date. */
 app.post("/v1/admin/gifts", async (c) => {
   const by = await operator(c);
   if (!by) return err(c, 404, "Not found.");
@@ -2733,7 +2777,7 @@ function limitRefusal(
       ? "Sending work needs a plan. Choose one in Settings."
       : room.starter
         ? `This team has made the Starter plan's ${room.limit} pieces of work, so new work needs ` +
-          "the Team plan. Its owner can choose it in Settings. Everything you have stays: you can " +
+          "Premium. Its owner can choose it in Settings. Everything you have stays: you can " +
           "still read, finish, archive and delete it."
         : `You've used the free plan's ${room.limit === 1 ? "one piece" : `${room.limit} pieces`} ` +
           "of work, so new work needs a plan. Choose one in Settings. Everything you have stays: " +
@@ -2753,7 +2797,7 @@ function fromAgent(client: string | undefined): boolean {
 /**
  * Said the moment `account`'s work reaches the free plan's warning line or its limit
  * (`limitReached` in quota.ts): by feed, push and mail, to the account, and at the limit also to
- * the owners of its teams that aren't paying, because a Team plan would cover the work it sends
+ * the owners of its teams that aren't paying, because a Premium plan would cover the work it sends
  * them and is theirs to buy. A paying team's owners can do nothing about work outside it, so they
  * are not told. Called only right after an act that made one more of this account's work count
  * (`into` is the team it went to), so it says each moment once. The wall itself only ever spoke to
@@ -2773,7 +2817,7 @@ async function tellIfLimitReached(c: Ctx, account: string, into = ""): Promise<v
     // is a dead end to send anybody to.
     const paying = modeOf(c.env.BACHS_SECRET || "") !== "unset";
     // A Starter team's work is the team's: whoever made the piece that reached the line, and its
-    // owners, who can choose the Team plan.
+    // owners, who can choose Premium.
     if (room.starter) {
       const { results } = await c.env.DB.prepare(
         "SELECT account_id FROM membership WHERE team_id = ? AND (role = 'owner' OR account_id = ?)",
@@ -2790,9 +2834,7 @@ async function tellIfLimitReached(c: Ctx, account: string, into = ""): Promise<v
         "",
         {
           everyTime: true,
-          ...(paying
-            ? { link: { url: `${base}/hub/settings/teams`, label: "See the Team plan" } }
-            : {}),
+          ...(paying ? { link: { url: `${base}/hub/settings/teams`, label: "See Premium" } } : {}),
           more: "Every piece of work made in the team counts, and deleting one doesn't give it back.",
         },
       );
@@ -2830,7 +2872,7 @@ async function tellIfLimitReached(c: Ctx, account: string, into = ""): Promise<v
           everyTime: true,
           link: {
             url: `${base}/hub/settings/teams`,
-            label: paying ? "See Team plans" : "Open the team",
+            label: paying ? "See Premium" : "Open the team",
           },
           more: "Work sent to a team on a paid plan doesn't count toward anyone's free limit.",
         },
@@ -3478,8 +3520,8 @@ app.post("/v1/teams/:slug/invites", async (c) => {
       402,
       team.plan === "free"
         ? team.role === "owner"
-          ? `A Starter team holds ${STARTER_SEATS} people, and ${team.name} has ${room?.members}. Choose the Team plan in Settings for up to ${TEAM_SEATS}.`
-          : `${team.name} is full on its Starter plan. Ask ${await ownerName(c, team.id)} to choose the Team plan.`
+          ? `A Starter team holds ${STARTER_SEATS} people, and ${team.name} has ${room?.members}. Choose Premium in Settings for up to ${TEAM_SEATS}.`
+          : `${team.name} is full on its Starter plan. Ask ${await ownerName(c, team.id)} to choose Premium.`
         : team.role === "owner"
           ? `${team.name} can't take more people on its plan. Renew it or add a seat in Settings, then invite them.`
           : `${team.name} can't take more people right now. Ask ${await ownerName(c, team.id)} about its plan.`,
@@ -3552,7 +3594,7 @@ app.post("/v1/invites/:code/accept", async (c) => {
       return err(
         c,
         402,
-        `${inv.name} isn't on a Team plan, so it can't take new members. ` +
+        `${inv.name} isn't on Premium, so it can't take new members. ` +
           `Ask ${await ownerName(c, inv.team_id)} to choose one, then open this invite again.`,
       );
     if (room && seatsFull(room.plan, room.seats, room.members))
@@ -3561,7 +3603,7 @@ app.post("/v1/invites/:code/accept", async (c) => {
         402,
         room.plan === "free"
           ? `${inv.name} is full: a Starter team holds ${STARTER_SEATS} people. ` +
-              `Ask ${await ownerName(c, inv.team_id)} to choose the Team plan, then open this invite again.`
+              `Ask ${await ownerName(c, inv.team_id)} to choose Premium, then open this invite again.`
           : `${inv.name} is using all ${room.seats} of its seats. ` +
               `Ask ${await ownerName(c, inv.team_id)} to add a seat, then open this invite again.`,
       );
@@ -4371,50 +4413,6 @@ const billingFailed = (c: Parameters<typeof err>[0], e: unknown) =>
       : "We couldn't reach the payment provider. Try again in a moment.",
   );
 
-// Buy Solo: a subscription that belongs to this account rather than to a team.
-//
-// The landing page has sold this since the pricing went up and nothing could buy it — every
-// subscription route was team-scoped and owner-only, so an individual who wanted to pay had to
-// invent a team of one. That is also why `FREE_SIGNUP` could not be closed: there was nowhere for a
-// new account to go.
-app.post("/v1/subscribe", async (c) => {
-  const account = c.get("account");
-  const me = await c.env.DB.prepare("SELECT email, plan, subscription_id FROM account WHERE id = ?")
-    .bind(account)
-    .first<{ email: string; plan: string; subscription_id: string }>();
-  // Asked of the subscription, not of the plan: somebody on a gifted Solo (0026_gifts.sql) has the
-  // plan and pays nothing, and telling them they already have it would leave them no way to buy
-  // the thing before their gift runs out. A lapsed one renews through a new checkout.
-  if (me?.subscription_id && me.plan === "solo")
-    return err(c, 400, "You're already on the Solo plan.");
-  if (!me?.email)
-    return err(
-      c,
-      400,
-      "Add an email address to your account first, so the receipt has somewhere to go.",
-    );
-
-  const yearly = ((await c.req.json().catch(() => ({}))) as { yearly?: unknown }).yearly === true;
-  try {
-    const checkout = await startCheckout(c.env, {
-      subject: { kind: "account", id: account },
-      email: me.email,
-      returnTo: `${origin(c)}/hub/settings`,
-      yearly,
-    });
-    count(c, "checkout_started", { provider: "bachs", mode: checkout.mode, subject: "account" });
-    measure(c, {
-      name: "InitiateCheckout",
-      email: me.email,
-      ...browserOf(c),
-      url: `${origin(c)}/hub/settings`,
-    });
-    return c.json(checkout);
-  } catch (e) {
-    return billingFailed(c, e);
-  }
-});
-
 // Start paying. Owner only, and it hands back a hosted page rather than taking a card: this product
 // does not touch card details, which is also why there is no form here to build. The Team product
 // is flat — up to `TEAM_SEATS` people — so there is no quantity to ask for.
@@ -4424,7 +4422,7 @@ app.post("/v1/teams/:slug/subscribe", async (c) => {
   if (team.role !== "owner")
     return err(c, 403, "Only the team's owner can change its plan. Ask them to do it.");
   if (team.plan === "team" && team.subscription_id)
-    return err(c, 400, `${team.name} is already on the Team plan.`);
+    return err(c, 400, `${team.name} is already on Premium.`);
 
   const members = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM membership WHERE team_id = ?")
     .bind(team.id)
@@ -4435,7 +4433,7 @@ app.post("/v1/teams/:slug/subscribe", async (c) => {
     return err(
       c,
       400,
-      `The Team plan covers ${TEAM_SEATS} people and ${team.name} has ${members?.n}. Write to support@passalong.dev and we'll set it up.`,
+      `Premium covers ${TEAM_SEATS} people and ${team.name} has ${members?.n}. Write to support@passalong.dev and we'll set it up.`,
     );
 
   const me = await c.env.DB.prepare("SELECT email FROM account WHERE id = ?")
@@ -4451,7 +4449,7 @@ app.post("/v1/teams/:slug/subscribe", async (c) => {
   const yearly = ((await c.req.json().catch(() => ({}))) as { yearly?: unknown }).yearly === true;
   try {
     const checkout = await startCheckout(c.env, {
-      subject: { kind: "team", id: team.id },
+      team: team.id,
       email: me.email,
       returnTo: `${origin(c)}/hub/settings`,
       yearly,
@@ -6235,9 +6233,10 @@ async function received(
         who: one.author?.login ?? "",
         by: await whoIs(c.env.DB, one.provider, host, one.author?.id ?? ""),
       };
-      const moved = change.refs.length
-        ? await claims.linkChange(c.env.DB, account, change, at)
-        : [];
+      const moved =
+        change.refs.length || !change.commit
+          ? await claims.linkChange(c.env.DB, account, change, at)
+          : [];
       linked.push(...moved.map((m) => m.id));
       if (where.conn && moved.length)
         await c.env.DB.prepare(
@@ -8047,20 +8046,18 @@ app.post("/v1/tasks/:id/person-hand_in", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
   const note = typeof body.note === "string" ? body.note.trim().slice(0, claims.NOTE_MAX) : "";
   if (!note) return err(c, 400, "Say in one sentence what you did.");
-  const result = await claims.handIn(
-    c.env.DB,
-    c.req.param("id"),
-    { account, agent: personAgent(account) },
-    {
-      at: now(),
-      note,
-      evidence: typeof body.evidence === "string" ? body.evidence : "",
-      checks: checksIn(body.checks),
-      writeup: typeof body.writeup === "string" ? body.writeup : "",
-      risk: typeof body.risk === "string" ? body.risk : "",
-      person: true,
-    },
-  );
+  const who = { account, agent: personAgent(account) };
+  const evidence = typeof body.evidence === "string" ? body.evidence : "";
+  await linkHandedIn(c.env, c.req.param("id"), who, evidence, now());
+  const result = await claims.handIn(c.env.DB, c.req.param("id"), who, {
+    at: now(),
+    note,
+    evidence,
+    checks: checksIn(body.checks),
+    writeup: typeof body.writeup === "string" ? body.writeup : "",
+    risk: typeof body.risk === "string" ? body.risk : "",
+    person: true,
+  });
   if ("error" in result) return err(c, result.status, result.error);
   // Claimed as an agent's are, or the hourly sweep deletes screenshots this hand-in names.
   await claimEvidenceShots(
@@ -8601,6 +8598,55 @@ app.post("/v1/work/:id/reply", async (c) => {
   return c.json({ id: found.row.id, noted: done.noted });
 });
 
+/**
+ * The open pull or merge request a hand-in brings, linked as the one that finishes the work, so it
+ * waits In review for the merge even when the change never names the work or its webhook is still on
+ * the way. Read through a connection that covers the repo, since only its webhook reports the merge;
+ * with none, or a change that is not open, nothing is linked and the hand-in finishes as it did.
+ */
+async function linkHandedIn(
+  env: Env,
+  id: string,
+  who: { account: string; agent: string },
+  link: string,
+  at: string,
+) {
+  const to = changeAt(link);
+  if (!to || !(await claims.claimFor(env.DB, id, who))) return;
+  const connections = await claims.connectionsFor<CodeConnection>(env.DB, id, who.account, to);
+  // A slow GitHub or GitLab must not hold the hand-in up.
+  const quick: typeof fetch = (url, init) =>
+    fetch(url, { ...init, signal: AbortSignal.timeout(5000) });
+  for (const k of connections) {
+    const change = await (k.provider === "github"
+      ? githubAppToken(env, k.external_id, quick).then((token) =>
+          token ? githubChange(token, to.repo, to.number, quick) : null,
+        )
+      : gitlabAccess(env, k).then((token) => gitlabChange(k.host, token, to.repo, to.number, quick))
+    ).catch(() => null);
+    if (!change) continue;
+    if (change.state !== "open") return;
+    const linked = await claims.linkChange(
+      env.DB,
+      k.account_id,
+      {
+        ...change,
+        provider: k.provider,
+        refs: [{ id, closes: true }],
+        by: who.account,
+      },
+      at,
+    );
+    if (!linked.length) continue;
+    await env.DB.prepare(
+      "UPDATE code_link SET connection_id = ? WHERE work_id = ? AND url = ? AND connection_id = ''",
+    )
+      .bind(k.id, id, change.url)
+      .run();
+    return;
+  }
+}
+
 app.post("/v1/work/:id/hand_in", async (c) => {
   const who = agentOf(c, await c.req.json().catch(() => ({})));
   if (!who.agent) return err(c, 400, NO_AGENT);
@@ -8628,6 +8674,8 @@ app.post("/v1/work/:id/hand_in", async (c) => {
       `Keep \`writeup\` to ${claims.WRITEUP_CAP} characters: what you had to adapt and why. The rest belongs in the diff.`,
     );
 
+  const pr = typeof who.pr === "string" ? who.pr : "";
+  await linkHandedIn(c.env, found.row.id, who, pr || evidence, at);
   const done = await claims.handIn(c.env.DB, found.row.id, who, {
     at,
     note,
@@ -8635,7 +8683,7 @@ app.post("/v1/work/:id/hand_in", async (c) => {
     checks,
     writeup,
     risk,
-    pr: typeof who.pr === "string" ? who.pr : "",
+    pr,
     fence: fenceIn(who.fence),
   });
   if ("error" in done)
@@ -9630,21 +9678,33 @@ async function makeWork(
 }
 
 app.route("/v1/projects", projectRoutes);
+const requestDeps: RequestDeps = {
+  rand: rid,
+  sha256,
+  findVisible,
+  manages,
+  writable: writableProject,
+  makeWork: (c, w) => makeWork(c as never, w),
+  hub: (c) => `${origin(c as never)}/hub`,
+  addressAllowed: webhookAllowed,
+  sign: signature,
+  reader: (c) => (readerReady(c.env as Env) ? (r) => askSorted(c.env as Env, r) : null),
+  arrived: (c, topic) => requestArrived(c.env as Env, `${origin(c as never)}/hub`, topic),
+  replied: (c, request) => requestReplied(c.env as Env, request),
+};
+app.route("/", requestRoutes(requestDeps));
 app.route(
   "/",
-  requestRoutes({
+  chatRoutes({
     rand: rid,
     sha256,
+    origin: (c) => origin(c as never),
     findVisible,
-    manages,
-    writable: writableProject,
-    makeWork: (c, w) => makeWork(c as never, w),
-    hub: (c) => `${origin(c as never)}/hub`,
-    addressAllowed: webhookAllowed,
-    sign: signature,
-    reader: (c) => (readerReady(c.env as Env) ? (r) => askSorted(c.env as Env, r) : null),
-    arrived: (c, topic) => requestArrived(c.env as Env, `${origin(c as never)}/hub`, topic),
-    replied: (c, request) => requestReplied(c.env as Env, request),
+    manages: (c, p) => manages(c as never, p as never),
+    writable: (c, p) => writableProject(c as never, p as never),
+    titleFrom,
+    start: (c, project, sent, chat) => startRequest(requestDeps, c as never, project, sent, chat),
+    write: (c, request, m) => customerWrites(requestDeps, c as never, request, m),
   }),
 );
 app.route(
