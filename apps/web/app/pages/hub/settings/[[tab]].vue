@@ -155,7 +155,7 @@ const summary = computed(() => {
     case "connections":
       return `${plural(connectors.value.length, "connected app")} and ${plural(data.value.tokens.length, "API token")} can act as you.`;
     case "integrations":
-      return "Where work arrives from outside: email, Sentry, PostHog, GitHub, GitLab and your own code.";
+      return "Connect code hosts, error tracking, email and webhooks.";
     default:
       return [m.name || m.display, m.handle ? `@${m.handle}` : "", m.email]
         .filter(Boolean)
