@@ -106,8 +106,8 @@ optional, and makes a retry safe (`200` with the message as it was). Answers `20
 first, up to 500. `author` is `team` or `requester`. Who on the team wrote is never sent.
 
 `state` is the conversation, apart from the work's `status`: `""` until anyone writes, then `open`,
-`waiting` (on the customer) or `resolved`. The team sets it; a customer's message sets it back to
-`open`; **Shipped** resolves every open conversation in the topic. Every request the app reads
+`waiting` (on the customer) or `resolved`. A team reply sets `waiting`, and **Resolve**
+sets `resolved`; a customer's message sets it back to `open`; **Shipped** resolves every open conversation in the topic. Every request the app reads
 carries it.
 
 ### Read one: `GET /v1/requests/:id`
@@ -251,9 +251,18 @@ migration 0108, set up at `/hub/requests?setup=chat`.
 
 - **Rows:** one to five things a customer can choose. Each starts a conversation, with its own message
   box hint and its label in Requests, or opens a link. At least one starts a conversation.
-- **Appearance:** any hex colour, a logo, a solid, gradient or image header, light, dark or automatic
-  theme, rounded or square corners, bottom left or right, and words on the chat button. No custom CSS:
+- **Appearance:** any hex colour, white, black or automatic text on it, a logo, a solid, gradient or image header, light, dark or automatic
+  theme, rounded or square corners, bottom left or right, a small, medium or large chat button, and words on it. No custom CSS:
   it would break as the widget changes, and could hide **Powered by Passalong**.
+
+**Starting.** Only the message is needed. Once it is sent, the conversation offers to take an email
+(`POST …/conversations/:id/email`), which is set once and never sent back to the browser. A signed-in
+customer's name and email come from `data-customer`. Closing the window on an unsent form brings back
+the first screen; what was typed is kept.
+
+**Opening it from the business's own button:** `WebsiteChat.open({ topic, text })`. `topic` is a row's
+title, in any case, and opens that form; `text` fills the message in. Nothing is sent. Text the customer
+typed is never replaced. An unknown topic opens the first screen and says so in the console.
 
 The logo and header image are `chat_photo` rows with `chat = 'look'`, swept a day after nothing uses
 them. SVG is refused, because it can carry a script.

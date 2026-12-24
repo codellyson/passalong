@@ -99,15 +99,18 @@ const TOC = [
         <h2>Reply to a customer</h2>
         <p>
           Write under what they said and press <b>Reply</b>. Your answer goes to your app, which shows it to them, and what they
-          write back appears in the same place. Then choose <b>Keep open</b>, <b>Wait for customer</b> or
-          <b>Resolve</b>.
+          write back appears in the same place. Press <b>Resolve</b> to close the
+          conversation.
         </p>
         <p>
           When you resolve a website chat, the customer can rate it, and you see the rating in the conversation. If they
           write again, it opens again.
         </p>
         <p>
-          If a customer leaves your website before you reply, they get your reply by email a few minutes later. A button
+          A website chat starts with only a message. Once it is sent, the customer can add their email address.
+        </p>
+        <p>
+          If a customer who gave an email address leaves your website before you reply, they get your reply by email a few minutes later. A button
           in the email opens the conversation again. They can also reply to the email from the address they gave, and the
           reply joins the conversation. Photos are kept; other files are not. This starts once you or a team
           owner has confirmed their own email address.
