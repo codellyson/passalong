@@ -308,6 +308,11 @@ screenshots bucket, and deleted by the hourly sweep once unsent for a day or onc
 **Kept apart from the app.** `/v1/requests` never lists chat requests, and the webhook is never sent
 them: their ids mean nothing to the app. The team deletes one from its conversation.
 
+**Where a customer wrote from** (migration 0114, `request.visitor`, `visitorOf`). City, country, time
+zone, device and browser, read from Cloudflare's `cf` and the user agent of the first message, and
+shown in Details. Noted once, never the IP address, never followed, and deleted with the request. An
+app's requests have none: they come from its server.
+
 **Emailing a customer who left** (migration 0109). Replies, **Shipped** and **Not now** that the
 customer has not opened are emailed once the team has been quiet for 3 minutes, at most 15 after the
 first, so replies close together are one email. Read from the conversations by the every-minute tick
