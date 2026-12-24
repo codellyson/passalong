@@ -80,12 +80,24 @@
       FACES[[...name].reduce((a, ch) => a + ch.codePointAt(0), 0) % FACES.length];
     return n;
   }
-  /** Whoever answers, or the business when none of them has a name yet. */
+  /** The face beside a name: the business's own picture beside its own. */
+  function faceOf(cfg, name, size) {
+    const { avatar } = cfg.look;
+    if (!avatar || name !== cfg.name) return face(name || "?", size);
+    const n = h("img", {
+      class: `face f${size}`,
+      src: photo(avatar),
+      alt: "",
+      onerror: () => n.replaceWith(face(name, size)),
+    });
+    return n;
+  }
+  /** Whoever answers, or the business when it doesn't name them. */
   const faces = (cfg, size) =>
     h(
       "span",
       { class: "faces" },
-      (cfg.people.length ? cfg.people : [cfg.name || "?"]).map((p) => face(p, size)),
+      (cfg.people.length ? cfg.people : [cfg.name]).map((p) => faceOf(cfg, p, size)),
     );
   /** Words with their web addresses as links. */
   const linked = (text) =>
@@ -105,7 +117,9 @@
   }
   const names = (people) => people.join(" and ") || "We";
   const replies = (cfg) =>
-    `${names(cfg.people)} ${cfg.people.length === 1 ? "replies" : "reply"} ${cfg.hours || "here"}.`;
+    cfg.look.who === "business"
+      ? `${cfg.name} replies ${cfg.hours || "here"}.`
+      : `${names(cfg.people)} ${cfg.people.length === 1 ? "replies" : "reply"} ${cfg.hours || "here"}.`;
 
   const CSS = `
 :host{all:initial}
@@ -147,7 +161,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .round{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;transition:background-color .15s,opacity .15s,scale .15s}
 .round:active{scale:.96}
 @media (hover:hover){.round:not(.go):hover{background:var(--hover)}}
-.face{border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:600;flex-shrink:0}
+.face{border-radius:50%;object-fit:cover;color:#fff;display:grid;place-items:center;font-weight:600;flex-shrink:0}
 .f28{width:28px;height:28px;font-size:11px}.f34{width:34px;height:34px;font-size:13px}.f36{width:36px;height:36px;font-size:14px}.f40{width:40px;height:40px;font-size:15px}
 .faces{display:flex}.faces .face{box-shadow:0 0 0 2px var(--bg)}.faces .face+.face{margin-inline-start:-10px}
 .top{background:var(--brand);color:var(--on);padding:18px 14px 66px 24px;flex-shrink:0}
@@ -181,6 +195,8 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .fit .ask{flex:0 1 auto}.fit .need{flex:none;height:250px}
 .need textarea{flex:1 1 0;min-height:90px;resize:none;font-size:18px;line-height:1.45}
 .add{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:500;padding-inline-end:8px}
+.who{display:block;border:1px solid var(--line);border-radius:16px;padding:10px 16px;font-size:13px;color:var(--mute)}
+.who input{display:block;width:100%;font-size:16px;margin-top:2px;color:var(--ink)}
 .err{margin:0;font-size:14px;color:var(--bad)}
 .send{min-height:50px;border-radius:25px;background:var(--brand);box-shadow:inset 0 0 0 1px var(--edge);color:var(--on);font-weight:600;text-align:center;padding:0 22px;flex-shrink:0;transition:scale .15s,opacity .15s}
 .send:active{scale:.98}
@@ -247,7 +263,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .grow{animation:grow .38s cubic-bezier(.2,0,0,1);transform-origin:var(--from) 100%}
 .win.grow :is(.top h2,.top p,.lift){animation:rise .4s .08s cubic-bezier(.2,0,0,1) backwards}
 .win.grow .top p{animation-delay:.13s}.win.grow .lift{animation-delay:.18s}.win.grow .lift+.lift{animation-delay:.24s}
-.sq :is(.win,.peek,.peek .open,.lift,.row,.pict,.need,.send,.me .say,.them .say,.shot,.track,.steps i,.rate,.rate input,.rate form button,.comp .box,.typing,.round,.launch,.launch.wide){border-radius:4px}
+.sq :is(.win,.peek,.peek .open,.lift,.row,.pict,.need,.who,.send,.me .say,.them .say,.shot,.track,.steps i,.rate,.rate input,.rate form button,.comp .box,.typing,.round,.launch,.launch.wide){border-radius:4px}
 .dock.page{inset:0;align-items:center;justify-content:center;background:var(--wash)}
 .page .win{width:min(480px,100%);height:min(760px,calc(100% - 48px))}
 @media (max-width:480px){
@@ -444,6 +460,10 @@ input:focus-visible,textarea:focus-visible{outline:none}
       placeholder: hint || "Write a message",
       maxlength: 4000,
     });
+    const email =
+      cfg.look.email === "before" &&
+      !cfg.customer?.email &&
+      h("input", { type: "email", autocomplete: "email", maxlength: 200, required: true });
     const trouble = h("p", { class: "err", role: "alert", hidden: true });
     const button = h("button", { type: "submit", class: "send" }, `Send to ${cfg.name}`);
     const add = h("button", { type: "button", class: "add" }, icon("clip", 19), "Add a photo");
@@ -452,17 +472,18 @@ input:focus-visible,textarea:focus-visible{outline:none}
       "form",
       { class: "ask", novalidate: true },
       h("div", { class: "need box" }, text, tools),
+      email && h("label", { class: "who box" }, "Email", email),
       trouble,
       button,
       h(
         "p",
         { class: "fine" },
-        cfg.emails && cfg.customer?.email
+        cfg.emails && (email || cfg.customer?.email)
           ? "We reply here, and by email if you leave."
           : "We reply here, and you can come back any time.",
       ),
     );
-    return { form, text, trouble, button, add, tools };
+    return { form, text, email, trouble, button, add, tools };
   }
 
   /** The button that opens the chat, with the business's words on it when it has some. */
@@ -661,11 +682,19 @@ input:focus-visible,textarea:focus-visible{outline:none}
             h(
               "button",
               { type: "button", class: "open", onclick: show },
-              face(last.by || cfg.name, 36),
+              faceOf(cfg, last.by || cfg.name, 36),
               h(
                 "span",
                 {},
-                h("b", {}, last.step ? stepped(last)[0] : `${last.by} from ${cfg.name}`),
+                h(
+                  "b",
+                  {},
+                  last.step
+                    ? stepped(last)[0]
+                    : last.by === cfg.name
+                      ? last.by
+                      : `${last.by} from ${cfg.name}`,
+                ),
                 h("p", {}, last.step ? stepped(last)[1] : last.text || "Sent a photo"),
               ),
             ),
@@ -876,8 +905,14 @@ input:focus-visible,textarea:focus-visible{outline:none}
   function drawAsk(win) {
     const { title, type } = row;
     const key = `ask:${title}`;
-    const { form, text, trouble, button, add, tools } = askForm(cfg, row);
+    const { form, text, email, trouble, button, add, tools } = askForm(cfg, row);
     text.value = drafts[key] || "";
+    if (email) {
+      email.value = drafts.email ?? kept.email ?? "";
+      email.addEventListener("input", () => {
+        drafts.email = email.value;
+      });
+    }
     const say = (m) => {
       trouble.textContent = m;
       trouble.hidden = !m;
@@ -898,6 +933,11 @@ input:focus-visible,textarea:focus-visible{outline:none}
         say("Add your message.");
         return text.focus();
       }
+      const reach = email ? email.value.trim() : "";
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reach)) {
+        say("Enter a valid email address.");
+        return email.focus();
+      }
       sending = button.disabled = true;
       button.textContent = "Sending\u2026";
       say("");
@@ -908,11 +948,13 @@ input:focus-visible,textarea:focus-visible{outline:none}
             id: mid,
             type,
             text: text.value,
+            ...(reach && { email: reach }),
             photos: pics.ids(),
             // Without what follows the path, which can carry something private.
             page: location.origin + location.pathname,
           },
         });
+        if (reach && !asCustomer) keep({ email: reach });
         delete drafts[key];
         conv = got;
         outbox = [];
@@ -1006,7 +1048,12 @@ input:focus-visible,textarea:focus-visible{outline:none}
     );
     const words = x.text && h("div", { class: "say" }, linked(x.text));
     if (!x.mine)
-      return h("div", { class: "them" }, face(x.by || cfg.name, 28), h("div", {}, pics, words));
+      return h(
+        "div",
+        { class: "them" },
+        faceOf(cfg, x.by || cfg.name, 28),
+        h("div", {}, pics, words),
+      );
     return h(
       "div",
       { class: "me" },
@@ -1075,7 +1122,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
     const by = conv.messages.filter((m) => m.by).at(-1)?.by || cfg.people[0] || cfg.name;
     if (screen.typist !== by)
       screen.typing.replaceChildren(
-        face(by, 28),
+        faceOf(cfg, by, 28),
         h(
           "div",
           { class: "typing", role: "img", "aria-label": `${by} is typing` },

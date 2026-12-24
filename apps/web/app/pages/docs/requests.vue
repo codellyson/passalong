@@ -107,7 +107,7 @@ const TOC = [
           write again, it opens again.
         </p>
         <p>
-          A website chat starts with only a message. Once it is sent, the customer can add their email address.
+          A website chat starts with only a message, and the customer can add an email address once it is sent. To require one before the first message, change <b>Ask for an email</b> in the chat's settings.
         </p>
         <p>
           If a customer who gave an email address leaves your website before you reply, they get your reply by email a few minutes later. A button

@@ -547,6 +547,23 @@ test("a business chooses its rows and its look, and a bad one is refused with wh
   assert.equal((await put({ text: "#fff" })).body.look.text, "auto");
 });
 
+test("a business that hides its team's names never sends them, in the chat or by email", async () => {
+  const w = await mailed();
+  const path = "/v1/projects/lamps/chat";
+  const { chat, look } = (await w.hub("GET", path)).body;
+  assert.deepEqual((await w.web("GET", "")).body.people, ["Ada"]);
+  await w.hub("PUT", path, { ...chat, look: { ...look, who: "business" } });
+  const { id } = (await w.start()).body;
+  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${request}/messages`, { text: "It does." });
+  const all = (await w.web("GET", "", undefined, MAYA)).body;
+  const one = (await w.web("GET", `/conversations/${id}`, undefined, MAYA)).body;
+  assert.deepEqual([all.people, all.conversations[0].by], [[], chat.name]);
+  assert.equal(one.messages.at(-1).by, chat.name);
+  assert.equal(await w.tick(4), 1);
+  assert.doesNotMatch(JSON.stringify([all, one, w.out.at(-1)]), /Ada/);
+});
+
 test("a logo belongs to its project, stays while it is used, and is swept once it is not", async () => {
   const w = await world();
   const path = "/v1/projects/lamps/chat";
@@ -715,6 +732,15 @@ test("a message is enough to start, and an email can be added once, by whoever w
   const [r] = (await w.hub("GET", `/v1/topics/${topic_id}`)).body.requests;
   assert.deepEqual([r.name, r.email], ["maya@example.com", "maya@example.com"]);
   assert.equal(await w.tick(5), 1, "the reply they missed reaches the address they added");
+});
+
+test("a business can require an email with the first message", async () => {
+  const w = await world();
+  const path = "/v1/projects/lamps/chat";
+  const { chat, look } = (await w.hub("GET", path)).body;
+  await w.hub("PUT", path, { ...chat, look: { ...look, email: "before" } });
+  assert.equal((await w.start({ email: undefined })).status, 400);
+  assert.equal((await w.start()).body.reachable, true);
 });
 
 test("nobody is emailed for a team that has not confirmed its address, or past the day's limit", async () => {
