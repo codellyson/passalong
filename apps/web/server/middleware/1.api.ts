@@ -39,7 +39,11 @@ const CHAT_PAGE = /^\/chat\/[^/]+$/;
 export default defineEventHandler(async (event) => {
   const path = event.path.split("?")[0] as string;
   const cf = event.context.cloudflare as
-    | { env?: Record<string, unknown>; context?: ExecutionContext }
+    | {
+        env?: Record<string, unknown>;
+        context?: ExecutionContext;
+        request?: { cf?: unknown };
+      }
     | undefined;
   const host = (getRequestHeader(event, "host") ?? "").split(":")[0]!.toLowerCase();
   const business = Boolean(cf?.env?.CHAT_DOMAIN_TARGET) && isBusinessHost(host);
@@ -62,6 +66,8 @@ export default defineEventHandler(async (event) => {
   const timing: Timing = { queries: 0, db: 0 };
   const env = { ...(cf?.env ?? {}) };
   if (env.DB && typeof env.DB === "object") env.DB = timedDB(env.DB, timing);
+  // The request made below loses Cloudflare's `cf`, which is where the visitor is (chat.ts).
+  env.VISITOR = cf?.request?.cf;
   const request = business
     ? new Request(new URL(`/chat-domain/${host}`, getRequestURL(event)), {
         headers: getHeaders(event) as Record<string, string>,

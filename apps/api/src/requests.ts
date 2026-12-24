@@ -49,6 +49,8 @@ type Request_ = {
   from_email: string;
   /** Whose website chat it came from (chat.ts), or '' for one the app sent. */
   chat: string;
+  /** JSON of where that chat was started from, or ''. */
+  visitor: string;
   state: State;
   priority: Priority;
   /** JSON of `File[]`. */
@@ -164,6 +166,8 @@ export type Sent = {
   priority: Priority;
   files: File[];
   url: string;
+  /** Where a website chat was started from (chat.ts). An app's request comes from its server. */
+  visitor?: string;
 };
 
 /** What the app sent, checked field by field, or the sentence saying which one is wrong. */
@@ -625,8 +629,8 @@ export async function startRequest(deps: Deps, c: C, project: string, sent: Sent
     ),
     c.env.DB.prepare(
       `INSERT INTO request (id, project_id, sender_id, topic_id, from_id, from_name, from_email,
-                            title, text, type, url, priority, files, created, changed, chat, state)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                            title, text, type, url, priority, files, created, changed, chat, state, visitor)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       id,
       project,
@@ -645,6 +649,7 @@ export async function startRequest(deps: Deps, c: C, project: string, sent: Sent
       at,
       chat,
       chat ? "open" : "",
+      sent.visitor ?? "",
     ),
   ]);
   const tell = () =>
@@ -1249,6 +1254,7 @@ export function requestRoutes(deps: Deps) {
         url: r.url,
         email: r.from_email,
         chat: Boolean(r.chat),
+        visitor: r.visitor ? JSON.parse(r.visitor) : null,
         state: r.state,
         priority: r.priority,
         files: filesOf(r.files),

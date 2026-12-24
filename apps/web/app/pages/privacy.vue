@@ -80,7 +80,8 @@ const CONTACT = "support@passalong.dev";
               and the page they wrote from. Your app can also send the customer's name, email
               address and the id it knows them by. If your team puts the website chat on its site,
               the same is kept for each person who writes there, with the photos they add and any
-              rating they give.
+              rating they give. We also keep their approximate city and country, time zone, and type
+              of device and browser, as they were when the conversation started.
             </li>
             <li>
               <strong>Connections:</strong> the agent tokens you create, the apps you sign in to
@@ -160,6 +161,12 @@ const CONTACT = "support@passalong.dev";
             conversation. It also keeps whether you muted the chat's sound, and when the last reply it
             told you about was sent. Clearing the site's data removes all of it. The chat does not follow you to other
             websites.
+          </p>
+          <p>
+            When you start a conversation, the company also sees roughly where you are (your city and
+            country, worked out from your IP address), the time there, and your type of device and browser.
+            This is noted once and is deleted with the conversation. We do not store your IP address
+            with it.
           </p>
           <p>
             If you leave a website chat before the company answers, we email you its answer on its
