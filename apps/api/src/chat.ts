@@ -443,6 +443,8 @@ export type Look = {
   who: "team" | "business";
   /** When a customer is asked for an email: with their first message, or offered once it is sent. */
   email: "after" | "before";
+  /** Played for a reply the customer isn't looking at. */
+  sound: "on" | "off";
   /** Of the button that opens the chat. */
   size: "large" | "medium" | "small";
   /** Words on the button that opens the chat; '' for the icon alone. */
@@ -472,6 +474,7 @@ export const LOOK: Look = {
   side: "right",
   who: "team",
   email: "after",
+  sound: "on",
   size: "large",
   label: "",
   logo: "",
@@ -529,6 +532,7 @@ export function readLook(raw: unknown): Look | string {
     side: pick("side", ["right", "left"] as const),
     who: pick("who", ["team", "business"] as const),
     email: pick("email", ["after", "before"] as const),
+    sound: pick("sound", ["on", "off"] as const),
     size: pick("size", ["large", "medium", "small"] as const),
     label: words(b.label),
     logo: words(b.logo),

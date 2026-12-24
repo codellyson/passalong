@@ -48,6 +48,7 @@ export interface ChatLook {
   side: "right" | "left";
   who: "team" | "business";
   email: "after" | "before";
+  sound: "on" | "off";
   size: "large" | "medium" | "small";
   label: string;
   logo: string;

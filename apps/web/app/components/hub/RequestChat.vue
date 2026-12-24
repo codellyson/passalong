@@ -59,6 +59,7 @@ const EMPTY: ChatLook = {
   side: "right",
   who: "team",
   email: "after",
+  sound: "on",
   size: "large",
   label: "",
   logo: "",
@@ -350,6 +351,14 @@ watch(
               <label v-for="[value, text] in [['after', 'After the first message'], ['before', 'Before the first message']]" :key="value" class="chip-pick relative m-0"><input v-model="form.look.email" type="radio" name="email" :value="value">{{ text }}</label>
             </div>
             <p class="m-0 text-muted">{{ form.look.email === "before" ? "Required to send a message. Fewer people may write." : "Optional. Customers who skip it see your reply only in the chat." }} Signed-in customers aren't asked if your website shares their email.</p>
+          </fieldset>
+
+          <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
+            <legend class="mb-2 p-0 font-medium">Sound when you reply</legend>
+            <div class="flex flex-wrap gap-2">
+              <label v-for="[value, text] in [['on', 'On'], ['off', 'Off']]" :key="value" class="chip-pick relative m-0"><input v-model="form.look.sound" type="radio" name="sound" :value="value">{{ text }}</label>
+            </div>
+            <p class="m-0 text-muted">Plays when the customer has closed the chat or is in another tab. Customers can mute it.</p>
           </fieldset>
 
           <section class="flex flex-col gap-3 border-t border-line pt-6" aria-labelledby="chat-rows">

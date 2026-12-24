@@ -25,6 +25,9 @@
   }
   const ICON = {
     x: "M6 6l12 12M18 6l-12 12",
+    bell: "M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6M9 17v1a3 3 0 0 0 6 0v-1",
+    quiet:
+      "M9.346 5.353c.21 -.129 .428 -.246 .654 -.353a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3m-1 3h-13a4 4 0 0 0 2 -3v-3a6.996 6.996 0 0 1 1.273 -3.707M9 17v1a3 3 0 0 0 6 0v-1M3 3l18 18",
     back: "M15 6l-6 6l6 6",
     go: "M9 6l6 6l-6 6",
     up: "M12 19V5M6 11l6-6l6 6",
@@ -195,8 +198,10 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .fit .ask{flex:0 1 auto}.fit .need{flex:none;height:250px}
 .need textarea{flex:1 1 0;min-height:90px;resize:none;font-size:18px;line-height:1.45}
 .add{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:500;padding-inline-end:8px}
-.who{display:block;border:1px solid var(--line);border-radius:16px;padding:10px 16px;font-size:13px;color:var(--mute)}
-.who input{display:block;width:100%;font-size:16px;margin-top:2px;color:var(--ink)}
+.who{display:block;position:relative;flex-shrink:0;border:1px solid var(--line);border-radius:16px;color:var(--mute);cursor:text}
+.who input{display:block;width:100%;height:56px;padding:20px 16px 4px;border-radius:inherit;font-size:16px;color:var(--ink)}
+.who span{position:absolute;left:16px;top:16px;font-size:16px;line-height:24px;pointer-events:none;transform-origin:0 0;transition:transform .15s cubic-bezier(.2,0,0,1)}
+.who input:is(:focus,:not(:placeholder-shown),:-webkit-autofill)+span{transform:translateY(-9px) scale(.8)}
 .err{margin:0;font-size:14px;color:var(--bad)}
 .send{min-height:50px;border-radius:25px;background:var(--brand);box-shadow:inset 0 0 0 1px var(--edge);color:var(--on);font-weight:600;text-align:center;padding:0 22px;flex-shrink:0;transition:scale .15s,opacity .15s}
 .send:active{scale:.98}
@@ -443,13 +448,14 @@ input:focus-visible,textarea:focus-visible{outline:none}
     ];
   }
 
-  const drawBar = (cfg, title, line, back, close) =>
+  const drawBar = (cfg, title, line, back, close, tool) =>
     h(
       "div",
       { class: "bar" },
       iconButton("back", "Back", back),
       faces(cfg, 34),
       h("div", { class: "t" }, h("h2", {}, title), line),
+      tool,
       close && iconButton("x", "Close chat", close),
     );
 
@@ -463,7 +469,14 @@ input:focus-visible,textarea:focus-visible{outline:none}
     const email =
       cfg.look.email === "before" &&
       !cfg.customer?.email &&
-      h("input", { type: "email", autocomplete: "email", maxlength: 200, required: true });
+      h("input", {
+        type: "email",
+        autocomplete: "email",
+        maxlength: 200,
+        required: true,
+        // Never seen: it is how the styles know the field is empty.
+        placeholder: " ",
+      });
     const trouble = h("p", { class: "err", role: "alert", hidden: true });
     const button = h("button", { type: "submit", class: "send" }, `Send to ${cfg.name}`);
     const add = h("button", { type: "button", class: "add" }, icon("clip", 19), "Add a photo");
@@ -472,7 +485,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
       "form",
       { class: "ask", novalidate: true },
       h("div", { class: "need box" }, text, tools),
-      email && h("label", { class: "who box" }, "Email", email),
+      email && h("label", { class: "who box" }, email, h("span", {}, "Email")),
       trouble,
       button,
       h(
@@ -800,10 +813,10 @@ input:focus-visible,textarea:focus-visible{outline:none}
     poll();
   }
 
-  const bar = (title, line) => {
+  const bar = (title, line, tool) => {
     const p = h("p", {}, line);
     screen.line = p;
-    return drawBar(cfg, title, p, home, !alone && shut);
+    return drawBar(cfg, title, p, home, !alone && shut, tool);
   };
 
   // ---- photos
@@ -1414,14 +1427,95 @@ input:focus-visible,textarea:focus-visible{outline:none}
       screen.reach,
       screen.rate,
     );
-    win.append(bar(cfg.name, conv.closed ? "Closed" : ""), screen.thread, form);
+    win.append(bar(cfg.name, conv.closed ? "Closed" : "", bell()), screen.thread, form);
     requestAnimationFrame(grow);
   }
+
+  // ---- a reply they may not see: the sound, and the tab's title
+
+  const hidden = () => document.visibilityState === "hidden";
+  let speaker;
+  let tune;
+  /** A browser plays nothing until the page has been clicked or typed in. Only for somebody with a reply to wait for. */
+  function allowSound() {
+    if (speaker || !cfg?.conversations.length || cfg.look.sound === "off") return;
+    try {
+      speaker = new AudioContext();
+      speaker.resume().then(() => speaker.suspend());
+    } catch {}
+  }
+  for (const on of ["click", "keydown"])
+    document.addEventListener(on, allowSound, { capture: true, passive: true });
+  async function ring() {
+    if (!speaker || kept.quiet || cfg.look.sound === "off") return;
+    try {
+      tune ||= fetch(`${ORIGIN}/sounds/news.mp3`, { referrerPolicy: "no-referrer" })
+        .then((r) => r.arrayBuffer())
+        .then((b) => speaker.decodeAudioData(b));
+      const buffer = await tune;
+      await speaker.resume();
+      const source = speaker.createBufferSource();
+      source.buffer = buffer;
+      source.connect(speaker.destination);
+      source.onended = () => speaker.suspend();
+      source.start();
+    } catch {
+      tune = null;
+    }
+  }
+  function bell() {
+    if (cfg.look.sound === "off") return null;
+    const on = !kept.quiet;
+    const b = iconButton(on ? "bell" : "quiet", on ? "Mute sound" : "Turn on sound", () => {
+      keep({ quiet: on });
+      const next = bell();
+      b.replaceWith(next);
+      next.focus({ preventScroll: true });
+    });
+    return b;
+  }
+  /** The page's own title, while ours is over it. */
+  let titled = "";
+  const flag = () => `New reply from ${cfg.name}`;
+  function untitle() {
+    // Left alone when the page has changed it since.
+    if (titled && document.title === flag()) document.title = titled;
+    titled = "";
+  }
+  /** The newest thing from the team any tab of this website has told them of. */
+  const TOLD = `${KEY}:told`;
+  let told = "";
+  /** Something from the team, sent `at`. `seen` when it is in front of them or was here before the page was. */
+  function hear(at, seen) {
+    try {
+      told = [told, localStorage.getItem(TOLD) || ""].sort()[1];
+    } catch {}
+    if (!at || at <= told) return;
+    told = at;
+    try {
+      localStorage.setItem(TOLD, at);
+    } catch {}
+    if (seen) return;
+    void ring();
+    if (!hidden() || titled) return;
+    titled = document.title || " ";
+    document.title = flag();
+  }
+  const latest = (all) => all.reduce((a, b) => (a > b ? a : b), "");
+  const fromTeam = (c) =>
+    latest([
+      ...c.messages.filter((m) => !m.mine).map((m) => m.at),
+      STEP[c.status] || c.status === "declined" ? c.decided : "",
+    ]);
 
   // ---- keeping up with the team
 
   // shortcut: asks every few seconds while somebody is looking; a socket when that costs too much.
+  /** In another tab, only somebody who may still get an answer is kept up to date, and for two hours. */
+  const following = () =>
+    cfg.conversations.some((x) => !x.closed) && Date.now() - active < 2 * 3600_000;
   function wait() {
+    if (hidden()) return following() ? 30_000 : 0;
     const idle = Date.now() - active > 5 * 60_000;
     if (isOpen && view === "talk") return idle ? 15_000 : 3_000;
     if (cfg.conversations.length) return idle ? 60_000 : isOpen ? 8_000 : 20_000;
@@ -1430,16 +1524,20 @@ input:focus-visible,textarea:focus-visible{outline:none}
   async function poll() {
     clearTimeout(timer);
     const asked = turn;
-    if (document.visibilityState === "visible") {
+    if (!hidden() || following()) {
       try {
         if (isOpen && view === "talk") {
           const of = conv.id;
-          const got = await call(`/conversations/${of}?reading=1`);
+          // Not read while they are in another tab, so it is still emailed if they never come back.
+          const away = hidden();
+          const got = await call(`/conversations/${of}${away ? "" : "?reading=1"}`);
           if (asked === turn && isOpen && view === "talk" && conv?.id === of) {
             if (!conv.messages) screen.list.replaceChildren();
+            const first = !conv.messages;
             land(of, got);
+            hear(fromTeam(got), first || !hidden());
             const row = cfg.conversations.find((x) => x.id === of);
-            if (row) row.unread = false;
+            if (row && !away) row.unread = false;
           }
         } else if (cfg.conversations.length || auth()) {
           const got = await call("");
@@ -1448,6 +1546,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
             (!isOpen || times === ages(got));
           if (asked === turn) {
             cfg = got;
+            hear(latest(unread().map((x) => x.at)));
             const news = () => (!isOpen || view === "home") && draw(false);
             // A redraw would cut a window that is still moving short.
             if (!same) setTimeout(news, Math.max(0, settled - Date.now()));
@@ -1480,6 +1579,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
     if (alone) document.querySelector("p").remove();
     root = stage(host, alone ? "dock page" : "dock");
     paint(root, cfg);
+    hear(latest(unread().map((x) => x.at)), true);
     night.addEventListener("change", () => paint(root, cfg));
     root.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && isOpen && !alone) shut();
@@ -1491,7 +1591,8 @@ input:focus-visible,textarea:focus-visible{outline:none}
         active = Date.now();
       });
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") poll();
+      if (!hidden()) untitle();
+      poll();
     });
     // A phone's keyboard covers the page without resizing it.
     window.visualViewport?.addEventListener("resize", () => {
