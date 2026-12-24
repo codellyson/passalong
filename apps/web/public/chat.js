@@ -127,8 +127,8 @@
   const CSS = `
 :host{all:initial}
 *{box-sizing:border-box}
-.root{--ink:#1c2238;--mute:#5c6275;--rule:#e7e8ee;--wash:#f4f5f8;--bg:#fff;--lift:#fff;--line:#c6c9d4;--bad:#a3231c;--track:#e1e3ea;--focus:#4c63d2;--dot:#3f55b8;--star:#94690c;--hair:rgb(12 16 34/.08);--hover:rgb(12 16 34/.07);--from:100%;font-family:"Website Chat",ui-sans-serif,system-ui,sans-serif;font-size:16px;line-height:1.4;color:var(--ink);text-align:start;-webkit-font-smoothing:antialiased}
-.dark{--ink:#eceef4;--mute:#a4a9ba;--rule:#2c2f3a;--wash:#262933;--bg:#15171e;--lift:#1d2029;--line:#4a4f60;--bad:#ff9c92;--track:#383c49;--focus:#93a4ff;--dot:#93a4ff;--star:#d9a441;--hair:rgb(255 255 255/.12);--hover:rgb(255 255 255/.1);color-scheme:dark}
+.root{--ink:#1c2238;--mute:#5c6275;--rule:#e7e8ee;--wash:#f4f5f8;--bg:#fff;--lift:#fff;--line:#c6c9d4;--bad:#a3231c;--track:#e1e3ea;--dot:#3f55b8;--star:#94690c;--hair:rgb(12 16 34/.08);--hover:rgb(12 16 34/.07);--from:100%;font-family:"Website Chat",ui-sans-serif,system-ui,sans-serif;font-size:16px;line-height:1.4;color:var(--ink);text-align:start;-webkit-font-smoothing:antialiased}
+.dark{--ink:#eceef4;--mute:#a4a9ba;--rule:#2c2f3a;--wash:#262933;--bg:#15171e;--lift:#1d2029;--line:#4a4f60;--bad:#ff9c92;--track:#383c49;--dot:#93a4ff;--star:#d9a441;--hair:rgb(255 255 255/.12);--hover:rgb(255 255 255/.1);color-scheme:dark}
 .dock{position:fixed;right:24px;bottom:24px;z-index:2147483000;display:flex;flex-direction:column;align-items:flex-end;gap:14px}
 .left{--from:0%}.dock.left{right:auto;left:24px;align-items:flex-start}
 button,input,textarea{font:inherit;color:inherit;margin:0;letter-spacing:inherit}
@@ -137,6 +137,7 @@ button:disabled{opacity:.5;cursor:default}
 textarea,input{outline:none;border:0;background:transparent;border-radius:0;padding:0;appearance:none}
 a{color:inherit}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.top :focus-visible{outline-color:currentColor}
 input:focus-visible,textarea:focus-visible{outline:none}
 .box{transition:box-shadow .15s}
 .box:focus-within{box-shadow:0 0 0 2px var(--focus)}
@@ -298,8 +299,14 @@ input:focus-visible,textarea:focus-visible{outline:none}
     const [on, off] = black ? ["#000", "#fff"] : ["#fff", "#000"];
     // A colour close to the window's own needs an outline to be seen.
     const faint = dark ? light < 0.06 : light > 0.7;
+    // Their colour, darkened or lightened only as far as 3:1 against the window needs.
+    const part = dark ? Math.min(1, 0.83 / (1 - light)) : Math.min(1, 0.27 / light);
     for (const [k, v] of Object.entries({
       brand: color,
+      focus:
+        part < 1
+          ? `color-mix(in srgb-linear, ${color} ${100 * part}%, ${dark ? "#fff" : "#000"})`
+          : color,
       on,
       off,
       edge: faint ? (dark ? "rgb(255 255 255/.3)" : "rgb(8 12 28/.3)") : "transparent",
