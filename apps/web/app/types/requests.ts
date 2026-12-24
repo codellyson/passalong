@@ -46,10 +46,14 @@ export interface ChatLook {
   header: "solid" | "gradient" | "image";
   corners: "rounded" | "square";
   side: "right" | "left";
+  who: "team" | "business";
+  email: "after" | "before";
+  sound: "on" | "off";
   size: "large" | "medium" | "small";
   label: string;
   logo: string;
   image: string;
+  avatar: string;
   rows: ChatRow[];
 }
 export interface ChatSetup {

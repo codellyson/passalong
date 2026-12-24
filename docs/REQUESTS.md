@@ -255,8 +255,10 @@ migration 0108, set up at `/hub/requests?setup=chat`.
   theme, rounded or square corners, bottom left or right, a small, medium or large chat button, and words on it. No custom CSS:
   it would break as the widget changes, and could hide **Powered by Passalong**.
 
-**Starting.** Only the message is needed. Once it is sent, the conversation offers to take an email
-(`POST …/conversations/:id/email`), which is set once and never sent back to the browser. A signed-in
+**Starting.** The business chooses when to ask for an email (`look.email`). `after`, the default: only
+the message is needed, and once it is sent the conversation offers to take an email
+(`POST …/conversations/:id/email`), which is set once and never sent back to the browser. `before`: the
+form asks for it and the server refuses a first message without one. A signed-in
 customer's name and email come from `data-customer`. Closing the window on an unsent form brings back
 the first screen; what was typed is kept.
 
@@ -264,7 +266,12 @@ the first screen; what was typed is kept.
 title, in any case, and opens that form; `text` fills the message in. Nothing is sent. Text the customer
 typed is never replaced. An unknown topic opens the first screen and says so in the console.
 
-The logo and header image are `chat_photo` rows with `chat = 'look'`, swept a day after nothing uses
+**Who customers see** (`look.who`): the first names of the team, or the business's name only, with an
+avatar of its own (`look.avatar`). With names hidden the server never sends them, to the widget or in
+either kind of email; the hub still says who wrote each reply. It covers the website chat, not requests
+from the business's own app, which never carry a name.
+
+The logo, header image and avatar are `chat_photo` rows with `chat = 'look'`, swept a day after nothing uses
 them. SVG is refused, because it can carry a script.
 
 **Without a website** (migration 0111). The same chat has a page of its own, drawn by the same script
@@ -329,8 +336,15 @@ first, so replies close together are one email. Read from the conversations by t
 
 A server without the `EMAIL` binding (local) sends none and does not say it will.
 
+**A reply they may not see** rings (`look.sound`, on by default; the customer can mute it in the
+conversation) when the window is shut or the page is in another tab, and in another tab the page's
+title says **New reply from** the business until they return. One tab rings when several are open. A
+browser allows sound only once the page has been clicked or typed in. A reply that arrives in another
+tab isn't marked as read, so it is still emailed if they never come back.
+
 **Not built.** A socket: the script asks every 3 seconds while a conversation is open, 20 when the
-window is shut.
+window is shut, and 30 in another tab for up to two hours after they last used the chat. Browsers
+slow that to about a minute.
 
 ## 5. The classifier
 

@@ -342,7 +342,7 @@ export async function sweepPhotos(env: ChatEnv, at = Date.now()): Promise<number
   const { results } = await env.DB.prepare(
     `SELECT id, type FROM chat_photo WHERE (request_id = '' AND created < ?1 AND (chat <> '${LOOKS}'
           OR NOT EXISTS (SELECT 1 FROM website_chat w WHERE w.project_id = chat_photo.project_id
-                AND chat_photo.id IN (w.look ->> 'logo', w.look ->> 'image'))))
+                AND chat_photo.id IN (w.look ->> 'logo', w.look ->> 'image', w.look ->> 'avatar'))))
         OR (request_id <> '' AND NOT EXISTS (SELECT 1 FROM request r WHERE r.id = chat_photo.request_id))
       LIMIT 500`,
   )
@@ -439,6 +439,12 @@ export type Look = {
   header: "solid" | "gradient" | "image";
   corners: "rounded" | "square";
   side: "right" | "left";
+  /** Who customers hear from: the team by first name, or only the business. */
+  who: "team" | "business";
+  /** When a customer is asked for an email: with their first message, or offered once it is sent. */
+  email: "after" | "before";
+  /** Played for a reply the customer isn't looking at. */
+  sound: "on" | "off";
   /** Of the button that opens the chat. */
   size: "large" | "medium" | "small";
   /** Words on the button that opens the chat; '' for the icon alone. */
@@ -446,6 +452,8 @@ export type Look = {
   /** Photo ids, or ''. */
   logo: string;
   image: string;
+  /** Beside the business's name, where nobody on the team is named. */
+  avatar: string;
   rows: Row[];
 };
 
@@ -464,10 +472,14 @@ export const LOOK: Look = {
   header: "solid",
   corners: "rounded",
   side: "right",
+  who: "team",
+  email: "after",
+  sound: "on",
   size: "large",
   label: "",
   logo: "",
   image: "",
+  avatar: "",
   rows: [
     starts(
       "question",
@@ -493,6 +505,10 @@ const lookOf = (json: string | undefined): Look => {
   }
 };
 
+/** The name a customer sees on a reply. */
+const signer = (w: { name: string; look: string }, by: string) =>
+  lookOf(w.look).who === "business" ? w.name : first(by);
+
 /** A web address as a link: "shop.com/help" gains its https. '' for anything that isn't one. */
 function webAddress(input: string): string {
   try {
@@ -514,10 +530,14 @@ export function readLook(raw: unknown): Look | string {
     header: pick("header", ["solid", "gradient", "image"] as const),
     corners: pick("corners", ["rounded", "square"] as const),
     side: pick("side", ["right", "left"] as const),
+    who: pick("who", ["team", "business"] as const),
+    email: pick("email", ["after", "before"] as const),
+    sound: pick("sound", ["on", "off"] as const),
     size: pick("size", ["large", "medium", "small"] as const),
     label: words(b.label),
     logo: words(b.logo),
     image: words(b.image),
+    avatar: words(b.avatar),
     rows: [],
   };
   if (look.label.length > 24) return "Keep the button's words under 25 characters.";
@@ -868,7 +888,7 @@ export async function emailVisitors(
       asked: wroteLast.text,
       askedAt: wroteLast.created,
       replies: replies.map((m) => ({
-        by: first(m.by),
+        by: signer(r, m.by),
         text: m.text,
         photos: (JSON.parse(m.files) as File[]).map((f) => f.url),
       })),
@@ -1498,7 +1518,7 @@ export function chatRoutes(deps: ChatDeps) {
         ...messages.map((m) => ({
           id: m.id,
           mine: m.author === "requester",
-          by: m.author === "team" ? first(m.by) : "",
+          by: m.author === "team" ? signer(c.get("chat"), m.by) : "",
           text: m.text,
           files: filesOf(m.files),
           at: m.created,
@@ -1554,7 +1574,7 @@ export function chatRoutes(deps: ChatDeps) {
       hours: chat.hours,
       color: chat.color,
       look: lookOf(chat.look),
-      people,
+      people: lookOf(chat.look).who === "business" ? [] : people,
       emails: emails === "on",
       customer: who?.id ? { name: who.name, email: who.email } : null,
       conversations: results.map((r) => ({
@@ -1562,7 +1582,7 @@ export function chatRoutes(deps: ChatDeps) {
         title: deps.titleFrom(r.asked),
         closed: r.state === "resolved",
         unread: Boolean(r.unread),
-        by: r.author === "team" ? first(r.by) : "",
+        by: r.author === "team" ? signer(chat, r.by) : "",
         text: r.author === "team" ? r.text : "",
         /** What was decided, when that is the latest there is. */
         step: r.step,
@@ -1607,7 +1627,8 @@ export function chatRoutes(deps: ChatDeps) {
     const name = who.name || words(b.name).slice(0, 120);
     const email = who.email || words(b.email).slice(0, 200);
     if (!text) return err(c, 400, "Add your message.");
-    if (email && !EMAIL.test(email)) return err(c, 400, BAD_EMAIL);
+    if ((email || lookOf(chat.look).email === "before") && !EMAIL.test(email))
+      return err(c, 400, BAD_EMAIL);
     if (text.length > TEXT_MAX)
       return err(c, 400, `Your message is over ${TEXT_MAX.toLocaleString("en")} characters.`);
     if (
@@ -1907,7 +1928,7 @@ export function chatRoutes(deps: ChatDeps) {
     // Left out, the look stays as it is.
     const look = b.look === undefined ? null : readLook(b.look);
     if (typeof look === "string") return err(c, 400, look);
-    const images = look ? [...new Set([look.logo, look.image].filter(Boolean))] : [];
+    const images = look ? [...new Set([look.logo, look.image, look.avatar].filter(Boolean))] : [];
     const kept = await c.env.DB.prepare(
       `SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND chat = '${LOOKS}'
           AND id IN (SELECT value FROM json_each(?))`,
