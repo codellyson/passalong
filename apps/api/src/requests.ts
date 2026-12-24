@@ -900,6 +900,41 @@ export function requestRoutes(deps: Deps) {
       );
     return project;
   }
+  /** Every connected app in the reader's projects: one with a key in use, or a webhook. */
+  app.get("/v1/product-apps", async (c) => {
+    if (!person(c)) return err(c, 403, PERSON);
+    const { results } = await c.env.DB.prepare(
+      `SELECT p.id, p.title, p.color, a.url, COUNT(k.id) AS keys, COALESCE(MAX(k.last_used), '') AS last_used,
+          (p.created_by = ?1 OR EXISTS (SELECT 1 FROM membership m
+            WHERE m.team_id = p.team_id AND m.account_id = ?1 AND m.role = 'owner')) AS manages
+        FROM project p
+        LEFT JOIN product_key k ON k.project_id = p.id AND k.revoked = ''
+        LEFT JOIN product_app a ON a.project_id = p.id
+        WHERE (p.team_id = '' AND p.created_by = ?1)
+           OR p.team_id IN (SELECT team_id FROM membership WHERE account_id = ?1)
+        GROUP BY p.id HAVING COUNT(k.id) > 0 OR a.url IS NOT NULL
+        ORDER BY p.title COLLATE NOCASE`,
+    )
+      .bind(c.get("account"))
+      .all<{
+        id: string;
+        title: string;
+        color: string;
+        url: string | null;
+        keys: number;
+        last_used: string;
+        manages: number;
+      }>();
+    return c.json({
+      apps: results.map((a) => ({
+        project: { id: a.id, title: a.title, color: a.color },
+        keys: a.keys,
+        last_used: a.last_used,
+        host: a.manages && a.url ? new URL(a.url).hostname : "",
+        manages: Boolean(a.manages),
+      })),
+    });
+  });
   app.get("/v1/projects/:project/keys", async (c) => {
     const project = await keyProject(c);
     if (project instanceof Response) return project;
