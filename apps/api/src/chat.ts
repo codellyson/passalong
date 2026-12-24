@@ -58,6 +58,7 @@ type Conversation = {
   text: string;
   files: string;
   created: string;
+  from_email: string;
   state: "" | "open" | "waiting" | "resolved";
   chat_read: string;
   team_read: string;
@@ -341,7 +342,7 @@ export async function sweepPhotos(env: ChatEnv, at = Date.now()): Promise<number
   const { results } = await env.DB.prepare(
     `SELECT id, type FROM chat_photo WHERE (request_id = '' AND created < ?1 AND (chat <> '${LOOKS}'
           OR NOT EXISTS (SELECT 1 FROM website_chat w WHERE w.project_id = chat_photo.project_id
-                AND chat_photo.id IN (w.look ->> 'logo', w.look ->> 'image'))))
+                AND chat_photo.id IN (w.look ->> 'logo', w.look ->> 'image', w.look ->> 'avatar'))))
         OR (request_id <> '' AND NOT EXISTS (SELECT 1 FROM request r WHERE r.id = chat_photo.request_id))
       LIMIT 500`,
   )
@@ -432,15 +433,27 @@ type Row = {
   url: string;
 };
 export type Look = {
+  /** The words on the business's colour. `auto` is whichever of the two reads better. */
+  text: "auto" | "white" | "black";
   theme: "light" | "dark" | "auto";
   header: "solid" | "gradient" | "image";
   corners: "rounded" | "square";
   side: "right" | "left";
+  /** Who customers hear from: the team by first name, or only the business. */
+  who: "team" | "business";
+  /** When a customer is asked for an email: with their first message, or offered once it is sent. */
+  email: "after" | "before";
+  /** Played for a reply the customer isn't looking at. */
+  sound: "on" | "off";
+  /** Of the button that opens the chat. */
+  size: "large" | "medium" | "small";
   /** Words on the button that opens the chat; '' for the icon alone. */
   label: string;
   /** Photo ids, or ''. */
   logo: string;
   image: string;
+  /** Beside the business's name, where nobody on the team is named. */
+  avatar: string;
   rows: Row[];
 };
 
@@ -454,13 +467,19 @@ const starts = (type: string, title: string, line: string, hint: string): Row =>
   url: "",
 });
 export const LOOK: Look = {
+  text: "auto",
   theme: "light",
   header: "solid",
   corners: "rounded",
   side: "right",
+  who: "team",
+  email: "after",
+  sound: "on",
+  size: "large",
   label: "",
   logo: "",
   image: "",
+  avatar: "",
   rows: [
     starts(
       "question",
@@ -486,6 +505,10 @@ const lookOf = (json: string | undefined): Look => {
   }
 };
 
+/** The name a customer sees on a reply. */
+const signer = (w: { name: string; look: string }, by: string) =>
+  lookOf(w.look).who === "business" ? w.name : first(by);
+
 /** A web address as a link: "shop.com/help" gains its https. '' for anything that isn't one. */
 function webAddress(input: string): string {
   try {
@@ -502,13 +525,19 @@ export function readLook(raw: unknown): Look | string {
   const pick = <T extends string>(key: string, all: readonly T[]): T =>
     all.find((x) => x === b[key]) ?? all[0]!;
   const look: Look = {
+    text: pick("text", ["auto", "white", "black"] as const),
     theme: pick("theme", ["light", "dark", "auto"] as const),
     header: pick("header", ["solid", "gradient", "image"] as const),
     corners: pick("corners", ["rounded", "square"] as const),
     side: pick("side", ["right", "left"] as const),
+    who: pick("who", ["team", "business"] as const),
+    email: pick("email", ["after", "before"] as const),
+    sound: pick("sound", ["on", "off"] as const),
+    size: pick("size", ["large", "medium", "small"] as const),
     label: words(b.label),
     logo: words(b.logo),
     image: words(b.image),
+    avatar: words(b.avatar),
     rows: [],
   };
   if (look.label.length > 24) return "Keep the button's words under 25 characters.";
@@ -859,7 +888,7 @@ export async function emailVisitors(
       asked: wroteLast.text,
       askedAt: wroteLast.created,
       replies: replies.map((m) => ({
-        by: first(m.by),
+        by: signer(r, m.by),
         text: m.text,
         photos: (JSON.parse(m.files) as File[]).map((f) => f.url),
       })),
@@ -1480,6 +1509,8 @@ export function chatRoutes(deps: ChatDeps) {
       reason: r.status === "declined" ? r.reason : "",
       decided: r.decided_at,
       seen: r.team_read,
+      /** Whether they gave an email. Never which: a link from an email opens this too. */
+      reachable: Boolean(r.from_email),
       typing: Date.now() - Date.parse(r.team_typing || "0") < TYPING_MS,
       closes,
       messages: [
@@ -1487,7 +1518,7 @@ export function chatRoutes(deps: ChatDeps) {
         ...messages.map((m) => ({
           id: m.id,
           mine: m.author === "requester",
-          by: m.author === "team" ? first(m.by) : "",
+          by: m.author === "team" ? signer(c.get("chat"), m.by) : "",
           text: m.text,
           files: filesOf(m.files),
           at: m.created,
@@ -1543,7 +1574,7 @@ export function chatRoutes(deps: ChatDeps) {
       hours: chat.hours,
       color: chat.color,
       look: lookOf(chat.look),
-      people,
+      people: lookOf(chat.look).who === "business" ? [] : people,
       emails: emails === "on",
       customer: who?.id ? { name: who.name, email: who.email } : null,
       conversations: results.map((r) => ({
@@ -1551,7 +1582,7 @@ export function chatRoutes(deps: ChatDeps) {
         title: deps.titleFrom(r.asked),
         closed: r.state === "resolved",
         unread: Boolean(r.unread),
-        by: r.author === "team" ? first(r.by) : "",
+        by: r.author === "team" ? signer(chat, r.by) : "",
         text: r.author === "team" ? r.text : "",
         /** What was decided, when that is the latest there is. */
         step: r.step,
@@ -1583,6 +1614,7 @@ export function chatRoutes(deps: ChatDeps) {
       .run();
   const today = () => now().slice(0, 10);
   const EXPIRED = "Reload this page to carry on.";
+  const BAD_EMAIL = "Enter a valid email address.";
   const PHOTOS = "A photo didn't upload. Remove it and add it again.";
   const body = async (c: C) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
@@ -1594,8 +1626,9 @@ export function chatRoutes(deps: ChatDeps) {
     const text = words(b.text);
     const name = who.name || words(b.name).slice(0, 120);
     const email = who.email || words(b.email).slice(0, 200);
-    if (!text || !name || !EMAIL.test(email))
-      return err(c, 400, "Add your message, your name and a valid email.");
+    if (!text) return err(c, 400, "Add your message.");
+    if ((email || lookOf(chat.look).email === "before") && !EMAIL.test(email))
+      return err(c, 400, BAD_EMAIL);
     if (text.length > TEXT_MAX)
       return err(c, 400, `Your message is over ${TEXT_MAX.toLocaleString("en")} characters.`);
     if (
@@ -1720,6 +1753,19 @@ export function chatRoutes(deps: ChatDeps) {
       .bind(now(), r.id)
       .run();
     return c.body(null, 204);
+  });
+
+  // Where to reach them once they leave. Only while there is none: whoever opened this from an email
+  // must not be able to send the replies somewhere else.
+  app.post(`${BASE}/conversations/:id/email`, async (c) => {
+    const r = await mine(c);
+    if (r instanceof Response) return r;
+    const email = words((await body(c)).email);
+    if (email.length > 200 || !EMAIL.test(email)) return err(c, 400, BAD_EMAIL);
+    await c.env.DB.prepare("UPDATE request SET from_email = ? WHERE id = ? AND from_email = ''")
+      .bind(email, r.id)
+      .run();
+    return c.json(await shown(c, (await mine(c)) as Conversation));
   });
 
   // How it went, once for each time it was closed.
@@ -1882,7 +1928,7 @@ export function chatRoutes(deps: ChatDeps) {
     // Left out, the look stays as it is.
     const look = b.look === undefined ? null : readLook(b.look);
     if (typeof look === "string") return err(c, 400, look);
-    const images = look ? [...new Set([look.logo, look.image].filter(Boolean))] : [];
+    const images = look ? [...new Set([look.logo, look.image, look.avatar].filter(Boolean))] : [];
     const kept = await c.env.DB.prepare(
       `SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND chat = '${LOOKS}'
           AND id IN (SELECT value FROM json_each(?))`,

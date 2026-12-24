@@ -36,12 +36,28 @@ const CALLS = [
   { name: "Not now", note: "Give a reason. Your app can show it to the customer." },
 ];
 
+const OPEN = `document.querySelector("#contact").addEventListener("click", () => {
+  window.WebsiteChat?.open({
+    topic: "Ask a question",
+    text: "I have a question about pricing.",
+  });
+});`;
+
+const SIGN = `const customer = jwt.sign(
+  { sub: user.id, name: user.name, email: user.email },
+  process.env.CHAT_SECRET,
+  { expiresIn: "1d" },
+);`;
+
+const TAG = `<script src="${APEX}/chat.js" data-id="YOUR_CHAT_ID" data-customer="SIGNED_CUSTOMER" async><\/script>`;
+
 const TOC = [
   { id: "arrive", label: "How requests arrive" },
   { id: "read", label: "Find what needs you" },
   { id: "decide", label: "Decide" },
   { id: "reply", label: "Reply to a customer" },
   { id: "ship", label: "Follow it until it ships" },
+  { id: "developers", label: "Chat for developers" },
   { id: "elsewhere", label: "Phone, chat and email" },
 ];
 </script>
@@ -72,6 +88,10 @@ const TOC = [
           anywhere, such as WhatsApp or a QR code, or paste one line of code to show it on your website. Each conversation arrives as a request. You choose the options customers see, and the
           chat's colour, logo, theme and position.
         </p>
+        <p>
+          Customers see your team's first names. To show only your business's name, with an avatar if you add one,
+          change <b>Who customers see</b> in the chat's settings.
+        </p>
       </section>
 
       <section id="read">
@@ -99,15 +119,23 @@ const TOC = [
         <h2>Reply to a customer</h2>
         <p>
           Write under what they said and press <b>Reply</b>. Your answer goes to your app, which shows it to them, and what they
-          write back appears in the same place. Then choose <b>Keep open</b>, <b>Wait for customer</b> or
-          <b>Resolve</b>.
+          write back appears in the same place. Press <b>Resolve</b> to close the
+          conversation.
         </p>
         <p>
           When you resolve a website chat, the customer can rate it, and you see the rating in the conversation. If they
           write again, it opens again.
         </p>
         <p>
-          If a customer leaves your website before you reply, they get your reply by email a few minutes later. A button
+          A website chat starts with only a message, and the customer can add an email address once it is sent. To require one before the first message, change <b>Ask for an email</b> in the chat's settings.
+        </p>
+        <p>
+          If the customer has closed the chat or is in another tab, your reply plays a sound. They can mute it in the
+          conversation. To turn it off for everyone, change <b>Sound when you reply</b> in the chat's settings. Browsers
+          play it only once the customer has clicked or typed on the page.
+        </p>
+        <p>
+          If a customer who gave an email address leaves your website before you reply, they get your reply by email a few minutes later. A button
           in the email opens the conversation again. They can also reply to the email from the address they gave, and the
           reply joins the conversation. Photos are kept; other files are not. This starts once you or a team
           owner has confirmed their own email address.
@@ -123,6 +151,29 @@ const TOC = [
         <p>
           Finished is not the same as shipped. When customers can use it, press <b>Shipped</b>. Passalong tells your app,
           for every customer who asked.
+        </p>
+      </section>
+
+      <section id="developers">
+        <h2>Chat for developers</h2>
+        <h3>Open the chat from your own button</h3>
+        <LandingCode kind="paste" label="On your website" :code="OPEN" />
+        <p>
+          <code>topic</code> is the title of one of your chat's options, and <code>text</code> fills in the message. Both
+          are optional. Nothing is sent until the customer sends it, and text they have already typed is kept.
+        </p>
+        <h3>Recognise signed-in customers</h3>
+        <p>
+          For websites where customers have accounts. You see each customer's name and email, and they see their
+          conversations on every device. Make a signing secret in the chat's settings and keep it on your server, which
+          signs a JWT (HS256) for the customer who is signed in:
+        </p>
+        <LandingCode kind="paste" label="On your server" :code="SIGN" />
+        <p>Then add it to the chat's script as <code>data-customer</code>:</p>
+        <LandingCode kind="paste" label="On your website" :code="TAG" />
+        <p>
+          <code>sub</code> is your own id for the customer. It and an expiry are required. Anyone who has the secret can
+          read any signed-in customer's conversations.
         </p>
       </section>
 

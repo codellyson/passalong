@@ -135,8 +135,8 @@ const EVENT = JSON.stringify(
     status: "shipped",
     reason: "",
     requests: [
-      { id: "81", from: { id: "cus_42" } },
-      { id: "97", from: { id: "cus_63" } },
+      { id: "81", from: { id: "cus_42" }, state: "resolved" },
+      { id: "97", from: { id: "cus_63" }, state: "" },
     ],
     at: "2026-12-18T11:20:00.000Z",
   },
@@ -289,6 +289,12 @@ const open = ref(false);
               When someone on your team replies to a customer, your app gets <code>request.message</code> with the
               request's id, its <code>state</code> and the reply's <code>text</code>, and shows it to that customer. The
               customer answers through <code>POST /v1/requests/:id/messages</code>.
+            </p>
+            <p>
+              <b>Reply</b> sets <code>state</code> to <code>waiting</code> and <b>Resolve</b> sets it to
+              <code>resolved</code>. When the customer writes, it goes back to <code>open</code>. Resolving without a
+              reply sends no <code>request.message</code>: the new <code>state</code> comes in
+              <code>request.changed</code>, with the same <code>status</code> as before.
             </p>
             <p>
               Everyone who asked for the same thing is in one event, up to 100. More come in further events. It

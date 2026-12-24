@@ -41,13 +41,19 @@ export interface ChatRow {
   url: string;
 }
 export interface ChatLook {
+  text: "auto" | "white" | "black";
   theme: "light" | "dark" | "auto";
   header: "solid" | "gradient" | "image";
   corners: "rounded" | "square";
   side: "right" | "left";
+  who: "team" | "business";
+  email: "after" | "before";
+  sound: "on" | "off";
+  size: "large" | "medium" | "small";
   label: string;
   logo: string;
   image: string;
+  avatar: string;
   rows: ChatRow[];
 }
 export interface ChatSetup {

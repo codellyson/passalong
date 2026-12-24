@@ -210,6 +210,20 @@ test("emails: a team reply and a decision, threaded, once, from the project's ad
   assert.equal(await emailCustomers(w.env, w.deps.rand, "2026-12-01T11:00:00.000Z", ses), 0);
 });
 
+test("emails: a website chat that hides its team's names is signed by the business alone", async () => {
+  const w = world();
+  const ses = fakeSes();
+  verify(w);
+  w.db.raw.exec(`UPDATE request SET chat = 'k' WHERE id = 'r1';
+    INSERT INTO website_chat (project_id, public_id, name, greeting, hours, site, color, created, look)
+      VALUES ('inv', 'p', 'Acme', 'Hello', '', 'acme-co.com', '#000000', '${AT}', '{"who":"business"}');
+    INSERT INTO request_message (id, request_id, author, account_id, text, created)
+      VALUES ('m1', 'r1', 'team', 'ada', 'It does.', '${LATER}')`);
+  assert.equal(await emailCustomers(w.env, w.deps.rand, RUN, ses), 1);
+  assert.match(ses.sent[0].text, /It does\.\n\nAcme Support\n/);
+  assert.doesNotMatch(ses.sent[0].text + ses.sent[0].html, /Ada/);
+});
+
 test("emails: SES refusing for good marks it failed; throttling waits for the next run", async () => {
   const w = world();
   verify(w);

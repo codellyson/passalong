@@ -3,3 +3,6 @@
 /chat.js
   Access-Control-Allow-Origin: *
   Cross-Origin-Resource-Policy: cross-origin
+/sounds/news.mp3
+  Access-Control-Allow-Origin: *
+  Cross-Origin-Resource-Policy: cross-origin

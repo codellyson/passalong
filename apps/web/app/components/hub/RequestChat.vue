@@ -52,13 +52,19 @@ const COLORS = [
 const copyOf = (look: ChatLook): ChatLook => JSON.parse(JSON.stringify(look));
 /** Until the server's own starting look arrives. */
 const EMPTY: ChatLook = {
+  text: "auto",
   theme: "light",
   header: "solid",
   corners: "rounded",
   side: "right",
+  who: "team",
+  email: "after",
+  sound: "on",
+  size: "large",
   label: "",
   logo: "",
   image: "",
+  avatar: "",
   rows: [],
 };
 const blank = () => ({
@@ -164,8 +170,8 @@ const makeSecret = () =>
   });
 
 /** Which picture is on its way up. It is saved with the rest. */
-const adding = ref<"" | "logo" | "image">("");
-async function addImage(which: "logo" | "image", e: Event) {
+const adding = ref<"" | "logo" | "image" | "avatar">("");
+async function addImage(which: "logo" | "image" | "avatar", e: Event) {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
@@ -214,12 +220,30 @@ const PICKS = [
       ["left", "Bottom left"],
     ],
   },
+  {
+    key: "size",
+    label: "Chat button size",
+    options: [
+      ["small", "Small"],
+      ["medium", "Medium"],
+      ["large", "Large"],
+    ],
+  },
 ] as const;
 
 const origin = useRequestURL().origin;
 const code = computed(
   () => `<script src="${origin}/chat.js" data-id="${chat.value?.id}" async><\/script>`,
 );
+const opener = computed(() => {
+  const topic = chatQ.data.value?.look.rows.find((r) => r.does !== "link")?.title ?? "";
+  return `document.querySelector("#contact").addEventListener("click", () => {
+  window.WebsiteChat?.open({
+    topic: ${JSON.stringify(topic)},
+    text: "I have a question about pricing.",
+  });
+});`;
+});
 const sign = `// On your server, for the customer who is signed in
 const customer = jwt.sign(
   { sub: user.id, name: user.name, email: user.email },
@@ -240,6 +264,10 @@ const list = useTemplateRef<HTMLElement>("list");
 /** The preview shows what is being edited: a choice's form, or else the first screen. */
 function follow(e: Event) {
   if ((e.target as HTMLElement).closest("[type=submit]")) return;
+  if ((e.target as HTMLElement).closest("[data-shows-form]")) {
+    shown.value = form.value.look.rows.findIndex((r) => r.does === "chat");
+    return;
+  }
   shown.value = list.value && e.composedPath().includes(list.value) ? open.value : -1;
 }
 function go(at: number) {
@@ -268,7 +296,7 @@ watch(
     const cfg = {
       ...form.value,
       greeting: form.value.greeting || "…",
-      people: chatQ.data.value?.people ?? [],
+      people: form.value.look.who === "business" ? [] : (chatQ.data.value?.people ?? []),
       emails: chatQ.data.value?.emails,
     };
     const talks = form.value.look.rows[shown.value]?.does === "chat";
@@ -300,11 +328,43 @@ watch(
           <label class="m-0 flex flex-col gap-2 font-medium">When you reply<input v-model="form.hours" maxlength="60" placeholder="Monday to Friday" class="font-normal"><span class="font-normal text-muted">Leave it empty to show no days or hours.</span></label>
           <label class="m-0 flex flex-col gap-2 font-medium">Website<input v-model="form.site" maxlength="200" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" class="font-normal"><span class="font-normal text-muted">Where the chat window can run, with its subdomains. Leave it empty if you only share the link.</span></label>
 
+          <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
+            <legend class="mb-2 p-0 font-medium">Who customers see</legend>
+            <div class="flex flex-wrap gap-2">
+              <label v-for="[value, text] in [['team', 'Team members'], ['business', 'Business name only']]" :key="value" class="chip-pick relative m-0"><input v-model="form.look.who" type="radio" name="who" :value="value">{{ text }}</label>
+            </div>
+            <p class="m-0 text-muted">{{ form.look.who === "business" ? "Names are hidden in the chat and in its emails. Your team still sees who replied." : "Customers see the first name of whoever replies." }}</p>
+            <div v-if="form.look.who === 'business'" class="flex flex-col gap-2">
+              <span class="font-medium">Avatar</span>
+              <div class="flex flex-wrap items-center gap-3">
+                <img v-if="form.look.avatar" :src="`/v1/chat/photos/${form.look.avatar}`" alt="Your avatar" class="size-10 rounded-full border border-line object-cover">
+                <label class="btn sm relative" :aria-busy="adding === 'avatar'">{{ adding === "avatar" ? "Uploading…" : form.look.avatar ? "Replace" : "Upload an avatar" }}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" :disabled="Boolean(adding)" @change="addImage('avatar', $event)"></label>
+                <button v-if="form.look.avatar" type="button" class="btn sm" @click="form.look.avatar = ''">Remove</button>
+              </div>
+              <span class="text-muted">Shown in a circle beside your replies. Use a square image. Without one, customers see the first letter of the name.</span>
+            </div>
+          </fieldset>
+
+          <fieldset data-shows-form class="m-0 flex flex-col gap-3 border-0 p-0">
+            <legend class="mb-2 p-0 font-medium">Ask for an email</legend>
+            <div class="flex flex-wrap gap-2">
+              <label v-for="[value, text] in [['after', 'After the first message'], ['before', 'Before the first message']]" :key="value" class="chip-pick relative m-0"><input v-model="form.look.email" type="radio" name="email" :value="value">{{ text }}</label>
+            </div>
+            <p class="m-0 text-muted">{{ form.look.email === "before" ? "Required to send a message. Fewer people may write." : "Optional. Customers who skip it see your reply only in the chat." }} Signed-in customers aren't asked if your website shares their email.</p>
+          </fieldset>
+
+          <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
+            <legend class="mb-2 p-0 font-medium">Sound when you reply</legend>
+            <div class="flex flex-wrap gap-2">
+              <label v-for="[value, text] in [['on', 'On'], ['off', 'Off']]" :key="value" class="chip-pick relative m-0"><input v-model="form.look.sound" type="radio" name="sound" :value="value">{{ text }}</label>
+            </div>
+            <p class="m-0 text-muted">Plays when the customer has closed the chat or is in another tab. Customers can mute it.</p>
+          </fieldset>
+
           <section class="flex flex-col gap-3 border-t border-line pt-6" aria-labelledby="chat-rows">
             <div class="flex flex-col gap-1">
               <h2 id="chat-rows" class="m-0 font-ui text-base font-semibold">What customers can choose</h2>
               <p class="m-0 text-muted">Each one starts a conversation or opens a link. Drag to reorder.</p>
-              <p class="m-0 text-muted">Customers write their message, then give their name and email. Signed-in customers skip the name and email.</p>
             </div>
             <div ref="list"><HubChatRows v-model="form.look.rows" v-model:open="open" :icons="widget?.icons ?? {}" /></div>
           </section>
@@ -324,6 +384,13 @@ watch(
               <input v-model="hex" aria-label="Hex colour" @change="hex = parsed || hex" maxlength="7" autocomplete="off" autocapitalize="off" spellcheck="false" class="w-28 font-code" :aria-invalid="!parsed" :aria-describedby="parsed ? undefined : 'chat-hex'">
             </div>
             <p v-if="!parsed" id="chat-hex" role="alert" class="m-0 text-danger">Enter a hex colour, like #0f62fe.</p>
+          </fieldset>
+          <fieldset class="m-0 border-0 p-0">
+            <legend class="mb-2 p-0 font-medium">Text on that colour</legend>
+            <div class="flex flex-wrap gap-2">
+              <label v-for="[value, text] in [['auto', 'Automatic'], ['white', 'White'], ['black', 'Black']]" :key="value" class="chip-pick relative m-0"><input v-model="form.look.text" type="radio" name="text" :value="value">{{ text }}</label>
+            </div>
+            <p v-if="form.look.text === 'auto'" class="mt-2 mb-0 text-muted">Automatic uses the one with more contrast.</p>
           </fieldset>
           <div class="flex flex-col gap-2">
             <span class="font-medium">Logo</span>
@@ -382,16 +449,24 @@ watch(
 
           <div v-if="chatQ.data.value?.emails !== 'off'" class="flex flex-col gap-1">
             <h2 class="m-0 font-ui text-base font-semibold">Email replies</h2>
-            <p v-if="chatQ.data.value?.emails === 'on'" class="m-0 text-muted">A customer who leaves before you reply gets your reply by email. They can reply to the email or open the conversation again.</p>
-            <p v-else class="m-0 text-muted">Off until you or a team owner confirms their email address. Then a customer who leaves before you reply gets your reply by email.</p>
+            <p v-if="chatQ.data.value?.emails === 'on'" class="m-0 text-muted">A customer who gave an email address and leaves before you reply gets your reply by email. They can reply to the email or open the conversation again.</p>
+            <p v-else class="m-0 text-muted">Off until you or a team owner confirms their email address. Then a customer who gave an email address and leaves before you reply gets your reply by email.</p>
           </div>
+
+          <details class="rounded-3 px-5 py-4 shadow-edge">
+            <summary class="cursor-pointer rounded-1 font-medium focus-visible:outline-offset-4">Open the chat from your own button <span class="font-normal text-muted">Optional, for developers</span></summary>
+            <div class="mt-3 flex flex-col gap-3">
+              <p class="m-0">Opens the chat on a topic with the message filled in. Nothing is sent until the customer presses Send. Both <code>topic</code> and <code>text</code> are optional.</p>
+              <pre class="m-0 rounded-2 border border-line bg-field px-4 py-3 font-code text-xs leading-relaxed break-words whitespace-pre-wrap"><code>{{ opener }}</code></pre>
+            </div>
+          </details>
 
           <details class="rounded-3 px-5 py-4 shadow-edge" :open="Boolean(secret)">
             <summary class="cursor-pointer rounded-1 font-medium focus-visible:outline-offset-4">Recognise signed-in customers <span class="font-normal text-muted">Optional, for developers</span></summary>
             <div class="mt-3 flex flex-col gap-3">
               <p class="m-0">Only for websites where customers have accounts. If yours has none, skip this.</p>
               <ul class="m-0 flex flex-col gap-1 ps-5 text-muted">
-                <li>Customers don't type their name and email.</li>
+                <li>You see each customer's name and email.</li>
                 <li>They see their conversations on every device.</li>
                 <li>Nobody can write to you under someone else's name.</li>
               </ul>

@@ -38,24 +38,13 @@ const thread = computed(() => threadQ.data.value);
 const state = computed(() => thread.value?.state ?? props.request.state);
 
 const text = ref("");
-const busy = ref(false);
-/** The state the conversation is left in. Resolving is the one that needs no reply. */
-const after = ref<Exclude<RequestState, "">>("open");
-const AFTER = [
-  { value: "open", label: "Keep open" },
-  { value: "waiting", label: "Wait for customer" },
-  { value: "resolved", label: "Resolve" },
-];
-const canSend = computed(
-  () => Boolean(text.value.trim()) || (after.value === "resolved" && state.value !== "resolved"),
-);
+const busy = ref<"" | "reply" | "resolve">("");
 const trouble = ref("");
 watch(
   () => props.request.id,
   () => {
     text.value = trouble.value = "";
-    busy.value = false;
-    after.value = "open";
+    busy.value = "";
   },
 );
 
@@ -119,12 +108,12 @@ watch(text, (words) => {
   void api(`${base.value}/typing`, json("POST", {})).catch(() => {});
 });
 
-/** A reply with the state it leaves, or only the state when nothing is written. */
-async function send() {
-  if (busy.value || !canSend.value) return;
+/** A reply waits on the customer. Resolving closes it, sending what is written first, if anything. */
+async function send(what: "reply" | "resolve") {
   const words = text.value.trim();
-  const next = after.value;
-  busy.value = true;
+  if (busy.value || (what === "reply" && !words)) return;
+  const next: RequestState = what === "resolve" ? "resolved" : "waiting";
+  busy.value = what;
   trouble.value = "";
   try {
     const got = words
@@ -132,13 +121,12 @@ async function send() {
       : await api<ThreadView>(base.value, json("PATCH", { state: next }));
     if (got) queryClient.setQueryData(["request-thread", props.request.id], got);
     text.value = "";
-    after.value = "open";
     void queryClient.invalidateQueries({ queryKey: hubKeys.topic(props.topic) });
     void queryClient.invalidateQueries({ queryKey: hubKeys.topics });
   } catch (e) {
     trouble.value = (e as Error).message;
   } finally {
-    busy.value = false;
+    busy.value = "";
   }
 }
 </script>
@@ -190,7 +178,7 @@ async function send() {
     <p v-if="thread?.typing" class="m-0 text-muted" role="status">{{ request.name || "The customer" }} is writing…</p>
     <p v-else-if="emailed && !thread?.email?.stopped" class="m-0 self-end text-xs text-muted">Sent by email</p>
 
-    <form class="flex flex-col gap-2" @submit.prevent="send">
+    <form class="flex flex-col gap-2" @submit.prevent="send('reply')">
       <LazyHubWriter
         v-model="text"
         plain
@@ -198,12 +186,12 @@ async function send() {
         :maxlength="8000"
         :label="`Reply to ${request.name || 'the customer'}`"
         :placeholder="`Reply to ${request.name || 'the customer'}`"
-        @submit="send"
+        @submit="send('reply')"
       >
         <template #footer>
-          <div class="flex w-full items-center justify-between gap-2">
-            <AppSelect class="min-w-0" v-model="after" label="After this reply" :options="AFTER" :disabled="Boolean(busy)" />
-            <button class="btn primary shrink-0" type="submit" :disabled="Boolean(busy) || !canSend">{{ busy ? "Sending…" : text.trim() || !canSend ? "Reply" : "Resolve" }}</button>
+          <div class="flex w-full items-center justify-end gap-2">
+            <button v-if="state !== 'resolved'" class="btn shrink-0" type="button" :disabled="Boolean(busy)" @click="send('resolve')">{{ busy === "resolve" ? "Resolving…" : text.trim() ? "Reply and resolve" : "Resolve" }}</button>
+            <button class="btn primary shrink-0" type="submit" :disabled="Boolean(busy) || !text.trim()">{{ busy === "reply" ? "Sending…" : "Reply" }}</button>
           </div>
         </template>
       </LazyHubWriter>

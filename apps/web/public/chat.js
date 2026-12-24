@@ -1,7 +1,7 @@
 // Website chat: what a business pastes into its own website (docs/REQUESTS.md §4c, apps/api/src/chat.ts).
 //   <script src="https://passalong.dev/chat.js" data-id="…" async></script>
-// data-customer is a token from the business's server saying who is signed in; without it the chat
-// asks for a name and an email. data-page is the chat with a page to itself (/chat/... in chat.ts):
+// data-customer is a token from the business's server saying who is signed in; without an email in it
+// the chat offers to take one once they have written. data-page is the chat with a page to itself (/chat/... in chat.ts):
 // always open, filling it, with nothing to close. It runs on somebody else's page: it lives in a shadow root, styles
 // with constructed sheets so their CSP can't unstyle it, and never puts words in as HTML.
 // Strings stay ASCII (\u2026): a page that names no charset would garble anything else.
@@ -25,6 +25,9 @@
   }
   const ICON = {
     x: "M6 6l12 12M18 6l-12 12",
+    bell: "M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6M9 17v1a3 3 0 0 0 6 0v-1",
+    quiet:
+      "M9.346 5.353c.21 -.129 .428 -.246 .654 -.353a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3m-1 3h-13a4 4 0 0 0 2 -3v-3a6.996 6.996 0 0 1 1.273 -3.707M9 17v1a3 3 0 0 0 6 0v-1M3 3l18 18",
     back: "M15 6l-6 6l6 6",
     go: "M9 6l6 6l-6 6",
     up: "M12 19V5M6 11l6-6l6 6",
@@ -80,12 +83,24 @@
       FACES[[...name].reduce((a, ch) => a + ch.codePointAt(0), 0) % FACES.length];
     return n;
   }
-  /** Whoever answers, or the business when none of them has a name yet. */
+  /** The face beside a name: the business's own picture beside its own. */
+  function faceOf(cfg, name, size) {
+    const { avatar } = cfg.look;
+    if (!avatar || name !== cfg.name) return face(name || "?", size);
+    const n = h("img", {
+      class: `face f${size}`,
+      src: photo(avatar),
+      alt: "",
+      onerror: () => n.replaceWith(face(name, size)),
+    });
+    return n;
+  }
+  /** Whoever answers, or the business when it doesn't name them. */
   const faces = (cfg, size) =>
     h(
       "span",
       { class: "faces" },
-      (cfg.people.length ? cfg.people : [cfg.name || "?"]).map((p) => face(p, size)),
+      (cfg.people.length ? cfg.people : [cfg.name]).map((p) => faceOf(cfg, p, size)),
     );
   /** Words with their web addresses as links. */
   const linked = (text) =>
@@ -105,7 +120,9 @@
   }
   const names = (people) => people.join(" and ") || "We";
   const replies = (cfg) =>
-    `${names(cfg.people)} ${cfg.people.length === 1 ? "replies" : "reply"} ${cfg.hours || "here"}.`;
+    cfg.look.who === "business"
+      ? `${cfg.name} replies ${cfg.hours || "here"}.`
+      : `${names(cfg.people)} ${cfg.people.length === 1 ? "replies" : "reply"} ${cfg.hours || "here"}.`;
 
   const CSS = `
 :host{all:initial}
@@ -129,6 +146,10 @@ input:focus-visible,textarea:focus-visible{outline:none}
 @media (hover:hover){.launch:hover{scale:1.06}}
 .launch:active{scale:.96}
 .launch.wide{width:auto;height:56px;border-radius:28px;display:flex;align-items:center;gap:10px;padding:0 22px 0 18px;font-weight:600}
+.launch.medium{width:58px;height:58px}.launch.medium svg{width:26px;height:26px}
+.launch.small{width:48px;height:48px}.launch.small svg{width:22px;height:22px}
+.launch.wide.medium{width:auto;height:50px;padding:0 20px 0 16px}.launch.wide.medium svg{width:22px;height:22px}
+.launch.wide.small{width:auto;height:44px;gap:8px;padding:0 16px 0 13px;font-size:15px}.launch.wide.small svg{width:20px;height:20px}
 .pop{animation:pop .36s cubic-bezier(.3,1.4,.5,1)}
 .badge{position:absolute;top:0;right:0;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#b3261e;color:#fff;font-size:13px;font-weight:600;display:grid;place-items:center;box-shadow:0 0 0 3px #fff}
 .peek{position:relative;width:290px;max-width:calc(100vw - 48px);background:var(--bg);border-radius:22px;box-shadow:0 0 0 1px var(--hair),0 20px 48px rgb(8 12 28/.28)}
@@ -143,7 +164,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .round{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;transition:background-color .15s,opacity .15s,scale .15s}
 .round:active{scale:.96}
 @media (hover:hover){.round:not(.go):hover{background:var(--hover)}}
-.face{border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:600;flex-shrink:0}
+.face{border-radius:50%;object-fit:cover;color:#fff;display:grid;place-items:center;font-weight:600;flex-shrink:0}
 .f28{width:28px;height:28px;font-size:11px}.f34{width:34px;height:34px;font-size:13px}.f36{width:36px;height:36px;font-size:14px}.f40{width:40px;height:40px;font-size:15px}
 .faces{display:flex}.faces .face{box-shadow:0 0 0 2px var(--bg)}.faces .face+.face{margin-inline-start:-10px}
 .top{background:var(--brand);color:var(--on);padding:18px 14px 66px 24px;flex-shrink:0}
@@ -177,10 +198,10 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .fit .ask{flex:0 1 auto}.fit .need{flex:none;height:250px}
 .need textarea{flex:1 1 0;min-height:90px;resize:none;font-size:18px;line-height:1.45}
 .add{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:500;padding-inline-end:8px}
-.who{border:1px solid var(--line);border-radius:16px}
-.who label{display:block;padding:10px 16px;font-size:13px;color:var(--mute)}
-.who label+label{border-top:1px solid var(--rule)}
-.who input{display:block;width:100%;font-size:16px;margin-top:2px;color:var(--ink)}
+.who{display:block;position:relative;flex-shrink:0;border:1px solid var(--line);border-radius:16px;color:var(--mute);cursor:text}
+.who input{display:block;width:100%;height:56px;padding:20px 16px 4px;border-radius:inherit;font-size:16px;color:var(--ink)}
+.who span{position:absolute;left:16px;top:16px;font-size:16px;line-height:24px;pointer-events:none;transform-origin:0 0;transition:transform .15s cubic-bezier(.2,0,0,1)}
+.who input:is(:focus,:not(:placeholder-shown),:-webkit-autofill)+span{transform:translateY(-9px) scale(.8)}
 .err{margin:0;font-size:14px;color:var(--bad)}
 .send{min-height:50px;border-radius:25px;background:var(--brand);box-shadow:inset 0 0 0 1px var(--edge);color:var(--on);font-weight:600;text-align:center;padding:0 22px;flex-shrink:0;transition:scale .15s,opacity .15s}
 .send:active{scale:.98}
@@ -219,6 +240,8 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .rate b{font-size:15px;font-weight:600}
 .rate input{width:100%;min-height:48px;border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:0 14px}
 .rate form button{min-height:48px;border-radius:24px;background:var(--ink);color:var(--bg);font-weight:600;text-align:center}
+.rate form .skip{min-height:44px;background:none;color:var(--mute);font-weight:400;margin:-4px 0 -8px}
+.rate form .err:empty{display:none}
 .comp{padding:10px 14px 4px;flex-shrink:0}
 .comp .err{padding:0 4px 8px}
 .comp .box{background:var(--wash);border-radius:26px;padding:4px}
@@ -260,7 +283,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 
   const night = matchMedia("(prefers-color-scheme:dark)");
   const photo = (id) => `${ORIGIN}/v1/chat/photos/${encodeURIComponent(id)}`;
-  /** The business's look on `root`: its colour, black or white words on that, and the classes for the rest. */
+  /** The business's look on `root`: its colour, the words on that, and the classes for the rest. */
   function paint(root, { color, look }) {
     const [r, g, b] = [1, 3, 5].map((i) => {
       const v = Number.parseInt(color.slice(i, i + 2), 16) / 255;
@@ -271,7 +294,8 @@ input:focus-visible,textarea:focus-visible{outline:none}
     root.classList.toggle("dark", dark);
     root.classList.toggle("left", look.side === "left");
     root.classList.toggle("sq", look.corners === "square");
-    const [on, off] = light > 0.179 ? ["#000", "#fff"] : ["#fff", "#000"];
+    const black = look.text === "black" || (look.text !== "white" && light > 0.179);
+    const [on, off] = black ? ["#000", "#fff"] : ["#fff", "#000"];
     // A colour close to the window's own needs an outline to be seen.
     const faint = dark ? light < 0.06 : light > 0.7;
     for (const [k, v] of Object.entries({
@@ -424,25 +448,35 @@ input:focus-visible,textarea:focus-visible{outline:none}
     ];
   }
 
-  const drawBar = (cfg, title, line, back, close) =>
+  const drawBar = (cfg, title, line, back, close, tool) =>
     h(
       "div",
       { class: "bar" },
       iconButton("back", "Back", back),
       faces(cfg, 34),
       h("div", { class: "t" }, h("h2", {}, title), line),
+      tool,
       close && iconButton("x", "Close chat", close),
     );
 
   /** The form a choice opens, for a customer to write in or for the hub to show. */
-  function askForm(cfg, { title, hint }, known) {
+  function askForm(cfg, { title, hint }) {
     const text = h("textarea", {
       "aria-label": title,
       placeholder: hint || "Write a message",
       maxlength: 4000,
     });
-    const name = h("input", { type: "text", autocomplete: "name", maxlength: 120 });
-    const email = h("input", { type: "email", autocomplete: "email", maxlength: 200 });
+    const email =
+      cfg.look.email === "before" &&
+      !cfg.customer?.email &&
+      h("input", {
+        type: "email",
+        autocomplete: "email",
+        maxlength: 200,
+        required: true,
+        // Never seen: it is how the styles know the field is empty.
+        placeholder: " ",
+      });
     const trouble = h("p", { class: "err", role: "alert", hidden: true });
     const button = h("button", { type: "submit", class: "send" }, `Send to ${cfg.name}`);
     const add = h("button", { type: "button", class: "add" }, icon("clip", 19), "Add a photo");
@@ -451,24 +485,18 @@ input:focus-visible,textarea:focus-visible{outline:none}
       "form",
       { class: "ask", novalidate: true },
       h("div", { class: "need box" }, text, tools),
-      !known &&
-        h(
-          "div",
-          { class: "who box" },
-          h("label", {}, "Your name", name),
-          h("label", {}, "Email", email),
-        ),
+      email && h("label", { class: "who box" }, email, h("span", {}, "Email")),
       trouble,
       button,
       h(
         "p",
         { class: "fine" },
-        cfg.emails
+        cfg.emails && (email || cfg.customer?.email)
           ? "We reply here, and by email if you leave."
           : "We reply here, and you can come back any time.",
       ),
     );
-    return { form, text, name, email, trouble, button, add, tools };
+    return { form, text, email, trouble, button, add, tools };
   }
 
   /** The button that opens the chat, with the business's words on it when it has some. */
@@ -477,7 +505,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
       "button",
       {
         type: "button",
-        class: `launch ${cfg.look.label ? "wide" : ""} ${cls}`,
+        class: `launch ${cfg.look.size} ${cfg.look.label ? "wide" : ""} ${cls}`,
         "aria-label": (cfg.look.label || "Open chat") + (fresh ? `, ${fresh} new` : ""),
         onclick,
       },
@@ -667,11 +695,19 @@ input:focus-visible,textarea:focus-visible{outline:none}
             h(
               "button",
               { type: "button", class: "open", onclick: show },
-              face(last.by || cfg.name, 36),
+              faceOf(cfg, last.by || cfg.name, 36),
               h(
                 "span",
                 {},
-                h("b", {}, last.step ? stepped(last)[0] : `${last.by} from ${cfg.name}`),
+                h(
+                  "b",
+                  {},
+                  last.step
+                    ? stepped(last)[0]
+                    : last.by === cfg.name
+                      ? last.by
+                      : `${last.by} from ${cfg.name}`,
+                ),
                 h("p", {}, last.step ? stepped(last)[1] : last.text || "Sent a photo"),
               ),
             ),
@@ -703,6 +739,8 @@ input:focus-visible,textarea:focus-visible{outline:none}
 
   function show() {
     isOpen = true;
+    // Back at the first screen, not a form they left. What they typed is there when they choose it again.
+    if (view === "ask") view = "home";
     const [first] = unread();
     if (first) return openConversation(first.id);
     draw();
@@ -735,6 +773,36 @@ input:focus-visible,textarea:focus-visible{outline:none}
     view = "ask";
     draw();
   }
+
+  /** What `open` put in a message box, so it can be changed until they edit it. */
+  const filled = {};
+  /** What the page asked for before the chat had loaded. */
+  let waiting;
+  // For the business's own buttons: WebsiteChat.open({ topic: "Sales", text: "Which plan ..." }).
+  // It fills the message in and never sends it.
+  window.WebsiteChat.open = (want = {}) => {
+    if (!root) {
+      waiting = want;
+      return;
+    }
+    const topic = String(want.topic ?? "").trim();
+    const text = String(want.text ?? "").slice(0, 4000);
+    const x =
+      (topic || text) &&
+      cfg.look.rows.find(
+        (y) => y.does !== "link" && (!topic || y.title.toLowerCase() === topic.toLowerCase()),
+      );
+    if (topic && !x) console.warn(`Website chat: no topic is called "${topic}".`);
+    if (!x) return isOpen ? undefined : show();
+    const key = `ask:${x.title}`;
+    const fill = text && (!drafts[key] || drafts[key] === filled[key]);
+    if (isOpen && view === "ask" && row.title === x.title && !fill) return;
+    if (fill) drafts[key] = filled[key] = text;
+    isOpen = true;
+    ask(x);
+    poll();
+  };
+
   async function openConversation(of) {
     view = "talk";
     if (conv?.id !== of) {
@@ -745,10 +813,10 @@ input:focus-visible,textarea:focus-visible{outline:none}
     poll();
   }
 
-  const bar = (title, line) => {
+  const bar = (title, line, tool) => {
     const p = h("p", {}, line);
     screen.line = p;
-    return drawBar(cfg, title, p, home, !alone && shut);
+    return drawBar(cfg, title, p, home, !alone && shut, tool);
   };
 
   // ---- photos
@@ -849,12 +917,15 @@ input:focus-visible,textarea:focus-visible{outline:none}
 
   function drawAsk(win) {
     const { title, type } = row;
-    const known = cfg.customer?.name && cfg.customer?.email;
     const key = `ask:${title}`;
-    const { form, text, name, email, trouble, button, add, tools } = askForm(cfg, row, known);
+    const { form, text, email, trouble, button, add, tools } = askForm(cfg, row);
     text.value = drafts[key] || "";
-    name.value = cfg.customer?.name || kept.name || "";
-    email.value = cfg.customer?.email || kept.email || "";
+    if (email) {
+      email.value = drafts.email ?? kept.email ?? "";
+      email.addEventListener("input", () => {
+        drafts.email = email.value;
+      });
+    }
     const say = (m) => {
       trouble.textContent = m;
       trouble.hidden = !m;
@@ -871,10 +942,14 @@ input:focus-visible,textarea:focus-visible{outline:none}
     async function submit(e) {
       e.preventDefault();
       if (sending || pics.busy()) return;
-      const who = { name: name.value.trim(), email: email.value.trim() };
-      if (!text.value.trim() || !who.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(who.email)) {
-        say(known ? "Add your message." : "Add your message, your name and a valid email.");
-        return (!text.value.trim() ? text : !who.name ? name : email).focus();
+      if (!text.value.trim()) {
+        say("Add your message.");
+        return text.focus();
+      }
+      const reach = email ? email.value.trim() : "";
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reach)) {
+        say("Enter a valid email address.");
+        return email.focus();
       }
       sending = button.disabled = true;
       button.textContent = "Sending\u2026";
@@ -886,13 +961,13 @@ input:focus-visible,textarea:focus-visible{outline:none}
             id: mid,
             type,
             text: text.value,
-            ...who,
+            ...(reach && { email: reach }),
             photos: pics.ids(),
             // Without what follows the path, which can carry something private.
             page: location.origin + location.pathname,
           },
         });
-        if (!asCustomer) keep(who);
+        if (reach && !asCustomer) keep({ email: reach });
         delete drafts[key];
         conv = got;
         outbox = [];
@@ -986,7 +1061,12 @@ input:focus-visible,textarea:focus-visible{outline:none}
     );
     const words = x.text && h("div", { class: "say" }, linked(x.text));
     if (!x.mine)
-      return h("div", { class: "them" }, face(x.by || cfg.name, 28), h("div", {}, pics, words));
+      return h(
+        "div",
+        { class: "them" },
+        faceOf(cfg, x.by || cfg.name, 28),
+        h("div", {}, pics, words),
+      );
     return h(
       "div",
       { class: "me" },
@@ -1055,7 +1135,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
     const by = conv.messages.filter((m) => m.by).at(-1)?.by || cfg.people[0] || cfg.name;
     if (screen.typist !== by)
       screen.typing.replaceChildren(
-        face(by, 28),
+        faceOf(cfg, by, 28),
         h(
           "div",
           { class: "typing", role: "img", "aria-label": `${by} is typing` },
@@ -1065,6 +1145,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
         ),
       );
     screen.typist = by;
+    drawReach(opening);
     drawRating(opening);
     screen.line.textContent = conv.closed
       ? "Closed"
@@ -1073,6 +1154,79 @@ input:focus-visible,textarea:focus-visible{outline:none}
         : cfg.people.join(" and ");
     screen.text.placeholder = conv.closed ? "Write to reopen this" : "Write a message";
     toEnd(!opening);
+  }
+
+  /** Once they have written, and until they answer it: where to reach them when they leave. */
+  function drawReach(opening) {
+    const wanted = !conv.reachable && !conv.closed && kept.skipped !== conv.id;
+    if (screen.reaching === wanted) return;
+    screen.reaching = wanted;
+    if (!wanted) return screen.reach.replaceChildren();
+    const email = h("input", {
+      type: "email",
+      autocomplete: "email",
+      "aria-label": "Email address",
+      placeholder: "Email address",
+      maxlength: 200,
+    });
+    email.value = (!asCustomer && kept.email) || "";
+    const trouble = h("p", { class: "err", role: "alert" });
+    const button = h("button", { type: "submit" }, "Save");
+    screen.reach.replaceChildren(
+      h(
+        "div",
+        { class: `rate ${opening ? "" : "rise"}` },
+        h("b", {}, cfg.emails ? "Where should we reply if you leave?" : "How can we reach you?"),
+        h(
+          "form",
+          {
+            novalidate: true,
+            onsubmit: async (e) => {
+              e.preventDefault();
+              if (button.disabled) return;
+              button.disabled = true;
+              trouble.textContent = "";
+              turn++;
+              const of = conv.id;
+              try {
+                const got = await call(`/conversations/${of}/email`, {
+                  body: { email: email.value.trim() },
+                });
+                if (!asCustomer) keep({ email: email.value.trim() });
+                turn++;
+                land(of, got);
+                if (conv?.id === of && isOpen && view === "talk") {
+                  const said = cfg.emails ? "Saved. We'll email you if you leave." : "Saved.";
+                  screen.reach.replaceChildren(h("div", { class: "note", role: "status" }, said));
+                  screen.text.focus({ preventScroll: true });
+                  toEnd(true);
+                }
+              } catch (e2) {
+                trouble.textContent = e2.message;
+                button.disabled = false;
+                email.focus();
+              }
+            },
+          },
+          email,
+          trouble,
+          button,
+          h(
+            "button",
+            {
+              type: "button",
+              class: "skip",
+              onclick: () => {
+                keep({ skipped: conv.id });
+                drawReach();
+                screen.text.focus({ preventScroll: true });
+              },
+            },
+            "No thanks",
+          ),
+        ),
+      ),
+    );
   }
 
   function drawRating(opening) {
@@ -1261,18 +1415,107 @@ input:focus-visible,textarea:focus-visible{outline:none}
     screen.drawn = new Map();
     screen.list = h("div", { class: "list", role: "log", "aria-label": "Conversation" });
     screen.typing = h("div", { class: "them rise", hidden: true });
+    screen.reach = h("div", {});
     screen.rate = h("div", {});
     screen.rating = 0;
     if (!conv.messages) screen.list.append(h("div", { class: "note" }, "Opening\u2026"));
-    screen.thread = h("div", { class: "thread" }, screen.list, screen.typing, screen.rate);
-    win.append(bar(cfg.name, conv.closed ? "Closed" : ""), screen.thread, form);
+    screen.thread = h(
+      "div",
+      { class: "thread" },
+      screen.list,
+      screen.typing,
+      screen.reach,
+      screen.rate,
+    );
+    win.append(bar(cfg.name, conv.closed ? "Closed" : "", bell()), screen.thread, form);
     requestAnimationFrame(grow);
   }
+
+  // ---- a reply they may not see: the sound, and the tab's title
+
+  const hidden = () => document.visibilityState === "hidden";
+  let speaker;
+  let tune;
+  /** A browser plays nothing until the page has been clicked or typed in. Only for somebody with a reply to wait for. */
+  function allowSound() {
+    if (speaker || !cfg?.conversations.length || cfg.look.sound === "off") return;
+    try {
+      speaker = new AudioContext();
+      speaker.resume().then(() => speaker.suspend());
+    } catch {}
+  }
+  for (const on of ["click", "keydown"])
+    document.addEventListener(on, allowSound, { capture: true, passive: true });
+  async function ring() {
+    if (!speaker || kept.quiet || cfg.look.sound === "off") return;
+    try {
+      tune ||= fetch(`${ORIGIN}/sounds/news.mp3`, { referrerPolicy: "no-referrer" })
+        .then((r) => r.arrayBuffer())
+        .then((b) => speaker.decodeAudioData(b));
+      const buffer = await tune;
+      await speaker.resume();
+      const source = speaker.createBufferSource();
+      source.buffer = buffer;
+      source.connect(speaker.destination);
+      source.onended = () => speaker.suspend();
+      source.start();
+    } catch {
+      tune = null;
+    }
+  }
+  function bell() {
+    if (cfg.look.sound === "off") return null;
+    const on = !kept.quiet;
+    const b = iconButton(on ? "bell" : "quiet", on ? "Mute sound" : "Turn on sound", () => {
+      keep({ quiet: on });
+      const next = bell();
+      b.replaceWith(next);
+      next.focus({ preventScroll: true });
+    });
+    return b;
+  }
+  /** The page's own title, while ours is over it. */
+  let titled = "";
+  const flag = () => `New reply from ${cfg.name}`;
+  function untitle() {
+    // Left alone when the page has changed it since.
+    if (titled && document.title === flag()) document.title = titled;
+    titled = "";
+  }
+  /** The newest thing from the team any tab of this website has told them of. */
+  const TOLD = `${KEY}:told`;
+  let told = "";
+  /** Something from the team, sent `at`. `seen` when it is in front of them or was here before the page was. */
+  function hear(at, seen) {
+    try {
+      told = [told, localStorage.getItem(TOLD) || ""].sort()[1];
+    } catch {}
+    if (!at || at <= told) return;
+    told = at;
+    try {
+      localStorage.setItem(TOLD, at);
+    } catch {}
+    if (seen) return;
+    void ring();
+    if (!hidden() || titled) return;
+    titled = document.title || " ";
+    document.title = flag();
+  }
+  const latest = (all) => all.reduce((a, b) => (a > b ? a : b), "");
+  const fromTeam = (c) =>
+    latest([
+      ...c.messages.filter((m) => !m.mine).map((m) => m.at),
+      STEP[c.status] || c.status === "declined" ? c.decided : "",
+    ]);
 
   // ---- keeping up with the team
 
   // shortcut: asks every few seconds while somebody is looking; a socket when that costs too much.
+  /** In another tab, only somebody who may still get an answer is kept up to date, and for two hours. */
+  const following = () =>
+    cfg.conversations.some((x) => !x.closed) && Date.now() - active < 2 * 3600_000;
   function wait() {
+    if (hidden()) return following() ? 30_000 : 0;
     const idle = Date.now() - active > 5 * 60_000;
     if (isOpen && view === "talk") return idle ? 15_000 : 3_000;
     if (cfg.conversations.length) return idle ? 60_000 : isOpen ? 8_000 : 20_000;
@@ -1281,16 +1524,20 @@ input:focus-visible,textarea:focus-visible{outline:none}
   async function poll() {
     clearTimeout(timer);
     const asked = turn;
-    if (document.visibilityState === "visible") {
+    if (!hidden() || following()) {
       try {
         if (isOpen && view === "talk") {
           const of = conv.id;
-          const got = await call(`/conversations/${of}?reading=1`);
+          // Not read while they are in another tab, so it is still emailed if they never come back.
+          const away = hidden();
+          const got = await call(`/conversations/${of}${away ? "" : "?reading=1"}`);
           if (asked === turn && isOpen && view === "talk" && conv?.id === of) {
             if (!conv.messages) screen.list.replaceChildren();
+            const first = !conv.messages;
             land(of, got);
+            hear(fromTeam(got), first || !hidden());
             const row = cfg.conversations.find((x) => x.id === of);
-            if (row) row.unread = false;
+            if (row && !away) row.unread = false;
           }
         } else if (cfg.conversations.length || auth()) {
           const got = await call("");
@@ -1299,6 +1546,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
             (!isOpen || times === ages(got));
           if (asked === turn) {
             cfg = got;
+            hear(latest(unread().map((x) => x.at)));
             const news = () => (!isOpen || view === "home") && draw(false);
             // A redraw would cut a window that is still moving short.
             if (!same) setTimeout(news, Math.max(0, settled - Date.now()));
@@ -1331,6 +1579,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
     if (alone) document.querySelector("p").remove();
     root = stage(host, alone ? "dock page" : "dock");
     paint(root, cfg);
+    hear(latest(unread().map((x) => x.at)), true);
     night.addEventListener("change", () => paint(root, cfg));
     root.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && isOpen && !alone) shut();
@@ -1342,7 +1591,8 @@ input:focus-visible,textarea:focus-visible{outline:none}
         active = Date.now();
       });
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") poll();
+      if (!hidden()) untitle();
+      poll();
     });
     // A phone's keyboard covers the page without resizing it.
     window.visualViewport?.addEventListener("resize", () => {
@@ -1352,6 +1602,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
     if (link) return arrive();
     isOpen = alone;
     draw(false);
+    if (waiting) window.WebsiteChat.open(waiting);
     const ms = wait();
     if (ms) timer = setTimeout(poll, ms);
   }

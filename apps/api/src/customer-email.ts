@@ -819,7 +819,8 @@ export async function emailCustomers(
   const { results: replies } = await db
     .prepare(
       `SELECT ${OUT}, m.id AS message, m.text,
-              COALESCE(a.name, '') AS writer
+              CASE WHEN r.chat <> '' AND EXISTS (SELECT 1 FROM website_chat w WHERE w.project_id = r.project_id
+                     AND w.look ->> 'who' = 'business') THEN '' ELSE COALESCE(a.name, '') END AS writer
          FROM request_message m JOIN request r ON r.id = m.request_id
          JOIN topic t ON t.id = r.topic_id ${READY}
          LEFT JOIN account a ON a.id = m.account_id
