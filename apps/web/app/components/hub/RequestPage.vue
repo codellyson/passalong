@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { TeamDetail } from "~/types/hub";
 import type { ThreadView, TopicTab, TopicWhole } from "~/types/requests";
 import { age } from "~/utils/projects";
-import { placeOf, timeIn } from "~/utils/visitor";
+import { timeIn, visitorPlace } from "~/utils/visitor";
 
 const props = defineProps<{ id: string }>();
 const { api, json, ready, reads, projectsQ } = useHub();
@@ -191,7 +191,7 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(tick));
 const visitor = computed(() => {
   const v = picked.value?.visitor;
-  return v && { place: placeOf(v), time: timeIn(v.zone, clock.value), device: v.device };
+  return v && { place: visitorPlace(v), time: timeIn(v.zone, clock.value), device: v.device };
 });
 /** What HubRequestThread has read, for how a reply reaches them. It does the reading. */
 const threadQ = useQuery({

@@ -1,5 +1,5 @@
 /** "Lagos, Nigeria", or the country alone when the city is unknown. `country` is its two-letter code. */
-export function placeOf(v: { city: string; country: string }): string {
+export function visitorPlace(v: { city: string; country: string }): string {
   if (!v.country) return "";
   const country = new Intl.DisplayNames(["en"], { type: "region" }).of(v.country) ?? v.country;
   // Singapore and Monaco are both.
