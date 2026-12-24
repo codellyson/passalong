@@ -208,8 +208,9 @@ const REQUEST = {
       type: "string",
       enum: ["", "open", "waiting", "resolved"],
       description:
-        "The conversation with this customer, apart from `status`. Empty until anyone writes; " +
-        "`waiting` means your team is waiting on the customer.",
+        "The conversation with this customer, apart from `status`. Empty until anyone writes. " +
+        "`open`: the customer wrote last. `waiting`: your team replied and is waiting on the " +
+        "customer. `resolved`: your team closed it. It opens again when the customer writes.",
     },
     from: {
       type: "object",
