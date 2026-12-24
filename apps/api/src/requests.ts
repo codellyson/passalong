@@ -1243,7 +1243,7 @@ export function requestRoutes(deps: Deps) {
       ...view(c, t),
       requests: results.map((r) => ({
         id: r.id,
-        name: r.from_name,
+        name: r.from_name || (r.chat ? r.from_email : ""),
         text: r.text,
         type: r.type,
         url: r.url,

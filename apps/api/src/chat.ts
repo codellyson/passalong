@@ -58,6 +58,7 @@ type Conversation = {
   text: string;
   files: string;
   created: string;
+  from_email: string;
   state: "" | "open" | "waiting" | "resolved";
   chat_read: string;
   team_read: string;
@@ -432,10 +433,14 @@ type Row = {
   url: string;
 };
 export type Look = {
+  /** The words on the business's colour. `auto` is whichever of the two reads better. */
+  text: "auto" | "white" | "black";
   theme: "light" | "dark" | "auto";
   header: "solid" | "gradient" | "image";
   corners: "rounded" | "square";
   side: "right" | "left";
+  /** Of the button that opens the chat. */
+  size: "large" | "medium" | "small";
   /** Words on the button that opens the chat; '' for the icon alone. */
   label: string;
   /** Photo ids, or ''. */
@@ -454,10 +459,12 @@ const starts = (type: string, title: string, line: string, hint: string): Row =>
   url: "",
 });
 export const LOOK: Look = {
+  text: "auto",
   theme: "light",
   header: "solid",
   corners: "rounded",
   side: "right",
+  size: "large",
   label: "",
   logo: "",
   image: "",
@@ -502,10 +509,12 @@ export function readLook(raw: unknown): Look | string {
   const pick = <T extends string>(key: string, all: readonly T[]): T =>
     all.find((x) => x === b[key]) ?? all[0]!;
   const look: Look = {
+    text: pick("text", ["auto", "white", "black"] as const),
     theme: pick("theme", ["light", "dark", "auto"] as const),
     header: pick("header", ["solid", "gradient", "image"] as const),
     corners: pick("corners", ["rounded", "square"] as const),
     side: pick("side", ["right", "left"] as const),
+    size: pick("size", ["large", "medium", "small"] as const),
     label: words(b.label),
     logo: words(b.logo),
     image: words(b.image),
@@ -1480,6 +1489,8 @@ export function chatRoutes(deps: ChatDeps) {
       reason: r.status === "declined" ? r.reason : "",
       decided: r.decided_at,
       seen: r.team_read,
+      /** Whether they gave an email. Never which: a link from an email opens this too. */
+      reachable: Boolean(r.from_email),
       typing: Date.now() - Date.parse(r.team_typing || "0") < TYPING_MS,
       closes,
       messages: [
@@ -1583,6 +1594,7 @@ export function chatRoutes(deps: ChatDeps) {
       .run();
   const today = () => now().slice(0, 10);
   const EXPIRED = "Reload this page to carry on.";
+  const BAD_EMAIL = "Enter a valid email address.";
   const PHOTOS = "A photo didn't upload. Remove it and add it again.";
   const body = async (c: C) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
@@ -1594,8 +1606,8 @@ export function chatRoutes(deps: ChatDeps) {
     const text = words(b.text);
     const name = who.name || words(b.name).slice(0, 120);
     const email = who.email || words(b.email).slice(0, 200);
-    if (!text || !name || !EMAIL.test(email))
-      return err(c, 400, "Add your message, your name and a valid email.");
+    if (!text) return err(c, 400, "Add your message.");
+    if (email && !EMAIL.test(email)) return err(c, 400, BAD_EMAIL);
     if (text.length > TEXT_MAX)
       return err(c, 400, `Your message is over ${TEXT_MAX.toLocaleString("en")} characters.`);
     if (
@@ -1720,6 +1732,19 @@ export function chatRoutes(deps: ChatDeps) {
       .bind(now(), r.id)
       .run();
     return c.body(null, 204);
+  });
+
+  // Where to reach them once they leave. Only while there is none: whoever opened this from an email
+  // must not be able to send the replies somewhere else.
+  app.post(`${BASE}/conversations/:id/email`, async (c) => {
+    const r = await mine(c);
+    if (r instanceof Response) return r;
+    const email = words((await body(c)).email);
+    if (email.length > 200 || !EMAIL.test(email)) return err(c, 400, BAD_EMAIL);
+    await c.env.DB.prepare("UPDATE request SET from_email = ? WHERE id = ? AND from_email = ''")
+      .bind(email, r.id)
+      .run();
+    return c.json(await shown(c, (await mine(c)) as Conversation));
   });
 
   // How it went, once for each time it was closed.

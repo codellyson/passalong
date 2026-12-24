@@ -541,6 +541,10 @@ test("a business chooses its rows and its look, and a bad one is refused with wh
     assert.match(no.body.message, says);
   }
   assert.equal((await put({ theme: "neon" })).body.look.theme, "light");
+  assert.equal((await put({})).body.look.size, "large", "as it was before there was a choice");
+  assert.equal((await put({ size: "small" })).body.look.size, "small");
+  assert.equal((await put({ text: "white" })).body.look.text, "white");
+  assert.equal((await put({ text: "#fff" })).body.look.text, "auto");
 });
 
 test("a logo belongs to its project, stays while it is used, and is swept once it is not", async () => {
@@ -691,6 +695,26 @@ test("a customer who left is emailed once, with replies close together in one", 
   assert.match(w.out[1].lines.join("\n"), /not to do this for now[^]*out of brass/);
   assert.equal(w.out[1].subject, m.subject, "one thread, whatever the news");
   assert.equal(w.out[1].headers["In-Reply-To"], "<sent-1@mail.passalong.dev>");
+});
+
+test("a message is enough to start, and an email can be added once, by whoever wrote it", async () => {
+  const w = await mailed();
+  const made = await w.start({ name: undefined, email: undefined });
+  assert.equal(made.status, 201);
+  assert.equal(made.body.reachable, false);
+  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
+  await w.hub("POST", `/v1/topics/${topic_id}/requests/${request}/messages`, { text: "It does." });
+  assert.equal(await w.tick(4), 0, "there is nowhere to email");
+  const at = `/conversations/${made.body.id}/email`;
+  assert.equal((await w.web("POST", at, { email: "nope" }, MAYA)).status, 400);
+  assert.equal((await w.web("POST", at, { email: "eve@example.com" }, EVE)).status, 404);
+  const added = await w.web("POST", at, { email: "maya@example.com" }, MAYA);
+  assert.equal(added.body.reachable, true);
+  assert.ok(!JSON.stringify(added.body).includes("maya@example.com"));
+  await w.web("POST", at, { email: "eve@example.com" }, MAYA);
+  const [r] = (await w.hub("GET", `/v1/topics/${topic_id}`)).body.requests;
+  assert.deepEqual([r.name, r.email], ["maya@example.com", "maya@example.com"]);
+  assert.equal(await w.tick(5), 1, "the reply they missed reaches the address they added");
 });
 
 test("nobody is emailed for a team that has not confirmed its address, or past the day's limit", async () => {
