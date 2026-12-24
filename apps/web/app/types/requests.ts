@@ -131,6 +131,8 @@ export interface TopicWhole extends Topic {
     email: string;
     /** Came from the website chat, where the customer reads the replies. */
     chat: boolean;
+    /** Where a website chat was started from. Each is "" when unknown; `country` is its code. */
+    visitor: { city: string; country: string; zone: string; device: string } | null;
     state: RequestState;
     priority: RequestPriority;
     files: RequestFiles;

@@ -22,6 +22,8 @@ export type ChatEnv = {
   CHAT_LIMIT?: Limiter;
   CHAT_SEND_LIMIT?: Limiter;
   CHAT_START_LIMIT?: Limiter;
+  /** The request's `cf`: where its sender is, as Cloudflare places their address. */
+  VISITOR?: { city?: unknown; country?: unknown; timezone?: unknown };
   /** Email Service. Without it nobody is emailed, and nothing says they will be. */
   EMAIL?: unknown;
   /** Businesses' own domains, through Cloudflare for SaaS (docs/DEPLOY.md). All three, or it isn't offered. */
@@ -68,6 +70,48 @@ type Conversation = {
   decided_at: string;
 };
 
+const DEVICES: [RegExp, string][] = [
+  [/iPhone/, "iPhone"],
+  [/iPad/, "iPad"],
+  [/Android/, "Android"],
+  [/Windows/, "Windows"],
+  [/Macintosh/, "Mac"],
+  [/CrOS/, "Chromebook"],
+  [/Linux/, "Linux"],
+];
+/** In this order: most of them also say Chrome, and nearly all of them say Safari. */
+const BROWSERS: [RegExp, string][] = [
+  [/Instagram/, "Instagram"],
+  [/FBAN|FBAV/, "Facebook"],
+  [/Edg(e|A|iOS)?\//, "Edge"],
+  [/OPR\/|OPT\//, "Opera"],
+  [/SamsungBrowser/, "Samsung Internet"],
+  [/Firefox\/|FxiOS/, "Firefox"],
+  [/Chrome\/|CriOS/, "Chrome"],
+  [/Safari\//, "Safari"],
+];
+
+/** Where they are and what they use, kept once with the request, or "" when none of it is known. */
+export function visitorOf(cf: ChatEnv["VISITOR"], agent = "") {
+  const country = words(cf?.country);
+  // XX is unknown and T1 is Tor, neither of them a place.
+  const placed = /^[A-Z]{2}$/.test(country) && country !== "XX";
+  let zone = words(cf?.timezone).slice(0, 60);
+  try {
+    if (zone) new Intl.DateTimeFormat("en", { timeZone: zone });
+  } catch {
+    zone = "";
+  }
+  const named = (list: [RegExp, string][]) => list.find(([is]) => is.test(agent))?.[1];
+  const seen = {
+    city: placed ? words(cf?.city).slice(0, 80) : "",
+    country: placed ? country : "",
+    zone: placed ? zone : "",
+    device: [named(DEVICES), named(BROWSERS)].filter(Boolean).join(", "),
+  };
+  return Object.values(seen).some(Boolean) ? JSON.stringify(seen) : "";
+}
+
 export type ChatDeps = {
   rand(n: number): string;
   sha256(s: string): Promise<string>;
@@ -101,6 +145,7 @@ export type Asked = {
   priority: "normal";
   files: File[];
   url: string;
+  visitor: string;
 };
 
 const now = () => new Date().toISOString();
@@ -1674,6 +1719,7 @@ export function chatRoutes(deps: ChatDeps) {
           page.length <= 2000 && (onSite(page, chat.site) || onPage(page, chat, deps.origin(c)))
             ? page
             : "",
+        visitor: visitorOf(c.env.VISITOR, c.req.header("user-agent")),
       },
       who.key,
     );

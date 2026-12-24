@@ -130,6 +130,11 @@ const TOC = [
           A website chat starts with only a message, and the customer can add an email address once it is sent. To require one before the first message, change <b>Ask for an email</b> in the chat's settings.
         </p>
         <p>
+          <b>Details</b>, beside the conversation, shows the customer's approximate location, their local time and
+          their device, as they were when the conversation started. Location comes from their internet connection, so a
+          mobile network or a VPN can show another place. Requests from a connected app don't have these.
+        </p>
+        <p>
           If the customer has closed the chat or is in another tab, your reply plays a sound. They can mute it in the
           conversation. To turn it off for everyone, change <b>Sound when you reply</b> in the chat's settings. Browsers
           play it only once the customer has clicked or typed on the page.

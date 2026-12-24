@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { TeamDetail } from "~/types/hub";
 import type { ThreadView, TopicTab, TopicWhole } from "~/types/requests";
 import { age } from "~/utils/projects";
+import { timeIn, visitorPlace } from "~/utils/visitor";
 
 const props = defineProps<{ id: string }>();
 const { api, json, ready, reads, projectsQ } = useHub();
@@ -182,6 +183,16 @@ watch(
 );
 const picked = computed(() => t.value?.requests.find((x) => x.id === pick.value));
 const base = computed(() => `/v1/topics/${props.id}/requests/${pick.value}`);
+const clock = ref(Date.now());
+let tick: ReturnType<typeof setInterval> | undefined;
+onMounted(() => {
+  tick = setInterval(() => (clock.value = Date.now()), 60_000);
+});
+onBeforeUnmount(() => clearInterval(tick));
+const visitor = computed(() => {
+  const v = picked.value?.visitor;
+  return v && { place: visitorPlace(v), time: timeIn(v.zone, clock.value), device: v.device };
+});
 /** What HubRequestThread has read, for how a reply reaches them. It does the reading. */
 const threadQ = useQuery({
   queryKey: computed(() => ["request-thread", pick.value]),
@@ -383,6 +394,9 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             <template v-if="picked.email"><dt>Email</dt><dd><a :href="`mailto:${picked.email}`" class="text-fg">{{ picked.email }}</a></dd></template>
             <dt>From</dt><dd>{{ picked.chat ? "Chat" : "Your app" }}</dd>
             <template v-if="picked.url"><dt>Page</dt><dd><a :href="picked.url" target="_blank" rel="noopener nofollow noreferrer" class="break-all text-fg">{{ picked.url.replace(/^https?:\/\//, "").replace(/\/$/, "") }}</a></dd></template>
+            <template v-if="visitor?.place"><dt>Location</dt><dd>{{ visitor.place }}</dd></template>
+            <template v-if="visitor?.time"><dt>Local time</dt><dd>{{ visitor.time }}</dd></template>
+            <template v-if="visitor?.device"><dt>Device</dt><dd>{{ visitor.device }}</dd></template>
             <dt>Replies</dt><dd>{{ reply }}<span v-if="threadQ.data.value?.email?.stopped" class="mt-0.5 block text-muted">Not by email. {{ threadQ.data.value.email.stopped }}</span></dd>
             <template v-if="t.requests.length > 1"><dt>Asked</dt><dd>{{ age(picked.created) }} ago</dd></template>
             <template v-if="t.requests.length > 1 && picked.priority !== 'normal'"><dt>Priority</dt><dd><HubPriority :priority="picked.priority" /></dd></template>

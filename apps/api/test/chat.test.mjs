@@ -21,6 +21,7 @@ import {
   sweepLinks,
   sweepPhotos,
   takeEmail,
+  visitorOf,
   waitingMail,
   wordsIn,
 } from "../src/chat.ts";
@@ -341,6 +342,59 @@ test("a conversation goes both ways, closes, is rated once, and opens again", as
     [4, 0],
     "asked again",
   );
+});
+
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
+const LAGOS = { city: "Lagos", country: "NG", timezone: "Africa/Lagos" };
+
+test("a chat keeps where it was started from, for the team and never for the customer", async () => {
+  const w = await world();
+  const ask = { id: "1", text: "Do you deliver?" };
+  const sent = await w.web("POST", "/conversations", ask, MAYA, {
+    "user-agent": IPHONE,
+    "cf-connecting-ip": "203.0.113.9",
+    env: { VISITOR: LAGOS },
+  });
+  assert.equal(sent.status, 201);
+  assert.ok(!sent.text.includes("Lagos"));
+  const { id } = await w.topic();
+  const seen = async () => (await w.hub("GET", `/v1/topics/${id}`)).body.requests[0].visitor;
+  const lagos = { city: "Lagos", country: "NG", zone: "Africa/Lagos", device: "iPhone, Safari" };
+  assert.deepEqual(await seen(), lagos);
+  const row = w.db.raw.prepare("SELECT * FROM request").get();
+  assert.ok(!JSON.stringify(row).includes("203.0.113.9"));
+  // Writing again from somewhere else changes nothing.
+  const more = { id: "2", text: "On Sundays?" };
+  await w.web("POST", `/conversations/${sent.body.id}/messages`, more, MAYA, {
+    env: { VISITOR: { city: "Paris", country: "FR", timezone: "Europe/Paris" } },
+  });
+  assert.deepEqual(await seen(), lagos);
+});
+
+test("a visitor's place and device are read only when they are known", async () => {
+  const of = (cf, agent) => JSON.parse(visitorOf(cf, agent) || "null");
+  assert.equal(of(undefined, ""), null);
+  assert.equal(of({ city: "x", country: "XX", timezone: "UTC" }), null);
+  assert.equal(of({ country: "T1", timezone: "UTC" }), null);
+  assert.equal(of({ ...LAGOS, timezone: "Nowhere/Here" }).zone, "");
+  const chrome = "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+  for (const [agent, device] of [
+    [
+      `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ${chrome} Edg/143.0`,
+      "Windows, Edge",
+    ],
+    [`Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 ${chrome}`, "Android, Chrome"],
+    [`Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ${chrome}`, "Mac, Chrome"],
+    ["Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", "Linux, Firefox"],
+    [IPHONE.replace("Version/18.5", "CriOS/143.0"), "iPhone, Chrome"],
+  ])
+    assert.equal(of(undefined, agent).device, device);
+  const w = await world();
+  await w.start();
+  const { id } = await w.topic();
+  const { requests } = (await w.hub("GET", `/v1/topics/${id}`)).body;
+  assert.equal(requests[0].visitor, null);
 });
 
 test("a chat request is built and shipped like any other, and the customer sees each step", async () => {
