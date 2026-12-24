@@ -4,7 +4,7 @@
   The list is this page; one request is HubRequestPage, at `?id=`.
 -->
 <script setup lang="ts">
-import { keepPreviousData, useQuery } from "@tanstack/vue-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { TopicTab } from "~/types/requests";
 import { age } from "~/utils/projects";
 
@@ -15,6 +15,7 @@ usePage({
 });
 
 const { ready, reads, notificationsQ, markRead } = useHub();
+const queries = useQueryClient();
 const route = useRoute();
 const router = useRouter();
 
@@ -139,9 +140,10 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
     <section v-else-if="apps" class="flex min-w-0 flex-col gap-6" aria-labelledby="apps-h">
       <div class="flex flex-col gap-1">
         <h1 id="apps-h" class="m-0 text-h2 font-medium tracking-tight">Connected apps</h1>
-        <p class="m-0 font-ui text-sm text-muted">Your own apps, sending what customers ask for to Requests.</p>
+        <p class="m-0 font-ui text-sm text-muted">Apps that send customer requests to Passalong.</p>
       </div>
-      <HubRequestKeys :project="product" />
+      <HubConnectedApps v-model:project="product" />
+      <HubRequestKeys v-model:project="product" @changed="queries.invalidateQueries({ queryKey: ['product-apps'] })" />
     </section>
 
     <section v-else class="@container flex min-w-0 flex-col gap-6" aria-labelledby="req-h">

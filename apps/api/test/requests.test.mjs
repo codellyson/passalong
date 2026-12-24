@@ -393,6 +393,34 @@ test("a key is shown once, kept as a hash, and only its project's manager makes 
   assert.equal((await w.app("GET", "/v1/requests/81", undefined, body.key)).status, 401);
 });
 
+test("connected apps are listed for the whole team, and a removed one is not", async () => {
+  const w = world();
+  const list = async () => (await w.hub("GET", "/v1/product-apps")).body.apps;
+  await w.app("POST", "/v1/requests", ask("81"));
+  await w.hub("PUT", "/v1/projects/inv/app", { url: "https://inv.example/hook?s=1" });
+  const [book, inv, ...rest] = await list();
+  assert.deepEqual(rest, [], "another account's app is not here");
+  assert.equal(book.last_used, "");
+  assert.deepEqual([inv.project.title, inv.keys, inv.host], ["Invoices", 1, "inv.example"]);
+  assert.ok(inv.last_used);
+  w.as("ben");
+  assert.deepEqual(
+    (await list()).map((a) => [a.project.id, a.manages, a.host]),
+    [
+      ["book", false, ""],
+      ["inv", false, ""],
+    ],
+  );
+  w.as("ada");
+  await w.hub("DELETE", "/v1/projects/book/keys/k-book");
+  assert.deepEqual(
+    (await list()).map((a) => a.project.id),
+    ["inv"],
+  );
+  w.as("ada", "token");
+  assert.equal((await w.hub("GET", "/v1/product-apps")).status, 403);
+});
+
 test("a lapsed team still receives requests, and decides once it is back", async () => {
   const w = world({ lapsed: true });
   assert.equal((await w.app("POST", "/v1/requests", ask("81"))).status, 201);

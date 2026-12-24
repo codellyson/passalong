@@ -7,17 +7,16 @@
 import { useQuery } from "@tanstack/vue-query";
 import { age } from "~/utils/projects";
 
-const props = defineProps<{ project?: string }>();
+const product = defineModel<string>("project", { default: "" });
 const emit = defineEmits<{ changed: [] }>();
 const { api, json, ready, projectsQ } = useHub();
 
 const options = computed(() =>
   (projectsQ.data.value?.projects ?? [])
-    .filter((p) => !p.archived)
+    .filter((p) => !p.archived || p.id === product.value)
     .map((p) => ({ value: p.id, label: p.title }))
     .sort((a, b) => a.label.localeCompare(b.label)),
 );
-const product = ref(props.project || "");
 watch(
   options,
   (all) => {
@@ -87,13 +86,13 @@ const call = computed(
   <section class="flex flex-col gap-4 rounded-3 bg-raised px-5 py-4 font-ui text-sm shadow-edge" aria-labelledby="connect-h">
     <div class="flex flex-col gap-1">
       <h2 id="connect-h" class="m-0 font-ui text-base font-semibold">Connect your app</h2>
-      <p class="m-0 max-w-[65ch] text-muted">Your app sends in what its customers ask for. Choose the product, make a key, and give both to whoever builds the app.</p>
+      <p class="m-0 max-w-[65ch] text-muted">Send customer requests from your app with a project API key.</p>
     </div>
 
-    <p v-if="projectsQ.isSuccess.value && !options.length" class="m-0">You need a project for the product first. <NuxtLink to="/hub/projects">Start one</NuxtLink></p>
+    <p v-if="projectsQ.isSuccess.value && !options.length" class="m-0">Create a project first. <NuxtLink to="/hub/projects">Projects</NuxtLink></p>
     <div v-else class="flex flex-wrap items-end gap-3">
-      <div class="flex w-72 flex-col gap-2 font-medium max-md:w-full">Product<AppSelect v-model="product" class="w-full" label="Product" placeholder="Choose a project" :options="options" /></div>
-      <button type="button" class="btn" :class="fresh || keysQ.data.value?.length ? '' : 'primary'" :disabled="!product || busy || keysQ.isPending.value || keysQ.isError.value" @click="make">{{ busy && !removing ? "Making…" : "Make a key" }}</button>
+      <div class="flex w-72 flex-col gap-2 font-medium max-md:w-full">Project<AppSelect v-model="product" class="w-full" label="Project" placeholder="Choose a project" :options="options" /></div>
+      <button type="button" class="btn" :class="fresh || keysQ.data.value?.length ? '' : 'primary'" :disabled="!product || busy || keysQ.isPending.value || keysQ.isError.value" @click="make">{{ busy && !removing ? "Creating…" : "Create API key" }}</button>
     </div>
 
     <p v-if="trouble || keysQ.error.value" role="alert" class="m-0 text-danger">{{ trouble || keysQ.error.value?.message }}</p>
@@ -119,7 +118,7 @@ const call = computed(
             <button class="btn sm" type="button" @click="removing = ''">Keep it</button>
           </template>
           <template v-else>
-            <span class="min-w-0 grow">Key made {{ age(k.created) }} ago<span class="text-muted"> · {{ k.last_used ? `last used ${age(k.last_used)} ago` : "never used" }}</span></span>
+            <span class="min-w-0 grow">Key created {{ age(k.created) }} ago<span class="text-muted"> · {{ k.last_used ? `last used ${age(k.last_used)} ago` : "never used" }}</span></span>
             <button class="btn sm" type="button" @click="removing = k.id">Remove…</button>
           </template>
         </li>
@@ -133,7 +132,7 @@ const call = computed(
         <pre class="m-0 overflow-x-auto rounded-2 border border-line bg-field px-4 py-3 font-code text-xs leading-relaxed"><code>{{ call }}</code></pre>
         <p class="m-0 max-w-[65ch] text-muted"><code class="font-code text-xs">id</code> is your own id for the request, so sending it twice is safe. <code class="font-code text-xs">from</code> is who asked. To read the status, call <code class="font-code text-xs">GET /v1/requests/81</code> with the same key. <a href="/docs/api" target="_blank">Read the API docs</a></p>
       </div>
-      <HubRequestApp v-if="keysQ.isSuccess.value" :project="product" :title="title" />
+      <HubRequestApp v-if="keysQ.isSuccess.value" :project="product" :title="title" @changed="emit('changed')" />
       <HubRequestEmail v-if="keysQ.isSuccess.value" :project="product" :title="title" />
     </template>
   </section>

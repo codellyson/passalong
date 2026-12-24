@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/vue-query";
 import { age } from "~/utils/projects";
 
 const props = defineProps<{ project: string; title: string }>();
+const emit = defineEmits<{ changed: [] }>();
 const { api, json, ready } = useHub();
 const base = computed(() => `/v1/projects/${props.project}/app`);
 
@@ -38,6 +39,7 @@ async function act(what: "save" | "test" | "remove", run: () => Promise<void>) {
   try {
     await run();
     await appQ.refetch();
+    emit("changed");
   } catch (e) {
     trouble.value = (e as Error).message;
   } finally {
