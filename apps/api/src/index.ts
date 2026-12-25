@@ -1271,11 +1271,11 @@ app.use("/v1/*", async (c, next) => {
     // is the one text its agent is sure to read (clients.ts). `/v1/mcp` is the hosted server,
     // which a token can also reach and which has no package to update.
     if (c.req.path !== "/v1/mcp") {
-      const stale = tooOld(c.req.header(CLIENT_HEADER), c.req.header("user-agent"));
+      const stale = tooOld(c.req.header(CLIENT_HEADER));
       if (stale) return err(c, 426, stale);
     }
     c.set("account", row.account_id);
-    c.set("client", writtenBy("token", c.req.header(CLIENT_HEADER), c.req.header("user-agent")));
+    c.set("client", writtenBy("token", c.req.header(CLIENT_HEADER)));
     // Best effort, off the response path: knowing a token is unused is what makes it safe to
     // revoke. `executionCtx` throws where there is none, so this never speaks for itself.
     try {
