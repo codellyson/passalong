@@ -355,9 +355,9 @@ change. Its README says how.
   restart only a person can do. Rules deploy on merge while the text telling agents how to follow
   them ships with a reinstall, and for two weeks agents on 0.9.0 were refused by one and misled by
   the other. `passalong mcp` prints no update notice and an agent never reads stderr, so the
-  refusal on the call it just made is the one text it is sure to see. CLIs up to 0.11.0 send no
-  header and are known by Node's own `user-agent: node`; browsers, curl, SDKs and `/v1/mcp` are
-  never gated. The floor is 1.0.0 — the CLI and tools that speak work — raised at the cutover once
+  refusal on the call it just made is the one text it is sure to see. Only a
+  stated version is refused: browsers, scripts, SDKs and `/v1/mcp` are never gated, nor are CLIs up
+  to 0.11.0, which send no header and look the same as any script on Node's own fetch. The floor is 1.0.0 — the CLI and tools that speak work — raised at the cutover once
   1.0.0 was `latest` on npm (docs/DEPLOY.md). **Raise `MIN_CLIENT` only after that version is
   `latest` on npm** — a floor above what npm hands out refuses every agent with nothing it can
   install.
