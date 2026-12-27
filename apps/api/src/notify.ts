@@ -106,6 +106,9 @@ export const KINDS = [
   // The deployment has a group of settings half set (halfSet in config.ts): the note names the
   // groups, never a value. Checked hourly; the row coalesces, so it is mailed once.
   "half_set",
+  // An address was sent more email in an hour than anyone should be, so the rest was stopped
+  // (allowMail in mail-send.ts). The note is the address, and how many others.
+  "mail_limit",
   // Email in (inbound.ts), both actorless: nobody with an account did them. `emailed` is the work
   // an email became; `email_sender` is a new sender asking to be allowed, its address in the note.
   "emailed",
@@ -1371,6 +1374,8 @@ export function line(r: LineFacts): string {
       return `Two subscriptions are paying for one plan${note}. Refund one in Bachs`;
     case "half_set":
       return `Settings are half set on this deployment${note}. See /health and docs/DEPLOY.md`;
+    case "mail_limit":
+      return `Passalong stopped emailing ${r.note || "someone"} for up to an hour, after too many emails`;
     case "emailed":
       return `An email became ${title}${note}`;
     case "hooked":

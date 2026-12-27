@@ -338,8 +338,8 @@ test("every operator route is gated, and says nothing when the caller is not one
     [...routes.matchAll(/await platformOwner\(c\)/g)].length;
   assert.equal(
     paths,
-    15,
-    "three for gifts, four for the admins, one picker, seven for product news, behind one gate",
+    17,
+    "three for gifts, four for the admins, one picker, two for outgoing email, seven for product news, behind one gate",
   );
   assert.equal(gated, paths, "each one checks first");
 });

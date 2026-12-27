@@ -255,6 +255,7 @@ export function sendReset(env: MailEnv, o: { to: string; url: string }) {
         ),
       ],
     }),
+    { essential: true },
   );
 }
 
@@ -323,6 +324,7 @@ export function sendVerify(env: MailEnv, o: { to: string; url: string }) {
         p("The link works once and expires in a week. If you did not sign up, ignore this.", MUTED),
       ],
     }),
+    { essential: true },
   );
 }
 

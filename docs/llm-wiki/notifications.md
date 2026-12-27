@@ -36,7 +36,26 @@ the action that caused it — and drops anything addressed to whoever caused it.
   so they reach you even when "you" caused them.
 - **Admin alerts.** Some kinds are for whoever runs Passalong, not the people using it: `alertAdmins()`
   in `alerts.ts` sends them to every super admin's feed and mails the first one. `ADMIN_ALERTS` lists
-  them (today `signed_up`, `billed_twice`, and `half_set`: a group of settings half set, from the hourly sweep, names only); adding one is a kind, its sentence, an entry there and a call.
+  them (today `signed_up`, `billed_twice`, and `half_set`: a group of settings half set, from the hourly sweep, names only; and `mail_limit`, below); adding one is a kind, its sentence, an entry there and a call.
+
+## Stopping email
+
+Two stops on outgoing email (2026-12-27, migration 0115), both in `allowMail()` in `mail-send.ts`, which
+every email asks first: `sendMail()` calls it, and so does the Amazon SES path (`emailCustomers()`).
+
+- **The pause.** An admin pauses all email on /admin, or turns it back on (`GET`/`PUT /v1/admin/mail`).
+  Read before each email, so it holds from the next one, with no deploy.
+- **The limit.** One address is sent `MAIL_LIMIT` (20) emails in an hour, then none until the hour that
+  began with the first of them is over. Admins get `mail_limit`: in the feed for each address, and by
+  email at most once an hour however many there are (`alertStoppedMail()`, every minute).
+- **What still goes out.** Password resets, email confirmations and that alert (`essential`): sent
+  during a pause, with a limit of 20 an hour of their own.
+- **A stopped email is never sent later**, so turning email back on releases no backlog. The feed row is
+  there either way, a customer's thread does not say "Sent by email", and news refuses to start during a
+  pause rather than being used up on nobody. The morning mail about untaken work is the one that comes
+  again, because it is written new each morning.
+- Counts hold the address, and are deleted by the hourly sweep once their hour is over.
+- If the database cannot be read, email goes: a fault must not lock people out.
 
 ## Email in
 

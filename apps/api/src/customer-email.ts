@@ -780,6 +780,8 @@ export async function emailCustomers(
   rand: (n: number) => string,
   at = now(),
   ses = sesFor(env),
+  /** Whether an email may go: the pause and the hourly limit (allowMail in mail-send.ts). */
+  allow: (to: string) => Promise<boolean> = async () => true,
 ): Promise<number> {
   if (!ses) return 0;
   const db = env.DB;
@@ -789,6 +791,8 @@ export async function emailCustomers(
   let sent = 0;
 
   async function send(r: Out, lines: string[], auto: boolean) {
+    // Not `passing`, so it is never tried again: a stopped email is not sent later.
+    if (!(await allow(r.from_email))) throw new AwsError("Stopped by Passalong", "HELD");
     const token = r.reply_token || rand(24);
     const { text, html } = customerMail(lines, origin);
     const { messageId } = await ses!.send(
@@ -856,7 +860,7 @@ export async function emailCustomers(
       );
     } catch (e) {
       console.error("customer email", (e as AwsError).code ?? "", (e as Error).message);
-      mailed = passing(e) ? "" : "failed";
+      mailed = passing(e) ? "" : (e as AwsError).code === "HELD" ? "held" : "failed";
     }
     await db
       .prepare("UPDATE request_message SET mailed = ? WHERE id = ?")

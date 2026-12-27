@@ -842,7 +842,8 @@ export async function emailVisitors(
         WHERE author = 'team' AND mailed = '' AND created > ?1
        UNION ALL
        SELECT r.id, t.decided_at FROM request r JOIN topic t ON t.id = r.topic_id
-        WHERE r.chat <> '' AND t.status IN ('shipped', 'declined') AND t.decided_at > ?1)
+        WHERE r.chat <> '' AND t.status IN ('shipped', 'declined') AND t.decided_at > ?1
+          AND r.mailed_status <> t.status)
      SELECT r.id, r.project_id, r.text, r.created, r.url, r.from_name, r.from_email, r.chat_read, r.chat_mailed, r.reply_token, r.mail_ids,
             t.status, t.reason, t.decided_at, w.name, w.site, w.color, w.look, w.slug, w.domain, w.domain_live,
             MIN(n.at) AS since, MAX(n.at) AS latest
@@ -960,10 +961,27 @@ export async function emailVisitors(
           "UPDATE request SET mail_stopped = 'Their address does not accept our emails.' WHERE id = ?",
         ).bind(r.id),
       );
-    else
+    else {
+      // Stopped by us (allowMail) is final too, but not sent: the thread must not say it was.
+      if (failed === "HELD")
+        undo.push(
+          env.DB.prepare(
+            `UPDATE request_message SET mailed = 'held'
+              WHERE request_id = ? AND author = 'team' AND created > ? AND created <= ?`,
+          ).bind(r.id, from, r.latest),
+          ...(r.decided_at > from
+            ? [
+                env.DB.prepare("UPDATE request SET mailed_status = ? WHERE id = ?").bind(
+                  r.status,
+                  r.id,
+                ),
+              ]
+            : []),
+        );
       undo.push(
         env.DB.prepare("UPDATE request SET chat_mailed = ? WHERE id = ?").bind(r.chat_mailed, r.id),
       );
+    }
     await env.DB.batch(undo);
   }
   return sent;
@@ -1141,7 +1159,8 @@ export async function emailTeams(
         }),
       );
       if (!failed) went = true;
-      else if (failed !== "E_RECIPIENT_SUPPRESSED" && failed !== "E_VALIDATION_ERROR") again = true;
+      else if (!["HELD", "E_RECIPIENT_SUPPRESSED", "E_VALIDATION_ERROR"].includes(failed))
+        again = true;
     }
     if (went) sent++;
     else if (again)

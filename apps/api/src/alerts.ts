@@ -14,7 +14,7 @@
  */
 import { markMailed, UNTAKEN_MAIL_LISTED, untakenToMail } from "./claims.js";
 import { button, esc, footnote, link, p, rows, shell, subhead } from "./mail-html.js";
-import { type MailEnv, sendMail } from "./mail-send.js";
+import { type MailEnv, newlyStopped, sendMail } from "./mail-send.js";
 import { type Event, type Kind, type LineFacts, line, type NotifyEnv, notify } from "./notify.js";
 import { byProject, type Finished, lastWeek, weekToMail } from "./week.js";
 
@@ -23,11 +23,24 @@ export const ADMIN_ALERTS: Partial<Record<Kind, string>> = {
   signed_up: "New Passalong sign-up",
   billed_twice: "Someone is being charged twice",
   half_set: "Passalong's settings are half set",
+  mail_limit: "Passalong stopped a flood of email",
 };
 
 type AlertEnv = NotifyEnv & MailEnv & { ADMIN_ACCOUNTS?: string };
 
-export async function alertAdmins(env: AlertEnv, e: Omit<Event, "to" | "mail">): Promise<void> {
+/** `everyTime`, `more` and `essential` are alertPeople's. */
+type AlertOptions = {
+  everyTime?: boolean;
+  link?: { url: string; label: string };
+  more?: string;
+  essential?: boolean;
+};
+
+export async function alertAdmins(
+  env: AlertEnv,
+  e: Omit<Event, "to" | "mail">,
+  opts: AlertOptions = {},
+): Promise<void> {
   const subject = ADMIN_ALERTS[e.kind];
   if (!subject) return;
   try {
@@ -46,6 +59,8 @@ export async function alertAdmins(env: AlertEnv, e: Omit<Event, "to" | "mail">):
       results.map((r) => r.id),
       e,
       subject,
+      "",
+      opts,
     );
   } catch (err) {
     console.error("alert", e.kind, (err as Error).message);
@@ -68,9 +83,9 @@ export async function alertPeople(
    * `everyTime` mails on every call, not only a notice's first: for a moment that can come round
    * again — reaching the free limit after making room, a plan ending a week out and then tomorrow —
    * where the caller already makes sure it is said once per moment. `link` replaces where the mail
-   * opens, and `more` is one sentence of what to do, under the notice.
+   * opens, and `more` is one sentence of what to do, under the notice. `essential` is sendMail's.
    */
-  opts: { everyTime?: boolean; link?: { url: string; label: string }; more?: string } = {},
+  opts: AlertOptions = {},
 ): Promise<void> {
   try {
     const ids = [...new Set(to.filter(Boolean))];
@@ -113,6 +128,7 @@ export async function alertPeople(
           heading: subject,
           body: [p(esc(text)), ...(opts.more ? [p(esc(opts.more))] : []), button(label, url)],
         }),
+        { essential: opts.essential },
       );
     for (const person of results) {
       if (opts.everyTime) {
@@ -128,6 +144,32 @@ export async function alertPeople(
   } catch (err) {
     console.error("alert", e.kind, (err as Error).message);
   }
+}
+
+/**
+ * Tell admins who reached the hourly email limit since the last run, from the every-minute tick. In
+ * the feed each time, and by email at most once an hour (newlyStopped). Returns how many addresses.
+ */
+export async function alertStoppedMail(env: AlertEnv): Promise<number> {
+  const { addresses, email } = await newlyStopped(env.DB);
+  const [first, ...others] = addresses;
+  if (!first) return 0;
+  await alertAdmins(
+    env,
+    {
+      kind: "mail_limit",
+      actor_id: "",
+      note: others.length
+        ? `${first} and ${others.length} other${others.length === 1 ? "" : "s"}`
+        : first,
+    },
+    {
+      everyTime: email,
+      essential: true,
+      more: "Everyone else still gets email. If something is sending in a loop, you can pause all email on the admin page.",
+    },
+  );
+  return addresses.length;
 }
 
 /** The subject of the morning mail about work nobody took: the same words as one notice, counted. */

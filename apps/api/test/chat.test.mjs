@@ -695,6 +695,27 @@ async function mailed(inbox = "") {
       ),
   };
 }
+test("an email stopped by the pause or the limit is never sent later, nor said to be sent", async () => {
+  const w = await mailed();
+  await w.start();
+  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
+  const thread = `/v1/topics/${topic_id}/requests/${request}/messages`;
+  await w.hub("POST", thread, { text: "It does." });
+  w.db.raw
+    .prepare("UPDATE topic SET status = 'shipped', decided_at = ?")
+    .run(new Date().toISOString());
+  w.refuse("HELD");
+  assert.equal(await w.tick(4), 0);
+  assert.equal((await w.hub("GET", thread)).body.emailed, "");
+  w.refuse("");
+  assert.equal(await w.tick(5), 0, "nothing waits to go");
+  assert.equal(w.out.length, 0);
+  await new Promise((done) => setTimeout(done, 3));
+  await w.hub("POST", thread, { text: "In brass too." });
+  assert.equal(await w.tick(9), 1, "what comes after it goes");
+  assert.match(w.out[0].lines.join("\n"), /In brass too/);
+});
+
 test("an email is a letter: each person's words run on, signed once, with nothing hidden", () => {
   const mail = {
     to: "maya@example.com",
