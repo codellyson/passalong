@@ -14,6 +14,7 @@ import {
   MAIL_QUIET_MS,
   MAX_WAIT_MS,
   notify,
+  openIsNews,
   pushBatch,
   QUIET_MS,
 } from "../src/notify.ts";
@@ -336,6 +337,45 @@ test("work deleted, or the mail turned off, while it waited is not mailed about"
   assert.equal(c.waiting(), 0, "dropped, not kept for later");
 });
 
+/** Bo holds Mark's piece `id`, in `state`: `claimed` while working, `review` once handed in. */
+const hold = (db, id, state) =>
+  db.raw
+    .prepare(
+      `INSERT INTO claim (work_id, account_id, agent_id, state, claimed_at, lease_until, updated)
+       VALUES (?, 'bo', 'agent-1', ?, '', '', '')`,
+    )
+    .run(id, state);
+
+test("an open is news until the work is handed in or done, and again once it comes back", async () => {
+  const { db } = board(1);
+  const news = () => openIsNews({ DB: db }, "w0");
+  assert.equal(await news(), true, "ready");
+  hold(db, "w0", "claimed");
+  assert.equal(await news(), true, "being worked on");
+  db.raw.exec("UPDATE claim SET state = 'review'");
+  assert.equal(await news(), false, "in review");
+  db.raw.exec("UPDATE claim SET state = 'claimed'");
+  assert.equal(await news(), true, "sent back");
+  db.raw.exec("DELETE FROM claim");
+  db.raw.exec("UPDATE work SET status = 'done'");
+  assert.equal(await news(), false, "done");
+  db.raw.exec("UPDATE work SET status = 'ready'");
+  assert.equal(await news(), true, "reopened");
+});
+
+test("work handed in or finished while its mail waited is not mailed about", async () => {
+  const b = board(3);
+  for (const i of [0, 1, 2]) await b.open(i);
+  b.db.raw.exec("UPDATE work SET status = 'done' WHERE id = 'w0'");
+  hold(b.db, "w2", "review");
+  await b.flush(Date.now() + MAIL_QUIET_MS + 1000);
+  assert.deepEqual(
+    b.mails[0].list.map((o) => o.title),
+    ["Piece 1"],
+  );
+  assert.equal(b.waiting(), 0);
+});
+
 test("a mail that does not go is not marked as sent, and never stops the rest", async () => {
   const b = board(1);
   await b.open(0);
@@ -363,4 +403,13 @@ test("only a named person's open is mailed about", () => {
   const index = read("../src/index.ts");
   const pull = index.slice(index.indexOf("async function recordPull("));
   assert.match(pull.slice(0, 1600), /opened: account\s*\?/);
+});
+
+test("opening work that is done or in review is recorded and tells nobody", () => {
+  const index = read("../src/index.ts");
+  const pull = index.slice(index.indexOf("async function recordPull("));
+  const record = pull.indexOf("INSERT INTO pull");
+  const stop = pull.indexOf("if (!(await openIsNews(c.env, row.id))) return;");
+  const tell = pull.indexOf("await notify(");
+  assert.ok(record > 0 && record < stop && stop < tell);
 });

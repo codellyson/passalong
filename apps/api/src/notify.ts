@@ -933,15 +933,33 @@ interface Queued {
 }
 
 /**
+ * Work `w` whose author learns something from an open: not done, and not handed in and waiting in
+ * review, where the hand-in was the news. Sent back or reopened, it counts again.
+ */
+const OPEN_IS_NEWS = `(w.status <> 'done' AND NOT EXISTS
+  (SELECT 1 FROM claim k WHERE k.work_id = w.id AND k.state = 'review'))`;
+
+/** Whether somebody opening this work is worth telling its author. */
+export async function openIsNews(env: NotifyEnv, workId: string): Promise<boolean> {
+  return Boolean(
+    await env.DB.prepare(`SELECT 1 AS n FROM work w WHERE w.id = ? AND ${OPEN_IS_NEWS}`)
+      .bind(workId)
+      .first(),
+  );
+}
+
+/**
  * The queued opens still worth a mail: the person has not turned these mails off since, and the
- * work is still there. Work deleted while its mail waited is not mailed about.
+ * work is still there and an open of it still news. Work deleted, handed in or finished while its
+ * mail waited is not mailed about.
  */
 async function stillOpened(env: NotifyEnv, to: string, list: QueuedOpen[]): Promise<QueuedOpen[]> {
   const off = await turnedOff(env, to, "pulled");
   if (off.has("feed") || off.has("email")) return [];
   const { results } = await env.DB.prepare(
     `SELECT n.id FROM notification n JOIN work w ON w.id = n.work_id
-      WHERE n.account_id = ? AND n.emailed_at = '' AND n.id IN (SELECT value FROM json_each(?))`,
+      WHERE n.account_id = ? AND n.emailed_at = '' AND ${OPEN_IS_NEWS}
+        AND n.id IN (SELECT value FROM json_each(?))`,
   )
     .bind(to, JSON.stringify(list.map((o) => o.id)))
     .all<{ id: number }>();
