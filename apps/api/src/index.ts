@@ -206,7 +206,7 @@ import {
   sendInvite,
   sendMail,
   sendNews,
-  sendPulled,
+  sendOpened,
   sendReplied,
   sendReset,
   sendSentToYou,
@@ -246,7 +246,7 @@ import {
 } from "./inbound.js";
 import { logFeed, summary as logSummary, SINCE_RE } from "./log.js";
 import { BRAND, button } from "./mail-html.js";
-import { fromLine } from "./mail-send.js";
+import { allowMail, fromLine, mailState, pauseMail } from "./mail-send.js";
 import { handleMcp } from "./mcp-http.js";
 import { type MetaEnv, type MetaEvent, metaEvent } from "./meta.js";
 import { marksOf, needs } from "./needs.js";
@@ -265,6 +265,7 @@ import {
   notify,
   notifyAll,
   notifyCells,
+  openIsNews,
   type PushMessage,
   post,
   requestArrived,
@@ -1271,11 +1272,11 @@ app.use("/v1/*", async (c, next) => {
     // is the one text its agent is sure to read (clients.ts). `/v1/mcp` is the hosted server,
     // which a token can also reach and which has no package to update.
     if (c.req.path !== "/v1/mcp") {
-      const stale = tooOld(c.req.header(CLIENT_HEADER), c.req.header("user-agent"));
+      const stale = tooOld(c.req.header(CLIENT_HEADER));
       if (stale) return err(c, 426, stale);
     }
     c.set("account", row.account_id);
-    c.set("client", writtenBy("token", c.req.header(CLIENT_HEADER), c.req.header("user-agent")));
+    c.set("client", writtenBy("token", c.req.header(CLIENT_HEADER)));
     // Best effort, off the response path: knowing a token is unused is what makes it safe to
     // revoke. `executionCtx` throws where there is none, so this never speaks for itself.
     try {
@@ -1317,7 +1318,8 @@ app.use("/v1/*", async (c, next) => {
 export const tellRequestApps = (env: Env) => tellProducts(env.DB, signature);
 
 /** Email each customer the team's replies and decisions from their project's own address (customer-email.ts). */
-export const emailRequestCustomers = (env: Env) => emailCustomers(env, rid);
+export const emailRequestCustomers = (env: Env) =>
+  emailCustomers(env, rid, undefined, undefined, (to) => allowMail(env.DB, to));
 
 /** Look again for the domains businesses pointed at their chat (chat.ts). */
 export const connectChatDomains = (env: Env) => connectDomains(env);
@@ -2182,7 +2184,8 @@ app.post("/v1/admin-hub/campaigns/test", async (c) => {
   if (w instanceof Response) return w;
   const d = campaignDraft(w.input);
   if ("error" in d) return c.json({ ok: false, error: d.error }, d.status);
-  if (!c.env.EMAIL) return c.json({ ok: false, error: NO_MAIL }, 503);
+  const no = await newsRefusal(c.env);
+  if (no) return c.json({ ok: false, error: no }, 503);
   const me = await c.env.DB.prepare(
     "SELECT name FROM account WHERE lower(email) = lower(?) AND deleted_at = ''",
   )
@@ -2223,7 +2226,8 @@ app.post("/v1/admin-hub/campaigns/preview", async (c) => {
 app.post("/v1/admin-hub/campaigns", async (c) => {
   const w = await hubWrite(c);
   if (w instanceof Response) return w;
-  if (!c.env.EMAIL) return c.json({ ok: false, error: NO_MAIL }, 503);
+  const no = await newsRefusal(c.env);
+  if (no) return c.json({ ok: false, error: no }, 503);
   const r = await sendCampaign(c.env.DB, w.input, { id: rid(10), by: w.operator, at: now() });
   if ("error" in r) return c.json({ ok: false, error: r.error }, r.status);
   return c.json(r);
@@ -2346,6 +2350,23 @@ app.get("/v1/admin/people", async (c) => {
   return c.json(await findPeople(c.env.DB, c.req.query("q") || ""));
 });
 
+/** Outgoing email: whether it is paused, and who has reached the hourly limit (mail-send.ts). */
+app.get("/v1/admin/mail", async (c) => {
+  if (!(await operator(c))) return err(c, 404, "Not found.");
+  return c.json(await mailState(c.env.DB));
+});
+
+/** Pause all email but password resets and confirmations, or turn it back on: `{ paused }`. */
+app.put("/v1/admin/mail", async (c) => {
+  const by = await operator(c);
+  if (!by) return err(c, 404, "Not found.");
+  const { paused } = (await c.req.json().catch(() => ({}))) as { paused?: unknown };
+  if (typeof paused !== "boolean") return err(c, 400, "`paused` is true or false.");
+  await pauseMail(c.env.DB, paused, by, now());
+  console.log("email", paused ? "paused" : "resumed", by);
+  return c.json(await mailState(c.env.DB));
+});
+
 /** Who runs the product. */
 app.get("/v1/admin/accounts", async (c) => {
   if (!(await operator(c))) return err(c, 404, "Not found.");
@@ -2434,6 +2455,15 @@ const NEWS_REPLY_TO = "support@passalong.dev";
 const NO_SUCH_NEWS = "There's no announcement with that id. It may have been deleted.";
 const NO_MAIL =
   "Mail isn't set up on this deployment (no EMAIL binding), so nothing can be sent from here.";
+const MAIL_PAUSED =
+  "All email is paused, so nothing was sent. Turn email back on from the admin page first.";
+
+/**
+ * Why news cannot be sent now, or "". Asked before anybody is marked as sent it: a stopped email is
+ * never sent later, so starting during a pause would use the announcement up on nobody.
+ */
+const newsRefusal = async (env: Env): Promise<string> =>
+  !env.EMAIL ? NO_MAIL : (await mailState(env.DB)).paused ? MAIL_PAUSED : "";
 
 /**
  * One person's copy, with a stop link made for them. The token goes only into this mail; its
@@ -2510,7 +2540,8 @@ app.post("/v1/admin/announcements/:id/test", async (c) => {
   if (!by) return err(c, 404, "Not found.");
   const a = await announcement(c.env.DB, c.req.param("id"));
   if (!a) return err(c, 404, NO_SUCH_NEWS);
-  if (!c.env.EMAIL) return err(c, 503, NO_MAIL);
+  const no = await newsRefusal(c.env);
+  if (no) return err(c, 503, no);
   const me = await c.env.DB.prepare("SELECT id, email, name FROM account WHERE id = ?")
     .bind(by)
     .first<{ id: string; email: string; name: string }>();
@@ -2531,7 +2562,8 @@ app.post("/v1/admin/announcements/:id/send", async (c) => {
   const id = c.req.param("id");
   const a = await announcement(c.env.DB, id);
   if (!a) return err(c, 404, NO_SUCH_NEWS);
-  if (!c.env.EMAIL) return err(c, 503, NO_MAIL);
+  const no = await newsRefusal(c.env);
+  if (no) return err(c, 503, no);
   const body = (await c.req.json().catch(() => ({}))) as { retry?: boolean };
   if (body.retry)
     await c.env.DB.prepare("DELETE FROM announcement_sent WHERE announcement_id = ? AND ok = 0")
@@ -4662,11 +4694,22 @@ async function deliverPush(
   );
 }
 /**
- * Send the queued pushes and channel posts, a burst as one message each (notify.ts flushNotices).
+ * Send the queued pushes, channel posts and "opened" mails, a burst as one message each (notify.ts
+ * flushNotices).
  * Called by the once-a-minute cron (apps/web/server/plugins/notices.ts).
  */
 export const flushNotices = (env: Env, now?: number) =>
-  flushOutbox(env, (to, m) => deliverPush(env, to, m), now);
+  flushOutbox(
+    env,
+    (to, m) => deliverPush(env, to, m),
+    now,
+    async (to, list) => {
+      const who = await env.DB.prepare("SELECT email FROM account WHERE id = ?")
+        .bind(to)
+        .first<{ email: string }>();
+      return who?.email ? sendOpened(env, { to: who.email, list }) : false;
+    },
+  );
 
 const B64URL = /^[A-Za-z0-9_-]+$/;
 const b64len = (s: string) => Math.floor((s.length * 3) / 4);
@@ -5469,6 +5512,9 @@ async function recordPull(
   ]);
   count(c as { env: Env }, "work_pulled", { via, own: row.account_id === account });
   if (row.account_id === account) return; // pulling your own work on another machine
+  // Who reads work that is done or in review is not news to its author, and an agent looking back
+  // through it can read dozens of pieces in a few minutes. The pull is still recorded.
+  if (!(await openIsNews(c.env, row.id))) return;
   const people = await accounts(c, [account, row.account_id]);
   await notify(c.env, {
     to: row.account_id,
@@ -5478,14 +5524,8 @@ async function recordPull(
     team_id: row.team_id,
     // Only a named person's pull is worth an inbox. An anonymous link read has no "who" to
     // report and anything can open a URL, so it stays in the feed.
-    mail: account
-      ? () =>
-          sendPulled(c.env, {
-            to: people.get(row.account_id)?.email || "",
-            byName: nameOf(people, account),
-            title: row.title,
-            url: workUrl(origin(c), row),
-          })
+    opened: account
+      ? { byName: nameOf(people, account), title: row.title, url: workUrl(origin(c), row) }
       : undefined,
   });
 }
@@ -9888,7 +9928,7 @@ app.route(
     manages: (c, p) => manages(c as never, p as never),
     writable: (c, p) => writableProject(c as never, p as never),
     titleFrom,
-    start: (c, project, sent, chat) => startRequest(requestDeps, c as never, project, sent, chat),
+    start: (c, ...a) => startRequest(requestDeps, c as never, ...a),
     write: (c, request, m) => customerWrites(requestDeps, c as never, request, m),
   }),
 );

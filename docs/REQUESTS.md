@@ -274,9 +274,19 @@ from the business's own app, which never carry a name.
 The logo, header image and avatar are `chat_photo` rows with `chat = 'look'`, swept a day after nothing uses
 them. SVG is refused, because it can carry a script.
 
+**Several chats on one project** (migration 0116), such as sales and support: **New chat** in Chat →
+Settings, for any project or a new one. Settings opens on the list of chats that are on; turned off, a
+chat leaves it. Each has its own name, look, link, domain, code and signing
+secret (`/v1/projects/:project/chats/:chat`, `new` for one not saved yet; `/chat` is still the first).
+A conversation stays in the chat it was started in (`request.widget`): the other chat never lists it,
+even to the same signed-in customer, and its emails carry its own chat's name and look. Read which
+chat a conversation is in from the `conversation_chat` view, never by project: once a chat is turned
+off, its conversations fall to the project's oldest one, so their customers still hear back. A page
+of a website can show one chat. The daily limits below are the project's, over all its chats.
+
 **Without a website** (migration 0111). The same chat has a page of its own, drawn by the same script
 with `data-page`: always open, filling a phone, nothing to close. The website is optional when there is
-one. Two addresses, set at Chat → Settings, and copied at the top of the Chat page, where each project's chat has its own line:
+one. Two addresses, set at Chat → Settings, and copied at the top of the Chat page, where each chat has its own line:
 
 - **A link**, `/chat/<slug>`. Made from the chat's name when it is first saved, can be changed or turned
   off. Names that read as Passalong's own are refused. Never indexed and never framed.

@@ -9,8 +9,9 @@
  * prints one and an agent never reads stderr.
  *
  * So the server says it, as a refusal on the call the agent just made, which is the one text an
- * agent is sure to read. It refuses the CLI only: the hub, the hosted MCP and anybody's curl are
- * not an installed package and have nothing to update.
+ * agent is sure to read. It refuses the CLI only: the hub, the hosted MCP and anybody's script are
+ * not an installed package and have nothing to update. A CLI is what states its version. 0.11.0 and
+ * older stated none, and are served: they look exactly like any script on Node's own fetch.
  *
  * Imports no sibling, so `test/clients.test.mjs` can load it under Node's type stripping.
  */
@@ -80,31 +81,6 @@ export const CLIENT_HEADER = "x-passalong-version";
  */
 export const MIN_CLIENT = "1.8.0";
 
-/**
- * What a CLI that sends no version is counted as: the last release that did not send one.
- *
- * Everything up to 0.11.0 calls with Node's own fetch and no header, and Node names itself `node`
- * (`undici` on 18) in the user-agent — which no browser, curl or SDK sends. That is how an old CLI
- * is told apart from a script someone wrote, and it is a ceiling rather than a guess: whatever that
- * build is, it is 0.11.0 or older, so raising the floor past it catches all of them.
- */
-export const UNSTATED = "0.11.0";
-
-/** The CLI version a request came from, or "" when it did not come from the CLI. */
-export function clientVersion(
-  header: string | null | undefined,
-  userAgent: string | null | undefined,
-): { version: string; stated: boolean } {
-  const said = String(header ?? "").trim();
-  if (said) return { version: said, stated: true };
-  const ua = String(userAgent ?? "")
-    .trim()
-    .toLowerCase();
-  return ua === "node" || ua === "undici"
-    ? { version: UNSTATED, stated: false }
-    : { version: "", stated: false };
-}
-
 /** Is `a` before `b`? Numeric parts only; anything unreadable is never called old. */
 export function older(a: string, b: string): boolean {
   const parts = (v: string) =>
@@ -127,16 +103,11 @@ export function older(a: string, b: string): boolean {
  * the install itself, and it cannot restart the server it is talking through — that step is the
  * person's, so it is told to say so rather than carry on with the old tools.
  */
-export function tooOld(
-  header: string | null | undefined,
-  userAgent: string | null | undefined,
-  floor = MIN_CLIENT,
-): string {
-  const { version, stated } = clientVersion(header, userAgent);
+export function tooOld(header: string | null | undefined, floor = MIN_CLIENT): string {
+  const version = String(header ?? "").trim();
   if (!version || !older(version, floor)) return "";
-  const have = stated ? `passalong ${version}` : `passalong ${UNSTATED} or older`;
   return (
-    `This is ${have}, and passalong.dev needs ${floor} or later: the rules changed and this ` +
+    `This is passalong ${version}, and passalong.dev needs ${floor} or later: the rules changed and this ` +
     "build tells agents the old ones. Update it: npm i -g passalong@latest. Then restart " +
     "whatever runs `passalong mcp` (in Claude Code: /mcp, then reconnect passalong, or start a " +
     "new session): a running server keeps the old code until it restarts. Agents: run the " +
@@ -152,14 +123,9 @@ export function tooOld(
  * itself; the version is what the CLI said, and it is diagnostic, not a permission — nothing is
  * decided by it that `tooOld` does not already decide.
  */
-export function writtenBy(
-  via: "internal" | "session" | "token",
-  header?: string | null,
-  userAgent?: string | null,
-): string {
+export function writtenBy(via: "internal" | "session" | "token", header?: string | null): string {
   if (via === "internal") return "mcp";
   if (via === "session") return "hub";
-  const { version, stated } = clientVersion(header, userAgent);
-  if (!version) return "api";
-  return stated ? `cli@${version.slice(0, 32)}` : `cli@<=${UNSTATED}`;
+  const version = String(header ?? "").trim();
+  return version ? `cli@${version.slice(0, 32)}` : "api";
 }

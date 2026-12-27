@@ -13,6 +13,7 @@ import {
   hubUrl,
   newsCopy,
   openedCopy,
+  openedManyCopy,
   repliedCopy,
   sentToYouCopy,
 } from "./mail-copy.js";
@@ -28,6 +29,7 @@ import {
   p,
   prose,
   quote,
+  rows,
   shell,
 } from "./mail-html.js";
 import { type MailEnv, sendMail } from "./mail-send.js";
@@ -97,6 +99,41 @@ export function sendPulled(
         button("Open it", o.url),
       ],
       foot: [seeEverything(env)],
+    }),
+  );
+}
+
+/** The same, for a burst: one mail for everything opened in it (notify.ts flushNotices). */
+export function sendOpened(
+  env: MailEnv,
+  o: { to: string; list: { byName: string; title: string; url: string }[] },
+) {
+  const [only] = o.list;
+  if (only && o.list.length === 1) return sendPulled(env, { to: o.to, ...only });
+  const hub = hubUrl(env.PUBLIC_ORIGIN);
+  const copy = openedManyCopy({ list: o.list, hub });
+  const several = new Set(o.list.map((x) => x.byName)).size > 1;
+  return sendMail(
+    env,
+    o.to,
+    copy.subject,
+    copy.text,
+    shell({
+      origin: env.PUBLIC_ORIGIN,
+      preview: copy.preview,
+      eyebrow: copy.eyebrow,
+      heading: copy.heading,
+      body: [
+        rows(
+          copy.shown.map((w) => ({
+            title: w.title,
+            href: w.url,
+            ...(several ? { note: `Opened by ${w.by}` } : {}),
+          })),
+        ),
+        ...(copy.more ? [p(`and ${copy.more} more`, MUTED)] : []),
+        button("Open your hub", hub),
+      ],
     }),
   );
 }
@@ -218,6 +255,7 @@ export function sendReset(env: MailEnv, o: { to: string; url: string }) {
         ),
       ],
     }),
+    { essential: true },
   );
 }
 
@@ -286,6 +324,7 @@ export function sendVerify(env: MailEnv, o: { to: string; url: string }) {
         p("The link works once and expires in a week. If you did not sign up, ignore this.", MUTED),
       ],
     }),
+    { essential: true },
   );
 }
 

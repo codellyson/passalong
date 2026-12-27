@@ -269,6 +269,25 @@ const received = (raw, recipients, verdict = "PASS") => ({
   },
 });
 
+test("emails: one stopped by the pause or the limit is never sent later", async () => {
+  const w = world();
+  verify(w);
+  const ses = fakeSes();
+  w.db.raw.exec(`INSERT INTO request_message (id, request_id, account_id, author, text, created)
+    VALUES ('h1', 'r1', 'ada', 'team', 'Which columns?', '${LATER}');
+    UPDATE topic SET status = 'shipped', decided_at = '${LATER}' WHERE id = 't1'`);
+  const asked = [];
+  const stop = async (to) => {
+    asked.push(to);
+    return false;
+  };
+  assert.equal(await emailCustomers(w.env, w.deps.rand, RUN, ses, stop), 0);
+  assert.deepEqual(asked, ["maya@acme.com", "maya@acme.com"], "the reply and the decision");
+  assert.equal(w.db.raw.prepare("SELECT mailed FROM request_message").get().mailed, "held");
+  assert.equal(await emailCustomers(w.env, w.deps.rand, RUN, ses), 0, "nothing waits to go");
+  assert.equal(ses.sent.length, 0);
+});
+
 test("replies: the customer's email lands on the thread, once, and only from them", async () => {
   const w = world();
   verify(w);

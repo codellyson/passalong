@@ -20,8 +20,7 @@ const API = process.env.PASSALONG_E2E_API;
 // Cloudflare's always-pass test secret, which accepts any token on localhost; with no secret set
 // the API ignores the field.
 const TURNSTILE_TEST = "XXXX.DUMMY.TOKEN.XXXX";
-// What the CLI sends on every call. A test calling the API with Node's own fetch looks exactly like
-// a CLI from before the header existed, and the server refuses those once its floor passes 0.11.0.
+// What the CLI sends on every call.
 const VERSION = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ).version;
@@ -1491,8 +1490,8 @@ test("a CLI below the server's floor is refused with what to run; the rest are s
   assert.equal(old.status, 426);
   assert.match((await old.json()).message, /npm i -g passalong@latest/);
   assert.equal((await me({ "x-passalong-version": VERSION })).status, 200);
-  // Node's own fetch with no version is every CLI up to 0.11.0, which is below the floor.
-  assert.equal((await me({})).status, 426);
+  // No version is anybody's script, on Node's own fetch here.
+  assert.equal((await me({})).status, 200);
 });
 
 test("the status line shows what this worktree holds, from a cache it refreshes itself", {

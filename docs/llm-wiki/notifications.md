@@ -36,7 +36,26 @@ the action that caused it — and drops anything addressed to whoever caused it.
   so they reach you even when "you" caused them.
 - **Admin alerts.** Some kinds are for whoever runs Passalong, not the people using it: `alertAdmins()`
   in `alerts.ts` sends them to every super admin's feed and mails the first one. `ADMIN_ALERTS` lists
-  them (today `signed_up`, `billed_twice`, and `half_set`: a group of settings half set, from the hourly sweep, names only); adding one is a kind, its sentence, an entry there and a call.
+  them (today `signed_up`, `billed_twice`, and `half_set`: a group of settings half set, from the hourly sweep, names only; and `mail_limit`, below); adding one is a kind, its sentence, an entry there and a call.
+
+## Stopping email
+
+Two stops on outgoing email (2026-12-27, migration 0115), both in `allowMail()` in `mail-send.ts`, which
+every email asks first: `sendMail()` calls it, and so does the Amazon SES path (`emailCustomers()`).
+
+- **The pause.** An admin pauses all email on /admin, or turns it back on (`GET`/`PUT /v1/admin/mail`).
+  Read before each email, so it holds from the next one, with no deploy.
+- **The limit.** One address is sent `MAIL_LIMIT` (20) emails in an hour, then none until the hour that
+  began with the first of them is over. Admins get `mail_limit`: in the feed for each address, and by
+  email at most once an hour however many there are (`alertStoppedMail()`, every minute).
+- **What still goes out.** Password resets, email confirmations and that alert (`essential`): sent
+  during a pause, with a limit of 20 an hour of their own.
+- **A stopped email is never sent later**, so turning email back on releases no backlog. The feed row is
+  there either way, a customer's thread does not say "Sent by email", and news refuses to start during a
+  pause rather than being used up on nobody. The morning mail about untaken work is the one that comes
+  again, because it is written new each morning.
+- Counts hold the address, and are deleted by the hourly sweep once their hour is over.
+- If the database cannot be read, email goes: a fault must not lock people out.
 
 ## Email in
 
@@ -119,7 +138,7 @@ says Email in is not set up.
 | Channel | What goes | Notes |
 | --- | --- | --- |
 | **Feed** (Notifications) | Everything | `GET /v1/notifications`, shown at `/hub/notifications` (2026-12-16), the latest 100, with the unread count on the rail. Opening the work, Mark read or Mark all read marks it read. |
-| **Email** | First occurrence of key events | Plain text written first, HTML from a fixed kit; `esc()` on anything typed. |
+| **Email** | First occurrence of key events | Plain text written first, HTML from a fixed kit; `esc()` on anything typed. "Opened your work" waits in `notice_outbox` (channel `mail`, 2026-12-27) and a burst goes as one mail, after two quiet minutes or fifteen at most; `emailed_at` is set once it has gone. Opening work that is done or in review tells nobody, by mail, push or feed (`openIsNews()`). |
 | **Team channel** | Sent to the team, a person or a group, and passed on (`ANNOUNCED`) | Webhook; Google Chat gets a built card, never an unfurl, since the share key is the authorisation. |
 | **App channel** | Every move on the team's work: taken, progress, asked, handed in, passed, released, replied, done, reopened, status (`eventFor()` in `work-events.ts`) | A team channel of kind `app` (migration 0091): signed JSON with ids and status only, sent after the write by `tellApps()` in `index.ts`; the receiver reads the rest with its own token. Rooms (`kind = 'room'`) never get these, and apps never get a room's sentence. |
 | **Live stream** | Every notification and every change to work you can see | SSE, polled every 3 s from a time cursor; toasts in the hub, with a sound as they arrive (`utils/chime.ts`; off per device in Settings). Progress notes refresh quietly. |
