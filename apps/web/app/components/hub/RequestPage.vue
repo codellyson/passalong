@@ -392,7 +392,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
           <h2 id="about-h" :class="label">Details</h2>
           <dl class="m-0 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 [&_dd]:m-0 [&_dd]:break-words [&_dt]:font-normal [&_dt]:text-muted">
             <template v-if="picked.email"><dt>Email</dt><dd><a :href="`mailto:${picked.email}`" class="text-fg">{{ picked.email }}</a></dd></template>
-            <dt>From</dt><dd>{{ picked.chat ? "Chat" : "Your app" }}</dd>
+            <dt>From</dt><dd>{{ picked.chat ? ["Chat", picked.chat_name].filter(Boolean).join(" · ") : "Your app" }}</dd>
             <template v-if="picked.url"><dt>Page</dt><dd><a :href="picked.url" target="_blank" rel="noopener nofollow noreferrer" class="break-all text-fg">{{ picked.url.replace(/^https?:\/\//, "").replace(/\/$/, "") }}</a></dd></template>
             <template v-if="visitor?.place"><dt>Location</dt><dd>{{ visitor.place }}</dd></template>
             <template v-if="visitor?.time"><dt>Local time</dt><dd>{{ visitor.time }}</dd></template>

@@ -97,7 +97,7 @@ watch(
       ?.scrollIntoView({ block: "nearest", inline: "center" }),
   { flush: "post" },
 );
-/** The chats on this page: one to a project, or the one it is narrowed to. */
+/** The chats on this page: all of them, or those of the project it is narrowed to. */
 const chatsQ = useQuery({
   ...reads.chats(),
   enabled: computed(() => ready.value && Boolean(only.value.from)),
@@ -136,7 +136,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
 <template>
   <HubShell>
     <HubRequestPage v-if="id" :id="id" />
-    <HubRequestChat v-else-if="chat" :project="product" />
+    <HubRequestChat v-else-if="chat" :project="product" :chat="typeof route.query.chat === 'string' ? route.query.chat : ''" />
     <section v-else-if="apps" class="flex min-w-0 flex-col gap-6" aria-labelledby="apps-h">
       <div class="flex flex-col gap-1">
         <h1 id="apps-h" class="m-0 text-h2 font-medium tracking-tight">Connected apps</h1>
@@ -155,24 +155,12 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
         <AppSelect v-if="products.length > 1" v-model="product" class="w-56 max-md:w-full" label="Product" :options="[{ value: '', label: 'All products' }, ...products.map((p) => ({ value: p.id, label: p.title }))]" />
       </div>
 
-      <details v-if="only.from && !id && chats.length" class="group rounded-3 bg-raised px-5 font-ui text-sm shadow-edge">
+      <details v-if="only.from && !id && chats.length" class="group overflow-hidden rounded-3 bg-raised px-5 font-ui text-sm shadow-edge">
         <summary class="-mx-5 flex cursor-pointer list-none items-center gap-2 rounded-3 px-5 py-3 font-medium focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
           <AppIcon name="reveal" :size="14" class="-rotate-90 text-muted transition-transform group-open:rotate-0 motion-reduce:transition-none" />
-          Chat links<span class="font-normal text-muted tabular-nums">{{ chats.length }}</span>
+          Your chats<span class="font-normal text-muted tabular-nums">{{ chats.length }}</span>
         </summary>
-      <ul class="m-0 list-none border-t border-line p-0" aria-label="Your chats">
-        <li v-for="x in chats" :key="x.project.id" class="m-0 flex flex-wrap items-center gap-x-6 gap-y-3 border-line py-4 not-first:border-t">
-          <div class="flex min-w-0 grow basis-64 flex-col gap-1">
-            <p class="m-0 flex flex-wrap items-center gap-x-3 gap-y-1"><span class="text-base font-semibold">{{ x.name }}</span><HubProjectChip :project="x.project" /></p>
-            <a v-if="x.url" :href="x.url" target="_blank" rel="noopener" class="self-start break-all text-muted">{{ x.url.replace(/^https?:\/\//, "") }}</a>
-            <p v-else class="m-0 text-muted">Its link is off. Customers write from your website.</p>
-          </div>
-          <div class="flex gap-3">
-            <button v-if="x.url" class="btn sm" type="button" @click="copy(x.url, $event.currentTarget)"><AppIcon name="copy" /><span data-label>Copy link</span></button>
-            <NuxtLink class="btn sm" :to="{ query: { setup: 'chat', product: x.project.id } }" :aria-label="`Settings for ${x.name}`">Settings</NuxtLink>
-          </div>
-        </li>
-      </ul>
+        <HubChatList :chats="chats" class="-mx-5 border-t border-line" />
       </details>
 
       <HubRequestKeys v-if="connecting" :project="product" @changed="made = true; listQ.refetch()" />

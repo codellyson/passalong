@@ -612,10 +612,17 @@ async function sort(
 }
 /**
  * Store what one customer asked as a request on a topic of its own. The one way a request arrives,
- * from the app or from the website chat (`chat`). Call `tell` once the answer is read: it has the
+ * from the app or from a website chat (`chat`, whose it is, and `widget`, which chat). Call `tell` once the answer is read: it has the
  * request labelled and the team told.
  */
-export async function startRequest(deps: Deps, c: C, project: string, sent: Sent, chat = "") {
+export async function startRequest(
+  deps: Deps,
+  c: C,
+  project: string,
+  sent: Sent,
+  chat = "",
+  widget = "",
+) {
   const at = now();
   const title = sent.title || titleFrom(sent.text);
   const topic = deps.rand(12);
@@ -629,8 +636,8 @@ export async function startRequest(deps: Deps, c: C, project: string, sent: Sent
     ),
     c.env.DB.prepare(
       `INSERT INTO request (id, project_id, sender_id, topic_id, from_id, from_name, from_email,
-                            title, text, type, url, priority, files, created, changed, chat, state, visitor)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                            title, text, type, url, priority, files, created, changed, chat, widget, state, visitor)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       id,
       project,
@@ -648,6 +655,7 @@ export async function startRequest(deps: Deps, c: C, project: string, sent: Sent
       at,
       at,
       chat,
+      widget,
       chat ? "open" : "",
       sent.visitor ?? "",
     ),
@@ -1239,11 +1247,13 @@ export function requestRoutes(deps: Deps) {
     if (!t) return null;
     const { results } = await c.env.DB.prepare(
       `SELECT q.*, (SELECT COUNT(*) FROM request_message m WHERE m.request_id = q.id) AS messages,
-              ${NEEDS_REPLY} AS needs_reply
+              ${NEEDS_REPLY} AS needs_reply,
+              (SELECT w.name FROM conversation_chat v JOIN website_chat w ON w.public_id = v.chat_id
+                WHERE v.request_id = q.id) AS chat_name
          FROM request q WHERE q.topic_id = ? ORDER BY q.created DESC LIMIT 500`,
     )
       .bind(id)
-      .all<Request_ & { messages: number; needs_reply: number }>();
+      .all<Request_ & { messages: number; needs_reply: number; chat_name: string | null }>();
     return {
       ...view(c, t),
       requests: results.map((r) => ({
@@ -1254,6 +1264,7 @@ export function requestRoutes(deps: Deps) {
         url: r.url,
         email: r.from_email,
         chat: Boolean(r.chat),
+        chat_name: r.chat_name ?? "",
         visitor: r.visitor ? JSON.parse(r.visitor) : null,
         state: r.state,
         priority: r.priority,

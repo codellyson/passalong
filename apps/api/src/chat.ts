@@ -7,7 +7,8 @@
  * or on the chat's own page (`/chat/:slug`, or the business's domain).
  * An `Origin` can be forged outside a browser, so it decides nothing about privacy: a visitor
  * reaches only the conversations their own secret token started, and a signed-in customer only
- * those of the id their business's server signed. `/v1/projects/:project/chat` is the hub's.
+ * those of the id their business's server signed. `/v1/projects/:project/chats/:chat` is the hub's. A project has as
+ * many chats as it likes, and a conversation stays in the one it was started in.
  *
  * Imports no sibling, like requests.ts; what it needs is handed in (`ChatDeps`).
  */
@@ -126,6 +127,7 @@ export type ChatDeps = {
     project: string,
     sent: Asked,
     chat: string,
+    widget: string,
   ): Promise<{ id: string; tell(): Promise<void> }>;
   /** The customer writes on one (requests.ts). */
   write(
@@ -273,15 +275,15 @@ async function pointsAt(domain: string, target: string): Promise<boolean> {
 /** Takes a domain as far as it can go now: its DNS first, which says whose it is, then its certificate. */
 async function connect(
   env: ChatEnv,
-  w: Pick<Chat, "project_id" | "public_id" | "domain" | "domain_found">,
+  w: Pick<Chat, "public_id" | "domain" | "domain_found">,
 ): Promise<boolean> {
   if (!(await pointsAt(w.domain, targetOf(env, w.public_id)))) return false;
   const at = now();
   if (!w.domain_found)
     await env.DB.prepare(
-      "UPDATE website_chat SET domain_found = ? WHERE project_id = ? AND domain = ?",
+      "UPDATE website_chat SET domain_found = ? WHERE public_id = ? AND domain = ?",
     )
-      .bind(at, w.project_id, w.domain)
+      .bind(at, w.public_id, w.domain)
       .run();
   const host =
     (await hostnameOf(env, w.domain)) ??
@@ -294,12 +296,12 @@ async function connect(
     // It named another chat before. Its DNS says otherwise now.
     env.DB.prepare(
       `UPDATE website_chat SET domain = '', domain_asked = '', domain_found = '', domain_live = ''
-        WHERE domain = ?1 AND domain_live <> '' AND project_id <> ?2
-          AND EXISTS (SELECT 1 FROM website_chat w WHERE w.project_id = ?2 AND w.domain = ?1)`,
-    ).bind(w.domain, w.project_id),
+        WHERE domain = ?1 AND domain_live <> '' AND public_id <> ?2
+          AND EXISTS (SELECT 1 FROM website_chat w WHERE w.public_id = ?2 AND w.domain = ?1)`,
+    ).bind(w.domain, w.public_id),
     env.DB.prepare(
-      "UPDATE website_chat SET domain_live = ? WHERE project_id = ? AND domain = ?",
-    ).bind(at, w.project_id, w.domain),
+      "UPDATE website_chat SET domain_live = ? WHERE public_id = ? AND domain = ?",
+    ).bind(at, w.public_id, w.domain),
   ]);
   return true;
 }
@@ -311,7 +313,7 @@ export async function connectDomains(env: ChatEnv, at = Date.now()): Promise<num
   if (!offersDomains(env)) return 0;
   // shortcut: twenty a minute, chosen at random; a queue when more than that wait at once.
   const { results } = await env.DB.prepare(
-    `SELECT project_id, public_id, domain, domain_found FROM website_chat
+    `SELECT public_id, domain, domain_found FROM website_chat
       WHERE domain <> '' AND domain_live = '' AND domain_asked > ? ORDER BY RANDOM() LIMIT 20`,
   )
     .bind(new Date(at - LOOKING_MS).toISOString())
@@ -328,12 +330,12 @@ export async function connectDomains(env: ChatEnv, at = Date.now()): Promise<num
 }
 
 /** Takes their hostname off our zone, unless another chat is live on it by now. */
-async function disconnect(env: ChatEnv, w: Pick<Chat, "project_id" | "domain" | "domain_found">) {
+async function disconnect(env: ChatEnv, w: Pick<Chat, "public_id" | "domain" | "domain_found">) {
   if (!w.domain || !w.domain_found || !offersDomains(env)) return;
   const other = await env.DB.prepare(
-    "SELECT 1 FROM website_chat WHERE domain = ? AND domain_found <> '' AND project_id <> ?",
+    "SELECT 1 FROM website_chat WHERE domain = ? AND domain_found <> '' AND public_id <> ?",
   )
-    .bind(w.domain, w.project_id)
+    .bind(w.domain, w.public_id)
     .first();
   if (other) return;
   try {
@@ -418,6 +420,9 @@ async function peopleOn(db: Db, project: string): Promise<string[]> {
     .all<{ name: string | null }>();
   return results.map((p) => first(p.name ?? "")).filter(Boolean);
 }
+/** The chat `r`'s conversation is in, as `w` (migration 0116). */
+const IN_CHAT =
+  "JOIN conversation_chat v ON v.request_id = r.id JOIN website_chat w ON w.public_id = v.chat_id";
 const first = (name: string) => name.trim().split(/\s+/)[0]!.slice(0, 40);
 /** Whether whoever made the project, or an owner of its team, proved their own address: `p` is the project. */
 const CONFIRMED = `EXISTS (SELECT 1 FROM account a WHERE a.email_verified <> '' AND a.suspended_at = ''
@@ -848,7 +853,7 @@ export async function emailVisitors(
             t.status, t.reason, t.decided_at, w.name, w.site, w.color, w.look, w.slug, w.domain, w.domain_live,
             MIN(n.at) AS since, MAX(n.at) AS latest
        FROM news n JOIN request r ON r.id = n.request_id JOIN topic t ON t.id = r.topic_id
-       JOIN project p ON p.id = r.project_id JOIN website_chat w ON w.project_id = p.id
+       JOIN project p ON p.id = r.project_id ${IN_CHAT}
       WHERE r.chat <> '' AND r.from_email <> '' AND r.mail_stopped = ''
         AND n.at > MAX(r.chat_read, r.chat_mailed)
         AND ${CONFIRMED} AND NOT ${OWN_ADDRESS}
@@ -1089,7 +1094,7 @@ export async function emailTeams(
      SELECT r.id, r.topic_id, r.from_name, r.from_email, r.url, r.team_mailed, w.name, w.site, t.decided_by, p.team_id, p.created_by,
             MIN(s.at) AS since, json_group_array(json_array(s.at, s.text)) AS texts
        FROM said s JOIN request r ON r.id = s.request_id JOIN topic t ON t.id = r.topic_id
-       JOIN project p ON p.id = r.project_id JOIN website_chat w ON w.project_id = p.id
+       JOIN project p ON p.id = r.project_id ${IN_CHAT}
       WHERE r.chat <> '' AND r.state <> 'resolved' AND s.at > r.team_read AND s.at > t.decided_at
         AND COALESCE(NULLIF(t.kind, ''), NULLIF(r.type, ''), r.kind) <> 'junk'
         AND NOT EXISTS (SELECT 1 FROM request_message m
@@ -1223,7 +1228,7 @@ export async function takeEmail(
   const r = await env.DB.prepare(
     `SELECT r.id, r.project_id, r.from_email, w.name, w.site, w.color, w.look, w.slug, w.domain,
             w.domain_live
-       FROM request r JOIN website_chat w ON w.project_id = r.project_id
+       FROM request r ${IN_CHAT}
       WHERE r.reply_token = ? AND r.chat <> ''`,
   )
     .bind(token)
@@ -1386,7 +1391,8 @@ export function chatRoutes(deps: ChatDeps) {
     return c.env.DB.prepare(
       `SELECT r.project_id, r.from_email, COALESCE(w.name, p.title) AS name FROM chat_link l
          JOIN request r ON r.id = l.request_id JOIN project p ON p.id = r.project_id
-         LEFT JOIN website_chat w ON w.project_id = p.id WHERE l.stop = ?`,
+         LEFT JOIN conversation_chat v ON v.request_id = r.id
+         LEFT JOIN website_chat w ON w.public_id = v.chat_id WHERE l.stop = ?`,
     )
       .bind(await deps.sha256(c.req.param("code") || ""))
       .first<{ project_id: string; from_email: string; name: string }>();
@@ -1525,18 +1531,22 @@ export function chatRoutes(deps: ChatDeps) {
     return customer ? { ...customer, key: await deps.sha256(`customer:${customer.id}`) } : null;
   }
 
-  /** Theirs: started by them, or opened by them from its email. ?1 is the project and ?2 who they are. */
+  /**
+   * Theirs: started by them, or opened by them from its email, and in this chat: another chat of the
+   * same project signs its customers with its own secret. ?1 is the project, ?2 who they are, ?3 the chat.
+   */
   const THEIRS = `r.project_id = ?1 AND r.id IN (
       SELECT id FROM request WHERE project_id = ?1 AND chat = ?2 AND chat <> ''
-      UNION ALL SELECT request_id FROM chat_access WHERE key = ?2)`;
+      UNION ALL SELECT request_id FROM chat_access WHERE key = ?2)
+    AND (SELECT v.chat_id FROM conversation_chat v WHERE v.request_id = r.id) = ?3`;
   const ROW = `SELECT r.*, t.status, t.reason, t.decided_at FROM request r JOIN topic t ON t.id = r.topic_id
     WHERE ${THEIRS}`;
   async function mine(c: C): Promise<Conversation | Response> {
     const who = await visitor(c);
     const r =
       who &&
-      (await c.env.DB.prepare(`${ROW} AND r.id = ?3`)
-        .bind(c.get("chat").project_id, who.key, c.req.param("id") || "")
+      (await c.env.DB.prepare(`${ROW} AND r.id = ?4`)
+        .bind(c.get("chat").project_id, who.key, c.get("chat").public_id, c.req.param("id") || "")
         .first<Conversation>());
     return r || err(c, 404, "This conversation isn't available any more.");
   }
@@ -1612,7 +1622,7 @@ export function chatRoutes(deps: ChatDeps) {
                LEFT JOIN account a ON a.id = m.account_id
               WHERE ${THEIRS} ORDER BY latest DESC LIMIT 20`,
           )
-            .bind(chat.project_id, who.key)
+            .bind(chat.project_id, who.key, chat.public_id)
             .all<{
               id: string;
               asked: string;
@@ -1629,8 +1639,8 @@ export function chatRoutes(deps: ChatDeps) {
         : { results: [] },
     ]);
     if (!chat.visited && onSite(c.req.header("origin") || "", chat.site))
-      await c.env.DB.prepare("UPDATE website_chat SET visited = ? WHERE project_id = ?")
-        .bind(now(), chat.project_id)
+      await c.env.DB.prepare("UPDATE website_chat SET visited = ? WHERE public_id = ?")
+        .bind(now(), chat.public_id)
         .run();
     return c.json({
       name: chat.name,
@@ -1706,8 +1716,8 @@ export function chatRoutes(deps: ChatDeps) {
     const sender = words(b.id).slice(0, 60);
     const id = `chat-${await deps.sha256(`${who.key}:${sender || deps.rand(12)}`)}`;
     const find = () =>
-      c.env.DB.prepare(`${ROW} AND r.sender_id = ?3`)
-        .bind(chat.project_id, who.key, id)
+      c.env.DB.prepare(`${ROW} AND r.sender_id = ?4`)
+        .bind(chat.project_id, who.key, chat.public_id, id)
         .first<Conversation>();
     const had = await find();
     if (had) return c.json(await shown(c, had));
@@ -1741,6 +1751,7 @@ export function chatRoutes(deps: ChatDeps) {
         visitor: visitorOf(c.env.VISITOR, c.req.header("user-agent")),
       },
       who.key,
+      chat.public_id,
     );
     if (files.length) await keep(c, files, started.id);
     const conversation = await shown(c, (await find())!);
@@ -1794,12 +1805,13 @@ export function chatRoutes(deps: ChatDeps) {
     if (!who) return err(c, 401, EXPIRED);
     const r = await c.env.DB.prepare(
       `SELECT r.id, r.chat FROM chat_link l JOIN request r ON r.id = l.request_id
-        WHERE l.hash = ? AND l.created > ? AND r.project_id = ?`,
+         JOIN conversation_chat v ON v.request_id = r.id
+        WHERE l.hash = ? AND l.created > ? AND v.chat_id = ?`,
     )
       .bind(
         await deps.sha256(words((await body(c)).code)),
         new Date(Date.now() - LINK_MS).toISOString(),
-        c.get("chat").project_id,
+        c.get("chat").public_id,
       )
       .first<{ id: string; chat: string }>();
     if (!r) return err(c, 404, "That link has expired. Write to us here instead.");
@@ -1895,7 +1907,11 @@ export function chatRoutes(deps: ChatDeps) {
 
   // ---- setting it up, in the hub ----------------------------------------------------------------
 
-  const SETUP = "/v1/projects/:project/chat";
+  /** One chat of a project, "new" for one not saved yet. Without an id it is the project's first. */
+  const SETUP = (more = "") => [
+    `/v1/projects/:project/chats/:chat${more}`,
+    `/v1/projects/:project/chat${more}`,
+  ];
   /** The project, for someone who may set its chat up, or the answer refusing them. */
   async function owned(c: C, writing = false): Promise<Project | Response> {
     if (c.get("client") !== "hub")
@@ -1916,8 +1932,25 @@ export function chatRoutes(deps: ChatDeps) {
       return err(c, 402, "This team's plan has lapsed. Its website chat can't be changed.");
     return project;
   }
-  const rowOf = (c: C, project: string) =>
-    c.env.DB.prepare("SELECT * FROM website_chat WHERE project_id = ?").bind(project).first<Chat>();
+  const rowOf = (c: C, id: string) =>
+    c.env.DB.prepare("SELECT * FROM website_chat WHERE public_id = ?").bind(id).first<Chat>();
+  /** The project and its chat this call is about, null when that is not saved yet, or the refusal. */
+  async function chosen(
+    c: C,
+    writing = false,
+  ): Promise<{ project: Project; w: Chat | null } | Response> {
+    const project = await owned(c, writing);
+    if (project instanceof Response) return project;
+    const id = c.req.param("chat");
+    if (id === "new") return { project, w: null };
+    const w = await c.env.DB.prepare(
+      `SELECT * FROM website_chat WHERE project_id = ?1 AND (?2 = '' OR public_id = ?2)
+        ORDER BY created, public_id LIMIT 1`,
+    )
+      .bind(project.id, id ?? "")
+      .first<Chat>();
+    return id && !w ? err(c, 404, "That chat was turned off.") : { project, w };
+  }
   /** A link from the business's name, with a few letters after it when that one is taken. */
   async function freeSlug(c: C, name: string): Promise<string> {
     const slug = slugFrom(name);
@@ -1927,9 +1960,9 @@ export function chatRoutes(deps: ChatDeps) {
       (await c.env.DB.prepare("SELECT 1 FROM website_chat WHERE slug = ?").bind(slug).first());
     return taken ? `${OURS.test(slug) || !slug ? "chat" : slug}-${deps.rand(6)}` : slug;
   }
-  const setup = async (c: C, project: string) => {
+  const setup = async (c: C, project: string, chat = "") => {
     const emails = await emailing(c.env, project);
-    const w = await rowOf(c, project);
+    const w = chat ? await rowOf(c, chat) : null;
     return {
       people: await peopleOn(c.env.DB, project),
       emails,
@@ -1962,13 +1995,14 @@ export function chatRoutes(deps: ChatDeps) {
     };
   };
 
-  app.get(SETUP, async (c) => {
-    const project = await owned(c);
-    return project instanceof Response ? project : c.json(await setup(c, project.id));
+  app.on("GET", SETUP(), async (c) => {
+    const at = await chosen(c);
+    return at instanceof Response ? at : c.json(await setup(c, at.project.id, at.w?.public_id));
   });
-  app.put(SETUP, async (c) => {
-    const project = await owned(c, true);
-    if (project instanceof Response) return project;
+  app.on("PUT", SETUP(), async (c) => {
+    const at = await chosen(c, true);
+    if (at instanceof Response) return at;
+    const { project, w: had } = at;
     const b = await body(c);
     const name = words(b.name);
     const greeting = words(b.greeting);
@@ -1980,11 +2014,6 @@ export function chatRoutes(deps: ChatDeps) {
     if (hours.length > 60) return err(c, 400, "Keep when you reply under 60 characters.");
     if (words(b.site) && !site)
       return err(c, 400, "Enter your website's address, like example.com, or leave it empty.");
-    const had = await c.env.DB.prepare(
-      "SELECT slug, domain_live FROM website_chat WHERE project_id = ?",
-    )
-      .bind(project.id)
-      .first<Chat>();
     if (!site && had && !had.slug && !had.domain_live)
       return err(c, 400, "Enter your website's address, or turn on the chat's link first.");
     // It goes into the email's HTML and the widget's styles, so nothing but a hex colour gets in.
@@ -2001,16 +2030,17 @@ export function chatRoutes(deps: ChatDeps) {
       .bind(project.id, JSON.stringify(images))
       .first<{ n: number }>();
     if (kept?.n !== images.length) return err(c, 400, "An image is missing. Add it again.");
+    const id = had?.public_id ?? deps.rand(16);
     await c.env.DB.prepare(
       `INSERT INTO website_chat (project_id, public_id, name, greeting, hours, site, color, created, look, slug)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, COALESCE(?9, '{}'), ?10)
-       ON CONFLICT (project_id) DO UPDATE SET name = excluded.name, greeting = excluded.greeting,
+       ON CONFLICT (public_id) DO UPDATE SET name = excluded.name, greeting = excluded.greeting,
          hours = excluded.hours, color = excluded.color, look = COALESCE(?9, look),
          visited = CASE WHEN site = excluded.site THEN visited ELSE '' END, site = excluded.site`,
     )
       .bind(
         project.id,
-        deps.rand(16),
+        id,
         name,
         greeting,
         hours,
@@ -2021,21 +2051,24 @@ export function chatRoutes(deps: ChatDeps) {
         had ? "" : await freeSlug(c, name),
       )
       .run();
-    return c.json(await setup(c, project.id));
+    return c.json(await setup(c, project.id, id));
   });
-  app.delete(SETUP, async (c) => {
-    const project = await owned(c);
-    if (project instanceof Response) return project;
-    const had = await rowOf(c, project.id);
-    await c.env.DB.prepare("DELETE FROM website_chat WHERE project_id = ?").bind(project.id).run();
-    if (had) await disconnect(c.env, had);
-    return c.json(await setup(c, project.id));
+  app.on("DELETE", SETUP(), async (c) => {
+    const at = await chosen(c);
+    if (at instanceof Response) return at;
+    if (at.w) {
+      await c.env.DB.prepare("DELETE FROM website_chat WHERE public_id = ?")
+        .bind(at.w.public_id)
+        .run();
+      await disconnect(c.env, at.w);
+    }
+    return c.json(await setup(c, at.project.id));
   });
   // The link: its name, "" for one made from the chat's name, or null to turn it off.
-  app.put(`${SETUP}/link`, async (c) => {
-    const project = await owned(c, true);
-    if (project instanceof Response) return project;
-    const w = await rowOf(c, project.id);
+  app.on("PUT", SETUP("/link"), async (c) => {
+    const at = await chosen(c, true);
+    if (at instanceof Response) return at;
+    const { project, w } = at;
     if (!w) return err(c, 404, "Save the website chat first.");
     const { slug: given } = await body(c);
     let slug = "";
@@ -2051,19 +2084,19 @@ export function chatRoutes(deps: ChatDeps) {
     }
     // One statement, so two asking at once can't both have it.
     const { meta } = await c.env.DB.prepare(
-      `UPDATE OR IGNORE website_chat SET slug = ? WHERE project_id = ?`,
+      `UPDATE OR IGNORE website_chat SET slug = ? WHERE public_id = ?`,
     )
-      .bind(slug, project.id)
+      .bind(slug, w.public_id)
       .run();
     if (!meta.changes) return err(c, 409, "Another business has that link. Try another.");
-    return c.json(await setup(c, project.id));
+    return c.json(await setup(c, project.id, w.public_id));
   });
   // Their own domain, or "" to stop using it. Sent again, it is looked for again.
-  app.put(`${SETUP}/domain`, async (c) => {
-    const project = await owned(c, true);
-    if (project instanceof Response) return project;
+  app.on("PUT", SETUP("/domain"), async (c) => {
+    const at = await chosen(c, true);
+    if (at instanceof Response) return at;
+    const { project, w } = at;
     if (!offersDomains(c.env)) return err(c, 501, "Your own domain can't be added right now.");
-    const w = await rowOf(c, project.id);
     if (!w) return err(c, 404, "Save the website chat first.");
     const given = words((await body(c)).domain);
     const domain = chatDomain(given);
@@ -2074,33 +2107,34 @@ export function chatRoutes(deps: ChatDeps) {
     if (domain !== w.domain) {
       await c.env.DB.prepare(
         `UPDATE website_chat SET domain = ?, domain_asked = ?, domain_found = '', domain_live = ''
-          WHERE project_id = ?`,
+          WHERE public_id = ?`,
       )
-        .bind(domain, domain && now(), project.id)
+        .bind(domain, domain && now(), w.public_id)
         .run();
       await disconnect(c.env, w);
     } else if (domain && !w.domain_live)
-      await c.env.DB.prepare("UPDATE website_chat SET domain_asked = ? WHERE project_id = ?")
-        .bind(now(), project.id)
+      await c.env.DB.prepare("UPDATE website_chat SET domain_asked = ? WHERE public_id = ?")
+        .bind(now(), w.public_id)
         .run();
-    const next = await rowOf(c, project.id);
+    const next = await rowOf(c, w.public_id);
     if (next?.domain && !next.domain_live)
       await connect(c.env, next).catch((e) => console.error(`connecting ${domain} failed`, e));
-    return c.json(await setup(c, project.id));
+    return c.json(await setup(c, project.id, w.public_id));
   });
-  /** Every chat this person can see, one to a project, with its public address or ''. */
+  /** Every chat this person can see, with its public address or ''. */
   app.get("/v1/chats", async (c) => {
     if (c.get("client") !== "hub") return err(c, 403, "This is for the hub.");
     const { results } = await c.env.DB.prepare(
-      `SELECT w.name, w.slug, w.domain, w.domain_live, p.id, p.title, p.color FROM website_chat w JOIN project p ON p.id = w.project_id
+      `SELECT w.public_id, w.name, w.slug, w.domain, w.domain_live, p.id, p.title, p.color FROM website_chat w JOIN project p ON p.id = w.project_id
         WHERE (p.team_id = '' AND p.created_by = ?1)
            OR p.team_id IN (SELECT team_id FROM membership WHERE account_id = ?1)
-        ORDER BY p.title COLLATE NOCASE`,
+        ORDER BY p.title COLLATE NOCASE, p.id, w.created, w.public_id`,
     )
       .bind(c.get("account"))
-      .all<Paged & { name: string; id: string; title: string; color: string }>();
+      .all<Paged & { public_id: string; name: string; id: string; title: string; color: string }>();
     return c.json({
       chats: results.map((w) => ({
+        id: w.public_id,
         name: w.name,
         url: pageOf(w, deps.origin(c)),
         project: { id: w.id, title: w.title, color: w.color },
@@ -2108,7 +2142,7 @@ export function chatRoutes(deps: ChatDeps) {
     });
   });
   // The logo or header image, before it is saved with the rest. Unsaved ones are swept after a day.
-  app.post(`${SETUP}/image`, async (c) => {
+  app.on("POST", SETUP("/image"), async (c) => {
     const project = await owned(c, true);
     if (project instanceof Response) return project;
     return receive(
@@ -2120,17 +2154,15 @@ export function chatRoutes(deps: ChatDeps) {
     );
   });
   // Shown once. Making another stops every token the old one signed.
-  app.post(`${SETUP}/secret`, async (c) => {
-    const project = await owned(c, true);
-    if (project instanceof Response) return project;
+  app.on("POST", SETUP("/secret"), async (c) => {
+    const at = await chosen(c, true);
+    if (at instanceof Response) return at;
+    if (!at.w) return err(c, 404, "Save the website chat first.");
     const secret = `cs_${deps.rand(40)}`;
-    const { meta } = await c.env.DB.prepare(
-      "UPDATE website_chat SET secret = ? WHERE project_id = ?",
-    )
-      .bind(secret, project.id)
+    await c.env.DB.prepare("UPDATE website_chat SET secret = ? WHERE public_id = ?")
+      .bind(secret, at.w.public_id)
       .run();
-    if (!meta.changes) return err(c, 404, "Save the website chat first.");
-    return c.json({ ...(await setup(c, project.id)), secret }, 201);
+    return c.json({ ...(await setup(c, at.project.id, at.w.public_id)), secret }, 201);
   });
 
   return app;

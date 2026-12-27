@@ -9924,7 +9924,7 @@ app.route(
     manages: (c, p) => manages(c as never, p as never),
     writable: (c, p) => writableProject(c as never, p as never),
     titleFrom,
-    start: (c, project, sent, chat) => startRequest(requestDeps, c as never, project, sent, chat),
+    start: (c, ...a) => startRequest(requestDeps, c as never, ...a),
     write: (c, request, m) => customerWrites(requestDeps, c as never, request, m),
   }),
 );

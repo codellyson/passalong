@@ -29,7 +29,7 @@ export interface ThreadView {
   }[];
 }
 
-/** A project's website chat, as `/v1/projects/:id/chat` gives it (apps/api/src/chat.ts). */
+/** One of a project's website chats, as `/v1/projects/:id/chats/:chat` gives it (apps/api/src/chat.ts). */
 /** One thing a customer can choose in the website chat. See `Row` in apps/api/src/chat.ts. */
 export interface ChatRow {
   title: string;
@@ -131,6 +131,8 @@ export interface TopicWhole extends Topic {
     email: string;
     /** Came from the website chat, where the customer reads the replies. */
     chat: boolean;
+    /** What customers see that chat called. "" once the project has none. */
+    chat_name: string;
     /** Where a website chat was started from. Each is "" when unknown; `country` is its code. */
     visitor: { city: string; country: string; zone: string; device: string } | null;
     state: RequestState;
