@@ -2,12 +2,21 @@
 // cards in a team's Google Chat and twelve buzzes on a phone. Pushes and channel posts are queued
 // (0077_notice_outbox.sql) and a once-a-minute tick sends each person's, and each team's, as one.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { announce, flushNotices, MAX_WAIT_MS, notify, pushBatch, QUIET_MS } from "../src/notify.ts";
+import {
+  announce,
+  flushNotices,
+  MAIL_MAX_WAIT_MS,
+  MAIL_QUIET_MS,
+  MAX_WAIT_MS,
+  notify,
+  pushBatch,
+  QUIET_MS,
+} from "../src/notify.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (p) => readFileSync(join(here, p), "utf8");
@@ -20,6 +29,18 @@ function d1() {
   sql.exec(read("../migrations/0077_notice_outbox.sql"));
   sql.exec(`CREATE TABLE team_channel (id TEXT, team_id TEXT, url TEXT, failures INTEGER DEFAULT 0,
             last_error TEXT DEFAULT '', created TEXT DEFAULT '', kind TEXT DEFAULT 'room')`);
+  return shaped(sql);
+}
+
+/** The whole schema, every migration in order, for what reads more than the outbox. */
+function whole() {
+  const sql = new DatabaseSync(":memory:");
+  for (const f of readdirSync(join(here, "../migrations")).sort())
+    if (f.endsWith(".sql")) sql.exec(read(`../migrations/${f}`));
+  return shaped(sql);
+}
+
+function shaped(sql) {
   return {
     raw: sql,
     prepare(q) {
@@ -191,6 +212,155 @@ test("the queue is sent every minute, and of the sweeps only putting quiet work 
     /if \(payload\?\.controller\?\.cron === EVERY_MINUTE\) \{\s*await putBackQuiet\(env\);\s*await fileOpenWork\(env\);\s*return;\s*\}/,
   );
   const index = read("../src/index.ts");
-  assert.match(index, /flushOutbox\(env, \(to, m\) => deliverPush\(env, to, m\), now\)/);
+  assert.match(index, /flushOutbox\(\s*env,\s*\(to, m\) => deliverPush\(env, to, m\),\s*now,/);
   assert.match(index, /urgency: m\.urgent \|\| m\.kind === "blocked" \? "high" : "normal"/);
+});
+
+// ---- the "opened your work" mail (2026-12-26: 155 of them to one person in nine minutes) -------
+
+/** Mark, whose work it is, Bo and Cy who open it, and `n` pieces of Mark's work. */
+function board(n) {
+  const db = whole();
+  for (const id of ["mark", "bo", "cy"])
+    db.raw
+      .prepare("INSERT INTO account (id, token_hash, email, created) VALUES (?, ?, ?, '')")
+      .run(id, `h-${id}`, `${id}@example.test`);
+  for (let i = 0; i < n; i++)
+    db.raw
+      .prepare(
+        "INSERT INTO work (id, account_id, share_key, title, status, markdown, created, updated) VALUES (?, 'mark', 'k', ?, 'ready', '', '', '')",
+      )
+      .run(`w${i}`, `Piece ${i}`);
+  const open = (i, by = "bo") =>
+    notify(
+      { DB: db },
+      {
+        to: "mark",
+        kind: "pulled",
+        work_id: `w${i}`,
+        actor_id: by,
+        opened: { byName: by, title: `Piece ${i}`, url: `https://passalong.dev/hub/w/w${i}` },
+      },
+    );
+  /** Say the i-th queued mail was queued `ms(i)` after `start`. */
+  const spread = (start, ms) => {
+    const ids = db.raw.prepare("SELECT id FROM notice_outbox WHERE channel = 'mail'").all();
+    for (const [i, { id }] of ids.entries())
+      db.raw
+        .prepare("UPDATE notice_outbox SET at = ? WHERE id = ?")
+        .run(new Date(start + ms(i)).toISOString(), id);
+  };
+  const mails = [];
+  const flush = (now) =>
+    flushNotices(
+      { DB: db },
+      async () => {},
+      now,
+      async (to, list) => {
+        mails.push({ to, list });
+        return true;
+      },
+    );
+  const waiting = () =>
+    db.raw.prepare("SELECT COUNT(*) AS n FROM notice_outbox WHERE channel = 'mail'").get().n;
+  const mailed = () =>
+    db.raw.prepare("SELECT COUNT(*) AS n FROM notification WHERE emailed_at <> ''").get().n;
+  return { db, open, spread, mails, flush, waiting, mailed };
+}
+
+test("an agent opening 155 pieces over nine minutes is one mail, with a tick every minute", async () => {
+  const b = board(155);
+  for (let i = 0; i < 155; i++) await b.open(i);
+  assert.equal(b.waiting(), 155, "queued, not sent");
+  assert.equal(b.mailed(), 0, "and not marked as mailed before it has gone");
+  b.spread(NOW, (i) => i * 3500);
+  // Each tick sees only what had been queued by then, as the cron would.
+  const later = b.db.raw.prepare("SELECT * FROM notice_outbox WHERE channel = 'mail'").all();
+  b.db.raw.exec("DELETE FROM notice_outbox");
+  for (let t = NOW; t <= NOW + 15 * 60_000; t += 60_000) {
+    while (later.length && Date.parse(later[0].at) <= t) {
+      const r = later.shift();
+      b.db.raw
+        .prepare("INSERT INTO notice_outbox (id, channel, dest, at, body) VALUES (?, ?, ?, ?, ?)")
+        .run(r.id, r.channel, r.dest, r.at, r.body);
+    }
+    await b.flush(t);
+  }
+  assert.equal(b.mails.length, 1);
+  assert.equal(b.mails[0].to, "mark");
+  assert.equal(b.mails[0].list.length, 155);
+  assert.equal(b.mailed(), 155);
+  assert.equal(b.waiting(), 0);
+});
+
+test("one open is one mail after two quiet minutes, and opening it again is none", async () => {
+  const b = board(1);
+  await b.open(0);
+  b.spread(NOW, () => 0);
+  await b.flush(NOW + MAIL_QUIET_MS - 1000);
+  assert.equal(b.mails.length, 0, "a push's half minute is not enough: more may follow");
+  await b.flush(NOW + MAIL_QUIET_MS);
+  assert.deepEqual(
+    b.mails[0].list.map((o) => o.title),
+    ["Piece 0"],
+  );
+  await b.open(0);
+  assert.equal(b.waiting(), 0, "the same person opening the same work is never mailed twice");
+});
+
+test("opens that never stop are mailed about after a quarter of an hour", async () => {
+  const b = board(2);
+  await b.open(0);
+  await b.open(1);
+  b.spread(NOW, (i) => i * (MAIL_MAX_WAIT_MS - 1000));
+  await b.flush(NOW + MAIL_MAX_WAIT_MS - 500);
+  assert.equal(b.mails.length, 0);
+  await b.flush(NOW + MAIL_MAX_WAIT_MS);
+  assert.equal(b.mails.length, 1);
+});
+
+test("work deleted, or the mail turned off, while it waited is not mailed about", async () => {
+  const b = board(3);
+  for (const i of [0, 1, 2]) await b.open(i);
+  b.db.raw.exec("DELETE FROM work WHERE id = 'w1'");
+  await b.flush(Date.now() + MAIL_QUIET_MS + 1000);
+  assert.deepEqual(
+    b.mails[0].list.map((o) => o.title),
+    ["Piece 0", "Piece 2"],
+  );
+  const c = board(1);
+  await c.open(0);
+  c.db.raw.exec("UPDATE account SET notify_off = 'moving:email' WHERE id = 'mark'");
+  await c.flush(Date.now() + MAIL_QUIET_MS + 1000);
+  assert.equal(c.mails.length, 0);
+  assert.equal(c.waiting(), 0, "dropped, not kept for later");
+});
+
+test("a mail that does not go is not marked as sent, and never stops the rest", async () => {
+  const b = board(1);
+  await b.open(0);
+  put(b.db, "push", "bo", { text: "y", work: "", kind: "stalled" }, NOW);
+  const pushed = [];
+  const errors = console.error;
+  console.error = () => {};
+  try {
+    await flushNotices(
+      { DB: b.db },
+      async (to) => pushed.push(to),
+      Date.now() + MAIL_QUIET_MS + 1000,
+      async () => {
+        throw new Error("mail service down");
+      },
+    );
+  } finally {
+    console.error = errors;
+  }
+  assert.ok(pushed.includes("bo"));
+  assert.equal(b.mailed(), 0);
+});
+
+test("only a named person's open is mailed about", () => {
+  const index = read("../src/index.ts");
+  const pull = index.slice(index.indexOf("async function recordPull("));
+  assert.match(pull.slice(0, 1600), /opened: account\s*\?/);
 });

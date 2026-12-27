@@ -67,7 +67,7 @@ test("a push never fails the action that caused it", () => {
 });
 
 test("the app wires delivery, and a private device's notice names nothing", () => {
-  assert.match(index, /flushOutbox\(env, \(to, m\) => deliverPush\(env, to, m\), now\)/);
+  assert.match(index, /flushOutbox\(\s*env,\s*\(to, m\) => deliverPush\(env, to, m\),\s*now,/);
   assert.match(index, /body: d\.private \? "Something needs you in Passalong\." : m\.text/);
   // A subscription the push service says is gone is forgotten.
   assert.match(

@@ -206,7 +206,7 @@ import {
   sendInvite,
   sendMail,
   sendNews,
-  sendPulled,
+  sendOpened,
   sendReplied,
   sendReset,
   sendSentToYou,
@@ -4662,11 +4662,22 @@ async function deliverPush(
   );
 }
 /**
- * Send the queued pushes and channel posts, a burst as one message each (notify.ts flushNotices).
+ * Send the queued pushes, channel posts and "opened" mails, a burst as one message each (notify.ts
+ * flushNotices).
  * Called by the once-a-minute cron (apps/web/server/plugins/notices.ts).
  */
 export const flushNotices = (env: Env, now?: number) =>
-  flushOutbox(env, (to, m) => deliverPush(env, to, m), now);
+  flushOutbox(
+    env,
+    (to, m) => deliverPush(env, to, m),
+    now,
+    async (to, list) => {
+      const who = await env.DB.prepare("SELECT email FROM account WHERE id = ?")
+        .bind(to)
+        .first<{ email: string }>();
+      return who?.email ? sendOpened(env, { to: who.email, list }) : false;
+    },
+  );
 
 const B64URL = /^[A-Za-z0-9_-]+$/;
 const b64len = (s: string) => Math.floor((s.length * 3) / 4);
@@ -5478,14 +5489,8 @@ async function recordPull(
     team_id: row.team_id,
     // Only a named person's pull is worth an inbox. An anonymous link read has no "who" to
     // report and anything can open a URL, so it stays in the feed.
-    mail: account
-      ? () =>
-          sendPulled(c.env, {
-            to: people.get(row.account_id)?.email || "",
-            byName: nameOf(people, account),
-            title: row.title,
-            url: workUrl(origin(c), row),
-          })
+    opened: account
+      ? { byName: nameOf(people, account), title: row.title, url: workUrl(origin(c), row) }
       : undefined,
   });
 }

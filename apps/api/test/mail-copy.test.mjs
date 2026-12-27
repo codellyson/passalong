@@ -8,7 +8,9 @@ import {
   askedCopy,
   doneCopy,
   hubUrl,
+  OPENED_SHOWN,
   openedCopy,
+  openedManyCopy,
   plainMail,
   repliedCopy,
   sentToYouCopy,
@@ -116,5 +118,36 @@ test("markdown reaches a mail client as plain text", () => {
       "",
       "Use Download PDF meanwhile [if needed].",
     ].join("\n"),
+  );
+});
+
+const opens = (n, byName = "Bamiboy") =>
+  Array.from({ length: n }, (_, i) => ({
+    byName,
+    title: `Piece ${i}`,
+    url: `https://passalong.dev/hub/w/w${i}`,
+  }));
+
+test("a burst of opens is one mail: how many, the first ten with links, and how many more", () => {
+  const m = openedManyCopy({ list: opens(155), hub: HUB });
+  assert.equal(m.subject, "Bamiboy opened 155 pieces of your work");
+  assert.ok(m.preview.startsWith("Bamiboy"));
+  assert.equal(`${m.eyebrow} ${m.heading}`, m.subject, "the two lines at the top say it once");
+  assert.equal(m.shown.length, OPENED_SHOWN);
+  assert.equal(m.more, 145);
+  assert.ok(m.text.includes("- Piece 0: https://passalong.dev/hub/w/w0"));
+  assert.ok(m.text.includes("and 145 more"));
+  assert.equal(m.text.at(-1), `See everything in one place: ${HUB}`);
+});
+
+test("several people in one burst are named, and one piece they all opened is named once", () => {
+  const two = openedManyCopy({ list: [...opens(2, "Bo"), ...opens(1, "Cy")], hub: HUB });
+  assert.equal(two.subject, "Bo and Cy opened 2 pieces of your work");
+  assert.ok(two.text.includes("- Piece 0 (Bo and Cy): https://passalong.dev/hub/w/w0"));
+  assert.ok(two.text.includes("- Piece 1 (Bo): https://passalong.dev/hub/w/w1"));
+  const same = ["Bo", "Cy", "Di"].flatMap((who) => opens(1, who));
+  assert.equal(
+    openedManyCopy({ list: same, hub: HUB }).subject,
+    'Bo and 2 others opened "Piece 0"',
   );
 });
