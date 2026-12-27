@@ -25,6 +25,7 @@ keeps checks running but pauses production changes during the 1.0 cutover.
 | The reader | `apps/api/src/reader.ts` |
 | Projects (projects) | `apps/api/src/projects.ts`, `project-tree.ts` |
 | Notifications, wording | `apps/api/src/notify.ts` |
+| Sending email, the pause and the hourly limit | `apps/api/src/mail-send.ts` |
 | Live stream | `apps/api/src/events.ts`, `apps/web/app/composables/useLive.ts` |
 | Push | `apps/api/src/webpush.ts`, `apps/web/public/sw.js` |
 | Screenshots | `apps/api/src/shots.ts` |

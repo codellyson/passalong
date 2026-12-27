@@ -298,12 +298,13 @@ function build(queryClient: QueryClient) {
           `/v1/topics?${new URLSearchParams({ state, project, ...only })}`,
         )) as TopicList,
     }),
-    /** The chats, one to a project: what customers see it called, and its link or "". */
+    /** Every chat: what customers see it called, its project, and its link or "". */
     chats: () => ({
       queryKey: ["chats"] as const,
       queryFn: async () =>
         (await api<{
           chats: {
+            id: string;
             name: string;
             url: string;
             project: { id: string; title: string; color: string };

@@ -29,6 +29,7 @@ import {
 import { halfSet } from "#api/config";
 import { sendAsked } from "#api/email";
 import { linkPastChanges, readHeldChanges, updateGitlabHooks } from "#api/index";
+import { sweepMailCounts } from "#api/mail-send";
 import { displayName, notify, notifyAll } from "#api/notify";
 import { DYNAMIC_TTL_MS } from "#api/oauth";
 import { registrationCutoff, sweepRegistrations } from "#api/oauth-clients";
@@ -134,6 +135,11 @@ export default defineNitroPlugin((nitro) => {
         if (n) console.log(`linked ${n} recent change(s) to the work they name`);
       } catch (err) {
         console.error("linking recent changes failed", err);
+      }
+      try {
+        await sweepMailCounts(env.DB as D1Database);
+      } catch (err) {
+        console.error("email count sweep failed", err);
       }
       try {
         const { swept } = await sweepOrphans(env as Parameters<typeof sweepOrphans>[0]);

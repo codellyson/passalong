@@ -29,9 +29,11 @@ const waiting = computed(() => needsQ.data.value?.rows.length ?? 0);
 const unread = computed(() => notificationsQ.data.value?.unread ?? 0);
 const topicsQ = useQuery({ ...reads.topics("received"), enabled: ready });
 const chatsQ = useQuery({ ...reads.topics("recent", "", { from: "chat" }), enabled: ready });
-/** With one chat there is no telling apart to do; with more, each conversation carries its project's line. */
+/** With chats on one project there is no telling apart to do; with more, each conversation carries its project's line. */
 const setupsQ = useQuery({ ...reads.chats(), enabled: ready });
-const several = computed(() => (setupsQ.data.value?.chats.length ?? 0) > 1);
+const several = computed(
+  () => new Set((setupsQ.data.value?.chats ?? []).map((x) => x.project.id)).size > 1,
+);
 const chats = computed(() => chatsQ.data.value?.topics ?? []);
 const asked = computed(() => topicsQ.data.value?.counts.received ?? 0);
 const teams = computed(() => data.value.me?.teams ?? []);

@@ -63,6 +63,55 @@ export function openedCopy(o: { byName: string; title: string; url: string; hub:
   };
 }
 
+/** How many pieces of work the "opened" mail names before "and N more". */
+export const OPENED_SHOWN = 10;
+
+/** Several opens as one mail: an agent reading a board opens dozens in a few minutes. */
+export function openedManyCopy(o: {
+  list: { byName: string; title: string; url: string }[];
+  hub: string;
+}): Copy & {
+  heading: string;
+  /** The pieces it names, each once, with who opened it. */
+  shown: { title: string; url: string; by: string }[];
+  /** How many more there were. */
+  more: number;
+} {
+  const names = [...new Set(o.list.map((x) => x.byName))];
+  const works = new Map<string, { title: string; url: string; by: string[] }>();
+  for (const x of o.list) {
+    const w = works.get(x.url) ?? { title: x.title, url: x.url, by: [] };
+    if (!w.by.includes(x.byName)) w.by.push(x.byName);
+    works.set(x.url, w);
+  }
+  const all = [...works.values()].map((w) => ({ ...w, by: people(w.by) }));
+  const shown = all.slice(0, OPENED_SHOWN);
+  const more = all.length - shown.length;
+  const what = all.length === 1 ? `"${all[0]?.title}"` : `${all.length} pieces of your work`;
+  const said = `${people(names)} opened ${what}`;
+  return {
+    subject: said,
+    preview: `${said}.`,
+    // Read together: "Mark opened", then "12 pieces of your work" as the heading.
+    eyebrow: `${people(names)} opened`,
+    heading: all.length === 1 ? all[0]?.title || "" : what,
+    shown,
+    more,
+    text: [
+      `${said}.`,
+      "",
+      ...shown.map((w) => `- ${w.title}${names.length > 1 ? ` (${w.by})` : ""}: ${w.url}`),
+      ...(more ? [`and ${more} more`] : []),
+      "",
+      `See everything in one place: ${o.hub}`,
+    ],
+  };
+}
+
+/** "Mark", "Mark and Bo", "Mark and 2 others". */
+const people = (names: string[]) =>
+  names.length > 2 ? `${names[0]} and ${names.length - 1} others` : names.join(" and ");
+
 /** Somebody who is not the author is done with a piece of work. The author archiving it sends nothing. */
 export function doneCopy(o: { byName: string; title: string; url: string; hub: string }): Copy {
   return {

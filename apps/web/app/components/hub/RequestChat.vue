@@ -1,5 +1,5 @@
 <!--
-  Setting up a project's chat (docs/REQUESTS.md §4c): what customers see, the link to share
+  Chat settings (docs/REQUESTS.md §4c): the chats that are on (ChatList.vue), and in each, what customers see, the link to share
   (ChatLink.vue), where it runs, and the code to paste. The preview is the real window, drawn by the script the website loads
   (public/chat.js), from what is being typed here.
 -->
@@ -7,9 +7,11 @@
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { ChatLook, ChatSetup } from "~/types/requests";
 
-const props = defineProps<{ project?: string }>();
-const { api, json, ready, projectsQ } = useHub();
+/** `chat` is one chat's id, or "new" for one not saved yet. Without it, the list of them. */
+const props = defineProps<{ project?: string; chat?: string }>();
+const { api, json, data, ready, reads, projectsQ } = useHub();
 const queryClient = useQueryClient();
+const router = useRouter();
 
 const options = computed(() =>
   (projectsQ.data.value?.projects ?? [])
@@ -17,21 +19,87 @@ const options = computed(() =>
     .map((p) => ({ value: p.id, label: p.title }))
     .sort((a, b) => a.label.localeCompare(b.label)),
 );
-const product = ref(props.project || "");
-watch(
-  options,
-  (all) => {
-    if (!product.value && all.length === 1) product.value = all[0]!.value;
-  },
-  { immediate: true },
+const chatsQ = useQuery({ ...reads.chats(), enabled: ready });
+const chats = computed(() => chatsQ.data.value?.chats ?? []);
+/** The chat on this page, "new", or "" for the list of them. With none yet, a new one is all there is to do. */
+const current = computed(
+  () => props.chat || (chatsQ.isSuccess.value && !chats.value.length ? "new" : ""),
 );
-const title = computed(() => options.value.find((o) => o.value === product.value)?.label ?? "");
-const base = computed(() => `/v1/projects/${product.value}/chat`);
-const key = computed(() => ["website-chat", product.value]);
+const listed = computed(() => chats.value.find((x) => x.id === current.value));
+const isNew = computed(() => current.value === "new");
+const show = (chat: string, project = "", replace = false) =>
+  router[replace ? "replace" : "push"]({
+    query: { setup: "chat", chat, product: project || undefined },
+  });
+
+// ---- which project a new chat is for
+const START = "start";
+const chosen = ref("");
+const forNew = computed({
+  get: () =>
+    chosen.value ||
+    props.project ||
+    (options.value.length === 1 ? options.value[0]!.value : options.value.length ? "" : START),
+  set: (to) => {
+    chosen.value = to;
+  },
+});
+const places = computed(() => [...options.value, { value: START, label: "Start a new project…" }]);
+const spaces = computed(() => [
+  ...(data.value.me?.teams ?? []).map((t) => ({ value: t.slug, label: t.name || t.slug })),
+  { value: "", label: "Only me" },
+]);
+const chosenSpace = ref<string>();
+const space = computed({
+  get: () => chosenSpace.value ?? spaces.value[0]!.value,
+  set: (to) => {
+    chosenSpace.value = to;
+  },
+});
+const projectName = ref("");
+const starting = ref(false);
+const startTrouble = ref("");
+async function startProject() {
+  const title = projectName.value.trim();
+  if (!title || starting.value) return;
+  starting.value = true;
+  startTrouble.value = "";
+  try {
+    const got = await api<{ project: { id: string } }>(
+      "/v1/projects",
+      json("POST", { title, description: "", team: space.value }),
+    );
+    await projectsQ.refetch();
+    if (got) chosen.value = got.project.id;
+    projectName.value = "";
+  } catch (e) {
+    startTrouble.value = (e as Error).message;
+  } finally {
+    starting.value = false;
+  }
+}
+
+const product = computed(() => {
+  if (!isNew.value) return listed.value?.project.id ?? props.project ?? "";
+  return forNew.value === START ? "" : forNew.value;
+});
+const title = computed(
+  () =>
+    options.value.find((o) => o.value === product.value)?.label ??
+    chats.value.find((x) => x.project.id === product.value)?.project.title ??
+    "",
+);
+/** Whether the project has another chat, so this one's name has to tell them apart. */
+const another = computed(() =>
+  chats.value.some((x) => x.project.id === product.value && x.id !== current.value),
+);
+const base = computed(() => `/v1/projects/${product.value}/chats/${current.value}`);
+const keyOf = (chat: string) => ["website-chat", product.value, chat];
+const key = computed(() => keyOf(current.value));
 const chatQ = useQuery({
   queryKey: key,
   queryFn: async () => (await api<ChatSetup>(base.value)) as ChatSetup,
-  enabled: computed(() => ready.value && Boolean(product.value)),
+  enabled: computed(() => ready.value && Boolean(product.value && current.value)),
   retry: false,
   // Until the script is seen on the website and the domain is live, which happen elsewhere.
   refetchInterval: ({ state: { data } }) =>
@@ -68,7 +136,8 @@ const EMPTY: ChatLook = {
   rows: [],
 };
 const blank = () => ({
-  name: title.value,
+  // A second chat on a project is named by the person, or customers see two called the same.
+  name: another.value ? "" : title.value,
   greeting: "Hello. How can we help?",
   hours: "Monday to Friday",
   site: "",
@@ -95,14 +164,15 @@ const saved = computed(() => {
   const { name, greeting, hours, site, color } = chat.value;
   return { name, greeting, hours, site, color, look: chatQ.data.value!.look };
 });
-// Filled once for each project: checking for the first visit must not undo what is being typed.
+// Filled once for each chat: checking for the first visit must not undo what is being typed.
 const filled = ref("");
 watch(
-  [product, () => chatQ.isSuccess.value, title],
-  () => {
-    if (!product.value || !chatQ.isSuccess.value || filled.value === product.value || !title.value)
-      return;
-    filled.value = product.value;
+  [base, () => chatQ.data.value, title, () => chatsQ.isSuccess.value],
+  ([at, got, name, known]) => {
+    if (!product.value || !got || !name || !known || filled.value === at) return;
+    // Just after moving between chats, what is read can still be the last one's.
+    if ((got.chat?.id ?? "new") !== current.value) return;
+    filled.value = at;
     form.value = saved.value ? { ...saved.value, look: copyOf(saved.value.look) } : blank();
   },
   { immediate: true },
@@ -114,22 +184,23 @@ const trouble = ref("");
 const told = ref("");
 const secret = ref("");
 const sure = ref<"" | "off" | "secret">("");
-watch(product, () => {
+/** The name of the chat just turned off, said on the page that follows it. */
+const gone = ref("");
+watch(base, () => {
   open.value = shown.value = -1;
-  trouble.value = told.value = secret.value = sure.value = "";
+  trouble.value = told.value = secret.value = sure.value = gone.value = "";
 });
-function keepSetup({ people, emails, look, chat, domain }: ChatSetup, at = key.value) {
-  queryClient.setQueryData(at, { people, emails, look, chat, domain });
-  queryClient.invalidateQueries({ queryKey: ["chats"] });
+function keepSetup({ people, emails, look, chat, domain }: ChatSetup) {
+  queryClient.setQueryData(keyOf(chat?.id ?? "new"), { people, emails, look, chat, domain });
+  return queryClient.invalidateQueries({ queryKey: ["chats"] });
 }
 async function act(what: "save" | "off" | "secret", run: () => Promise<ChatSetup | null>) {
   if (busy.value) return;
   busy.value = what;
   trouble.value = told.value = "";
-  const at = key.value;
   try {
     const got = await run();
-    if (got) keepSetup(got, at);
+    if (got) void keepSetup(got);
     sure.value = "";
   } catch (e) {
     trouble.value = (e as Error).message;
@@ -150,6 +221,13 @@ const save = () =>
         color: got.chat.color,
         look: copyOf(got.look),
       };
+    if (got?.chat && isNew.value) {
+      // From here on it is this chat, so pressing Save again changes it and never makes another.
+      await keepSetup(got);
+      await show(got.chat.id, product.value, true);
+      await nextTick();
+      chosen.value = "";
+    }
     told.value = had
       ? "Saved. Customers see it now."
       : "Saved. Share the link, or add the code to your website.";
@@ -158,9 +236,14 @@ const save = () =>
 const turnOff = () =>
   act("off", async () => {
     const got = await api<ChatSetup>(base.value, { method: "DELETE" });
-    secret.value = "";
-    told.value = "The chat is off. Its conversations are still in Chat.";
-    return got;
+    const [was, at] = [chat.value?.name ?? "The chat", key.value];
+    if (got) await keepSetup(got);
+    chosen.value = "";
+    await router.replace({ query: { setup: "chat" } });
+    await nextTick();
+    queryClient.removeQueries({ queryKey: at });
+    gone.value = was;
+    return null;
   });
 const makeSecret = () =>
   act("secret", async () => {
@@ -176,7 +259,7 @@ async function addImage(which: "logo" | "image" | "avatar", e: Event) {
   const file = input.files?.[0];
   input.value = "";
   if (!file || adding.value) return;
-  const at = product.value;
+  const at = base.value;
   adding.value = which;
   trouble.value = "";
   try {
@@ -185,7 +268,7 @@ async function addImage(which: "logo" | "image" | "avatar", e: Event) {
       headers: { "content-type": file.type },
       body: file,
     });
-    if (got && at === product.value) form.value.look[which] = got.id;
+    if (got && at === base.value) form.value.look[which] = got.id;
   } catch (x) {
     trouble.value = (x as Error).message;
   } finally {
@@ -295,6 +378,7 @@ watch(
     if (!widget.value || !stage.value) return;
     const cfg = {
       ...form.value,
+      name: form.value.name || title.value,
       greeting: form.value.greeting || "…",
       people: form.value.look.who === "business" ? [] : (chatQ.data.value?.people ?? []),
       emails: chatQ.data.value?.emails,
@@ -309,21 +393,36 @@ watch(
 <template>
   <section class="flex min-w-0 flex-col gap-6 font-ui text-sm" aria-labelledby="chat-h">
     <div class="flex flex-col gap-1">
-      <NuxtLink :to="{ query: { from: 'chat', product: product || undefined } }" class="mb-3 inline-flex items-center gap-1 self-start text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Chat</NuxtLink>
-      <h1 id="chat-h" class="m-0 text-h2 font-medium tracking-tight">Chat settings</h1>
+      <NuxtLink :to="{ query: current && chats.length ? { setup: 'chat' } : { from: 'chat' } }" class="mb-3 inline-flex items-center gap-1 self-start text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />{{ current && chats.length ? "All chats" : "Chat" }}</NuxtLink>
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h1 id="chat-h" class="m-0 text-h2 font-medium tracking-tight">{{ isNew ? "New chat" : (listed?.name ?? "Chat settings") }}</h1>
+        <button v-if="!current && chats.length" type="button" class="btn primary sm" @click="show('new')"><AppIcon name="plus" />New chat</button>
+      </div>
       <p class="m-0 text-muted">Customers write from a link or your website. You answer in Chat.</p>
     </div>
+    <p v-if="gone" role="status" class="m-0">{{ gone }} is off. Its conversations are still in Chat.</p>
 
-    <p v-if="projectsQ.isSuccess.value && !options.length" class="m-0">You need a project for the product first. <NuxtLink to="/hub/projects">Start one</NuxtLink></p>
-    <div v-else class="flex max-w-lg flex-col gap-2 font-medium xl:max-w-[min(32rem,calc(100%-30rem))]">Product<AppSelect v-model="product" class="w-full" label="Product" placeholder="Choose a project" :options="options" /></div>
+    <template v-if="isNew && projectsQ.isSuccess.value">
+      <div v-if="options.length" class="flex max-w-lg flex-col gap-2 font-medium xl:max-w-[min(32rem,calc(100%-30rem))]">Project<AppSelect v-model="forNew" class="w-full" label="Project" placeholder="Choose a project" :options="places" /><span class="font-normal text-muted">Conversations are filed in this project. It can have several chats.</span></div>
+      <form v-if="forNew === START" class="flex max-w-lg flex-col gap-4 rounded-3 bg-raised px-5 py-4 shadow-edge" @submit.prevent="startProject">
+        <label class="m-0 flex flex-col gap-2 font-medium">New project's name<input v-model="projectName" required maxlength="100" placeholder="Billing app" class="font-normal"></label>
+        <div v-if="spaces.length > 1" class="flex flex-col gap-2 font-medium">Who sees it<AppSelect v-model="space" class="w-full" label="Who sees it" :options="spaces" :disabled="starting" /></div>
+        <p v-if="startTrouble" role="alert" class="m-0 text-danger">{{ startTrouble }}</p>
+        <button type="submit" class="btn primary self-start" :disabled="starting">{{ starting ? "Starting…" : "Start project" }}</button>
+      </form>
+    </template>
+    <p v-else-if="listed && !isNew" class="m-0 flex"><HubProjectChip :project="listed.project" /></p>
 
+    <p v-if="chatsQ.isError.value && !current" role="alert" class="m-0 text-danger">{{ chatsQ.error.value?.message }}</p>
+    <HubSkeleton v-else-if="!current && chatsQ.isPending.value" variant="lines" :rows="6" label="Loading your chats" />
+    <HubChatList v-else-if="!current" :chats="chats" class="overflow-hidden rounded-3 bg-raised shadow-edge" />
     <p v-if="chatQ.isError.value" role="alert" class="m-0 text-danger">{{ chatQ.error.value?.message }}</p>
-    <HubSkeleton v-else-if="product && chatQ.isPending.value" variant="lines" :rows="6" label="Loading the website chat" />
+    <HubSkeleton v-else-if="product && current && chatQ.isPending.value" variant="lines" :rows="6" label="Loading the website chat" />
 
-    <div v-else-if="product" class="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_28rem]">
+    <div v-else-if="product && current" class="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_28rem]">
       <div class="flex max-w-lg flex-col gap-6">
         <form class="flex flex-col gap-5" @submit.prevent="save" @click="follow" @focusin="follow">
-          <label class="m-0 flex flex-col gap-2 font-medium">Name customers see<input v-model="form.name" required maxlength="60" class="font-normal"></label>
+          <label class="m-0 flex flex-col gap-2 font-medium">Name customers see<input v-model="form.name" required maxlength="60" :placeholder="another ? `${title} support` : undefined" class="font-normal"><span v-if="isNew && another" class="font-normal text-muted">This project has another chat. Use a name that tells them apart.</span></label>
           <label class="m-0 flex flex-col gap-2 font-medium">Greeting<input v-model="form.greeting" required maxlength="80" class="font-normal"></label>
           <label class="m-0 flex flex-col gap-2 font-medium">When you reply<input v-model="form.hours" maxlength="60" placeholder="Monday to Friday" class="font-normal"><span class="font-normal text-muted">Leave it empty to show no days or hours.</span></label>
           <label class="m-0 flex flex-col gap-2 font-medium">Website<input v-model="form.site" maxlength="200" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" class="font-normal"><span class="font-normal text-muted">Where the chat window can run, with its subdomains. Leave it empty if you only share the link.</span></label>
@@ -432,12 +531,12 @@ watch(
         </form>
 
         <template v-if="chat">
-          <HubChatLink :key="product" :base="base" :setup="chatQ.data.value!" @saved="keepSetup" />
+          <HubChatLink :key="current" :base="base" :setup="chatQ.data.value!" @saved="keepSetup" />
 
           <div v-if="chat.site" class="flex flex-col gap-3 rounded-3 bg-raised px-5 py-4 shadow-edge">
             <div class="flex flex-col gap-1">
               <h2 class="m-0 font-ui text-base font-semibold">Add the chat to your website</h2>
-              <p class="m-0 text-muted">Paste this before <code class="font-code text-xs">&lt;/body&gt;</code> on every page.</p>
+              <p class="m-0 text-muted">Paste this before <code class="font-code text-xs">&lt;/body&gt;</code> {{ another ? "on the pages where this chat should open. A page can show one chat." : "on every page." }}</p>
             </div>
             <pre class="m-0 rounded-2 border border-line bg-field px-4 py-3 font-code text-xs leading-relaxed break-all whitespace-pre-wrap"><code>{{ code }}</code></pre>
             <div class="flex flex-wrap items-center gap-3">
@@ -491,7 +590,7 @@ watch(
 
           <div class="flex flex-wrap items-center gap-3">
             <template v-if="sure === 'off'">
-              <p class="m-0 min-w-0 grow basis-64" role="alert">Turn off the chat? Its link and the window on your website stop working, and customers can't open their conversations. Turning it on again makes a new link and code.</p>
+              <p class="m-0 min-w-0 grow basis-64" role="alert">Turn off the chat? Its link and the window on your website stop working, and customers can't open their conversations there. A new chat gets a new link and code.</p>
               <button class="btn sm outline danger" type="button" :disabled="Boolean(busy)" @click="turnOff">Turn off</button>
               <button class="btn sm" type="button" @click="sure = ''">Keep it</button>
             </template>

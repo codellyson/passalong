@@ -105,6 +105,7 @@ const CHANGE_WORDS: Record<string, string> = {
   signed_up: "Signed up",
   billed_twice: "Billed twice",
   half_set: "Settings half set",
+  mail_limit: "Email stopped",
   emailed: "Came in by email",
   email_sender: "New sender",
   hooked: "Came in from an alert",

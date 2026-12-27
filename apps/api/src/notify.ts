@@ -106,6 +106,9 @@ export const KINDS = [
   // The deployment has a group of settings half set (halfSet in config.ts): the note names the
   // groups, never a value. Checked hourly; the row coalesces, so it is mailed once.
   "half_set",
+  // An address was sent more email in an hour than anyone should be, so the rest was stopped
+  // (allowMail in mail-send.ts). The note is the address, and how many others.
+  "mail_limit",
   // Email in (inbound.ts), both actorless: nobody with an account did them. `emailed` is the work
   // an email became; `email_sender` is a new sender asking to be allowed, its address in the note.
   "emailed",
@@ -156,6 +159,23 @@ export interface Event {
    * coalesces into the existing row, and inboxes are the easiest thing to ruin.
    */
   mail?: () => Promise<boolean>;
+  /**
+   * Work somebody opened, to be mailed about with whatever else is opened in the same burst
+   * (flushNotices), the first time it happens. Instead of `mail`, never beside it.
+   */
+  opened?: Opened;
+}
+
+/** One line of the "opened your work" mail. */
+export interface Opened {
+  byName: string;
+  title: string;
+  url: string;
+}
+
+/** An `Opened` waiting in the outbox, with the notification it is about. */
+interface QueuedOpen extends Opened {
+  id: number;
 }
 
 export interface Row {
@@ -363,14 +383,14 @@ export interface PushMessage {
 }
 
 /**
- * Put a push or a channel post in the outbox (0077_notice_outbox.sql), for flushNotices to send
- * with whatever else comes for the same person or team in the next minute.
+ * Put a push, a channel post or an "opened" mail in the outbox (0077_notice_outbox.sql), for
+ * flushNotices to send with whatever else comes for the same person or team in the same burst.
  */
 async function queue(
   env: NotifyEnv,
-  channel: "push" | "team",
+  channel: "push" | "team" | "mail",
   dest: string,
-  body: PushMessage | Announcement,
+  body: PushMessage | Announcement | QueuedOpen,
 ): Promise<void> {
   await env.DB.prepare("INSERT INTO notice_outbox (channel, dest, at, body) VALUES (?, ?, ?, ?)")
     .bind(channel, dest, new Date().toISOString(), JSON.stringify(body))
@@ -434,8 +454,11 @@ export async function notify(env: NotifyEnv, e: Event): Promise<void> {
               : {}),
         }).catch((err) => console.error("push", e.kind, (err as Error).message));
     }
-    if (!row || !e.mail || off.has("email") || row.times !== 1 || row.emailed_at) return;
-    if (await e.mail()) {
+    if (!row || off.has("email") || row.times !== 1 || row.emailed_at) return;
+    // Queued, not sent: an agent reading through a board opens a piece every few seconds, and one
+    // did that to 155 of one person's (2026-12-26). `emailed_at` is set once the mail has gone.
+    if (e.opened) await queue(env, "mail", e.to, { id: row.id, ...e.opened });
+    else if (e.mail && (await e.mail())) {
       await env.DB.prepare("UPDATE notification SET emailed_at = ? WHERE id = ?")
         .bind(at, row.id)
         .run();
@@ -832,6 +855,12 @@ export async function announceNow(
 export const QUIET_MS = 30 * 1000;
 /** A steady stream is not held forever: whatever has waited this long goes anyway. */
 export const MAX_WAIT_MS = 3 * 60 * 1000;
+/**
+ * The same two for the "opened" mail, which is longer in coming: nobody waits on it, and an agent
+ * going through a board takes minutes, which at a push's pace would still be a mail every three.
+ */
+export const MAIL_QUIET_MS = 2 * 60 * 1000;
+export const MAIL_MAX_WAIT_MS = 15 * 60 * 1000;
 /** How many a batch names before "and N more". */
 const BATCH_SHOWN = 10;
 
@@ -904,8 +933,26 @@ interface Queued {
 }
 
 /**
- * Send what the outbox holds, a person's pushes or a team's posts as one message each, once their
- * burst has gone quiet (QUIET_MS) or has waited long enough (MAX_WAIT_MS). Run every minute by the
+ * The queued opens still worth a mail: the person has not turned these mails off since, and the
+ * work is still there. Work deleted while its mail waited is not mailed about.
+ */
+async function stillOpened(env: NotifyEnv, to: string, list: QueuedOpen[]): Promise<QueuedOpen[]> {
+  const off = await turnedOff(env, to, "pulled");
+  if (off.has("feed") || off.has("email")) return [];
+  const { results } = await env.DB.prepare(
+    `SELECT n.id FROM notification n JOIN work w ON w.id = n.work_id
+      WHERE n.account_id = ? AND n.emailed_at = '' AND n.id IN (SELECT value FROM json_each(?))`,
+  )
+    .bind(to, JSON.stringify(list.map((o) => o.id)))
+    .all<{ id: number }>();
+  const live = new Set(results.map((r) => r.id));
+  return list.filter((o) => live.has(o.id));
+}
+
+/**
+ * Send what the outbox holds, a person's pushes, a team's posts or a person's "opened" mail as one
+ * message each, once their burst has gone quiet (QUIET_MS, MAIL_QUIET_MS) or has waited long
+ * enough (MAX_WAIT_MS, MAIL_MAX_WAIT_MS). Run every minute by the
  * cron. A row is taken out before it is sent, so two runs never send it twice, and a send that
  * fails is logged rather than retried: a notice an hour late is worse than one missed.
  */
@@ -913,17 +960,19 @@ export async function flushNotices(
   env: NotifyEnv,
   push: (to: string, m: PushMessage) => Promise<unknown>,
   now = Date.now(),
-): Promise<{ pushes: number; posts: number; notices: number }> {
-  const quiet = new Date(now - QUIET_MS).toISOString();
-  const waited = new Date(now - MAX_WAIT_MS).toISOString();
+  mail: (to: string, list: Opened[]) => Promise<boolean> = async () => false,
+): Promise<{ pushes: number; posts: number; mails: number; notices: number }> {
+  const ago = (ms: number) => new Date(now - ms).toISOString();
   const { results: groups } = await env.DB.prepare(
     `SELECT channel, dest FROM notice_outbox GROUP BY channel, dest
-      HAVING MAX(at) <= ? OR MIN(at) <= ? LIMIT 200`,
+      HAVING MAX(at) <= CASE channel WHEN 'mail' THEN ? ELSE ? END
+          OR MIN(at) <= CASE channel WHEN 'mail' THEN ? ELSE ? END LIMIT 200`,
   )
-    .bind(quiet, waited)
+    .bind(ago(MAIL_QUIET_MS), ago(QUIET_MS), ago(MAIL_MAX_WAIT_MS), ago(MAX_WAIT_MS))
     .all<{ channel: string; dest: string }>();
   let pushes = 0;
   let posts = 0;
+  let mails = 0;
   let notices = 0;
   for (const g of groups) {
     const { results } = await env.DB.prepare(
@@ -950,9 +999,22 @@ export async function flushNotices(
     } else if (g.channel === "team") {
       await announceNow(env, bodies as Announcement[]);
       posts++;
+    } else if (g.channel === "mail") {
+      try {
+        const list = await stillOpened(env, g.dest, bodies as QueuedOpen[]);
+        if (!list.length || !(await mail(g.dest, list))) continue;
+        mails++;
+        await env.DB.prepare(
+          "UPDATE notification SET emailed_at = ? WHERE id IN (SELECT value FROM json_each(?))",
+        )
+          .bind(new Date(now).toISOString(), JSON.stringify(list.map((o) => o.id)))
+          .run();
+      } catch (err) {
+        console.error("mail", "opened", (err as Error).message);
+      }
     }
   }
-  return { pushes, posts, notices };
+  return { pushes, posts, mails, notices };
 }
 
 /**
@@ -1312,6 +1374,8 @@ export function line(r: LineFacts): string {
       return `Two subscriptions are paying for one plan${note}. Refund one in Bachs`;
     case "half_set":
       return `Settings are half set on this deployment${note}. See /health and docs/DEPLOY.md`;
+    case "mail_limit":
+      return `Passalong stopped emailing ${r.note || "someone"} for up to an hour, after too many emails`;
     case "emailed":
       return `An email became ${title}${note}`;
     case "hooked":

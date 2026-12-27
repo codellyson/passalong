@@ -695,6 +695,27 @@ async function mailed(inbox = "") {
       ),
   };
 }
+test("an email stopped by the pause or the limit is never sent later, nor said to be sent", async () => {
+  const w = await mailed();
+  await w.start();
+  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
+  const thread = `/v1/topics/${topic_id}/requests/${request}/messages`;
+  await w.hub("POST", thread, { text: "It does." });
+  w.db.raw
+    .prepare("UPDATE topic SET status = 'shipped', decided_at = ?")
+    .run(new Date().toISOString());
+  w.refuse("HELD");
+  assert.equal(await w.tick(4), 0);
+  assert.equal((await w.hub("GET", thread)).body.emailed, "");
+  w.refuse("");
+  assert.equal(await w.tick(5), 0, "nothing waits to go");
+  assert.equal(w.out.length, 0);
+  await new Promise((done) => setTimeout(done, 3));
+  await w.hub("POST", thread, { text: "In brass too." });
+  assert.equal(await w.tick(9), 1, "what comes after it goes");
+  assert.match(w.out[0].lines.join("\n"), /In brass too/);
+});
+
 test("an email is a letter: each person's words run on, signed once, with nothing hidden", () => {
   const mail = {
     to: "maya@example.com",
@@ -1280,4 +1301,173 @@ test("photos in a reply are kept, a signature's logo is not, and anything else i
     ["lamp.jpg"],
   );
   assert.equal((await w.call("GET", new URL(files[0].url).pathname)).status, 200);
+});
+
+/** The lamps project with a second chat, for support, both signing their customers. */
+async function two() {
+  const w = await mailed();
+  const all = "/v1/projects/lamps/chats";
+  const made = await w.hub("PUT", `${all}/new`, {
+    name: "Halden Support",
+    greeting: "What went wrong?",
+    hours: "",
+    site: "halden.example",
+    color: "#3f55b8",
+  });
+  assert.equal(made.status, 200);
+  const sales = w.base.split("/").pop();
+  const support = made.body.chat.id;
+  const on = (chat, method, path, body, as = MAYA) =>
+    w.call(method, `/v1/chat/${chat}${path}`, body, {
+      origin: SITE,
+      authorization: `Bearer ${as}`,
+    });
+  const ask = async (chat, text, as) =>
+    (await on(chat, "POST", "/conversations", { id: text, text, email: "maya@example.com" }, as))
+      .body.id;
+  const said = async (chat, as) =>
+    (await on(chat, "GET", "", undefined, as)).body.conversations.map((x) => x.id);
+  return { ...w, all, sales, support, on, ask, said };
+}
+
+test("a project has several chats, each with its own settings, link and code", async () => {
+  const w = await two();
+  assert.notEqual(w.sales, w.support);
+  const read = async (id) => (await w.hub("GET", `${w.all}/${id}`)).body;
+  assert.equal((await read("new")).chat, null);
+  assert.equal((await read(w.sales)).chat.name, "Halden Lamps");
+  const { greeting, hours, site, color } = (await read(w.support)).chat;
+  const again = await w.hub("PUT", `${w.all}/${w.support}`, {
+    name: "Halden Help",
+    ...{ greeting, hours, site, color },
+  });
+  assert.equal(again.body.chat.id, w.support, "saving again changes it and makes no third one");
+  await w.hub("PUT", `${w.all}/${w.support}/link`, { slug: "halden-care" });
+  assert.equal((await read(w.support)).chat.slug, "halden-care");
+  assert.equal((await read(w.sales)).chat.name, "Halden Lamps");
+  assert.equal((await read(w.sales)).chat.slug, "halden-lamps");
+  const { chats } = (await w.hub("GET", "/v1/chats")).body;
+  assert.deepEqual(
+    chats.map((x) => [x.id, x.name, x.project.id]),
+    [
+      [w.sales, "Halden Lamps", "lamps"],
+      [w.support, "Halden Help", "lamps"],
+    ],
+  );
+  assert.equal((await w.hub("GET", "/v1/projects/lamps/chat")).body.chat.id, w.sales);
+
+  // Another project's chat is not reached through one's own.
+  w.as("ben", "hub");
+  for (const [method, path] of [
+    ["GET", ""],
+    ["DELETE", ""],
+    ["POST", "/secret"],
+  ])
+    assert.equal(
+      (await w.hub(method, `/v1/projects/other/chats/${w.sales}${path}`, undefined)).status,
+      404,
+    );
+  assert.equal((await w.on(w.sales, "GET", "")).status, 200);
+});
+
+test("a conversation stays in the chat it was started in", async () => {
+  const w = await two();
+  const secret = async (id) => (await w.hub("POST", `${w.all}/${id}/secret`, {})).body.secret;
+  const claims = { sub: "cus_42", exp: Math.floor(Date.now() / 1000) + 600 };
+  const [atSales, atSupport] = [
+    jwt(claims, await secret(w.sales)),
+    jwt(claims, await secret(w.support)),
+  ];
+  const bought = await w.ask(w.sales, "Do you ship to Lagos?", atSales);
+  const broke = await w.ask(w.support, "My lamp is broken", atSupport);
+  assert.deepEqual(await w.said(w.sales, atSales), [bought]);
+  assert.deepEqual(await w.said(w.support, atSupport), [broke]);
+  // The same customer, vouched for by the other chat's secret, reads and writes nothing here.
+  assert.equal(
+    (await w.on(w.sales, "GET", `/conversations/${broke}`, undefined, atSales)).status,
+    404,
+  );
+  assert.equal(
+    (await w.on(w.sales, "POST", `/conversations/${broke}/messages`, { text: "Hi" }, atSales))
+      .status,
+    404,
+  );
+  assert.equal((await w.on(w.support, "GET", "", undefined, atSales)).body.customer, null);
+
+  const topics = (await w.hub("GET", "/v1/topics?state=received")).body.topics;
+  const names = await Promise.all(
+    topics.map(async (t) => (await w.hub("GET", `/v1/topics/${t.id}`)).body.requests[0].chat_name),
+  );
+  assert.deepEqual(names.sort(), ["Halden Lamps", "Halden Support"]);
+
+  // Its emails are the chat's own, and the link in one opens it there and not in the other.
+  for (const r of w.db.raw.prepare("SELECT id, topic_id FROM request").all())
+    await w.hub("POST", `/v1/topics/${r.topic_id}/requests/${r.id}/messages`, { text: "Hello." });
+  assert.equal(await w.tick(4), 2);
+  const mail = w.out.find((m) => m.lines.join("\n").includes("My lamp is broken"));
+  assert.match(mail.html, /Halden Support/);
+  assert.doesNotMatch(mail.html, /Halden Lamps/);
+  const code = codeIn(mail);
+  assert.equal((await w.on(w.sales, "POST", "/open", { code }, EVE)).status, 404);
+  assert.equal((await w.on(w.support, "POST", "/open", { code }, EVE)).body.id, broke);
+});
+
+test("turning one chat off leaves the other, which takes its conversations", async () => {
+  const w = await two();
+  await w.ask(w.support, "My lamp is broken");
+  const off = await w.hub("DELETE", `${w.all}/${w.support}`);
+  assert.equal(off.body.chat, null);
+  assert.equal((await w.on(w.support, "GET", "")).status, 404);
+  assert.equal((await w.on(w.sales, "GET", "")).status, 200);
+  assert.equal((await w.hub("GET", `${w.all}/${w.support}`)).status, 404);
+  const good = { name: "H", greeting: "Hi", hours: "", site: "", color: "#3f55b8" };
+  assert.equal((await w.hub("PUT", `${w.all}/${w.support}`, good)).status, 404, "nor saved back");
+  // Its customer still hears from the team.
+  const r = w.db.raw.prepare("SELECT id, topic_id FROM request").get();
+  await w.hub("POST", `/v1/topics/${r.topic_id}/requests/${r.id}/messages`, { text: "Sorry!" });
+  assert.equal(await w.tick(4), 1);
+  assert.match(w.out[0].html, /Halden Lamps/);
+});
+
+test("a chat and its conversations made before 0116 keep working as they were", () => {
+  const sql = new DatabaseSync(":memory:");
+  const files = readdirSync(MIGRATIONS).sort();
+  const run = (list) => {
+    for (const f of list) sql.exec(readFileSync(new URL(f, MIGRATIONS), "utf8"));
+  };
+  run(files.filter((f) => f < "0116"));
+  sql.exec(`INSERT INTO account (id, token_hash, created) VALUES ('ada', 'h', '${AT}');
+    INSERT INTO project (id, created_by, team_id, title, created, updated) VALUES
+      ('lamps', 'ada', '', 'Lamps', '${AT}', '${AT}'), ('bare', 'ada', '', 'Bare', '${AT}', '${AT}');
+    INSERT INTO website_chat (project_id, public_id, name, greeting, hours, site, color, secret,
+        created, visited, look, slug, domain, domain_asked, domain_found, domain_live)
+      VALUES ('lamps', 'pub', 'n', 'g', 'h', 's', 'c', 'secret', 'at', 'v', '{"who":"team"}', 'slug', 'd', 'da', 'df', 'dl');
+    INSERT INTO topic (id, project_id, title, created) VALUES ('t', 'lamps', 'T', '${AT}'), ('b', 'bare', 'B', '${AT}');
+    INSERT INTO request (id, project_id, sender_id, topic_id, title, text, created, changed, chat) VALUES
+      ('talk', 'lamps', '1', 't', 'T', 'x', '${AT}', '${AT}', 'key'),
+      ('app', 'lamps', '2', 't', 'T', 'x', '${AT}', '${AT}', ''),
+      ('orphan', 'bare', '3', 'b', 'B', 'x', '${AT}', '${AT}', 'key');`);
+  const row = () => ({ ...sql.prepare("SELECT * FROM website_chat").get() });
+  const before = row();
+  run(files.filter((f) => f >= "0116"));
+  assert.deepEqual(row(), before);
+  const widgets = sql.prepare("SELECT id, widget FROM request ORDER BY id").all();
+  assert.deepEqual(
+    widgets.map((r) => [r.id, r.widget]),
+    [
+      ["app", ""],
+      ["orphan", ""],
+      ["talk", "pub"],
+    ],
+  );
+  // One written by the old code between the migration and the deploy still finds its chat.
+  sql.exec("UPDATE request SET widget = '' WHERE id = 'talk'");
+  const chats = sql.prepare("SELECT * FROM conversation_chat ORDER BY request_id").all();
+  assert.deepEqual(
+    chats.map((r) => [r.request_id, r.chat_id]),
+    [
+      ["orphan", null],
+      ["talk", "pub"],
+    ],
+  );
 });
