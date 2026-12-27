@@ -265,6 +265,7 @@ import {
   notify,
   notifyAll,
   notifyCells,
+  openIsNews,
   type PushMessage,
   post,
   requestArrived,
@@ -5511,6 +5512,9 @@ async function recordPull(
   ]);
   count(c as { env: Env }, "work_pulled", { via, own: row.account_id === account });
   if (row.account_id === account) return; // pulling your own work on another machine
+  // Who reads work that is done or in review is not news to its author, and an agent looking back
+  // through it can read dozens of pieces in a few minutes. The pull is still recorded.
+  if (!(await openIsNews(c.env, row.id))) return;
   const people = await accounts(c, [account, row.account_id]);
   await notify(c.env, {
     to: row.account_id,
