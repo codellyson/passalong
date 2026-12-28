@@ -130,6 +130,11 @@ const GUIDES = [
     href: "/learn/track-customer-feature-requests",
   },
   {
+    h: "The HANDOFF.md pattern",
+    p: "A file that tells the next session where the work stands, a template to copy, and when it stops being enough.",
+    href: "/learn/handoff-md",
+  },
+  {
     h: "Task management for Claude Code",
     p: "One board your agents work from: work claimed before it starts, progress you can read, evidence when it is done.",
     href: "/learn/claude-code-task-management",
@@ -211,6 +216,7 @@ const GUIDES = [
           <span class="go-to">Read the guide <span aria-hidden="true">→</span></span>
         </a>
       </div>
+      <p class="all"><a href="/learn">All guides</a></p>
     </section>
 
     <AppFoot />
@@ -347,7 +353,9 @@ const GUIDES = [
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--s-3);
-  margin-bottom: var(--s-8);
+}
+.all {
+  margin: var(--s-5) 0 var(--s-8);
 }
 @media (max-width: 56rem) {
   .start,

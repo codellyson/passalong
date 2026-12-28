@@ -124,3 +124,22 @@ test("a business's own domain is any host that is not ours or a development one"
   for (const h of ["127.0.0.1:3040", "192.168.1.4", "x.workers.dev", "", undefined])
     assert.ok(!isBusinessHost(h), String(h));
 });
+
+test("staging and a Worker's own address are copies, and the hosts people use are not", async () => {
+  const { isCopyHost } = await import("../src/hosts.ts");
+  for (const h of [
+    "staging.passalong.dev",
+    "Staging.passalong.dev:443",
+    "passalong-web.x.workers.dev",
+  ])
+    assert.ok(isCopyHost(h), h);
+  for (const h of ["passalong.dev", "json.passalong.dev", "passalong.kreativekorna.com"])
+    assert.ok(!isCopyHost(h), h);
+  for (const h of [
+    "chat.halden.com",
+    "staging.passalong.dev.evil.com",
+    "localhost:3000",
+    undefined,
+  ])
+    assert.ok(!isCopyHost(h), String(h));
+});

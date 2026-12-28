@@ -103,6 +103,8 @@ passalong setup
 passalong login
 ```
 
+Working alone, one session at a time? [A HANDOFF.md file](/learn/handoff-md) may be all you need.
+
 [Set it up for Claude Code](/learn/setup-claude-code), read [running several Claude Code agents in
 parallel](/learn/run-multiple-ai-coding-agents), see [how to file issues from the
 terminal](/learn/file-issues-from-the-terminal), or [connect your tools](/connect).

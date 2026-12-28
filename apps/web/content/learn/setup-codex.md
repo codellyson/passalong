@@ -102,6 +102,9 @@ belongs to.
 - **Codex does not use the tools.** Start a new session: servers are loaded when a session starts.
 - **The tools say you are not signed in.** Run `passalong login`, then start a new session.
 
+Carrying one piece of work from session to session by hand? See [the HANDOFF.md
+pattern](/learn/handoff-md).
+
 Setting up a different client? See [Claude Code](/learn/setup-claude-code),
 [ChatGPT](/learn/setup-chatgpt) or [Claude](/learn/setup-claude), or [connect your
 tools](/connect) for all of them.
