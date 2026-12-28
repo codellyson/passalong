@@ -84,30 +84,44 @@ jobs:
       && vars.PAUSE_DEPLOY != 'true'
     runs-on: ubuntu-latest
     environment: production
-    # One deploy at a time, and a newer push supersedes a queued one.
+    # One deploy at a time. The lock does not order them: whoever finishes its checks first takes it,
+    # so the first step looks up the branch and every later one runs only for its newest commit.
+    # `queue: max` keeps every waiting run. By default GitHub keeps one, the last to arrive, so a
+    # slow older run would cancel the newest one's deploy and then skip its own.
     concurrency:
       group: deploy-worker
       cancel-in-progress: false
+      queue: max
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v5
+      - name: Is this still the newest commit?
+        id: tip
+        run: bash .github/scripts/is-branch-tip.sh
       - uses: pnpm/action-setup@v6
+        if: steps.tip.outputs.current == 'true'
       - uses: actions/setup-node@v5
+        if: steps.tip.outputs.current == 'true'
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: steps.tip.outputs.current == 'true'
       # Migrations still live with the schema in apps/api, and its wrangler.jsonc still names the
       # database. Only the deploy moved.
       - name: Build
+        if: steps.tip.outputs.current == 'true'
         run: pnpm -C apps/web build
       - name: Apply D1 migrations
+        if: steps.tip.outputs.current == 'true'
         run: pnpm -C apps/api db:migrate:remote
       - name: Deploy Worker
+        if: steps.tip.outputs.current == 'true'
         run: pnpm -C apps/web run deploy
       - name: Smoke test
+        if: steps.tip.outputs.current == 'true'
         run: |
           # Both hosts, because the old one carries share links already in circulation.
           for host in passalong.dev passalong.kreativekorna.com; do
@@ -135,27 +149,39 @@ jobs:
       && needs.check.outputs.deploy-ready == 'true'
     runs-on: ubuntu-latest
     environment: staging
+    # As in `deploy`: one at a time, and only the branch's newest commit.
     concurrency:
       group: deploy-staging
       cancel-in-progress: false
+      queue: max
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v5
+      - name: Is this still the newest commit?
+        id: tip
+        run: bash .github/scripts/is-branch-tip.sh
       - uses: pnpm/action-setup@v6
+        if: steps.tip.outputs.current == 'true'
       - uses: actions/setup-node@v5
+        if: steps.tip.outputs.current == 'true'
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: steps.tip.outputs.current == 'true'
       - name: Build
+        if: steps.tip.outputs.current == 'true'
         run: pnpm -C apps/web build
       - name: Apply D1 migrations
+        if: steps.tip.outputs.current == 'true'
         run: pnpm -C apps/web exec wrangler d1 migrations apply DB --remote -c wrangler.staging.jsonc
       - name: Deploy Worker
+        if: steps.tip.outputs.current == 'true'
         run: pnpm -C apps/web exec wrangler deploy -c wrangler.staging.jsonc
       - name: Smoke test
+        if: steps.tip.outputs.current == 'true'
         run: |
           up=""
           for i in 1 2 3 4 5 6; do
