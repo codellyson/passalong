@@ -32,7 +32,7 @@ const QUESTIONS = [
   },
   {
     q: "Can it replace our tracker and our support desk?",
-    a: "For a small team shipping a product, that is what it is for. Work is planned, taken and finished on one board, and what customers ask for in your app arrives in Requests, where one decision puts it on that board. It has no sprints or estimates, and no live chat, shared inbox or SLA timers, so a team that depends on those should keep the tool that has them.",
+    a: "For a small team shipping a product, that is what it is for. Work is planned, taken and finished on one board, and what customers ask for, in your app or in a chat on your website, arrives in Requests, where you answer them and one decision puts it on that board. It has no sprints or estimates, and no shared inbox, phone line or SLA timers, so a team that depends on those should keep the tool that has them.",
   },
   {
     q: "How is a piece of work different from an issue or a README?",
