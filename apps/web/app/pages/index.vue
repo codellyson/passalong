@@ -356,9 +356,9 @@ useReveal(page);
 
     <section id="how" class="in" aria-labelledby="steps-h">
       <h2 id="steps-h" class="big" data-reveal="rise">Nobody has to keep the board up to date.</h2>
-      <p class="sub" data-reveal="rise" :style="{ '--i': 1 }">Agents move the work, say how it is going and write down what they learned. You step in when something needs deciding.</p>
+      <p class="sub" data-reveal="rise" data-i="1">Agents move the work, say how it is going and write down what they learned. You step in when something needs deciding.</p>
       <ol class="steps">
-        <li v-for="(s, i) in STEPS" :key="s.name" data-reveal="panel" :style="{ '--i': i % 2 }">
+        <li v-for="(s, i) in STEPS" :key="s.name" data-reveal="panel" :data-i="i % 2">
           <h3>{{ s.name }} <span>{{ s.who }}</span></h3>
           <p>{{ s.line }}</p>
           <LandingShot :name="s.shot" v-bind="SMALL" :alt="s.alt" />
@@ -371,14 +371,14 @@ useReveal(page);
         <h2 id="knows-h" class="big" data-reveal="rise">Agents start knowing how your product is built.</h2>
         <LandingShot data-reveal="far" name="project" :w="1200" :h="768" :at="[1200, 2400]" sizes="(max-width: 40rem) 576px, 1200px" alt="The Web app project's documents: a README saying how it is built and what to check before handing work in, beside pages for exports, invoices, decisions and a log." />
         <dl data-reveal="rows">
-          <div v-for="(k, i) in KNOWS" :key="k.title" :style="{ '--i': i }"><dt>{{ k.title }}</dt><dd>{{ k.line }}</dd></div>
+          <div v-for="(k, i) in KNOWS" :key="k.title" :data-i="i"><dt>{{ k.title }}</dt><dd>{{ k.line }}</dd></div>
         </dl>
       </div>
     </section>
 
     <section id="support" class="in" aria-labelledby="support-h">
       <h2 id="support-h" class="big" data-reveal="rise">Support that ends with a fix.</h2>
-      <p class="sub" data-reveal="rise" :style="{ '--i': 1 }">Customers write to you in a chat. You answer, and when something is broken, one press puts it on the board with their words attached.</p>
+      <p class="sub" data-reveal="rise" data-i="1">Customers write to you in a chat. You answer, and when something is broken, one press puts it on the board with their words attached.</p>
       <div class="desk">
         <div data-reveal="left">
           <h3>Your customer sees</h3>
@@ -392,19 +392,19 @@ useReveal(page);
         </div>
       </div>
       <dl class="facts" data-reveal="rows">
-        <div v-for="(x, i) in SUPPORT" :key="x.title" :style="{ '--i': i }"><dt>{{ x.title }}</dt><dd>{{ x.line }}</dd></div>
+        <div v-for="(x, i) in SUPPORT" :key="x.title" :data-i="i"><dt>{{ x.title }}</dt><dd>{{ x.line }}</dd></div>
       </dl>
       <p class="more"><a href="/docs/requests">How customer requests work</a></p>
     </section>
 
     <section class="in" aria-labelledby="sides-h">
       <h2 id="sides-h" class="big" data-reveal="rise">One board for the whole team.</h2>
-      <p class="sub" data-reveal="rise" :style="{ '--i': 1 }">Everyone can work in the browser. Nobody needs a terminal.</p>
+      <p class="sub" data-reveal="rise" data-i="1">Everyone can work in the browser. Nobody needs a terminal.</p>
       <div class="sides">
         <div v-for="(x, i) in SIDES" :key="x.title" :data-reveal="i ? 'right' : 'left'">
           <h3>{{ x.title }}</h3>
           <dl>
-            <div v-for="(h, n) in x.has" :key="h.title" :style="{ '--i': n }"><dt>{{ h.title }}</dt><dd>{{ h.line }}</dd></div>
+            <div v-for="(h, n) in x.has" :key="h.title" :data-i="n"><dt>{{ h.title }}</dt><dd>{{ h.line }}</dd></div>
           </dl>
           <LandingShot :name="x.shot" v-bind="SMALL" :alt="x.alt" />
         </div>
@@ -431,7 +431,7 @@ useReveal(page);
           <tr><td /><th scope="col">Separate tools</th><th scope="col">Passalong</th></tr>
         </thead>
         <tbody>
-          <tr v-for="(v, i) in VERSUS" :key="v.on" :style="{ '--i': i + 1 }">
+          <tr v-for="(v, i) in VERSUS" :key="v.on" :data-i="i + 1">
             <th scope="row">{{ v.on }}</th>
             <td>{{ v.two }}</td>
             <td>{{ v.one }}</td>
@@ -450,7 +450,7 @@ useReveal(page);
         </fieldset>
       </div>
       <div class="plans">
-        <article v-for="(p, i) in PLANS" :key="p.name" :class="{ paid: p.per }" data-reveal="rise" :style="{ '--i': i }">
+        <article v-for="(p, i) in PLANS" :key="p.name" :class="{ paid: p.per }" data-reveal="rise" :data-i="i">
           <h3>{{ p.name }}</h3>
           <p class="cost" :aria-live="p.per ? 'polite' : undefined">{{ p.price }} <span v-if="p.per">{{ p.per }}</span></p>
           <p>{{ p.line }}</p>
@@ -465,7 +465,7 @@ useReveal(page);
     <section class="in asked" aria-labelledby="faq-h">
       <h2 id="faq-h" class="big" data-reveal="rise">Questions</h2>
       <div>
-        <details v-for="(f, i) in FAQ" :key="f.q" data-reveal="rise" :style="{ '--i': i }">
+        <details v-for="(f, i) in FAQ" :key="f.q" data-reveal="rise" :data-i="i">
           <summary>{{ f.q }}</summary>
           <p>{{ f.a }}</p>
         </details>
@@ -1130,6 +1130,31 @@ details p {
   page keeps its shape; "yes" says where each part comes from, and ends on the part's own style.
   Screenshots only ever slide: scaling or tilting one blurs its words while it moves.
 */
+/* An item's turn in its group. Attributes, because the page's policy refuses inline styles. */
+[data-i="1"] {
+  --i: 1;
+}
+[data-i="2"] {
+  --i: 2;
+}
+[data-i="3"] {
+  --i: 3;
+}
+[data-i="4"] {
+  --i: 4;
+}
+[data-i="5"] {
+  --i: 5;
+}
+[data-i="6"] {
+  --i: 6;
+}
+[data-i="7"] {
+  --i: 7;
+}
+[data-i="8"] {
+  --i: 8;
+}
 [data-seen="no"] {
   opacity: 0;
 }

@@ -67,3 +67,15 @@ test("the public pages agree that customers can write in a chat, and that it is 
   }
   assert.match(page, /id="support"/);
 });
+
+test("the landing sets no inline style, which its policy refuses, and every turn has a rule", () => {
+  const template = page.split("<style")[0];
+  assert.doesNotMatch(template, /\sstyle="|:style=/);
+  assert.match(template, /data-i=/);
+  for (let i = 1; i <= 8; i++)
+    assert.match(page, new RegExp(`\\[data-i="${i}"\\] \\{\\s*--i: ${i};`));
+  const longest = [
+    ...page.matchAll(/const (?:STEPS|KNOWS|SUPPORT|VERSUS|PLANS|FAQ)\b[^=]*= \[([\s\S]*?)\n\];/g),
+  ].map((m) => [...m[1].matchAll(/^ {2}\{/gm)].length);
+  assert.ok(longest.length >= 4 && Math.max(...longest) <= 8, String(longest));
+});
