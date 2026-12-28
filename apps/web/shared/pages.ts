@@ -29,7 +29,7 @@ export interface PublicPage {
 }
 
 export const PUBLIC_PAGES: PublicPage[] = [
-  { path: "/", draft: false, updated: "2026-12-22" },
+  { path: "/", draft: false, updated: "2026-12-28" },
   { path: "/mcp-server", draft: false, updated: "2026-12-22" },
   { path: "/json", draft: false, updated: "2026-11-09", url: "https://json.passalong.dev/" },
   { path: "/connect", draft: false, updated: "2026-12-22" },
@@ -39,7 +39,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/docs/cli", draft: false, footer: "CLI", updated: "2026-12-22" },
   { path: "/docs/integrations", draft: false, footer: "Integrations", updated: "2026-12-22" },
   { path: "/docs/api", draft: false, footer: "API", updated: "2026-12-24" },
-  { path: "/faq", draft: false, footer: "FAQ", updated: "2026-12-22" },
+  { path: "/faq", draft: false, footer: "FAQ", updated: "2026-12-28" },
   // Linked from the footer's own Legal column, which asks isPublic(), rather than from Learn.
   { path: "/privacy", draft: false, updated: "2026-12-24" },
   { path: "/terms", draft: false, updated: "2026-12-22" },
@@ -60,7 +60,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
     path: "/learn/track-customer-feature-requests",
     draft: false,
     footer: "Tracking feature requests",
-    updated: "2026-12-22",
+    updated: "2026-12-28",
   },
   {
     path: "/learn/run-multiple-ai-coding-agents",

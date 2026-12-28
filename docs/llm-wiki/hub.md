@@ -148,6 +148,14 @@ sent to you or your group, or held by you — and a search. Neither moves a card
 "Nothing on the board" with **New work**; a filter that leaves nothing says what it was ("Nothing in
 Billing app") with **Clear filter**.
 
+Resting the pointer on a card, or tabbing to its title, floats the card in full beside it
+(`HubCardDetail`, 2026-12-28): where it stands, the whole title and summary, who it is from, for and
+held by, the last note or what it was finished with, and the full request, framed as on the work page
+(`/w/:id?embed=card`, which leaves out what the card has just said). One for the whole board, placed
+by `detailPlace()` in `utils/card-detail.ts`; it scrolls, and closes on a press, a scroll of the
+board, Escape, a drag, a menu or picking. It records no pull and leaves "Changed" as it was: looking
+is not opening. A touch screen has none.
+
 Each card has one control, its menu button (`HubCardMenu`, also on right-click): Open, Ready, Move
 to Draft, Give to…, Stop this agent, Reopen… (a reason asked inside the menu), copy its hub link
 or the command for an agent, Archive or Unarchive to Draft, Delete (asked in place) — the work page's acts
