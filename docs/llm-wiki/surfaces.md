@@ -69,7 +69,7 @@ hub to frame.
 
 `/w/:id/:key/og.png`, drawn with satori/resvg. Each card is drawn once and kept in the edge cache,
 keyed by a hash of its markup — a retitled piece of work is a new key, never a stale picture, and the share
-key never reaches the cache. The edge cache works only on the custom domains, not `workers.dev`.
+key never reaches the cache. The site's own card, `/og.png`, is a file made from `apps/web/og/site.html`. The edge cache works only on the custom domains, not `workers.dev`.
 
 ## Sources
 - `packages/passalong/bin/passalong`, `src/passalong.js`, `src/mcp.js`, `src/api.js`

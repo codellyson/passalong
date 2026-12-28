@@ -1,0 +1,99 @@
+<!doctype html>
+<!--
+  The picture shown when a passalong.dev page is shared: public/og.png, 1200 by 630, drawn from this
+  file. It is the landing's banner: its headline, its board, and the customer's side of the same bug.
+  Change it with the headline in app/pages/index.vue, then draw it again from apps/web:
+
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+    --allow-file-access-from-files --hide-scrollbars --window-size=1200,630 \
+    --screenshot=public/og.png "file://$PWD/og/site.html"
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Passalong share picture</title>
+    <style>
+      @font-face {
+        font-family: Geist;
+        src: url("../public/fonts/geist-var.woff2") format("woff2");
+        font-weight: 100 900;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background: #b8481f;
+        color: #fff;
+        font-family: Geist;
+        -webkit-font-smoothing: antialiased;
+      }
+      .brand {
+        position: absolute;
+        top: 42px;
+        left: 64px;
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        font-size: 32px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .brand svg {
+        width: 46px;
+        height: 46px;
+      }
+      h1 {
+        position: absolute;
+        top: 110px;
+        left: 60px;
+        font-size: 92px;
+        font-weight: 550;
+        line-height: 0.96;
+        letter-spacing: -0.05em;
+      }
+      .board,
+      .chat {
+        position: absolute;
+        overflow: hidden;
+        box-shadow:
+          0 0 0 1px rgb(255 255 255 / 0.14),
+          0 30px 70px rgb(40 10 0 / 0.45);
+      }
+      .board {
+        top: 332px;
+        left: 64px;
+        width: 1072px;
+        height: 400px;
+        border-radius: 18px;
+      }
+      /* The customer's window, in front of the board and past its corner. */
+      .chat {
+        top: 308px;
+        left: 844px;
+        width: 316px;
+        border-radius: 22px;
+        box-shadow:
+          0 0 0 1px rgb(255 255 255 / 0.18),
+          0 24px 60px rgb(0 0 0 / 0.6);
+      }
+      img {
+        display: block;
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 0C55.2 0 64 8.8 64 32S55.2 64 32 64 0 55.2 0 32 8.8 0 32 0Z" fill="#fff" /><path d="M20 47V18H34.5a9 9 0 0 1 0 18H32" fill="none" stroke="#b5451b" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      Passalong
+    </div>
+    <h1>Support, product and<br />development on one board.</h1>
+    <div class="board"><img src="../public/media/work-dark-2400.webp" alt="" /></div>
+    <div class="chat"><img src="chat.webp" alt="" /></div>
+  </body>
+</html>
