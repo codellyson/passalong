@@ -1,4 +1,4 @@
-<!-- The landing page says one thing: agents carry the work and people make the calls. The four steps show it, one section holds both sides of the team, and the rest is proof and price. It never names the tools it replaces. -->
+<!-- The landing page says one thing: support, product and development share one board. The four steps show how work moves on it, one section speaks to each of the three groups, and the rest is proof and price. It never names the tools it replaces. -->
 <script setup lang="ts">
 import { APEX } from "#api/hosts";
 import { AGENT_TILES, SOURCE_TILES } from "~/utils/landing-logos";
@@ -6,7 +6,7 @@ import { AGENT_TILES, SOURCE_TILES } from "~/utils/landing-logos";
 usePage({
   title: "Passalong: one board for customer requests, bugs and plans",
   description:
-    "One place for a small team's plans, customer requests, bugs and server errors. Your agents take the work, report on it and finish it with proof. Free for a team of two.",
+    "Support, product and development on one board. Customers write in, you decide what gets built, and your team and its agents ship it. Free for a team of two.",
   image: `${APEX}/og.png`,
   url: `${APEX}/`,
 });
@@ -30,7 +30,7 @@ const STRUCTURED = {
       url: `${APEX}/`,
       logo: `${APEX}/icon-512.png`,
       description:
-        "One place for a small product team's plans, customer requests, bugs and server errors, where AI agents carry the work and people make the calls.",
+        "One board for a small team's customer requests, bugs and plans, shared by the people who talk to customers, the people who decide what to build, and the people and agents who build it.",
       email: PRICING.contact,
       sameAs: [
         "https://www.npmjs.com/package/passalong",
@@ -170,21 +170,44 @@ const SUPPORT = [
 const SIDES = [
   {
     title: "If you talk to customers",
-    shot: "request",
-    alt: "A request for dark mode from three customers, and the buttons Build this, Same as another and Not now.",
+    shot: "inbox",
+    alt: "The Requests list: Dark mode, asked for by three customers, then a feature, two questions and a bug from the website chat. Two need a reply.",
     has: [
       {
         title: "Hear it once",
         line: "Requests from your app and your chat arrive sorted, and repeats are pointed out.",
       },
       {
-        title: "Decide, with their words in front of you",
-        line: "Build it, or say not now and why.",
+        title: "Answer in one place",
+        line: "Your reply reaches their chat, their inbox or your app.",
       },
       { title: "See it built", line: "Follow it on the board, without asking a developer." },
       {
         title: "Tell everyone who asked",
         line: "Press Shipped. They hear in the chat, or through your app.",
+      },
+    ],
+  },
+  {
+    title: "If you decide what gets built",
+    shot: "request",
+    alt: "A request for dark mode from three customers, and the buttons Build this, Same as another and Not now.",
+    has: [
+      {
+        title: "See how many asked",
+        line: "Join repeats into one request, and read what each customer wrote.",
+      },
+      {
+        title: "Say yes, or not now",
+        line: "Build this puts it on the board. Not now tells the customer why.",
+      },
+      {
+        title: "Plan before anyone starts",
+        line: "Keep work in Draft until it is ready to be taken.",
+      },
+      {
+        title: "Check what comes back",
+        line: "Look at the proof, then approve it or send it back.",
       },
     ],
   },
@@ -314,10 +337,10 @@ useReveal(page);
 
     <section class="banner on-rust">
       <div class="opening">
-        <h1>Agents carry the work. <br />You make the calls.</h1>
+        <h1>Support, product and development on one board.</h1>
         <div>
           <p>
-            One place for a small team's plans, customer requests, bugs and server errors. Your agents take the work, report on it and finish it with proof.
+            Customers write in, you decide what gets built, and your team and its agents ship it. Everyone follows the same request, from the first message to the fix.
           </p>
           <LandingStart />
         </div>
@@ -354,6 +377,27 @@ useReveal(page);
       </div>
     </section>
 
+    <section id="support" class="in" aria-labelledby="support-h">
+      <h2 id="support-h" class="big" data-reveal="rise">Support that ends with a fix.</h2>
+      <p class="sub" data-reveal="rise" data-i="1">Customers write to you in a chat. You answer, and when something is broken, one press puts it on the board with their words attached.</p>
+      <div class="desk">
+        <div data-reveal="left">
+          <h3>Your customer sees</h3>
+          <p>Your reply, and how far the fix has got.</p>
+          <LandingShot name="chat" :w="360" :h="600" :at="[360, 720, 1080]" alt="A customer's chat with Fieldnote. The team has replied, and under it a card says Being made: somebody is working on it now." />
+        </div>
+        <div data-reveal="right">
+          <h3>Your team sees</h3>
+          <p>The same conversation, beside the work that fixes it.</p>
+          <LandingShot name="support" :w="900" :h="680" :at="[900, 1800]" alt="The same conversation in Passalong, with a box to reply, the customer's details, and the work it became: Invoice PDF drops its last line, in progress." />
+        </div>
+      </div>
+      <dl class="facts" data-reveal="rows">
+        <div v-for="(x, i) in SUPPORT" :key="x.title" :data-i="i"><dt>{{ x.title }}</dt><dd>{{ x.line }}</dd></div>
+      </dl>
+      <p class="more"><a href="/docs/requests">How customer requests work</a></p>
+    </section>
+
     <section id="how" class="in" aria-labelledby="steps-h">
       <h2 id="steps-h" class="big" data-reveal="rise">Nobody has to keep the board up to date.</h2>
       <p class="sub" data-reveal="rise" data-i="1">Agents move the work, say how it is going and write down what they learned. You step in when something needs deciding.</p>
@@ -376,32 +420,11 @@ useReveal(page);
       </div>
     </section>
 
-    <section id="support" class="in" aria-labelledby="support-h">
-      <h2 id="support-h" class="big" data-reveal="rise">Support that ends with a fix.</h2>
-      <p class="sub" data-reveal="rise" data-i="1">Customers write to you in a chat. You answer, and when something is broken, one press puts it on the board with their words attached.</p>
-      <div class="desk">
-        <div data-reveal="left">
-          <h3>Your customer sees</h3>
-          <p>Your reply, and how far the fix has got.</p>
-          <LandingShot name="chat" :w="360" :h="600" :at="[360, 720, 1080]" alt="A customer's chat with Fieldnote. The team has replied, and under it a card says Being made: somebody is working on it now." />
-        </div>
-        <div data-reveal="right">
-          <h3>Your team sees</h3>
-          <p>The same conversation, beside the work that fixes it.</p>
-          <LandingShot name="support" :w="900" :h="680" :at="[900, 1800]" alt="The same conversation in Passalong, with a box to reply, the customer's details, and the work it became: Invoice PDF drops its last line, in progress." />
-        </div>
-      </div>
-      <dl class="facts" data-reveal="rows">
-        <div v-for="(x, i) in SUPPORT" :key="x.title" :data-i="i"><dt>{{ x.title }}</dt><dd>{{ x.line }}</dd></div>
-      </dl>
-      <p class="more"><a href="/docs/requests">How customer requests work</a></p>
-    </section>
-
     <section class="in" aria-labelledby="sides-h">
       <h2 id="sides-h" class="big" data-reveal="rise">One board for the whole team.</h2>
       <p class="sub" data-reveal="rise" data-i="1">Everyone can work in the browser. Nobody needs a terminal.</p>
       <div class="sides">
-        <div v-for="(x, i) in SIDES" :key="x.title" :data-reveal="i ? 'right' : 'left'">
+        <div v-for="(x, i) in SIDES" :key="x.title" :data-reveal="['left', 'rise', 'right'][i]">
           <h3>{{ x.title }}</h3>
           <dl>
             <div v-for="(h, n) in x.has" :key="h.title" :data-i="n"><dt>{{ h.title }}</dt><dd>{{ h.line }}</dd></div>
@@ -822,7 +845,7 @@ dd {
 
 .sides {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--s-5);
   margin-top: var(--s-7);
 }
@@ -835,8 +858,21 @@ dd {
   border-radius: var(--round);
   background: var(--panel);
 }
+/* Side by side, the three share their rows, so a heading that wraps moves all three lists down. */
+@media (min-width: 60.01rem) {
+  .sides {
+    row-gap: 0;
+  }
+  .sides > div {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .sides h3 {
-  font-size: 1.75rem;
+  margin-right: var(--s-5);
+  font-size: 1.5rem;
   font-weight: 550;
   letter-spacing: -0.03em;
 }

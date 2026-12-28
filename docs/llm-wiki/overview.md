@@ -1,5 +1,8 @@
 # Overview
 
+**The mission: connect customer service, development and product management** ([PRD §1](../PRD.md)).
+Whoever hears from customers, whoever decides what to build and whoever builds it share one board.
+
 **Passalong keeps a team's work and what it knows, for people and their agents.** Four nouns:
 **work** (what someone must still do), **projects** (today's projects, one per product or repo),
 their **documents** (what to know about it) and **files**. A piece of work is markdown with
@@ -19,18 +22,20 @@ says "done", its author mostly takes its word for it. What people actually use t
 messages, notes to self, pasted snippets and re-prompting from scratch (PRD §9). Usage moved from
 passing documents between contexts to tracking work: 162 of 200 pieces of work were really tasks and bugs.
 
-It is not a support desk, a ticket tracker or a knowledge base (PRD §9, "Not for"): it keeps the
-work a mixed team and its agents must not drop, with the product knowledge to do it (PRD §2).
+A customer's request, the decision on it and the fix stay one thread (PRD §9). It does not run a support
+team, and it is not a ticket tracker or a knowledge base (PRD §9, "Not for").
 
 ## The loop
 
-1. Work comes in: written by a person or an agent (`create_work`, `passalong new`, the hub's box),
+1. A customer's request waits off the board until a person chooses to build it
+   ([REQUESTS.md](../REQUESTS.md)). Other work comes in directly: written by a person or an agent (`create_work`, `passalong new`, the hub's box),
    mailed to `key+new@`, or posted by a webhook. The reader names it and picks the
    group.
 2. It is addressed: to a person, a group, a team, or the queue.
 3. Whoever picks it up **takes** it, reports **progress**, **asks** when it needs a person, and
    **hands in** with evidence — or **passes** with a reason.
-4. Handing in is final: it goes to Done with what was shown. **Reopen** puts it back with why.
+4. A hand-in goes to Done with what was shown, or waits In review for an open pull request or a
+   person's **Approve**. **Reopen** puts it back with why, and **Shipped** tells the customers who asked.
    What was learned goes into the project's documents, not into a second piece of work.
 
 Everything else in the repo exists to make that loop cheap: the CLI and MCP server so an agent can
@@ -40,8 +45,9 @@ nobody has to go and look.
 
 ## Who it is for
 
-The eng lead or senior developer tired of re-explaining, landing through one enthusiastic developer
-and expanding to a team (PRD §4, §11). Agent-native by rule: every feature must answer *can an agent
+A small team shipping a product: whoever talks to customers, whoever decides and whoever builds
+(PRD §4). The buyer is the person between customers and the people who build, usually a founder
+or whoever runs the product, starting with one other person (PRD §11). Agent-native by rule: every feature must answer *can an agent
 do this without a human clicking through a UI?* (PRD §10).
 
 ## What it is not
