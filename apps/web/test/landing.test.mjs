@@ -35,7 +35,7 @@ test("every screenshot has a file drawn at each size it is offered in", () => {
       list(of(/:at="\[([^\]]+)\]"/)),
     ]);
   }
-  assert.equal(shots.length, 10);
+  assert.equal(shots.length, 11);
   for (const [name, w, h, at] of shots) {
     assert.equal(
       at[0],

@@ -121,7 +121,7 @@ function card(o: { title: string; from: string; meta: Meta }): string {
 
 /**
  * The card for the site itself, in the landing's words and look: its title as the headline, set in
- * the serif with the second half in coral italic as the landing's headings are, and its hero line
+ * the serif with its last line in coral italic as the landing's headings are, and its hero line
  * under the rule. A link to `/` is not about any particular work, so it leads with the claim.
  */
 function siteCard(): string {
@@ -129,11 +129,12 @@ function siteCard(): string {
 <div style="${FRAME}">
   ${BRAND}
   <div style="display:flex;flex-direction:column;font-family:'Newsreader';font-weight:500;font-size:76px;line-height:1.06;letter-spacing:-1.5px;">
-    <div style="display:flex;color:${C.fg};">Agents carry the work.</div>
-    <div style="display:flex;color:${C.accent};font-style:italic;">You make the calls.</div>
+    <div style="display:flex;color:${C.fg};">Support, product</div>
+    <div style="display:flex;color:${C.fg};">and development</div>
+    <div style="display:flex;color:${C.accent};font-style:italic;">on one board.</div>
   </div>
   <div style="display:flex;border-top:1px solid ${C.line};padding-top:24px;">
-    <div style="display:flex;color:${C.muted};font-size:28px;line-height:1.4;">One place for a small team's plans, customer requests, bugs and server errors.</div>
+    <div style="display:flex;color:${C.muted};font-size:28px;line-height:1.4;">Customers write in, you decide what gets built, and your team ships it.</div>
   </div>
 </div>`;
 }
