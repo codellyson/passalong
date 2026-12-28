@@ -449,6 +449,20 @@ merge `staging` into `master` once staging looks right — and a green push to `
 remote migrations, deploys the Worker, and smoke-tests `/health`. Each deploy job skips itself
 until the token secret exists, so CI is safe to run before setup.
 
+**Only the newest commit on a branch is deployed.** Deploys run one at a time, in the order their
+checks finish, which is not always the order they were pushed. So each deploy job first compares its
+commit with the branch on GitHub (`.github/scripts/is-branch-tip.sh`). If the branch has moved on, the
+job ends green with a "Deploy skipped" notice, before the build, migrations, deploy and smoke test. If
+the branch cannot be read, the job fails; re-run it.
+
+- **When the newest commit's checks fail, nothing more is deployed.** The site stays on its last
+  deploy, even if an older commit passed and was waiting. Re-run the checks if the failure was a
+  fluke, or push a fix or a revert: that commit is then the newest and carries everything before it.
+- **Re-running an old run does not roll the site back**; it skips. Use `wrangler rollback`, or push a
+  revert.
+- A skipped job still counts as a successful deployment on GitHub's Deployments page. The notice on
+  the run says whether it deployed.
+
 ```sh
 git switch master && git pull && git merge --ff-only origin/staging && git push   # promote
 ```
