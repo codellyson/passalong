@@ -1,12 +1,12 @@
-<!-- The landing page says one thing: agents carry the work and people make the calls. The four steps show it, one section holds both sides of the team, and the rest is proof and price. It never names the tools it replaces. -->
+<!-- The landing page says one thing: support, product and development share one board. The four steps show how work moves on it, one section speaks to each of the three groups, and the rest is proof and price. It never names the tools it replaces. -->
 <script setup lang="ts">
 import { APEX } from "#api/hosts";
 import { AGENT_TILES, SOURCE_TILES } from "~/utils/landing-logos";
 
 usePage({
-  title: "Passalong: agents carry the work, you make the calls",
+  title: "Passalong: one board for customer requests, bugs and plans",
   description:
-    "One place for a small team's plans, customer requests, bugs and server errors. Your agents take the work, report on it and finish it with proof. Free for a team of two.",
+    "Support, product and development on one board. Customers write in, you decide what gets built, and your team and its agents ship it. Free for a team of two.",
   image: `${APEX}/og.png`,
   url: `${APEX}/`,
 });
@@ -30,7 +30,7 @@ const STRUCTURED = {
       url: `${APEX}/`,
       logo: `${APEX}/icon-512.png`,
       description:
-        "One place for a small product team's plans, customer requests, bugs and server errors, where AI agents carry the work and people make the calls.",
+        "One board for a small team's customer requests, bugs and plans, shared by the people who talk to customers, the people who decide what to build, and the people and agents who build it.",
       email: PRICING.contact,
       sameAs: [
         "https://www.npmjs.com/package/passalong",
@@ -119,7 +119,7 @@ const STEPS = [
     who: "An agent",
     line: "It reads what your team already knows, then starts. Everyone sees who has it, so nobody starts the same work twice.",
     shot: "take",
-    alt: "Work in progress: an agent has taken the CSV export bug and says it found the cause.",
+    alt: "Work in progress: an agent has taken Sign in with Face ID and says it is testing the fallback.",
   },
   {
     name: "Ask",
@@ -130,10 +130,10 @@ const STEPS = [
   },
   {
     name: "Finish",
-    who: "An agent",
-    line: "It comes back with proof: a screenshot, or the command it ran and what came back. Not right? Reopen it with a reason.",
+    who: "An agent, then you",
+    line: "It comes back with proof: a screenshot, or the command it ran and what came back. Approve it, or send it back with a reason.",
     shot: "proof",
-    alt: "Finished work: the agent's note, the test command it ran and six passing tests, with a Reopen button.",
+    alt: "Work in review: the agent's note, the test command it ran and six passing tests, with the buttons Approve and Send back.",
   },
 ];
 
@@ -146,31 +146,75 @@ const KNOWS = [
   { title: "Yours to correct", line: "Edit any page in the hub. Every version is kept." },
 ];
 
+// Only what Requests and the website chat do today (docs/REQUESTS.md, §0 and §4c). It is not a helpdesk.
+const SUPPORT = [
+  {
+    title: "One line of code, or just a link",
+    line: "Put the chat on your website, or share its link on WhatsApp or as a QR code.",
+  },
+  {
+    title: "They can close the tab",
+    line: "If they leave an email, your reply reaches their inbox. They can answer from there.",
+  },
+  {
+    title: "Nobody is left waiting",
+    line: "After five minutes with no one on it, your team gets an email.",
+  },
+  {
+    title: "They hear when it ships",
+    line: "Press Shipped, and everyone who asked for it is told.",
+  },
+];
+
 // The two halves of the team, side by side and the same size.
 const SIDES = [
   {
     title: "If you talk to customers",
-    shot: "request",
-    h: 1160,
-    alt: "A request for dark mode with what three customers said, and the buttons Build this, Same as another and Not now.",
+    shot: "inbox",
+    alt: "The Requests list: Dark mode, asked for by three customers, then a feature, two questions and a bug from the website chat. Two need a reply.",
     has: [
       {
         title: "Hear it once",
-        line: "Requests from your app arrive sorted, and repeats are pointed out.",
+        line: "Requests from your app and your chat arrive sorted, and repeats are pointed out.",
       },
       {
-        title: "Decide, with their words in front of you",
-        line: "Build it, or say not now and why.",
+        title: "Answer in one place",
+        line: "Your reply reaches their chat, their inbox or your app.",
       },
       { title: "See it built", line: "Follow it on the board, without asking a developer." },
-      { title: "Tell everyone who asked", line: "Press Shipped and Passalong tells your app." },
+      {
+        title: "Tell everyone who asked",
+        line: "Press Shipped. They hear in the chat, or through your app.",
+      },
+    ],
+  },
+  {
+    title: "If you decide what gets built",
+    shot: "request",
+    alt: "A request for dark mode from three customers, and the buttons Build this, Same as another and Not now.",
+    has: [
+      {
+        title: "See how many asked",
+        line: "Join repeats into one request, and read what each customer wrote.",
+      },
+      {
+        title: "Say yes, or not now",
+        line: "Build this puts it on the board. Not now tells the customer why.",
+      },
+      {
+        title: "Plan before anyone starts",
+        line: "Keep work in Draft until it is ready to be taken.",
+      },
+      {
+        title: "Check what comes back",
+        line: "Look at the proof, then approve it or send it back.",
+      },
     ],
   },
   {
     title: "If you build the product",
     shot: "needs",
-    h: 1000,
-    alt: "The Needs you page: two agents wait for a reply, and a teammate has sent work over.",
+    alt: "The Needs you page: two agents wait for a reply, and finished work waits for a review.",
     has: [
       {
         title: "One list of what needs you",
@@ -270,22 +314,33 @@ const FAQ = [
   },
   {
     q: "Can it replace our tracker and our support desk?",
-    a: "For a small team shipping a product, that's what it's for. It has no live chat, shared inbox or SLA timers. If you need those, keep your desk and send its requests in through the API.",
+    a: "For a small team shipping a product, that's what it's for. Customers write from your website or your app, and you answer beside the work. It has no shared inbox, phone line or SLA timers. If you need those, keep your desk and send its requests in through the API.",
   },
   { q: "Am I locked in?", a: "No. Work is plain markdown and you can export all of it any time." },
 ];
+
+/** The four steps and the two sides show the same size of screenshot. */
+const SMALL = {
+  w: 736,
+  h: 491,
+  at: [736, 1472, 2208],
+  sizes: "(max-width: 40rem) 576px, 736px",
+};
+
+const page = useTemplateRef<HTMLElement>("page");
+useReveal(page);
 </script>
 
 <template>
-  <main class="lp">
+  <main ref="page" class="lp">
     <div class="in"><AppMasthead /></div>
 
     <section class="banner on-rust">
       <div class="opening">
-        <h1>Agents carry the work. <br />You make the calls.</h1>
+        <h1>Support, product and development on one board.</h1>
         <div>
           <p>
-            One place for a small team's plans, customer requests, bugs and server errors. Your agents take the work, report on it and finish it with proof.
+            Customers write in, you decide what gets built, and your team and its agents ship it. Everyone follows the same request, from the first message to the fix.
           </p>
           <LandingStart />
         </div>
@@ -293,15 +348,17 @@ const FAQ = [
       <LandingShot
         class="board"
         name="work"
-        :w="2400"
-        :h="1350"
+        :w="1200"
+        :h="675"
+        :at="[1200, 2400]"
+        sizes="(max-width: 40rem) 800px, 1200px"
         eager
-        alt="A Passalong board for two projects, with work in Draft, Ready, In progress and Done. Three agents are working, and one is waiting on an answer."
+        alt="A Passalong board for two projects, with work in Draft, Ready, In progress, In review and Done. Agents hold the work in progress, and two of them wait on an answer."
       />
     </section>
 
     <section class="in fits" aria-label="Who uses Passalong, and what it works with">
-      <div class="cells">
+      <div class="cells" data-reveal="rise">
         <h2>Used by teams at</h2>
         <ul class="used" role="list">
           <li><span class="mark khaime" role="img" aria-label="Khaime" /></li>
@@ -320,44 +377,65 @@ const FAQ = [
       </div>
     </section>
 
+    <section id="support" class="in" aria-labelledby="support-h">
+      <h2 id="support-h" class="big" data-reveal="rise">Support that ends with a fix.</h2>
+      <p class="sub" data-reveal="rise" data-i="1">Customers write to you in a chat. You answer, and when something is broken, one press puts it on the board with their words attached.</p>
+      <div class="desk">
+        <div data-reveal="left">
+          <h3>Your customer sees</h3>
+          <p>Your reply, and how far the fix has got.</p>
+          <LandingShot name="chat" :w="360" :h="600" :at="[360, 720, 1080]" alt="A customer's chat with Fieldnote. The team has replied, and under it a card says Being made: somebody is working on it now." />
+        </div>
+        <div data-reveal="right">
+          <h3>Your team sees</h3>
+          <p>The same conversation, beside the work that fixes it.</p>
+          <LandingShot name="support" :w="900" :h="680" :at="[900, 1800]" alt="The same conversation in Passalong, with a box to reply, the customer's details, and the work it became: Invoice PDF drops its last line, in progress." />
+        </div>
+      </div>
+      <dl class="facts" data-reveal="rows">
+        <div v-for="(x, i) in SUPPORT" :key="x.title" :data-i="i"><dt>{{ x.title }}</dt><dd>{{ x.line }}</dd></div>
+      </dl>
+      <p class="more"><a href="/docs/requests">How customer requests work</a></p>
+    </section>
+
     <section id="how" class="in" aria-labelledby="steps-h">
-      <h2 id="steps-h" class="big">Nobody has to keep the board up to date.</h2>
-      <p class="sub">Agents move the work, say how it is going and write down what they learned. You step in when something needs deciding.</p>
+      <h2 id="steps-h" class="big" data-reveal="rise">Nobody has to keep the board up to date.</h2>
+      <p class="sub" data-reveal="rise" data-i="1">Agents move the work, say how it is going and write down what they learned. You step in when something needs deciding.</p>
       <ol class="steps">
-        <li v-for="s in STEPS" :key="s.name">
+        <li v-for="(s, i) in STEPS" :key="s.name" data-reveal="panel" :data-i="i % 2">
           <h3>{{ s.name }} <span>{{ s.who }}</span></h3>
           <p>{{ s.line }}</p>
-          <LandingShot :name="s.shot" :w="1740" :h="1160" :alt="s.alt" />
+          <LandingShot :name="s.shot" v-bind="SMALL" :alt="s.alt" />
         </li>
       </ol>
     </section>
 
     <section class="knows" aria-labelledby="knows-h">
       <div class="in">
-        <h2 id="knows-h" class="big">Agents start knowing how your product is built.</h2>
-        <LandingShot name="project" :w="1740" :h="1160" alt="The Web app project's documents: a README saying how it is built and what to check before handing work in, beside pages for exports, invoices, decisions and a log." />
-        <dl>
-          <div v-for="k in KNOWS" :key="k.title"><dt>{{ k.title }}</dt><dd>{{ k.line }}</dd></div>
+        <h2 id="knows-h" class="big" data-reveal="rise">Agents start knowing how your product is built.</h2>
+        <LandingShot data-reveal="far" name="project" :w="1200" :h="768" :at="[1200, 2400]" sizes="(max-width: 40rem) 576px, 1200px" alt="The Web app project's documents: a README saying how it is built and what to check before handing work in, beside pages for exports, invoices, decisions and a log." />
+        <dl data-reveal="rows">
+          <div v-for="(k, i) in KNOWS" :key="k.title" :data-i="i"><dt>{{ k.title }}</dt><dd>{{ k.line }}</dd></div>
         </dl>
       </div>
     </section>
 
     <section class="in" aria-labelledby="sides-h">
-      <h2 id="sides-h" class="big">One board for the whole team.</h2>
-      <p class="sub">Everyone can work in the browser. Nobody needs a terminal.</p>
+      <h2 id="sides-h" class="big" data-reveal="rise">One board for the whole team.</h2>
+      <p class="sub" data-reveal="rise" data-i="1">Everyone can work in the browser. Nobody needs a terminal.</p>
       <div class="sides">
-        <div v-for="x in SIDES" :key="x.title">
+        <div v-for="(x, i) in SIDES" :key="x.title" :data-reveal="['left', 'rise', 'right'][i]">
           <h3>{{ x.title }}</h3>
           <dl>
-            <div v-for="h in x.has" :key="h.title"><dt>{{ h.title }}</dt><dd>{{ h.line }}</dd></div>
+            <div v-for="(h, n) in x.has" :key="h.title" :data-i="n"><dt>{{ h.title }}</dt><dd>{{ h.line }}</dd></div>
           </dl>
-          <LandingShot :name="x.shot" :w="1740" :h="x.h" :alt="x.alt" />
+          <LandingShot :name="x.shot" v-bind="SMALL" :alt="x.alt" />
         </div>
       </div>
     </section>
 
     <section v-if="SAID.length" class="in" aria-labelledby="said-h">
-      <h2 id="said-h" class="big">What teams say about it.</h2>
+      <h2 id="said-h" class="big" data-reveal="rise">What teams say about it.</h2>
       <div class="said">
         <figure v-for="q in SAID" :key="q.role">
           <blockquote>{{ q.quote }}</blockquote>
@@ -370,13 +448,13 @@ const FAQ = [
     </section>
 
     <section class="in" aria-labelledby="vs-h">
-      <h2 id="vs-h" class="big">Your tracker, support desk and feature list, in one.</h2>
-      <table>
+      <h2 id="vs-h" class="big" data-reveal="rise">Your tracker, support desk and feature list, in one.</h2>
+      <table data-reveal="pour">
         <thead>
           <tr><td /><th scope="col">Separate tools</th><th scope="col">Passalong</th></tr>
         </thead>
         <tbody>
-          <tr v-for="v in VERSUS" :key="v.on">
+          <tr v-for="(v, i) in VERSUS" :key="v.on" :data-i="i + 1">
             <th scope="row">{{ v.on }}</th>
             <td>{{ v.two }}</td>
             <td>{{ v.one }}</td>
@@ -387,7 +465,7 @@ const FAQ = [
 
     <section id="pricing" class="in" aria-labelledby="plans-h">
       <div class="plans-top">
-        <h2 id="plans-h" class="big">Priced per team, never per seat.</h2>
+        <h2 id="plans-h" class="big" data-reveal="rise">Priced per team, never per seat.</h2>
         <fieldset class="paying">
           <legend>How you pay</legend>
           <label><input v-model="yearly" type="radio" name="paying" :value="false" />Monthly</label>
@@ -395,7 +473,7 @@ const FAQ = [
         </fieldset>
       </div>
       <div class="plans">
-        <article v-for="p in PLANS" :key="p.name" :class="{ paid: p.per }">
+        <article v-for="(p, i) in PLANS" :key="p.name" :class="{ paid: p.per }" data-reveal="rise" :data-i="i">
           <h3>{{ p.name }}</h3>
           <p class="cost" :aria-live="p.per ? 'polite' : undefined">{{ p.price }} <span v-if="p.per">{{ p.per }}</span></p>
           <p>{{ p.line }}</p>
@@ -408,9 +486,9 @@ const FAQ = [
     </section>
 
     <section class="in asked" aria-labelledby="faq-h">
-      <h2 id="faq-h" class="big">Questions</h2>
+      <h2 id="faq-h" class="big" data-reveal="rise">Questions</h2>
       <div>
-        <details v-for="f in FAQ" :key="f.q">
+        <details v-for="(f, i) in FAQ" :key="f.q" data-reveal="rise" :data-i="i">
           <summary>{{ f.q }}</summary>
           <p>{{ f.a }}</p>
         </details>
@@ -494,6 +572,12 @@ h1 + div > p {
   max-width: 46ch;
   font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
   line-height: 1.45;
+}
+/* Shown at the size it was taken and cut at the edge: shrinking it is what blurs the words. */
+.board :deep(img),
+.knows .screen :deep(img) {
+  width: 75rem;
+  max-width: none;
 }
 .board {
   max-width: 75rem;
@@ -621,7 +705,7 @@ h1 + div > p {
   grid-column: span 7;
   display: flex;
   flex-direction: column;
-  height: 34rem;
+  height: 38rem;
   margin: 0;
   padding: var(--s-6) 0 0 var(--s-6);
   overflow: hidden;
@@ -700,9 +784,68 @@ dd {
   line-height: 1.5;
   color: var(--muted);
 }
+
+/* The two ends of one conversation, on one panel: the customer's whole, the team's running off the corner. */
+.desk {
+  display: grid;
+  grid-template-columns: 22.5rem minmax(0, 1fr);
+  gap: var(--s-6) var(--s-7);
+  margin-top: var(--s-7);
+  padding: var(--s-6) 0 0 var(--s-6);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--round);
+  background: var(--panel);
+}
+.desk h3 {
+  font-size: 1.25rem;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+}
+.desk p {
+  margin: var(--s-1) var(--s-5) var(--s-5) 0;
+  color: var(--muted);
+}
+.desk > :first-child {
+  padding-bottom: var(--s-6);
+}
+.desk > :first-child .screen {
+  border-radius: 1.25rem;
+}
+.desk > :last-child {
+  display: flex;
+  flex-direction: column;
+}
+.desk > :last-child .screen {
+  flex: 1;
+  border-radius: 0.75rem 0 0 0;
+}
+.desk > :last-child .screen :deep(img) {
+  width: 56.25rem;
+  max-width: none;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-6);
+  margin-top: var(--s-6);
+}
+.more {
+  margin: var(--s-6) 0 0;
+}
+.more a {
+  color: var(--fg);
+  font-weight: 500;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.3em;
+}
+.more a:hover {
+  text-decoration-color: currentColor;
+}
+
 .sides {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--s-5);
   margin-top: var(--s-7);
 }
@@ -715,8 +858,21 @@ dd {
   border-radius: var(--round);
   background: var(--panel);
 }
+/* Side by side, the three share their rows, so a heading that wraps moves all three lists down. */
+@media (min-width: 60.01rem) {
+  .sides {
+    row-gap: 0;
+  }
+  .sides > div {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .sides h3 {
-  font-size: 1.75rem;
+  margin-right: var(--s-5);
+  font-size: 1.5rem;
   font-weight: 550;
   letter-spacing: -0.03em;
 }
@@ -1005,7 +1161,127 @@ details p {
   margin-bottom: var(--s-6);
 }
 
+/*
+  Entrances, played once each by useReveal(). "no" only hides, so nothing moves before it plays and the
+  page keeps its shape; "yes" says where each part comes from, and ends on the part's own style.
+  Screenshots only ever slide: scaling or tilting one blurs its words while it moves.
+*/
+/* An item's turn in its group. Attributes, because the page's policy refuses inline styles. */
+[data-i="1"] {
+  --i: 1;
+}
+[data-i="2"] {
+  --i: 2;
+}
+[data-i="3"] {
+  --i: 3;
+}
+[data-i="4"] {
+  --i: 4;
+}
+[data-i="5"] {
+  --i: 5;
+}
+[data-i="6"] {
+  --i: 6;
+}
+[data-i="7"] {
+  --i: 7;
+}
+[data-i="8"] {
+  --i: 8;
+}
+[data-seen="no"] {
+  opacity: 0;
+}
+[data-seen="yes"] {
+  --from: 0 1.75rem;
+  animation: arrive 0.7s var(--ease-out) calc(var(--i, 0) * 90ms) backwards;
+}
+[data-reveal="left"][data-seen="yes"] {
+  --from: -4rem 0;
+}
+[data-reveal="right"][data-seen="yes"] {
+  --from: 4rem 0;
+}
+[data-reveal="far"][data-seen="yes"] {
+  --from: 0 6rem;
+  animation-duration: 0.9s;
+}
+/* A panel arrives, then its screenshot slides up into it. */
+[data-reveal="panel"][data-seen="yes"] .screen {
+  --from: 0 9rem;
+  animation: arrive 0.9s var(--ease-out) calc(var(--i, 0) * 90ms + 120ms) backwards;
+}
+/* A list's rows one after another; the list itself does not move. */
+[data-reveal="rows"][data-seen="yes"] {
+  animation: none;
+}
+[data-reveal="rows"][data-seen="yes"] > div,
+.sides > [data-seen="yes"] dl > div {
+  --from: 0 1rem;
+  animation: arrive 0.6s var(--ease-out) calc(var(--i, 0) * 90ms + 150ms) backwards;
+}
+/* The comparison: rows come in, and Passalong's column pours down through them. */
+[data-reveal="pour"][data-seen="yes"] {
+  animation: none;
+}
+[data-reveal="pour"][data-seen="yes"] tr > :not(:nth-child(3)) {
+  --from: 0 0.75rem;
+  animation: arrive 0.5s var(--ease-out) calc(var(--i, 0) * 90ms) backwards;
+}
+[data-reveal="pour"][data-seen="yes"] tr > :nth-child(3) {
+  animation: pour 0.3s linear calc(var(--i, 0) * 180ms + 200ms) backwards;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: var(--from);
+  }
+}
+@keyframes pour {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* The last banner opens out as it is scrolled in. No screenshot in it, so nothing blurs. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .closing {
+      animation: open linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+  }
+}
+@keyframes open {
+  from {
+    scale: 0.88;
+  }
+}
+@media print {
+  [data-seen] {
+    opacity: 1;
+  }
+}
+
 @media (max-width: 60rem) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .desk > :first-child .screen {
+    max-width: 22.5rem;
+  }
+  .desk > :last-child .screen {
+    flex: none;
+    height: 30rem;
+  }
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .sides,
   .said,
   .asked,
@@ -1034,13 +1310,23 @@ details p {
 @media (max-width: 40rem) {
   .steps li,
   .steps li:nth-child(n),
+  .desk,
   .sides > div {
     padding: var(--s-5) 0 0 var(--s-5);
+  }
+  .desk > :first-child {
+    padding: 0 var(--s-5) 0 0;
   }
   /* Shown larger than the phone and cut at the edge, so the words in it can still be read. */
   .lp :deep(.screen img) {
     width: 36rem;
     max-width: none;
+  }
+  .lp .desk > :first-child :deep(img) {
+    width: 100%;
+  }
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
   }
   .sides .screen {
     height: 20rem;

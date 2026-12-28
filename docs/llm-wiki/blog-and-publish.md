@@ -31,7 +31,8 @@ read by the same `server/utils/blog.ts` with the collection named (`"learn"`), s
   renders noindex with no canonical and no JSON-LD; published, it gets a canonical, `TechArticle`
   and `BreadcrumbList` JSON-LD, the sitemap and the edge page cache. The frontmatter `draft` is not
   read for this.
-- No index page at `/learn` yet: each work is linked from where it is relevant.
+- `/learn` lists every live guide, grouped, in the order `shared/guides.ts` gives. A test fails
+  when a live guide is missing from it. The footer links it on every public page.
 
 ## Publish — planned, nothing built
 

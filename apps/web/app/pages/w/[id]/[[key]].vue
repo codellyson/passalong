@@ -31,9 +31,13 @@ const key = computed(() => String(route.params.key || ""));
  * link opens a tab of its own (the frame's sandbox lets exactly that out), and the lists of work
  * this is tied to give way to the hub's "Tied to", which leads to the hub's page for each.
  */
-const embed = computed(() => route.query.embed === "1");
+const embed = computed(() => route.query.embed === "1" || inCard.value);
+/** Framed on the board's floating detail (HubCardDetail), which has just said who sent it, when and
+ *  its label: only what the document adds, set tight, with no room kept for a scrollbar. */
+const inCard = computed(() => route.query.embed === "card");
 
 if (embed.value) useHead({ base: { target: "_blank" } });
+if (inCard.value) useHead({ htmlAttrs: { class: "![scrollbar-gutter:auto]" } });
 
 const { data: work } = await useFetch(
   () =>
@@ -71,8 +75,8 @@ const list = (v: Field) => (Array.isArray(v) ? v : v ? [v] : []);
  */
 const facts = computed(() =>
   [
-    { label: "from", value: author.value === WHOEVER ? "" : author.value },
-    { label: "sent", value: str(meta.value?.created).slice(0, 10) },
+    { label: "from", value: inCard.value || author.value === WHOEVER ? "" : author.value },
+    { label: "sent", value: inCard.value ? "" : str(meta.value?.created).slice(0, 10) },
     // Not the repo or the branch it was written in: those are for agents, which read the
     // frontmatter, not for the person reading this (2026-11-07).
     { label: "waits on", value: list(meta.value?.blocked_by).join(" · ") },
@@ -112,7 +116,7 @@ usePage({
   <div v-if="work">
     <main
       class="work-page"
-      :class="embed ? 'max-w-[46rem] pt-6' : 'max-w-[64rem] md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:gap-10'"
+      :class="inCard ? '!px-4 !py-4' : embed ? 'max-w-[46rem] pt-6' : 'max-w-[64rem] md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:gap-10'"
     >
       <!-- Sticky with no script: the rail scrolls with the document until it reaches the top and
            then stays. Below `md` the grid collapses and the lists run horizontally instead, so the
@@ -151,7 +155,7 @@ usePage({
       </aside>
 
       <div class="min-w-0" :class="embed ? '' : 'md:py-8'">
-        <header class="mb-6 border-b-0 pb-0">
+        <header v-if="!inCard || facts.length" class="mb-6 border-b-0 pb-0">
           <h1 v-if="!embed" class="mt-0">{{ str(meta?.title) || "Untitled" }}</h1>
 
           <p v-if="parent && !embed" class="mt-2 mb-0 font-ui text-sm text-muted">
@@ -176,14 +180,14 @@ usePage({
             </div>
           </dl>
 
-          <div v-if="list(meta?.tags).length" class="mt-3 flex flex-wrap gap-2">
+          <div v-if="!inCard && list(meta?.tags).length" class="mt-3 flex flex-wrap gap-2">
             <span v-for="t in list(meta?.tags)" :key="t" class="tag">#{{ t }}</span>
           </div>
         </header>
 
         <!-- eslint-disable-next-line vue/no-v-html -- see server/utils/work-html.ts: the CSP is what
              makes this safe, and it is checked by scripts/probe.sh against a deployed response. -->
-        <article class="prose" v-html="work.html" />
+        <article class="prose" :class="inCard ? '[&>:first-child]:!mt-0 [&>:last-child]:!mb-0' : ''" v-html="work.html" />
 
         <section v-if="children.length && !embed" class="mt-8 font-ui text-sm" aria-labelledby="from-this">
           <p id="from-this" :class="rail">Work from this · {{ children.length }}</p>

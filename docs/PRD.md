@@ -1,50 +1,75 @@
 # PRD: Passalong
 
-**Author:** Lukman Isiaka  **Version:** 1.0  **Date:** October 2026
+**Author:** Lukman Isiaka  **Version:** 2.0  **Date:** December 2026
 
-What the product is for and who pays for it. `docs/LOOP.md` is the direction and `docs/WORK.md`
-the shape of work; this page keeps the intent, the principles and the numbers they are measured by.
-Section numbers are cited from code and other docs, so they stay put.
+What the product is for and who pays for it. `docs/LOOP.md` is the direction, `docs/WORK.md` the
+shape of work and `docs/REQUESTS.md` what happens to what customers ask for; this page keeps the
+intent, the principles and the numbers they are measured by. Section numbers are cited from code and
+other docs, so they stay put.
 
 ## 1. One-liner
 
-Passalong keeps a team's work and what it knows, for people and their agents: work someone must
-still do, and projects holding the documents and files that work needs.
+**The mission: connect customer service, development and product management** (the author,
+2026-12-28).
+
+Passalong is one place for a small team's customer requests, bugs and plans. The people who hear from
+customers, the people who decide what to build and the people who build it work from the same board,
+and their agents do much of the work on it.
+
+The mission says who is joined, not what to call the product. Public copy describes what Passalong
+holds and does not call it project management, which leaves out customers (2026-12-22).
 
 ## 2. Problem
 
-Passalong keeps the work a mixed team and its agents must not drop, with the product knowledge to
-do it. Work crosses contexts all day: from one person to another, from a person to an agent and
-back, from one repo or machine to the next. Today it crosses through chat messages, memory and
-re-explaining the problem to a fresh agent session. Almost nothing survives: what was asked, what
-was tried, what was decided and how it was checked. And what was learned along the way lives in one
-session's transcript, where nobody finds it again.
+In a small team the same problem passes through three pairs of hands, usually in three tools. A
+customer reports it in a chat. Somebody decides whether it is worth doing. Somebody, or their agent,
+fixes it. At each step it is copied, retold or lost: the customer's words do not reach the person
+fixing it, whoever decides cannot see how many asked, and nobody tells the customer it shipped.
+
+Agents add a crossing of their own. Every session starts from zero, so what was tried, what was
+decided and how it was checked stay in one transcript, where nobody finds them again.
 
 ## 3. Insight
 
 With agents, work written down is executable. A piece of work an agent can read through MCP is
-acted on at once, and what it learns can be written back where the next reader looks. The product
-is not a knowledge base and not a ticket tracker: it is the place work passes through, and the
-project documents it leaves behind.
+acted on at once, and what it learns can be written back where the next reader looks. So a customer's
+request, once a person decides to build it, can go to an agent with the customer's own words still
+attached, and the answer can come back the same way. The product is the place that work passes
+through, and the project documents it leaves behind.
 
 ## 4. Who it is for
 
-The small team (2 to 15 people) whose agents (Claude Code, Codex, ChatGPT, Claude, Cursor) are part
-of the daily work, and the teammates beside them who do not run agents: testers, designers,
-product and marketing people, who write work and read what was done with it.
-A person working alone gets value on day one, but the team is what Passalong is sold to (§11).
+The small team (2 to 15 people) shipping a product, whose agents (Claude Code, Codex, ChatGPT,
+Claude, Cursor) are part of the daily work. In a team this size one person often does two of these
+jobs, so they are parts people play, not roles in the product:
+
+- **Whoever talks to customers** hears a request once, answers it, follows it without asking a
+  developer, and tells everyone who asked when it ships.
+- **Whoever decides what gets built** sees who asked and how many, chooses Build this or Not now, and
+  plans in drafts.
+- **Whoever builds it** takes work with the customer's words and the project's documents attached, or
+  has an agent take it.
+
+Testers, designers and marketing people use the same board, and nobody needs a terminal. A person
+working alone gets value on day one, but the team is what Passalong is sold to (§11).
 
 ## 5. Core loop
 
-1. **Something comes in.** A teammate's words in the hub's box, an email, a phone's share sheet, a
-   webhook, or an agent's `create_work`. The reader (Passalong's own model
-   call) gives it a title, a summary and the project and group it is for.
-2. **Someone takes it.** A person ("I'll do this") or an agent (`take`). One holder at a time; the
-   author sees who has it.
-3. **It moves.** Progress notes as it goes; `ask` when the holder needs the person, who replies.
-4. **It finishes.** A hand-in with proof a person can look at puts it in Done. Reopen brings it back
-   with the reason.
-5. **What was learned is kept.** The agent writes it into the project's documents, where everyone
+1. **Something comes in.** A customer writes in the website chat or through the team's own app; a
+   teammate writes in the hub's box; an email, a server error, a webhook or an agent's `create_work`
+   arrives. The reader (Passalong's own model call) names it and sorts it.
+2. **Somebody decides.** What a customer asks for waits off the board until a person chooses to build
+   it. Repeats are pointed out for a person to join, so the team sees how many asked.
+3. **Someone takes it.** A person ("I'll do this") or an agent (`take`). One holder at a time, and
+   everyone sees who has it.
+4. **It moves.** Progress notes as it goes; `ask` when the holder needs the person, who replies. With
+   GitHub or GitLab connected, an open pull request holds it In review.
+5. **It finishes.** A hand-in carries proof a person can look at. Where the team has what agents
+   finish wait for a review (on for new teams), a person presses Approve or Send back. Reopen brings
+   it back with the reason.
+6. **The customer hears.** A person presses Shipped, and everyone who asked is told. Done is not
+   Shipped: finished work may not have reached customers yet.
+7. **What was learned is kept.** The agent writes it into the project's documents, where everyone
    finds it.
 
 Passalong runs no agent of its own on a team's work: teams bring their own.
@@ -59,10 +84,14 @@ cannot silently replace each other.
 
 ## 7. Product surface
 
-- **The hub** (`/hub`): Needs you, the team board (Draft, Ready, In progress, Done), projects with
-  their documents, files, work and history, and the box for writing work.
-- **MCP**, stdio (`passalong mcp`) and hosted (`/v1/mcp`): seventeen tools over work, projects,
-  documents and files.
+- **The hub** (`/hub`): Needs you, the team board (Draft, Ready, In progress, In review, Done; a team
+  can rename the columns), Requests, projects with their documents, files, work and history, and the
+  box for writing work.
+- **Website chat**: a chat for the team's own site, or a link to share. A project can have several.
+- **The requests API** (`/v1/requests`, `/docs/api`): the team's app sends in what its customers ask
+  for and hears what was decided.
+- **MCP**, stdio (`passalong mcp`) and hosted (`/v1/mcp`): tools over work, projects, documents and
+  files.
 - **The CLI** (`passalong`): the same acts from a terminal, and `passalong work` to run an agent on
   ready work.
 - **Share links** (`/w/:id/:key`, `/p/:id/:key`): a read-only page for anyone holding the link,
@@ -78,20 +107,27 @@ and permissions beyond team membership and ownership.
 
 ## 9. Positioning
 
+**What sets it apart:** the customer's request, the decision and the fix are one thread. For a small
+team shipping a product it can stand in for the tracker, the support tool and the feature list.
+
 **What Passalong is not:** a wiki, a docs site, a replacement for `docs/` in a repo, a note-taking
 app, a Trello for agents, or a host for agents.
 
 **Not for:**
 
-- **A support desk.** Its people are outside the team; Passalong is for work inside it, and the
-  customer support feature was built and removed whole (2026-11-09) because it did not fit.
+- **Running a support team.** Passalong connects customer service to the people who decide and build;
+  it does not manage it. A feature that moves a customer closer to an answer or a fix is in. Shared
+  inboxes, phone lines, SLA timers, agent reports and customer records are out, however often they are
+  asked for (`docs/REQUESTS.md` §0). A first attempt at support was removed on 2026-11-09 because it
+  did not fit; Requests (2026-12-16) and the website chat (2026-12-22) replaced it, built around the
+  work.
 - **A ticket tracker.** A tracker keeps tickets for people to triage and read; Passalong keeps work
   an agent takes and finishes with proof, and no rule ever turns on a tag.
 - **A knowledge base.** Documents exist only to give whoever takes work the product knowledge to do
   it; reference for its own sake belongs in a wiki or a repo's `docs/`.
 
-**What it competes with in practice:** chat messages to teammates and to yourself, pasted snippets,
-and re-prompting agents from scratch.
+**What it competes with in practice:** a tracker, a support tool and a feature list that somebody
+copies between; chat messages to teammates; and re-prompting agents from scratch.
 
 **Why not just git or an issue tracker?** Git is one repo and has no way into an agent's context
 across tools. A tracker holds tickets for people to read; Passalong holds work an agent takes and
@@ -110,12 +146,19 @@ finishes with proof, and the documents it learned from.
 
 ## 11. Monetization
 
-- **Free:** one piece of work to try Passalong (`FREE_SYNC_LIMIT`, 2026-11-20), counted as work
-  made (`account.work_made`), so neither archiving nor deleting makes room. Only a team on a paid
-  plan can invite people. Nobody is grandfathered: while `FREE_SIGNUP` is `"1"` every account
-  without a plan has the same one try.
-- **Premium:** $20 a month for up to ten people. It covers the work sent to the team, whoever sends it; a member's own work outside the team counts against the free limit. (Solo, one person's plan, stopped being sold on 2026-12-22.)
-- **Target buyer:** the lead tired of re-explaining. Land with one person, expand to the team.
+- **Starter:** free for a team of two, for 100 pieces of work ever made in it, with every feature.
+  Every password sign-up starts in one (2026-12-17); somebody invited joins that team instead. Work
+  outside any team counts against a one-piece try (`FREE_SYNC_LIMIT`), counted as made, so neither
+  archiving nor deleting makes room.
+- **Premium:** $20 a month, or $200 a year, for up to ten people, with no limit on work. The price is
+  per team and never per support seat. (Solo, one person's plan, stopped being sold on 2026-12-22.)
+- **Target buyer:** the person in a small product team who stands between customers and the people who
+  build: usually a founder, or whoever runs the product. They answer customers, decide what gets
+  built and chase it until it ships, and they are tired of carrying each request from one tool to the
+  next. (Until 2026-12-28 this was the lead tired of re-explaining to agents. That pain is still real,
+  but it is one part of the crossing, not the reason to buy.)
+- **How it grows:** they start on Starter with one other person, the one who builds. The team moves to
+  Premium when a third person joins, whether they talk to customers, decide or build.
 
 A lapsed plan is read-only, not dark: new work stops flowing in, but work in flight still closes
 and everything stays readable and exportable, because withholding a team's own work to collect a
@@ -128,13 +171,17 @@ time by whoever runs Passalong, and every gift ends. AGENTS.md holds the rules.
   ground: cross-tool, cross-person, and work that closes with proof.
 - **"Why not just paste it?"** For small crossings, pasting wins. Passalong has to win on
   addressability, proof, and what is kept for the next person.
+- **Drifting into a helpdesk.** If asks start coming from people who run support teams rather than the
+  people who build, the product is drifting (docs/REQUESTS.md §0).
+- **Nothing measures the mission yet.** §14 counts work crossing between people, not how long a
+  customer waits between asking and hearing that it shipped.
 - **The loop's open steps** are in docs/LOOP.md §7.
 
 ## 13. Milestones
 
-- **Built:** the CLI, MCP over stdio and HTTP, the hub, teams, the task queue, projects, intake by
-  box, mail, share sheet and webhook, paid plans.
-- **1.0:** one model and one set of words (docs/WORK.md, docs/DEPLOY.md's cutover).
+- **Built:** the CLI, MCP over stdio and HTTP, the hub, teams, projects, intake by box, mail, share
+  sheet and webhook, GitHub and GitLab, customer requests with their API, website chat, paid plans.
+- **1.0, shipped:** one model and one set of words (docs/WORK.md).
 - **Next:** docs/LOOP.md's build order.
 
 ## 14. Success metrics

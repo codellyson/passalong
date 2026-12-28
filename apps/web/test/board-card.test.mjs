@@ -16,17 +16,20 @@ test("the title is three lines at most, the In progress line one, the project na
     /class="m-0 flex min-w-0 items-center /,
     "one centred row: the state, the face and the name line up (2026-11-18)",
   );
-  assert.match(working.slice(0, 400), /:title="lead\.note \?/, "the whole note on hover");
+  // Cut here, whole on the floating detail (HubCardDetail) rather than in the browser's own tooltip.
+  assert.doesNotMatch(card, /:title=/);
+  const detail = readFileSync(
+    new URL("../app/components/hub/CardDetail.vue", import.meta.url),
+    "utf8",
+  );
+  assert.match(detail, /<AppLinked :text="word\.note" inert \/>/, "the whole note on hover");
   assert.match(
     working,
     /class="hidden min-w-0 truncate @\[60rem\]:inline"/,
     "a long note is cut, never wrapped",
   );
-  // The project is a chip (HubProjectChip) that keeps its name to one line and says it whole on hover.
-  assert.match(
-    card,
-    /<HubProjectChip v-if="g\.project" :project="g\.project" :title="g\.project\.title" \/>/,
-  );
+  // The project is a chip (HubProjectChip) that keeps its name to one line.
+  assert.match(card, /<HubProjectChip v-if="g\.project" :project="g\.project" \/>/);
   const chip = readFileSync(
     new URL("../app/components/hub/ProjectChip.vue", import.meta.url),
     "utf8",

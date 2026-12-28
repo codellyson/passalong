@@ -79,7 +79,8 @@ passalong work --agent ./agent.sh
 Work that needs a command you did not allow ends up blocked, and the agent says so on the board.
 
 How to run Claude Code from a shared board, with more than one session at a time, is in
-[Claude Code task management](/learn/claude-code-task-management).
+[Claude Code task management](/learn/claude-code-task-management). If you keep a
+[HANDOFF.md file](/learn/handoff-md) between sessions today, that guide says when to move past it.
 
 ## Screenshots
 

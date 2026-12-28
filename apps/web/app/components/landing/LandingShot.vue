@@ -1,11 +1,37 @@
-<!-- A screenshot of the real hub, in the reader's theme. -->
+<!--
+  A screenshot of the real hub, in the reader's theme. Each width in `at` is its own capture, drawn at
+  that many pixels rather than shrunk from a bigger one, so small text stays sharp on an ordinary
+  screen as well as a Retina one. `w` is the width the page shows it at: keep the two the same.
+-->
 <script setup lang="ts">
-defineProps<{ name: string; alt: string; w: number; h: number; eager?: boolean }>();
+const props = defineProps<{
+  name: string;
+  alt: string;
+  w: number;
+  h: number;
+  /** The widths there are files for, in pixels, smallest first. The first is `w` itself. */
+  at: number[];
+  /** The `sizes` attribute, when a phone shows it at another width. */
+  sizes?: string;
+  eager?: boolean;
+}>();
+const file = (theme: string, w: number) => `/media/${props.name}-${theme}-${w}.webp`;
 </script>
 
 <template>
   <div class="screen">
-    <img v-for="t in ['light', 'dark']" :key="t" :class="`on-${t}`" :src="`/media/${name}-${t}.webp`" :width="w" :height="h" :alt="alt" :loading="eager ? undefined : 'lazy'" />
+    <img
+      v-for="t in ['light', 'dark']"
+      :key="t"
+      :class="`on-${t}`"
+      :src="file(t, at[1] ?? w)"
+      :srcset="at.map((x) => `${file(t, x)} ${x}w`).join(', ')"
+      :sizes="sizes ?? `${w}px`"
+      :width="w"
+      :height="h"
+      :alt="alt"
+      :loading="eager ? undefined : 'lazy'"
+    />
   </div>
 </template>
 

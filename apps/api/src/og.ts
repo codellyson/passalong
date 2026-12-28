@@ -11,8 +11,10 @@
 // Fonts come from `public/fonts` through the ASSETS binding rather than being bundled, for the
 // same reason. Satori cannot read woff2 or a variable font, so these are static .woff instances cut
 // from the stylesheet's variable woff2 (fontTools' instancer), with GPOS removed because Satori
-// misapplies its kerning to the spaces between words: Geist for the words, as the hub
-// draws them, and Newsreader for the site card's headline, as the landing draws it (DESIGN.md §2).
+// misapplies its kerning to the spaces between words.
+//
+// The site's own card is not drawn here: it is a file, apps/web/public/og.png, made from
+// apps/web/og/site.html.
 import type { Meta } from "./work.js";
 
 type Env = { ASSETS: Fetcher };
@@ -27,8 +29,6 @@ type Font = {
 const FACES: { file: string; name: string; weight: Font["weight"]; style: Font["style"] }[] = [
   { file: "geist-400.woff", name: "Geist", weight: 400, style: "normal" },
   { file: "geist-600.woff", name: "Geist", weight: 600, style: "normal" },
-  { file: "newsreader-500.woff", name: "Newsreader", weight: 500, style: "normal" },
-  { file: "newsreader-500-italic.woff", name: "Newsreader", weight: 500, style: "italic" },
 ];
 
 // One fetch per isolate, not per request.
@@ -120,26 +120,7 @@ function card(o: { title: string; from: string; meta: Meta }): string {
 }
 
 /**
- * The card for the site itself, in the landing's words and look: its title as the headline, set in
- * the serif with the second half in coral italic as the landing's headings are, and its hero line
- * under the rule. A link to `/` is not about any particular work, so it leads with the claim.
- */
-function siteCard(): string {
-  return `
-<div style="${FRAME}">
-  ${BRAND}
-  <div style="display:flex;flex-direction:column;font-family:'Newsreader';font-weight:500;font-size:76px;line-height:1.06;letter-spacing:-1.5px;">
-    <div style="display:flex;color:${C.fg};">Agents carry the work.</div>
-    <div style="display:flex;color:${C.accent};font-style:italic;">You make the calls.</div>
-  </div>
-  <div style="display:flex;border-top:1px solid ${C.line};padding-top:24px;">
-    <div style="display:flex;color:${C.muted};font-size:28px;line-height:1.4;">One place for a small team's plans, customer requests, bugs and server errors.</div>
-  </div>
-</div>`;
-}
-
-/**
- * Markup to PNG bytes, once, for whichever card asked.
+ * Markup to PNG bytes, once.
  *
  * `workers-og` is workerd-only: its yoga and resvg wasm declare imports that only that runtime
  * supplies, so `import()` fails outright under Node with "Cannot find package 'a'" — a message that
@@ -197,8 +178,7 @@ const edge = (): Cards | null =>
  * Bumped when the renderer changes in a way the markup cannot show — the fonts, the size, the
  * format. Everything else a card depends on is in the markup, so it is in the key already.
  */
-const DRAWN_WITH =
-  "geist-400,geist-600,newsreader-500,newsreader-500-italic.woff no-gpos 1200x630 png";
+const DRAWN_WITH = "geist-400,geist-600.woff no-gpos 1200x630 png";
 
 /**
  * A card is drawn once and then served from the edge cache.
@@ -251,9 +231,4 @@ export async function renderOgImage(
     card({ title: g.meta.title || g.id, from: g.from || "", meta: g.meta }),
     later,
   );
-}
-
-/** PNG bytes for the site's own unfurl card, 1200×630. */
-export async function renderSiteOgImage(env: Env, base: string, later?: Later): Promise<Response> {
-  return renderCard(env, base, siteCard(), later);
 }

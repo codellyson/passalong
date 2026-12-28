@@ -21,7 +21,7 @@ export default defineNuxtConfig({
     // the build dies on the first byte. It stays behind the dynamic import it already had in
     // apps/api, so only /w/:id/:key/og.png pays for ~1.7MB on a cold start.
     //
-    // That renderer also reads `geist-{400,600}.woff` and `newsreader-500{,-italic}.woff` in public/fonts through
+    // That renderer also reads `geist-{400,600}.woff` in public/fonts through
     // the ASSETS binding. Nothing else does — satori cannot read woff2 or a variable font, and the
     // stylesheet loads the variable woff2 — so they look unused and are not. Deleting them returns
     // 500 on every unfurl card.
@@ -167,7 +167,8 @@ export default defineNuxtConfig({
     // strict policy. Both spellings, as for docs.
     "/blog": { noScripts: true, headers: PUBLIC_HEADERS },
     "/blog/**": { noScripts: true, headers: PUBLIC_HEADERS },
-    // The /learn work are prose we wrote, like the blog.
+    // The /learn work are prose we wrote, like the blog. Both spellings, as for docs.
+    "/learn": { noScripts: true, headers: PUBLIC_HEADERS },
     "/learn/**": { noScripts: true, headers: PUBLIC_HEADERS },
     // Guides written for the old handoff model, retired 2026-12-02; each goes to the page that
     // covers its search now.

@@ -98,9 +98,10 @@ be asked "is this done yet?" more than once a week.
 - **Shipped** is a button you press when customers can use it. Passalong tells your app, for every
   customer who asked.
 
-It is not a support desk. There is no live chat, shared inbox or public voting page. A request made
-by phone or chat can go on the board as ordinary work, but it is not counted with the requests from
-your app. [Working with customer requests](/docs/requests) shows each step.
+Customers without your app can write in a chat on your website, and each conversation arrives as a
+request too. It is not a full support desk: there is no shared inbox, phone line or public voting
+page. A request made by phone can go on the board as ordinary work, but it is not counted with the
+others. [Working with customer requests](/docs/requests) shows each step.
 
 Requests are one part of it. [Your team's planned work](/learn/project-management-with-ai-agents)
 and [errors from your server](/docs/integrations#errors) are on the same board, so nobody copies

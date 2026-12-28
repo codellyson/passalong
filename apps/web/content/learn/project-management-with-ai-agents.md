@@ -86,7 +86,8 @@ it as they worked.
 - **Vague work, confident results.** An agent will finish the wrong thing neatly. The fix is in how
   the work was written, not in a better agent.
 - **Lessons that disappear.** What an agent learned ends with its session unless it is written down
-  somewhere the next one reads.
+  somewhere the next one reads. [A HANDOFF.md file](/learn/handoff-md) is the simplest place to
+  start.
 - **Only developers use it.** If the people who talk to customers cannot see the board, they ask a
   developer, and the interruptions return.
 

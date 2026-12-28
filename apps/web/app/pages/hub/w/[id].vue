@@ -565,43 +565,7 @@ async function askDelete() {
 
 // ---- the frame fits the document ----------------------------------------------------------
 
-/**
- * The frame is as tall as the document in it. A fixed height gave it a scrollbar of its own
- * inside the page's, and in a full-page view it simply stopped, with the sidebar running on
- * beside empty space. The frame is same-origin, so the hub — which runs script — can measure it;
- * the share page inside still runs none.
- */
-const frameEl = ref<HTMLIFrameElement | null>(null);
-const frameHeight = ref(0);
-let watcher: ResizeObserver | null = null;
-function fit() {
-  const doc = frameEl.value?.contentDocument;
-  if (!doc?.documentElement) return;
-  const measure = () => {
-    frameHeight.value = Math.ceil(doc.documentElement.scrollHeight);
-  };
-  measure();
-  // A link's card in the document (`.ref`) opens under the link by the stylesheet alone, and the
-  // frame is exactly as tall as the document, so one near the end was cut off at the frame's edge.
-  // Here, where script may run, a card that would pass the bottom opens above its link instead.
-  const flip = (e: Event) => {
-    const ref = (e.target as Element | null)?.closest?.(".ref");
-    const card = ref?.querySelector<HTMLElement>(".ref-card");
-    if (!ref || !card) return;
-    ref.classList.remove("up");
-    requestAnimationFrame(() => {
-      if (card.getBoundingClientRect().bottom > doc.documentElement.clientHeight - 4)
-        ref.classList.add("up");
-    });
-  };
-  doc.addEventListener("mouseover", flip);
-  doc.addEventListener("focusin", flip);
-  watcher?.disconnect();
-  // Opening a <details> in the document changes its height; follow it.
-  watcher = new ResizeObserver(measure);
-  watcher.observe(doc.documentElement);
-}
-onBeforeUnmount(() => watcher?.disconnect());
+const { frameEl, height: frameHeight, fit } = useFitFrame();
 
 /** What happened to it, in order. See utils/progress.ts. */
 const progress = computed(() => (ctx.value ? progressOf(ctx.value) : []));
@@ -618,20 +582,8 @@ const threadStamp = computed(() => {
   return parts.length ? [w.updated ?? "", ...parts].join(",") : "";
 });
 
-/**
- * The summary, when it says more than the title. Work written without the reader has its whole
- * text as both, and the page said the same sentence three times (2026-11-07).
- */
-const summary = computed(() => {
-  const words = (s: string) =>
-    s
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, " ")
-      .trim();
-  const t = words(g.value?.title || "");
-  const s = (g.value?.summary || "").trim();
-  return s && !words(s).startsWith(t) ? s : "";
-});
+/** Only when it says more than the title. */
+const summary = computed(() => ownSummary(g.value?.title, g.value?.summary));
 
 /** The full request: open on a draft, where reading it is the point; a click away otherwise. */
 const docOpen = ref(false);

@@ -1,6 +1,6 @@
 # Passalong
 
-> One place for a small product team's plans, customer requests, bugs and server errors. Agents carry the work and people make the calls: a person or an agent takes each piece from one board and hands it in with proof.
+> Support, product and development on one board: a small team's customer requests, bugs, plans and server errors. People decide what gets built; a person or an agent takes each piece from one board and hands it in with proof.
 
 Passalong keeps four things: work (what someone must still do), projects (one per product), their
 documents (what to know) and files. People and agents take work, say how it is going, hand it in
@@ -230,6 +230,7 @@ reader finishes on its own is not sent yet, so re-read the work after `handed_in
 - The API for your own app, sending in what your customers ask for: https://passalong.dev/docs/api
 - The calls an agent without MCP can make: https://passalong.dev/v1/openapi.json
 - FAQ: https://passalong.dev/faq
+- All guides: https://passalong.dev/learn
 - The HANDOFF.md pattern: https://passalong.dev/learn/handoff-md
 - A bug report template for agents: https://passalong.dev/learn/bug-report-template-for-ai-agents
 - Project management with AI agents: https://passalong.dev/learn/project-management-with-ai-agents
