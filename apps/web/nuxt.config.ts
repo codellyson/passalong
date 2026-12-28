@@ -167,7 +167,8 @@ export default defineNuxtConfig({
     // strict policy. Both spellings, as for docs.
     "/blog": { noScripts: true, headers: PUBLIC_HEADERS },
     "/blog/**": { noScripts: true, headers: PUBLIC_HEADERS },
-    // The /learn work are prose we wrote, like the blog.
+    // The /learn work are prose we wrote, like the blog. Both spellings, as for docs.
+    "/learn": { noScripts: true, headers: PUBLIC_HEADERS },
     "/learn/**": { noScripts: true, headers: PUBLIC_HEADERS },
     // Guides written for the old handoff model, retired 2026-12-02; each goes to the page that
     // covers its search now.

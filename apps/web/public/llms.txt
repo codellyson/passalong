@@ -230,6 +230,7 @@ reader finishes on its own is not sent yet, so re-read the work after `handed_in
 - The API for your own app, sending in what your customers ask for: https://passalong.dev/docs/api
 - The calls an agent without MCP can make: https://passalong.dev/v1/openapi.json
 - FAQ: https://passalong.dev/faq
+- All guides: https://passalong.dev/learn
 - The HANDOFF.md pattern: https://passalong.dev/learn/handoff-md
 - A bug report template for agents: https://passalong.dev/learn/bug-report-template-for-ai-agents
 - Project management with AI agents: https://passalong.dev/learn/project-management-with-ai-agents

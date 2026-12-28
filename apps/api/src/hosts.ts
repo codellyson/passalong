@@ -62,6 +62,13 @@ export function canonicalRedirect(url: string, hostHeader?: string, proto?: stri
   return null;
 }
 
+/**
+ * An open copy of the site that is not the site: staging, and the address Cloudflare gives a Worker
+ * for checking a deploy. Both serve every public page, so a search engine has to be told to skip them.
+ */
+export const isCopyHost = (host: string | undefined) =>
+  /^(staging\.passalong\.dev|.+\.workers\.dev)$/.test(bare(host).toLowerCase());
+
 /** A development server: loopback, or a name under `.localhost` or `.test`. Never a real host. */
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|::1|.+\.localhost|.+\.test)$/;
 

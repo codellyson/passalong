@@ -53,7 +53,8 @@ if (!draft) {
               "@type": "BreadcrumbList",
               itemListElement: [
                 { "@type": "ListItem", position: 1, name: "Passalong", item: `${APEX}/` },
-                { "@type": "ListItem", position: 2, name: page.value.title, item: url },
+                { "@type": "ListItem", position: 2, name: "Guides", item: `${APEX}/learn` },
+                { "@type": "ListItem", position: 3, name: page.value.title, item: url },
               ],
             },
           ],
@@ -78,7 +79,7 @@ const long = (d: string) =>
 
     <div class="mx-auto w-full max-w-[42rem] pt-12">
       <p class="m-0 font-ui text-sm text-muted">
-        Updated {{ long(page.date) }} · {{ page.minutes }} min read
+        <a href="/learn">Guides</a> · Updated {{ long(page.date) }} · {{ page.minutes }} min read
       </p>
       <p v-if="draft" class="mt-3 mb-0 inline-block rounded-pill bg-warn-soft px-3 py-1 font-ui text-xs text-warn">
         Draft: not listed, not indexed

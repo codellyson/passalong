@@ -4,7 +4,7 @@ import { APEX } from "#api/hosts";
 import { AGENT_TILES, SOURCE_TILES } from "~/utils/landing-logos";
 
 usePage({
-  title: "Passalong: agents carry the work, you make the calls",
+  title: "Passalong: one board for customer requests, bugs and plans",
   description:
     "One place for a small team's plans, customer requests, bugs and server errors. Your agents take the work, report on it and finish it with proof. Free for a team of two.",
   image: `${APEX}/og.png`,
