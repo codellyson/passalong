@@ -79,3 +79,15 @@ test("the landing sets no inline style, which its policy refuses, and every turn
   ].map((m) => [...m[1].matchAll(/^ {2}\{/gm)].length);
   assert.ok(longest.length >= 4 && Math.max(...longest) <= 8, String(longest));
 });
+
+test("the share picture says the landing's headline, at the size every page declares", () => {
+  const headline = (s) =>
+    /<h1>([\s\S]*?)<\/h1>/
+      .exec(s)[1]
+      .replace(/<br ?\/>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  assert.equal(headline(read("og/site.html")), headline(page));
+  const png = readFileSync(new URL("../public/og.png", import.meta.url));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
+});
