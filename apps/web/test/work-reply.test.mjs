@@ -33,6 +33,7 @@ test("the full request is a click away, and open on a draft", () => {
 });
 
 test("the summary is said only when it says more than the title", () => {
-  assert.match(page, /return s && !words\(s\)\.startsWith\(t\) \? s : "";/);
+  // The rule itself is ownSummary (utils/card-detail.ts), held by card-detail.test.mjs.
+  assert.match(page, /ownSummary\(g\.value\?\.title, g\.value\?\.summary\)/);
   assert.match(page, /<p v-if="summary"/);
 });

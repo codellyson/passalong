@@ -72,7 +72,9 @@ Kept as it is.
 - **Work board** (`/hub/work`): the rail, then four columns — Draft, Ready, In progress, Done —
   that always fit the page and never scroll sideways. Inside Ready, groups by who it is for: you,
   each teammate, each group, then Anyone. **By person** (`?by=person`) is the opt-in that scrolls.
-- A card opens the full work page (`/hub/w/:id`); nothing opens beside the board.
+- A card opens the full work page (`/hub/w/:id`); no panel opens beside the board. Resting on a card
+  floats it in full beside it (2026-12-28): the whole title and summary, its people, the last thing
+  said and the full request.
 - **Header**: page title left; filters right (project, Only mine, By person).
 - **Actions sit with the work**: under its title on the work page, one primary act for its
   state, at most one beside it, the rest under **More**. Not in a sticky footer, not top-right.
@@ -280,6 +282,10 @@ button is a shiny key**, and **no ink borders on cards and rows** — the 3px ch
   14px/500; then the changed line (ink dot + "Changed · what") when there is one; then the holder
   line for In progress; then project line colour + name, tag, age right-aligned in tabular
   figures. Selected (bulk) is the recessed `--surface` fill and a ticked box, no ring.
+- **Card detail** (2026-12-28): floating (ring + lift), 16px corners, 16px inset, 440px wide, 600px
+  tall at most, level with its card and 8px from it. Opens after 500ms, goes 150ms after the pointer
+  leaves. It scrolls with no scrollbar drawn. The request sits under a 1px `--line` on `--bg`, in the
+  reading type. None on a touch screen.
 - **Register rows** (Needs you): flush, 1px `--line` between; hover and selected are the
   `--surface` fill, no border, no bar; the changed dot leads the reason line.
 - **News rows** (Notifications, 2026-12-16): grouped under the day, 1px `--line` between. A 32px face

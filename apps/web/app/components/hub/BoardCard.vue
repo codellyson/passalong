@@ -12,6 +12,9 @@
   card's actions (HubCardMenu) — the keyboard's way to do everything dragging does. Right-clicking
   the card opens the same menu. Dragging is the board's (HubBoard): a press on the card is `grab`,
   and the browser's own drag of its link is refused.
+
+  Everything here is cut to a line or three. Resting on the card shows all of it, and the full
+  request, on a floating card (HubCardDetail).
 -->
 <script setup lang="ts">
 import type { Work } from "~/types/hub";
@@ -153,11 +156,10 @@ function fromContext(e: MouseEvent) {
     </div>
     <p v-if="g.changed" class="changed m-0 font-ui text-xs font-medium text-changed">Changed · {{ g.changed }}</p>
     <!-- One row, centred on one line: the state (or the working dots), the face, who holds it, and
-         their note, which is what gets cut ("…", whole on hover). In a narrow column the note goes. -->
+         their note, which is what gets cut ("…"; HubCardDetail has it whole). In a narrow column the note goes. -->
     <p
       v-if="(g.stage === 'working' || g.stage === 'review') && lead"
       class="m-0 flex min-w-0 items-center gap-2 pr-2 font-ui text-xs text-muted"
-      :title="lead.note ? `${holder} · “${lead.note}”` : undefined"
     >
       <span v-if="lead.health === 'quiet' || lead.health === 'asking'" class="flex shrink-0 items-center gap-1 font-medium text-warn">
         <AppIcon :name="lead.health === 'asking' ? 'asking' : 'quiet'" :size="14" />{{ STATE[lead.health] }}<span class="font-normal text-muted">·</span>
@@ -169,11 +171,12 @@ function fromContext(e: MouseEvent) {
       <span v-if="lead.note" class="hidden min-w-0 truncate @[60rem]:inline"> · "<AppLinked :text="lead.note" inert />"</span>
     </p>
     <p class="m-0 flex items-center gap-2 pr-2 font-ui text-xs text-muted">
-      <!-- One line, as in the rail: a long name ends in "…" and is whole on hover. -->
-      <HubProjectChip v-if="g.project" :project="g.project" :title="g.project.title" />
+      <!-- One line, as in the rail: a long name ends in "…" (HubCardDetail has it whole). -->
+      <HubProjectChip v-if="g.project" :project="g.project" />
       <HubWorkTag :tags="g.tags" />
-      <!-- Not said twice: "Changed · Finished" already says how it got here. -->
-      <span v-if="outcome && g.changed !== outcome">· {{ outcome }}</span>
+      <!-- Not said twice: "Changed · Finished" already says how it got here. In a narrow
+           column "Finished" goes, because the Done column says it. -->
+      <span v-if="outcome && g.changed !== outcome" class="shrink-0 whitespace-nowrap" :class="outcome === 'Finished' ? 'hidden @[80rem]:inline' : ''">· {{ outcome }}</span>
       <span class="ml-auto shrink-0 tabular-nums">{{ age(since, now) }}</span>
     </p>
   </li>

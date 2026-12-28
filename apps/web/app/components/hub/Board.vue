@@ -573,6 +573,21 @@ const addressed = (g: Work) =>
         ? `#${g.to_group}`
         : "";
 
+// ---- a card in full, on hover ----------------------------------------------------------------
+
+const allCards = computed(() => props.columns.flatMap((c) => c.cards));
+/** Nothing floats up while the board is being worked: a drag, a menu, picking, a question asked. */
+const busy = computed(() =>
+  Boolean(
+    lift.value ||
+      menu.value ||
+      givingTo.value ||
+      renaming.value ||
+      asking.value ||
+      picks.value.size,
+  ),
+);
+
 // ---- phone ---------------------------------------------------------------------------------
 
 /**
@@ -791,6 +806,7 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
       @clear="picks = new Set()"
       @said="(t) => (said = t)"
     />
+    <HubCardDetail :board="boardEl" :cards="allCards" :off="busy" />
     <HubCardMenu
       v-if="menu"
       :key="menu.work.id + menu.x + menu.y"
