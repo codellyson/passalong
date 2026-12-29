@@ -19,6 +19,8 @@ export interface ThreadView {
   /** On a website chat: whether the customer is writing, and each time it closed, rated or not. */
   typing: boolean;
   closes: { at: string; stars: number; comment: string }[];
+  /** Whether a reply can be drafted here. */
+  drafts: boolean;
   messages: {
     id: string;
     author: "team" | "requester";
@@ -27,6 +29,13 @@ export interface ThreadView {
     files: RequestFiles;
     at: string;
   }[];
+}
+
+/** A reply to edit and send: the documents it came from, and what they don't say. */
+export interface ReplyDraft {
+  reply: string;
+  from: string[];
+  missing: string;
 }
 
 /** One of a project's website chats, as `/v1/projects/:id/chats/:chat` gives it (apps/api/src/chat.ts). */
