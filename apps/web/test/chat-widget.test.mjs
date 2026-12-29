@@ -29,7 +29,12 @@ test("an answer chosen in an email is one the chat reads, in the same words, and
   const [server, widget] = [read("../../api/src/chat.ts"), read("../public/chat.js")];
   const words = JSON.parse(server.match(/const ANSWERS = (\[.+\]);/)[1]);
   assert.equal(words.length, 5);
-  assert.ok(widget.includes(JSON.stringify(["", ...words]).replaceAll(",", ", ")));
+  const faces = JSON.parse(server.match(/const FACES = (\[.+\]);/)[1]);
+  const drawn = new Function(`return ${widget.match(/const RATINGS = (\[[^;]+\]);/)[1]}`)();
+  assert.deepEqual(
+    drawn,
+    words.map((w, i) => [faces[i], w]),
+  );
   assert.ok(server.includes("`${open}&rate=${i + 1}`"));
   const hash = new RegExp(widget.match(/\/(\^#website-chat=.+\$)\/\.exec/)[1]);
   const code = "a".repeat(40);

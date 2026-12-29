@@ -713,7 +713,7 @@ function page(o: { title: string; head: string; body: string; foot: string }): s
 
 /** The answers to "How did we do?", 1 to 5, worded as the chat's own form words them (chat.js). */
 const ANSWERS = ["Poor", "Not great", "Okay", "Good", "Great"];
-/** Above each answer in an email. The word stays, because every device draws these its own way. */
+/** Above each answer, in an email and in the chat. The word stays, because every device draws these its own way. */
 const FACES = ["😠", "🙁", "😐", "🙂", "🤩"];
 const HOW = "How did we do?";
 const HOW_TO = "Choose an answer to open the chat and send it.";
@@ -1963,7 +1963,8 @@ export function chatRoutes(deps: ChatDeps) {
     const r = await mine(c);
     if (r instanceof Response) return r;
     const b = await body(c);
-    if (![1, 2, 3, 4, 5].includes(b.stars as number)) return err(c, 400, "Choose 1 to 5 stars.");
+    if (![1, 2, 3, 4, 5].includes(b.stars as number))
+      return err(c, 400, "Choose one of the five answers.");
     if (r.state !== "resolved") return err(c, 409, "This conversation is open again.");
     await c.env.DB.prepare(
       `UPDATE request_close SET stars = ?, comment = ? WHERE stars = 0

@@ -352,7 +352,7 @@ first, so replies close together are one email. Read from the conversations by t
 - **Stopping them:** a link in each email and the mail app's own Unsubscribe button (RFC 8058). It
   covers every conversation that address has with the product. The thread says so.
 - **How it went.** The first email after a conversation closes asks **How did we do?**, with the
-  chat's five answers as links, a face over each word (`question` in `chat.ts`). An answer opens the conversation with that
+  chat's five answers as links, drawn as the chat draws them: a face over each word (`question` in `chat.ts`). An answer opens the conversation with that
   choice filled in, and the customer presses **Send rating** there: mail scanners open every link, so
   opening one records nothing. Asked once for each close (`request_close.mailed`, migration 0117), and
   not of somebody who rated it, opened it again, or had the chat in front of them when it closed.
