@@ -30,11 +30,10 @@ test("an answer chosen in an email is one the chat reads, in the same words, and
   const words = JSON.parse(server.match(/const ANSWERS = (\[.+\]);/)[1]);
   assert.equal(words.length, 5);
   const faces = JSON.parse(server.match(/const FACES = (\[.+\]);/)[1]);
-  const drawn = new Function(`return ${widget.match(/const RATINGS = (\[[^;]+\]);/)[1]}`)();
-  assert.deepEqual(
-    drawn,
-    words.map((w, i) => [faces[i], w]),
-  );
+  const drawn = (code) => new Function(`return ${code.match(/const RATINGS = (\[[^;]+\]);/)[1]}`)();
+  const pairs = words.map((w, i) => [faces[i], w]);
+  assert.deepEqual(drawn(widget), pairs);
+  assert.deepEqual(drawn(read("../app/components/hub/RequestThread.vue")), pairs, "in the hub");
   assert.ok(server.includes("`${open}&rate=${i + 1}`"));
   const hash = new RegExp(widget.match(/\/(\^#website-chat=.+\$)\/\.exec/)[1]);
   const code = "a".repeat(40);
