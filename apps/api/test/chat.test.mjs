@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
+  askByEmail,
   CHATS_A_DAY,
   chatDomain,
   chatMail,
@@ -25,7 +26,7 @@ import {
   waitingMail,
   wordsIn,
 } from "../src/chat.ts";
-import { freshText, threadHeaders } from "../src/customer-email.ts";
+import { AwsError, emailCustomers, freshText, threadHeaders } from "../src/customer-email.ts";
 import { parseEmail } from "../src/inbound.ts";
 import { button } from "../src/mail-html.ts";
 import {
@@ -735,6 +736,7 @@ test("an email is a letter: each person's words run on, signed once, with nothin
     ],
     decision: "",
     reason: "",
+    ask: false,
     open: "https://halden.example/",
     stop: "https://passalong.dev/stop",
     replyTo: "chat+x@passalong.dev",
@@ -818,6 +820,282 @@ test("a business can require an email with the first message", async () => {
   await w.hub("PUT", path, { ...chat, look: { ...look, email: "before" } });
   assert.equal((await w.start({ email: undefined })).status, 400);
   assert.equal((await w.start()).body.reachable, true);
+});
+
+/** `mailed`, with one conversation started and what the team and the customer do in it. */
+async function closing(inbox = "") {
+  const w = await mailed(inbox);
+  const { id } = (await w.start()).body;
+  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
+  const at = `/v1/topics/${topic_id}/requests/${request}`;
+  // Everything here is ordered by its time, and a test does two things in one millisecond.
+  const then = async (what) => {
+    await new Promise((done) => setTimeout(done, 3));
+    return what();
+  };
+  return {
+    ...w,
+    id,
+    request,
+    at,
+    topic_id,
+    reply: (text, state) => then(() => w.hub("POST", `${at}/messages`, { text, state })),
+    resolve: () => then(() => w.hub("PATCH", at, { state: "resolved" })),
+    write: (text) => then(() => w.web("POST", `/conversations/${id}/messages`, { id: text, text })),
+    closes: () => w.db.raw.prepare("SELECT stars, mailed FROM request_close ORDER BY id").all(),
+    text: (n) => w.out[n].lines.join("\n"),
+  };
+}
+const asks = (m) => /How did we do\?/.test(m.lines.join("\n")) && /How did we do\?/.test(m.html);
+
+test("reply and resolve asks how it went in the same email, and the answer is sent in the chat", async () => {
+  const w = await closing("in.passalong.dev");
+  await w.reply("Yes, it does.", "resolved");
+  assert.equal(await w.tick(4), 1);
+  assert.equal(await w.tick(9), 0, "never a second email");
+  const [m] = w.out;
+  assert.ok(asks(m));
+  assert.match(w.text(0), /Yes, it does\.[^]*Ada\nHalden Lamps[^]*How did we do\?/);
+  assert.match(w.text(0), /If you need anything else, reply to this email, or continue/);
+  const links = [...w.text(0).matchAll(/^(.+): (https:\S+&rate=(\d))$/gm)];
+  assert.deepEqual(
+    links.map((l) => [l[1], l[3]]),
+    [
+      ["Poor", "1"],
+      ["Not great", "2"],
+      ["Okay", "3"],
+      ["Good", "4"],
+      ["Great", "5"],
+    ],
+  );
+  for (const [, , url] of links) assert.ok(m.html.includes(`href="${url.replace("&", "&amp;")}"`));
+  // A face over each word, which a screen reader skips: the word is the answer.
+  assert.equal(m.html.match(/<span aria-hidden="true"[^>]*>\p{Emoji}/gu).length, 5);
+  // What a mail scanner, or a customer who only looks, does: opens it and reads.
+  const code = codeIn(m);
+  assert.equal((await w.web("POST", "/open", { code }, EVE)).body.id, w.id);
+  await w.web("GET", `/conversations/${w.id}?reading=1`, undefined, EVE);
+  assert.equal(w.closes()[0].stars, 0, "opening the link records nothing");
+  const sent = await w.web("POST", `/conversations/${w.id}/rating`, { stars: 4 }, EVE);
+  assert.equal(sent.body.closes[0].stars, 4);
+  assert.equal((await w.hub("GET", `${w.at}/messages`)).body.closes[0].stars, 4, "in the hub");
+});
+
+test("an email while the conversation is open does not ask", async () => {
+  const w = await closing();
+  await w.reply("Which lamp?", "waiting");
+  await w.tick(4);
+  assert.ok(!asks(w.out[0]));
+  assert.match(w.text(0), /To answer, continue in the chat/);
+});
+
+test("closed with no words after an answer, a customer who left is told once, in the same thread", async () => {
+  const w = await closing();
+  await w.reply("Yes, it does.", "waiting");
+  assert.equal(await w.tick(4), 1);
+  await w.resolve();
+  assert.equal(await w.tick(2), 0, "it may be opened again");
+  assert.equal(await w.tick(9), 1);
+  assert.equal(await w.tick(14), 0, "once");
+  assert.ok(!asks(w.out[0]) && asks(w.out[1]));
+  assert.match(w.text(1), /^Hello Maya,\n\nWe've closed this conversation\.\n\nHalden Lamps\n/);
+  assert.doesNotMatch(w.text(1), /Yes, it does/, "they were sent that already");
+  assert.match(w.out[1].html, /<title>Your conversation is closed</);
+  assert.equal(w.out[1].subject, w.out[0].subject);
+  assert.equal(w.out[1].headers["In-Reply-To"], "<sent-1@mail.passalong.dev>");
+  assert.ok(stopIn(w.out[1]));
+});
+
+test("shipped closes the conversation, so its email asks too", async () => {
+  const w = await closing();
+  const now = new Date().toISOString();
+  w.db.raw.prepare("UPDATE topic SET status = 'shipped', decided_at = ?").run(now);
+  w.db.raw.prepare("INSERT INTO request_close (request_id, at) VALUES (?, ?)").run(w.request, now);
+  w.db.raw.exec("UPDATE request SET state = 'resolved'");
+  assert.equal(await w.tick(4), 1);
+  assert.ok(asks(w.out[0]));
+  assert.match(w.text(0), /is ready/);
+  assert.equal(await w.tick(9), 0);
+});
+
+test("nobody is asked who saw it close, rated it, opened it again, or stopped the emails", async () => {
+  const skipped = {
+    "saw it close in the chat": (w) => w.web("GET", `/conversations/${w.id}?reading=1`),
+    "rated it": (w) => w.web("POST", `/conversations/${w.id}/rating`, { stars: 5 }),
+    "wrote again": (w) => w.write("One more thing"),
+    "stopped the emails": (w) => w.call("POST", stopIn(w.out[0])),
+    "the team opened it again": (w) => w.hub("PATCH", w.at, { state: "open" }),
+  };
+  for (const [why, act] of Object.entries(skipped)) {
+    const w = await closing();
+    await w.reply("Yes, it does.", "waiting");
+    await w.tick(4);
+    await w.resolve();
+    await act(w);
+    assert.equal(await w.tick(9), 0, why);
+  }
+  // Another tab asks for the conversation without anybody looking at it.
+  const w = await closing();
+  await w.reply("Yes, it does.", "waiting");
+  await w.tick(4);
+  await w.resolve();
+  await w.web("GET", `/conversations/${w.id}`);
+  assert.equal(await w.tick(9), 1);
+
+  const rated = await closing();
+  await rated.reply("Yes, it does.", "resolved");
+  await rated.web("POST", `/conversations/${rated.id}/rating`, { stars: 5 });
+  assert.equal(await rated.tick(4), 1, "the reply still goes");
+  assert.ok(!asks(rated.out[0]), "without the question");
+});
+
+test("closing with nothing new said since the last close sends nothing", async () => {
+  const w = await closing();
+  await w.resolve();
+  assert.equal(await w.tick(4), 0, "the team never answered");
+  await w.write("Hello?");
+  await w.reply("Yes, it does.", "resolved");
+  assert.equal(await w.tick(9), 1);
+  await w.write("Thanks!");
+  await w.resolve();
+  assert.equal(await w.tick(14), 0, "a thank you is not asked about again");
+  await w.write("And in blue?");
+  await w.reply("In blue too.", "resolved");
+  assert.equal(await w.tick(19), 1);
+  assert.ok(asks(w.out[1]), "each close with an answer is its own");
+});
+
+test("a closing email counts toward the day's limit, and is tried again or not as a reply is", async () => {
+  const w = await closing();
+  await w.reply("Yes, it does.", "waiting");
+  await w.tick(4);
+  await w.resolve();
+  w.refuse("E_DAILY_LIMIT_EXCEEDED");
+  assert.equal(await w.tick(9), 0);
+  assert.equal(w.closes()[0].mailed, "");
+  w.refuse("");
+  const day = new Date(Date.now() + 10 * 60_000).toISOString();
+  const add = w.db.raw.prepare(
+    "INSERT INTO chat_link (hash, stop, request_id, project_id, created) VALUES (?, ?, 'x', 'lamps', ?)",
+  );
+  for (let i = 0; i < EMAILS_A_DAY; i++) add.run(`l${i}`, `l${i}`, day);
+  assert.equal(await w.tick(10), 0, "past the limit");
+  w.db.raw.exec("DELETE FROM chat_link WHERE request_id = 'x'");
+  w.refuse("HELD");
+  assert.equal(await w.tick(11), 0);
+  w.refuse("");
+  assert.equal(await w.tick(12), 0, "stopped by us is final");
+  assert.equal(w.closes()[0].mailed, "held");
+});
+
+test("a close from before emails asked is never asked about", () => {
+  const sql = new DatabaseSync(":memory:");
+  const files = readdirSync(MIGRATIONS).sort();
+  const cut = files.findIndex((f) => f.startsWith("0117"));
+  const run = (list) => {
+    for (const f of list) sql.exec(readFileSync(new URL(f, MIGRATIONS), "utf8"));
+  };
+  run(files.slice(0, cut));
+  sql.exec(`
+    INSERT INTO account (id, token_hash, created) VALUES ('ada', 'h', '${AT}');
+    INSERT INTO project (id, created_by, title, created, updated) VALUES ('p', 'ada', 'P', '${AT}', '${AT}');
+    INSERT INTO topic (id, project_id, title, created) VALUES ('t', 'p', 'T', '${AT}');
+    INSERT INTO request (id, project_id, sender_id, topic_id, title, text, created, changed, chat, state)
+      VALUES ('r', 'p', 's', 't', 'T', 'Hi', '${AT}', '${AT}', 'k', 'resolved');
+    INSERT INTO request_message (id, request_id, author, text, created) VALUES ('m', 'r', 'team', 'Yes', '${AT}');
+    INSERT INTO request_close (request_id, at) VALUES ('r', '${AT}');`);
+  run(files.slice(cut));
+  const left = () => sql.prepare("SELECT COUNT(*) AS n FROM close_to_ask").get().n;
+  assert.equal(left(), 0);
+  sql.exec("INSERT INTO request_close (request_id, at) VALUES ('r', '2026-12-02T09:00:00.000Z')");
+  assert.equal(left(), 1);
+});
+
+/** A project that emails from its own address, with the same conversation. */
+async function own() {
+  const w = await closing();
+  w.db.raw.exec(`INSERT INTO customer_email (project_id, address, name, domain, dkim, replies, verified_at, created)
+    VALUES ('lamps', 'help@halden.example', 'Halden Support', 'halden.example', 'verified', 1, '${AT}', '${AT}')`);
+  const sent = [];
+  let refuse = null;
+  let n = 0;
+  const rand = (len) => (++n).toString(36).padStart(len, "y");
+  const deps = { rand, sha256: async (s) => sha(s), origin: "https://passalong.dev" };
+  const ses = {
+    async send(m) {
+      if (refuse) throw refuse;
+      sent.push(m);
+      return { messageId: `own-${sent.length}@ses` };
+    },
+  };
+  return {
+    ...w,
+    sent,
+    refuse: (e) => {
+      refuse = e;
+    },
+    run: (sec, allow) =>
+      emailCustomers(
+        { DB: w.db },
+        rand,
+        new Date(Date.now() + sec * 1000).toISOString(),
+        ses,
+        allow,
+        (request, at) => askByEmail({ DB: w.db }, deps, request, at),
+      ),
+  };
+}
+
+test("a project's own address asks in the reply that closed it, once, and the link opens the chat", async () => {
+  const w = await own();
+  await w.reply("Let me look.", "waiting");
+  await w.reply("Yes, it does.", "resolved");
+  assert.equal(await w.run(31), 2);
+  assert.doesNotMatch(w.sent[0].text, /How did we do/, "only in the last of them");
+  assert.match(w.sent[1].text, /Yes, it does\.[^]*How did we do\?[^]*Good: https:\/\/\S+&rate=4/);
+  assert.match(w.sent[1].html, /How did we do\?/);
+  assert.equal(await w.run(600), 0, "no second email");
+  assert.equal(await w.tick(9), 0, "nor one from our address");
+  const code = /#website-chat=([a-z0-9]{40})/.exec(w.sent[1].text)[1];
+  assert.equal((await w.web("POST", "/open", { code }, EVE)).body.id, w.id);
+});
+
+test("a project's own address says it closed when nothing else was said, unless they saw it", async () => {
+  const w = await own();
+  await w.reply("Yes, it does.", "waiting");
+  assert.equal(await w.run(31), 1);
+  await w.resolve();
+  assert.equal(await w.run(60), 0, "it may be opened again");
+  assert.equal(await w.run(200), 1);
+  assert.match(w.sent[1].text, /^We've closed this conversation\.[^]*Halden Support[^]*How did we/);
+  assert.equal(w.sent[1].subject, w.sent[0].subject);
+  assert.equal(w.sent[1].headers["In-Reply-To"], "<own-1@ses>");
+  assert.equal(await w.run(900), 0, "once");
+
+  const saw = await own();
+  await saw.reply("Yes, it does.", "waiting");
+  await saw.run(31);
+  await saw.resolve();
+  await saw.web("GET", `/conversations/${saw.id}?reading=1`);
+  assert.equal(await saw.run(200), 0);
+});
+
+test("a project's own address asks again after a passing failure, and not once it is stopped", async () => {
+  const w = await own();
+  await w.reply("Yes, it does.", "resolved");
+  w.refuse(new AwsError("slow down", "TooManyRequestsException"));
+  assert.equal(await w.run(31), 0);
+  assert.equal(await w.run(300), 0, "the reply goes first, not a closing email");
+  assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS n FROM chat_link").get().n, 0);
+  w.refuse(null);
+  assert.equal(await w.run(301), 1);
+  assert.match(w.sent[0].text, /Yes, it does[^]*How did we do/);
+
+  const held = await own();
+  await held.reply("Yes, it does.", "resolved");
+  assert.equal(await held.run(31, async () => false), 0);
+  assert.equal(await held.run(300), 0);
+  assert.equal(held.closes()[0].mailed, "held");
 });
 
 test("nobody is emailed for a team that has not confirmed its address, or past the day's limit", async () => {

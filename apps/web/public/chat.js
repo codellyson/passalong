@@ -51,7 +51,6 @@
     pin: "M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0z",
     out: "M17 7l-10 10M8 7l9 0l0 9",
     chat: "M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-6l-5 4v-4h-1a2 2 0 0 1 -2 -2zM8 9h8M8 12.5h5",
-    star: "M12 3.2l2.7 5.5l6.1 .9l-4.4 4.3l1 6l-5.4 -2.9l-5.4 2.9l1 -6l-4.4 -4.3l6.1 -.9z",
   };
   function icon(name, size = 20, width = 1.7) {
     const s = document.createElementNS(SVG, "svg");
@@ -233,12 +232,13 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .rate{background:var(--soft);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:8px;text-align:center}
 .rate h3,.rate b{margin:0;font-size:16px;line-height:22px;font-weight:600}
 .home,.ask,.thread{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-.stars{display:flex;justify-content:center}
-.stars button{width:40px;height:40px;display:grid;place-items:center;color:var(--mute);border-radius:12px}
-.stars button:focus-visible{outline-offset:-2px}
-.stars svg{fill:var(--bg);transition:fill .15s,color .15s}.stars .on svg{color:var(--focus);fill:currentColor}
+.marks{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin:0 -10px}
+.marks button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border-radius:12px;font-size:13px;line-height:18px;color:var(--mute);text-align:center;white-space:nowrap}
+.marks button:focus-visible{outline-offset:-2px}
+.marks i{font-style:normal;font-size:28px;line-height:36px;transition:opacity .15s}
+.marks .on{background:var(--bg);box-shadow:inset 0 0 0 2px var(--focus);color:var(--ink);font-weight:600}
+.marks:has(.on) button:not(.on,:hover) i{opacity:.5}
 .rate form{display:flex;flex-direction:column;gap:8px}
-.rate .word{font-size:14px;line-height:20px;color:var(--mute);margin:-4px 0 4px}
 .rate input{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 14px;font-size:16px}
 .rate input:focus{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
 .rate form button{min-height:44px;border-radius:22px;background:var(--brand);box-shadow:inset 0 0 0 1px var(--edge);color:var(--on);font-size:15px;font-weight:600;text-align:center}
@@ -269,7 +269,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .grow{animation:grow .38s cubic-bezier(.2,0,0,1);transform-origin:var(--from) 100%}
 .win.grow :is(.top h2,.top p,.lift){animation:rise .4s .08s cubic-bezier(.2,0,0,1) backwards}
 .win.grow .top p{animation-delay:.13s}.win.grow .lift{animation-delay:.18s}.win.grow .lift+.lift{animation-delay:.24s}
-.sq :is(.win,.peek,.peek .open,.lift,.row,.pict,.need,.who,.send,.me .say,.them .say,.shot,.track,.steps i,.rate,.rate input,.rate form button,.comp .box,.typing,.round,.launch,.launch.wide){border-radius:4px}
+.sq :is(.win,.peek,.peek .open,.lift,.row,.pict,.need,.who,.send,.me .say,.them .say,.shot,.track,.steps i,.rate,.rate input,.rate form button,.marks button,.comp .box,.typing,.round,.launch,.launch.wide){border-radius:4px}
 .dock.page{inset:0;align-items:center;justify-content:center;background:var(--wash)}
 .page .win{width:min(480px,100%);height:min(760px,calc(100% - 48px))}
 @media (max-width:480px){
@@ -575,8 +575,12 @@ input:focus-visible,textarea:focus-visible{outline:none}
     [...crypto.getRandomValues(new Uint8Array(40))].map((b) => (b % 36).toString(36)).join("");
   const signed = script.dataset.customer || "";
   let asCustomer = Boolean(signed);
-  // From an email: the code that opens its conversation. Out of the address at once, before it is copied.
-  const link = /^#website-chat=([a-z0-9]{40})$/.exec(location.hash)?.[1];
+  // From an email: the code that opens its conversation, and the answer chosen there to how it went.
+  // Out of the address at once, before it is copied.
+  const [, link, chosen] =
+    /^#website-chat=([a-z0-9]{40})(?:&rate=([1-5]))?$/.exec(location.hash) || [];
+  /** That answer, until the conversation is drawn. Only filled in: they send it themselves. */
+  let answer = Number(chosen || 0);
   if (link) history.replaceState(history.state, "", location.pathname + location.search);
   /** Why that conversation did not open, on the first screen. */
   let notice = "";
@@ -1236,14 +1240,23 @@ input:focus-visible,textarea:focus-visible{outline:none}
     );
   }
 
+  /** The answers to "How did we do?", 1 to 5, drawn as the emails draw them (ANSWERS and FACES in chat.ts). */
+  const RATINGS = [
+    ["\u{1f620}", "Poor"],
+    ["\u{1f641}", "Not great"],
+    ["\u{1f610}", "Okay"],
+    ["\u{1f642}", "Good"],
+    ["\u{1f929}", "Great"],
+  ];
   function drawRating(opening) {
     const n = conv.closes.length;
     const wanted = conv.closed && n > 0 && !conv.closes[n - 1].stars && !outbox.length ? n : 0;
+    const given = answer;
+    answer = 0;
     if (screen.rating === wanted) return;
     screen.rating = wanted;
     if (!wanted) return screen.rate.replaceChildren();
     let stars = 0;
-    const word = h("span", { class: "word", "aria-live": "polite" });
     const comment = h("input", {
       type: "text",
       "aria-label": "Comment, optional",
@@ -1251,7 +1264,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
       maxlength: 1000,
     });
     const trouble = h("p", { class: "err", role: "alert" });
-    const button = h("button", { type: "submit" }, "Send");
+    const button = h("button", { type: "submit" }, "Send rating");
     const form = h(
       "form",
       {
@@ -1274,34 +1287,29 @@ input:focus-visible,textarea:focus-visible{outline:none}
           }
         },
       },
-      word,
       comment,
       trouble,
       button,
     );
+    const choose = (k) => {
+      stars = k;
+      [...row.children].forEach((b, i) => {
+        b.classList.toggle("on", i + 1 === k);
+        b.setAttribute("aria-pressed", String(i + 1 === k));
+      });
+      form.hidden = false;
+      follow = true;
+      toEnd(true);
+    };
     const row = h(
       "div",
-      { class: "stars", role: "group", "aria-label": "Your rating" },
-      [1, 2, 3, 4, 5].map((k) =>
+      { class: "marks", role: "group", "aria-label": "Your rating" },
+      RATINGS.map(([face, name], i) =>
         h(
           "button",
-          {
-            type: "button",
-            "aria-label": `${k} out of 5`,
-            "aria-pressed": "false",
-            onclick: () => {
-              stars = k;
-              [...row.children].forEach((b, i) => {
-                b.classList.toggle("on", i < k);
-                b.setAttribute("aria-pressed", String(i + 1 === k));
-              });
-              word.textContent = ["", "Poor", "Not great", "Okay", "Good", "Great"][k];
-              form.hidden = false;
-              follow = true;
-              toEnd(true);
-            },
-          },
-          icon("star", 26, 1.4),
+          { type: "button", "aria-pressed": "false", onclick: () => choose(i + 1) },
+          h("i", { "aria-hidden": "true" }, face),
+          name,
         ),
       ),
     );
@@ -1314,6 +1322,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
         form,
       ),
     );
+    if (given) choose(given);
   }
 
   /** A conversation as the server now has it, if it is still the one in front of them. */
@@ -1620,6 +1629,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
       cfg = await call("").catch(() => cfg);
       openConversation(got.id);
     } catch (e) {
+      answer = 0;
       notice = e.message;
       draw();
       poll();

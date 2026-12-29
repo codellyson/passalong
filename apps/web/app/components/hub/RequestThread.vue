@@ -73,6 +73,15 @@ const waitingOnUs = computed(() =>
 );
 const label = computed(() => (waitingOnUs.value ? "Needs reply" : LABEL[state.value]));
 
+/** A rating, 1 to 5, as the customer chose it in the chat or the email (chat.js, and FACES in the API's chat.ts). */
+const RATINGS = [
+  ["😠", "Poor"],
+  ["🙁", "Not great"],
+  ["😐", "Okay"],
+  ["🙂", "Good"],
+  ["🤩", "Great"],
+];
+
 /**
  * What they asked, the messages after it and each time a chat closed, with its rating, oldest first.
  * `head` is on the first of a run: the same person again within the hour needs no name or time.
@@ -187,11 +196,10 @@ async function send(what: "reply" | "resolve") {
         <template v-if="m.close">
           <p class="m-0 text-xs text-muted">Conversation closed · {{ age(m.at) }} ago</p>
           <div v-if="m.close.stars" class="flex w-full flex-col gap-1 rounded-3 px-4 py-3 shadow-edge">
-            <p class="m-0 flex items-center gap-2 font-medium">
-              <span role="img" :aria-label="`${m.close.stars} out of 5`" class="flex gap-0.5">
-                <svg v-for="n in 5" :key="n" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" :fill="n <= m.close.stars ? 'currentColor' : 'none'"><path d="M12 3.2l2.7 5.5l6.1.9l-4.4 4.3l1 6l-5.4-2.9l-5.4 2.9l1-6l-4.4-4.3l6.1-.9z" /></svg>
-              </span>
-              Rated by {{ request.name || "the customer" }}
+            <p class="m-0 flex flex-wrap items-center gap-x-2">
+              <span aria-hidden="true" class="text-xl leading-none">{{ RATINGS[m.close.stars - 1]?.[0] }}</span>
+              <span class="font-medium">{{ RATINGS[m.close.stars - 1]?.[1] }}</span>
+              <span class="text-sm text-muted">Rated by {{ request.name || "the customer" }}</span>
             </p>
             <p v-if="m.close.comment" class="m-0 break-words whitespace-pre-line">{{ m.close.comment }}</p>
           </div>
