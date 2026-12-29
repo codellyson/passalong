@@ -123,6 +123,11 @@ const TOC = [
           conversation.
         </p>
         <p>
+          Press <b>Draft a reply</b> to start from an answer written from the project's documents. It tells you which
+          documents it used and what they don't cover. Change what you like, then press <b>Reply</b>. A draft is never
+          sent on its own. The more your documents say, the better the drafts are.
+        </p>
+        <p>
           When you resolve a website chat, the customer can rate it, and you see the rating in the conversation. If they
           write again, it opens again.
         </p>

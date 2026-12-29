@@ -381,6 +381,22 @@ The reader (`reader.ts`) already turns a note into a title, tag and project. Req
 - A suggestion goes when the request it names is closed, and does not return once a person took the two apart.
 - At most 500 readings a product a day. After that, or with no model set up, requests arrive unsorted with the app's title.
 
+### Drafting a reply
+
+**Draft a reply**, in the reply box while the customer wrote last (`POST
+/v1/topics/:id/requests/:request/draft`, `askDraft`). Decided 2026-12-30: a person asks for each one,
+edits it and sends it. The reader never answers a customer, and no draft is kept.
+
+- It is given the last 12 messages, where the request stands, and the parts of the project's documents
+  with most words in common with what the customer wrote, up to 20,000 characters. Never who the
+  customer is, and not their pictures.
+- It returns the reply, which parts it used, and what the documents don't say. The hub shows the last
+  two under the box, so a gap in the documents is seen.
+- The documents are the team's own, so it is told to leave out anything internal. That is an
+  instruction to a model and not a guarantee: the person sending it is the check.
+- An answer with a link or an email address the documents don't contain is dropped whole.
+- It counts towards the 500 readings a product a day. With no model set up the button isn't there.
+
 ### Who hears that one arrived
 
 Everyone in the project's team, or whoever made the project when it has no team: on the Notifications
@@ -409,6 +425,7 @@ For the signed-in hub only, and not in `openapi.json`. A token, an agent or a pr
 | `POST /v1/topics/:id/reopen` | Back to deciding. `received`. |
 | `GET /v1/topics/:id/requests/:request/messages` | One customer's thread, with who on the team wrote each reply. |
 | `POST /v1/topics/:id/requests/:request/messages` `{ text, state }` | A team reply. `state` is `open` (default), `waiting` or `resolved`. Sent to the app as `request.message`. |
+| `POST /v1/topics/:id/requests/:request/draft` | A reply to edit and send (§5): `{ reply, from, missing }`. Nothing is kept or sent. |
 | `PATCH /v1/topics/:id/requests/:request` `{ state }` | Changes the conversation's state without a reply. |
 | `PATCH /v1/topics/:id` `{ type }` | Corrects the label: `feature`, `bug`, `question` or `junk`. It wins over the app and the reader, and the app is not told. A title is corrected in **Build this**. |
 

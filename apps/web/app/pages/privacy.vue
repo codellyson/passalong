@@ -195,6 +195,12 @@ const CONTACT = "support@passalong.dev";
             it. A person on the team makes every decision.
           </p>
           <p>
+            When someone on the team asks for a drafted reply to a customer, the model reads that
+            conversation and parts of the project's documents. We leave out the customer's name and
+            email address, unless they are in the messages themselves, and any pictures. A person
+            edits the draft and sends it. We do not keep the draft.
+          </p>
+          <p>
             The agents you connect (Claude, ChatGPT, Codex and others) read and write your work
             because you connected them. What they do with it is governed by your agreement with
             whoever runs them.

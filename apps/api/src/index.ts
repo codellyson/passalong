@@ -329,6 +329,7 @@ import {
   takesMembers,
 } from "./quota.js";
 import {
+  askDraft,
   askFinishNote,
   askReader,
   askSorted,
@@ -9909,6 +9910,7 @@ const requestDeps: RequestDeps = {
   addressAllowed: webhookAllowed,
   sign: signature,
   reader: (c) => (readerReady(c.env as Env) ? (r) => askSorted(c.env as Env, r) : null),
+  drafter: (c) => (readerReady(c.env as Env) ? (d) => askDraft(c.env as Env, d) : null),
   arrived: (c, topic) => requestArrived(c.env as Env, `${origin(c as never)}/hub`, topic),
   replied: (c, request) => requestReplied(c.env as Env, request),
 };
