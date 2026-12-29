@@ -110,6 +110,7 @@ async function world() {
     },
     hub: () => "",
     reader: () => null,
+    drafter: () => null,
     arrived: async (_c, topic) => void told.push(["arrived", topic]),
     replied: async (_c, request) => void told.push(["replied", request]),
   };

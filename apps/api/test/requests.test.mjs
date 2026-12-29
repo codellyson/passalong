@@ -64,7 +64,7 @@ function d1() {
   };
 }
 
-function world({ lapsed = false, refuse = null, reader = null } = {}) {
+function world({ lapsed = false, refuse = null, reader = null, drafter = null } = {}) {
   const db = d1();
   db.raw.exec(`
     INSERT INTO account (id, token_hash, created, name, handle) VALUES
@@ -99,6 +99,7 @@ function world({ lapsed = false, refuse = null, reader = null } = {}) {
     addressAllowed: (url) => url.startsWith("https://"),
     sign: signature,
     reader: () => reader,
+    drafter: () => drafter,
     arrived: (c, topic) => requestArrived(c.env, "https://passalong.dev/hub", topic),
     replied: (c, request) => requestReplied(c.env, request),
     makeWork: async (c, w) => {
@@ -903,6 +904,78 @@ test("a customer and the team write to each other on one request, and the state 
   const resolved = await w.hub("PATCH", base, { state: "resolved" });
   assert.equal(resolved.body.state, "resolved");
   assert.equal((await w.hub("PATCH", base, { state: "gone" })).status, 400);
+});
+
+test("a reply is drafted for a person when they ask, and is neither kept nor sent", async () => {
+  const { asked, reader: drafter } = reads(
+    { reply: "Reviews take two days.", from: ["Verification"], missing: "" },
+    null,
+  );
+  const w = world({ drafter });
+  await w.app("POST", "/v1/requests", {
+    ...ask("81"),
+    from: { id: "cus_42", name: "Maya Lindqvist", email: "maya@example.com" },
+  });
+  await w.app("POST", "/v1/requests/81/messages", {
+    id: "m1",
+    text: "How long does it take?",
+    files: ["https://acme.com/shot.png"],
+  });
+  const page = w.db.raw.prepare(
+    `INSERT INTO document (id, project_id, name, body, version, updated_by, created, updated)
+     VALUES (?, ?, ?, ?, 1, 'ada', '${AT}', '${AT}')`,
+  );
+  page.run("d1", "inv", "Verification", "Reviews take two days.");
+  page.run("d2", "book", "Bookings", "Another product's.");
+  const [t] = await waiting(w);
+  const { requests } = (await w.hub("GET", `/v1/topics/${t.id}`)).body;
+  const base = `/v1/topics/${t.id}/requests/${requests[0].id}`;
+  assert.equal((await w.hub("GET", `${base}/messages`)).body.drafts, true);
+
+  await w.hub("POST", `/v1/topics/${t.id}/decline`, { reason: "Too few people asked." });
+  const got = await w.hub("POST", `${base}/draft`, {});
+  assert.equal(got.status, 200);
+  assert.deepEqual(got.body, {
+    reply: "Reviews take two days.",
+    from: ["Verification"],
+    missing: "",
+  });
+  assert.deepEqual(
+    asked[0].documents.map((d) => ({ ...d })),
+    [{ name: "Verification", body: "Reviews take two days." }],
+  );
+  assert.deepEqual(asked[0].conversation.at(-1), {
+    by: "customer",
+    text: "How long does it take?",
+    pictures: 1,
+  });
+  assert.match(asked[0].standing, /not to do it for now.*Too few people asked\./);
+  assert.doesNotMatch(JSON.stringify(asked[0]), /Maya|maya@/, "never who the customer is");
+  const { messages } = (await w.hub("GET", `${base}/messages`)).body;
+  assert.equal(messages.length, 1, "nothing was said to the customer");
+
+  assert.equal((await w.hub("POST", `${base}/draft`, {})).status, 502, "an unusable answer");
+  w.db.raw.prepare("UPDATE product_reads SET n = ?").run(READS_A_DAY);
+  assert.equal((await w.hub("POST", `${base}/draft`, {})).status, 429);
+  assert.equal(asked.length, 2, "the model is not asked past the day's limit");
+  w.as("eve");
+  assert.equal((await w.hub("POST", `${base}/draft`, {})).status, 404, "another team");
+  w.as("ada", "mcp");
+  assert.equal((await w.hub("POST", `${base}/draft`, {})).status, 403, "an agent");
+});
+
+test("without a reader the hub offers no draft, and a lapsed team gets none", async () => {
+  for (const [w, status, offered] of [
+    [world(), 404, false],
+    [world({ lapsed: true, drafter: async () => assert.fail("asked") }), 402, true],
+  ]) {
+    await w.app("POST", "/v1/requests", ask("81"));
+    const [t] = await waiting(w);
+    const { requests } = (await w.hub("GET", `/v1/topics/${t.id}`)).body;
+    const base = `/v1/topics/${t.id}/requests/${requests[0].id}`;
+    assert.equal((await w.hub("GET", `${base}/messages`)).body.drafts, offered);
+    assert.equal((await w.hub("POST", `${base}/draft`, {})).status, status);
+  }
 });
 
 test("shipping closes every open conversation in the topic", async () => {

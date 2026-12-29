@@ -6,7 +6,7 @@
 -->
 <script setup lang="ts">
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import type { RequestFiles, RequestState, ThreadView } from "~/types/requests";
+import type { ReplyDraft, RequestFiles, RequestState, ThreadView } from "~/types/requests";
 import { age } from "~/utils/projects";
 
 const props = defineProps<{
@@ -39,14 +39,23 @@ const state = computed(() => thread.value?.state ?? props.request.state);
 
 const text = ref("");
 const busy = ref<"" | "reply" | "resolve">("");
+const box = ref<{ focus?: () => void } | null>(null);
+const drafting = ref(false);
+/** Where the words in the box came from, while any of them are there. */
+const draft = ref<ReplyDraft | null>(null);
 const trouble = ref("");
 watch(
   () => props.request.id,
   () => {
     text.value = trouble.value = "";
     busy.value = "";
+    drafting.value = false;
+    draft.value = null;
   },
 );
+watch(text, (words) => {
+  if (!words.trim()) draft.value = null;
+});
 
 const LABEL: Record<RequestState, string> = {
   "": "",
@@ -102,6 +111,31 @@ const lines = computed(() => {
       return { ...m, head: !same || Date.parse(m.at) - Date.parse(was.at) > HOUR };
     });
 });
+
+const named = (list: string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(list);
+/** Nobody has answered what the customer wrote last. */
+const draftable = computed(
+  () => thread.value?.drafts && thread.value.messages.at(-1)?.author !== "team",
+);
+/** A reply to start from. Nothing is sent, and words typed meanwhile are kept. */
+async function writeDraft() {
+  if (drafting.value) return;
+  const of = props.request.id;
+  drafting.value = true;
+  trouble.value = "";
+  try {
+    const got = await api<ReplyDraft>(`${base.value}/draft`, json("POST", {}));
+    if (props.request.id !== of || !got || text.value.trim()) return;
+    text.value = got.reply;
+    await nextTick();
+    draft.value = got;
+    box.value?.focus?.();
+  } catch (e) {
+    if (props.request.id === of) trouble.value = (e as Error).message;
+  } finally {
+    if (props.request.id === of) drafting.value = false;
+  }
+}
 
 /** The last thing said was a reply that went out by email. */
 const emailed = computed(() => {
@@ -188,6 +222,7 @@ async function send(what: "reply" | "resolve") {
 
     <form class="flex flex-col gap-2" @submit.prevent="send('reply')">
       <LazyHubWriter
+        ref="box"
         v-model="text"
         plain
         class="compact"
@@ -198,11 +233,16 @@ async function send(what: "reply" | "resolve") {
       >
         <template #footer>
           <div class="flex w-full items-center justify-end gap-2">
+            <button v-if="draftable && !text.trim()" class="btn me-auto shrink-0" type="button" :disabled="drafting || Boolean(busy)" @click="writeDraft">{{ drafting ? "Drafting…" : "Draft a reply" }}</button>
             <button v-if="state !== 'resolved'" class="btn shrink-0" type="button" :disabled="Boolean(busy)" @click="send('resolve')">{{ busy === "resolve" ? "Resolving…" : text.trim() ? "Reply and resolve" : "Resolve" }}</button>
             <button class="btn primary shrink-0" type="submit" :disabled="Boolean(busy) || !text.trim()">{{ busy === "reply" ? "Sending…" : "Reply" }}</button>
           </div>
         </template>
       </LazyHubWriter>
+      <div v-if="draft" role="status" class="flex flex-col gap-1 text-muted">
+        <p class="m-0">{{ draft.from.length ? `Drafted from ${named(draft.from)}.` : "Not based on any of the project's documents." }} Check it before you send it.</p>
+        <p v-if="draft.missing" class="m-0 text-fg">Your documents don't say {{ draft.missing }}.</p>
+      </div>
       <p v-if="trouble" role="alert" class="m-0 text-danger">{{ trouble }}</p>
     </form>
   </div>
