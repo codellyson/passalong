@@ -149,7 +149,7 @@ test("every email asks first, the switch is an admin's, and news is not used up 
       assert.doesNotMatch(read(f), /EMAIL!?\??\.send\(/, `${f} sends around the limit`);
   assert.match(
     index,
-    /emailCustomers\(env, rid, undefined, undefined, \(to\) => allowMail\(env\.DB, to\)\)/,
+    /emailCustomers\(\s*env,\s*rid,\s*undefined,\s*undefined,\s*\(to\) => allowMail\(env\.DB, to\),/,
   );
   for (const m of ["get", "put"]) {
     const route = index.slice(index.indexOf(`app.${m}("/v1/admin/mail"`)).slice(0, 260);

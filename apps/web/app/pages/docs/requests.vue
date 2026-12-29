@@ -127,6 +127,11 @@ const TOC = [
           write again, it opens again.
         </p>
         <p>
+          A customer who has left and gave an email address is asked by email: in the same email as your reply if you
+          wrote one, or in a short email saying the conversation is closed if you had already answered. Their choice
+          opens the chat, where they press <b>Send rating</b>. They are asked once each time you resolve it.
+        </p>
+        <p>
           A website chat starts with only a message, and the customer can add an email address once it is sent. To require one before the first message, change <b>Ask for an email</b> in the chat's settings.
         </p>
         <p>

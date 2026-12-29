@@ -131,6 +131,7 @@ import {
 } from "./billing.js";
 import { type BoardClaim, boardPlace, lanesOf, type WorkListScope, workList } from "./board.js";
 import {
+  askByEmail,
   type ChatMail,
   chatRoutes,
   connectDomains,
@@ -1319,7 +1320,14 @@ export const tellRequestApps = (env: Env) => tellProducts(env.DB, signature);
 
 /** Email each customer the team's replies and decisions from their project's own address (customer-email.ts). */
 export const emailRequestCustomers = (env: Env) =>
-  emailCustomers(env, rid, undefined, undefined, (to) => allowMail(env.DB, to));
+  emailCustomers(
+    env,
+    rid,
+    undefined,
+    undefined,
+    (to) => allowMail(env.DB, to),
+    (request, at) => askByEmail(env, chatMailer(env), request, at),
+  );
 
 /** Look again for the domains businesses pointed at their chat (chat.ts). */
 export const connectChatDomains = (env: Env) => connectDomains(env);

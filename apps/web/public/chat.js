@@ -575,8 +575,12 @@ input:focus-visible,textarea:focus-visible{outline:none}
     [...crypto.getRandomValues(new Uint8Array(40))].map((b) => (b % 36).toString(36)).join("");
   const signed = script.dataset.customer || "";
   let asCustomer = Boolean(signed);
-  // From an email: the code that opens its conversation. Out of the address at once, before it is copied.
-  const link = /^#website-chat=([a-z0-9]{40})$/.exec(location.hash)?.[1];
+  // From an email: the code that opens its conversation, and the answer chosen there to how it went.
+  // Out of the address at once, before it is copied.
+  const [, link, chosen] =
+    /^#website-chat=([a-z0-9]{40})(?:&rate=([1-5]))?$/.exec(location.hash) || [];
+  /** That answer, until the conversation is drawn. Only filled in: they send it themselves. */
+  let answer = Number(chosen || 0);
   if (link) history.replaceState(history.state, "", location.pathname + location.search);
   /** Why that conversation did not open, on the first screen. */
   let notice = "";
@@ -1239,6 +1243,8 @@ input:focus-visible,textarea:focus-visible{outline:none}
   function drawRating(opening) {
     const n = conv.closes.length;
     const wanted = conv.closed && n > 0 && !conv.closes[n - 1].stars && !outbox.length ? n : 0;
+    const given = answer;
+    answer = 0;
     if (screen.rating === wanted) return;
     screen.rating = wanted;
     if (!wanted) return screen.rate.replaceChildren();
@@ -1251,7 +1257,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
       maxlength: 1000,
     });
     const trouble = h("p", { class: "err", role: "alert" });
-    const button = h("button", { type: "submit" }, "Send");
+    const button = h("button", { type: "submit" }, "Send rating");
     const form = h(
       "form",
       {
@@ -1279,6 +1285,17 @@ input:focus-visible,textarea:focus-visible{outline:none}
       trouble,
       button,
     );
+    const choose = (k) => {
+      stars = k;
+      [...row.children].forEach((b, i) => {
+        b.classList.toggle("on", i < k);
+        b.setAttribute("aria-pressed", String(i + 1 === k));
+      });
+      word.textContent = ["", "Poor", "Not great", "Okay", "Good", "Great"][k];
+      form.hidden = false;
+      follow = true;
+      toEnd(true);
+    };
     const row = h(
       "div",
       { class: "stars", role: "group", "aria-label": "Your rating" },
@@ -1289,17 +1306,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
             type: "button",
             "aria-label": `${k} out of 5`,
             "aria-pressed": "false",
-            onclick: () => {
-              stars = k;
-              [...row.children].forEach((b, i) => {
-                b.classList.toggle("on", i < k);
-                b.setAttribute("aria-pressed", String(i + 1 === k));
-              });
-              word.textContent = ["", "Poor", "Not great", "Okay", "Good", "Great"][k];
-              form.hidden = false;
-              follow = true;
-              toEnd(true);
-            },
+            onclick: () => choose(k),
           },
           icon("star", 26, 1.4),
         ),
@@ -1314,6 +1321,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
         form,
       ),
     );
+    if (given) choose(given);
   }
 
   /** A conversation as the server now has it, if it is still the one in front of them. */
@@ -1620,6 +1628,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
       cfg = await call("").catch(() => cfg);
       openConversation(got.id);
     } catch (e) {
+      answer = 0;
       notice = e.message;
       draw();
       poll();

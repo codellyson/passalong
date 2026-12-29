@@ -23,3 +23,19 @@ test("every icon a row can have is drawn by the widget and offered in the hub", 
     assert.ok(hub.includes(`value: "${name}"`), name);
   }
 });
+
+test("an answer chosen in an email is one the chat reads, in the same words, and only fills it in", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const [server, widget] = [read("../../api/src/chat.ts"), read("../public/chat.js")];
+  const words = JSON.parse(server.match(/const ANSWERS = (\[.+\]);/)[1]);
+  assert.equal(words.length, 5);
+  assert.ok(widget.includes(JSON.stringify(["", ...words]).replaceAll(",", ", ")));
+  assert.ok(server.includes("`${open}&rate=${i + 1}`"));
+  const hash = new RegExp(widget.match(/\/(\^#website-chat=.+\$)\/\.exec/)[1]);
+  const code = "a".repeat(40);
+  assert.deepEqual(hash.exec(`#website-chat=${code}&rate=4`).slice(1), [code, "4"]);
+  assert.deepEqual(hash.exec(`#website-chat=${code}`).slice(1), [code, undefined]);
+  assert.equal(hash.exec(`#website-chat=${code}&rate=6`), null);
+  // Sent from the form's own submit and nowhere else.
+  assert.equal(widget.split("/rating`").length, 2);
+});

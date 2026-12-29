@@ -23,7 +23,8 @@ often it is asked for.
 - Telling the team when a customer replies.
 - A chat on the business's own website (§4c), decided 2026-12-22: it is how a customer without an app
   to write from raises a request, and it stays open until that request is closed.
-- One rating each time a chat conversation closes, shown on that conversation and nowhere else.
+- One rating each time a chat conversation closes, asked in the chat or by email (§4c), shown on that
+  conversation and nowhere else.
 
 **Out** (it runs a support team or manages customers):
 
@@ -208,7 +209,11 @@ is verified, never a backlog:
 - Each team reply, signed with the writer's name and the sender name, and a line saying when the
   customer asked.
 - **Shipped**: "This is now live: …". **Not now**: the reason the team wrote. Each once.
-- Internal notes never go out. Resolved and waiting send nothing.
+- Internal notes never go out. Resolved and waiting send nothing, except that a website chat that
+  closes asks how it went, as §4c says: in the email with the reply or **Shipped** that closed it, or
+  in a short one of its own 3 minutes after. Its links open the chat, on the business's website or the
+  chat's own page. These emails have no link that stops them, as none from this address do; a customer
+  who stopped the chat's emails gets none.
 
 Sent by the every-minute tick once a reply or decision is 30 seconds old, as the webhook is. An
 email SES refuses for good is marked failed and not retried; throttling waits for the next run.
@@ -346,6 +351,17 @@ first, so replies close together are one email. Read from the conversations by t
   conversation. Only its SHA-256 is stored.
 - **Stopping them:** a link in each email and the mail app's own Unsubscribe button (RFC 8058). It
   covers every conversation that address has with the product. The thread says so.
+- **How it went.** The first email after a conversation closes asks **How did we do?**, with the
+  chat's five answers as links, a face over each word (`question` in `chat.ts`). An answer opens the conversation with that
+  choice filled in, and the customer presses **Send rating** there: mail scanners open every link, so
+  opening one records nothing. Asked once for each close (`request_close.mailed`, migration 0117), and
+  not of somebody who rated it, opened it again, or had the chat in front of them when it closed.
+  - Closed by **Reply and resolve** or **Shipped**: in that same email, never a second one.
+  - Closed with no words: a short email of its own, "We've closed this conversation", 3 minutes later.
+    It is worth sending because a customer who left has no other way to learn that nobody is still
+    working on it, and that a reply opens it again. Only when the team told them something since the
+    last close (`close_to_ask.answered`), so a "thank you" that opened it, or a conversation nobody
+    answered, sends nothing.
 - **Against abuse:** only when whoever made the project, or a team owner, has confirmed their own
   email, and at most 200 a product a day. These share a sending domain with sign-in emails.
 

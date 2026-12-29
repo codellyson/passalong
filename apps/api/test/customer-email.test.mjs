@@ -224,6 +224,19 @@ test("emails: a website chat that hides its team's names is signed by the busine
   assert.doesNotMatch(ses.sent[0].text + ses.sent[0].html, /Ada/);
 });
 
+test("emails: a reply goes even when asking how the chat went fails", async () => {
+  const w = world();
+  const ses = fakeSes();
+  verify(w);
+  w.db.raw.exec(`INSERT INTO request_message (id, request_id, author, account_id, text, created)
+    VALUES ('m1', 'r1', 'team', 'ada', 'It does.', '${LATER}')`);
+  const broken = async () => {
+    throw new Error("no such table");
+  };
+  assert.equal(await emailCustomers(w.env, w.deps.rand, RUN, ses, undefined, broken), 1);
+  assert.match(ses.sent[0].text, /It does\./);
+});
+
 test("emails: SES refusing for good marks it failed; throttling waits for the next run", async () => {
   const w = world();
   verify(w);
