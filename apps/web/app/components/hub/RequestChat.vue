@@ -126,7 +126,6 @@ const EMPTY: ChatLook = {
   corners: "rounded",
   side: "right",
   who: "team",
-  email: "after",
   sound: "on",
   size: "large",
   label: "",
@@ -190,8 +189,16 @@ watch(base, () => {
   open.value = shown.value = -1;
   trouble.value = told.value = secret.value = sure.value = gone.value = "";
 });
-function keepSetup({ people, emails, look, chat, domain }: ChatSetup) {
-  queryClient.setQueryData(keyOf(chat?.id ?? "new"), { people, emails, look, chat, domain });
+function keepSetup({ people, emails, look, guides, documents, chat, domain }: ChatSetup) {
+  queryClient.setQueryData(keyOf(chat?.id ?? "new"), {
+    people,
+    emails,
+    look,
+    guides,
+    documents,
+    chat,
+    domain,
+  });
   return queryClient.invalidateQueries({ queryKey: ["chats"] });
 }
 async function act(what: "save" | "off" | "secret", run: () => Promise<ChatSetup | null>) {
@@ -245,6 +252,14 @@ const turnOff = () =>
     gone.value = was;
     return null;
   });
+/** One of the project's documents, open where it is read. A new guide is read there before it is shown. */
+const guideAt = (doc: string, show = false) => ({
+  path: `/hub/projects/${product.value}`,
+  query: { tab: "documents", doc, ...(show ? { show: "1" } : {}) },
+});
+const couldShow = computed(() =>
+  (chatQ.data.value?.documents ?? []).map((d) => ({ value: d.id, label: d.name })),
+);
 const makeSecret = () =>
   act("secret", async () => {
     const got = await api<ChatSetup & { secret: string }>(`${base.value}/secret`, json("POST", {}));
@@ -347,10 +362,6 @@ const list = useTemplateRef<HTMLElement>("list");
 /** The preview shows what is being edited: a choice's form, or else the first screen. */
 function follow(e: Event) {
   if ((e.target as HTMLElement).closest("[type=submit]")) return;
-  if ((e.target as HTMLElement).closest("[data-shows-form]")) {
-    shown.value = form.value.look.rows.findIndex((r) => r.does === "chat");
-    return;
-  }
   shown.value = list.value && e.composedPath().includes(list.value) ? open.value : -1;
 }
 function go(at: number) {
@@ -382,6 +393,7 @@ watch(
       greeting: form.value.greeting || "…",
       people: form.value.look.who === "business" ? [] : (chatQ.data.value?.people ?? []),
       emails: chatQ.data.value?.emails,
+      guides: chatQ.data.value?.guides,
     };
     const talks = form.value.look.rows[shown.value]?.does === "chat";
     widget.value.preview(stage.value, cfg, talks ? shown.value : -1, go);
@@ -442,14 +454,6 @@ watch(
               </div>
               <span class="text-muted">Shown in a circle beside your replies. Use a square image. Without one, customers see the first letter of the name.</span>
             </div>
-          </fieldset>
-
-          <fieldset data-shows-form class="m-0 flex flex-col gap-3 border-0 p-0">
-            <legend class="mb-2 p-0 font-medium">Ask for an email</legend>
-            <div class="flex flex-wrap gap-2">
-              <label v-for="[value, text] in [['after', 'After the first message'], ['before', 'Before the first message']]" :key="value" class="chip-pick relative m-0"><input v-model="form.look.email" type="radio" name="email" :value="value">{{ text }}</label>
-            </div>
-            <p class="m-0 text-muted">{{ form.look.email === "before" ? "Required to send a message. Fewer people may write." : "Optional. Customers who skip it see your reply only in the chat." }} Signed-in customers aren't asked if your website shares their email.</p>
           </fieldset>
 
           <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
@@ -531,6 +535,20 @@ watch(
         </form>
 
         <template v-if="chat">
+          <section class="flex flex-col gap-3" aria-labelledby="chat-guides">
+            <div class="flex flex-col gap-1">
+              <h2 id="chat-guides" class="m-0 font-ui text-base font-semibold">Guides</h2>
+              <p class="m-0 text-muted">Documents from {{ title }} that customers can search and read in {{ another ? "this project's chats" : "the chat" }}.</p>
+            </div>
+            <ul v-if="chatQ.data.value?.guides.length" class="m-0 list-none overflow-hidden rounded-3 bg-raised p-0 shadow-edge">
+              <li v-for="g in chatQ.data.value.guides" :key="g.id" class="border-b border-line last:border-b-0">
+                <NuxtLink :to="guideAt(g.id)" class="flex min-h-11 items-center gap-3 px-4 py-2 text-fg no-underline hover:bg-surface focus-visible:-outline-offset-2"><span class="min-w-0 grow break-words">{{ g.title }}</span><AppIcon name="reveal" :size="14" class="shrink-0 -rotate-90 text-muted" /></NuxtLink>
+              </li>
+            </ul>
+            <AppSelect v-if="couldShow.length" model-value="" class="w-full" label="Add a guide" placeholder="Add a guide…" :options="couldShow" @update:model-value="router.push(guideAt($event, true))" />
+            <NuxtLink v-else-if="!chatQ.data.value?.guides.length" :to="{ path: `/hub/projects/${product}`, query: { tab: 'documents' } }" class="btn sm self-start">Write a document</NuxtLink>
+          </section>
+
           <HubChatLink :key="current" :base="base" :setup="chatQ.data.value!" @saved="keepSetup" />
 
           <div v-if="chat.site" class="flex flex-col gap-3 rounded-3 bg-raised px-5 py-4 shadow-edge">

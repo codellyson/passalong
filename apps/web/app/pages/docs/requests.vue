@@ -92,6 +92,12 @@ const TOC = [
           Customers see your team's first names. To show only your business's name, with an avatar if you add one,
           change <b>Who customers see</b> in the chat's settings.
         </p>
+        <p>
+          Customers can also read guides in the chat, and search them under <b>Help</b>. A guide is one of
+          the project's documents. Open it and choose <b>Show to customers</b> from its menu, or add it under
+          <b>Guides</b> in the chat's settings. Everything else stays private. When you edit a guide, customers keep
+          seeing the version you showed them until you press <b>Show them this version</b>.
+        </p>
       </section>
 
       <section id="read">
@@ -137,7 +143,8 @@ const TOC = [
           opens the chat, where they press <b>Send rating</b>. They are asked once each time you resolve it.
         </p>
         <p>
-          A website chat starts with only a message, and the customer can add an email address once it is sent. To require one before the first message, change <b>Ask for an email</b> in the chat's settings.
+          A website chat asks for an email address with the first message, so you can still answer a customer who has
+          left. Customers signed in to your website aren't asked if it shares their email.
         </p>
         <p>
           <b>Details</b>, beside the conversation, shows the customer's approximate location, their local time and

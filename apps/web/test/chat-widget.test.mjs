@@ -43,3 +43,17 @@ test("an answer chosen in an email is one the chat reads, in the same words, and
   // Sent from the form's own submit and nowhere else.
   assert.equal(widget.split("/rating`").length, 2);
 });
+
+test("every font the chat loads exists and may be loaded by another website", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const files = [...read("../public/chat.js").matchAll(/"([a-z-]+-var)"/g)].map((m) => m[1]);
+  assert.deepEqual(files, ["geist-var", "newsreader-var", "newsreader-italic-var"]);
+  for (const file of files) {
+    assert.ok(read(`../public/fonts/${file}.woff2`).length > 0);
+    assert.match(
+      read("../public/_headers"),
+      new RegExp(`^/fonts/${file}\\.woff2\\n\\s+Access-Control-Allow-Origin: \\*$`, "m"),
+      file,
+    );
+  }
+});

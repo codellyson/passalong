@@ -1,4 +1,8 @@
-/fonts/figtree-var.woff2
+/fonts/geist-var.woff2
+  Access-Control-Allow-Origin: *
+/fonts/newsreader-var.woff2
+  Access-Control-Allow-Origin: *
+/fonts/newsreader-italic-var.woff2
   Access-Control-Allow-Origin: *
 /chat.js
   Access-Control-Allow-Origin: *

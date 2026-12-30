@@ -667,6 +667,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
                 :aria-current="!fileId && shownDoc === d.id ? 'page' : undefined"
               >
                 <span class="min-w-0 grow break-words">{{ d.name }}</span>
+                <span v-if="d.shown" class="inline-flex shrink-0 text-muted" role="img" aria-label="Customers can read it" title="Customers can read it"><AppIcon name="chat" :size="14" /></span>
                 <span v-if="d.changed" class="size-1.5 shrink-0 rounded-full bg-changed" role="img" :aria-label="`Changed · ${d.changed}`" />
               </NuxtLink>
               <form v-if="addingDoc" class="mt-1 flex flex-col gap-2 px-2" @submit.prevent="createDocument(field($event.target as HTMLFormElement, 'name').trim())" @keydown.esc="addingDoc = false">
@@ -740,6 +741,8 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
               :docs="docRefs"
               :version="version"
               :start-editing="route.query.edit === '1'"
+              :can-show="Boolean(project.manage)"
+              :start-showing="route.query.show === '1'"
               @changed="changed"
               @gone="onDocGone"
             />

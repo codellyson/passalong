@@ -121,6 +121,18 @@ export type ChatDeps = {
   manages(c: C, project: Project): Promise<boolean>;
   writable(c: C, project: Project): Promise<boolean>;
   titleFrom(text: string): string;
+  /** A project's documents as guides customers read (guide.ts). */
+  guides: {
+    max: number;
+    longest: number;
+    read(
+      title: string,
+      body: string,
+      others: { id: string; name: string }[],
+      origin: string,
+    ): unknown[];
+    find<T extends { title: string; body: string }>(all: T[], q: string): T[];
+  };
   /** Store a request, and have it labelled and the team told (requests.ts). */
   start(
     c: C,
@@ -491,8 +503,6 @@ export type Look = {
   side: "right" | "left";
   /** Who customers hear from: the team by first name, or only the business. */
   who: "team" | "business";
-  /** When a customer is asked for an email: with their first message, or offered once it is sent. */
-  email: "after" | "before";
   /** Played for a reply the customer isn't looking at. */
   sound: "on" | "off";
   /** Of the button that opens the chat. */
@@ -523,7 +533,6 @@ export const LOOK: Look = {
   corners: "rounded",
   side: "right",
   who: "team",
-  email: "after",
   sound: "on",
   size: "large",
   label: "",
@@ -581,7 +590,6 @@ export function readLook(raw: unknown): Look | string {
     corners: pick("corners", ["rounded", "square"] as const),
     side: pick("side", ["right", "left"] as const),
     who: pick("who", ["team", "business"] as const),
-    email: pick("email", ["after", "before"] as const),
     sound: pick("sound", ["on", "off"] as const),
     size: pick("size", ["large", "medium", "small"] as const),
     label: words(b.label),
@@ -1691,8 +1699,6 @@ export function chatRoutes(deps: ChatDeps) {
       reason: r.status === "declined" ? r.reason : "",
       decided: r.decided_at,
       seen: r.team_read,
-      /** Whether they gave an email. Never which: a link from an email opens this too. */
-      reachable: Boolean(r.from_email),
       typing: Date.now() - Date.parse(r.team_typing || "0") < TYPING_MS,
       closes,
       messages: [
@@ -1709,13 +1715,66 @@ export function chatRoutes(deps: ChatDeps) {
     };
   }
 
+  // ---- guides: the same for every visitor, so they ask for no token
+
+  /** The guides a project shows, in the order they were first shown, each as the version chosen. */
+  const guidesOf = async (db: Db, project: string) =>
+    (
+      await db
+        .prepare(
+          `SELECT g.document_id AS id, g.title FROM chat_guide g JOIN document d ON d.id = g.document_id
+            WHERE d.project_id = ? ORDER BY g.created, g.rowid`,
+        )
+        .bind(project)
+        .all<{ id: string; title: string }>()
+    ).results;
+  const GUIDE = `SELECT g.document_id AS id, g.title, g.updated, r.body,
+        COALESCE(NULLIF(a.name, ''), a.handle, '') AS by
+      FROM chat_guide g JOIN document d ON d.id = g.document_id
+      JOIN document_revision r ON r.document_id = g.document_id AND r.version = g.version
+      LEFT JOIN account a ON a.id = r.saved_by
+     WHERE d.project_id = ?`;
+  type Guide = { id: string; title: string; updated: string; body: string; by: string };
+  app.get(`${BASE}/guides`, async (c) => {
+    const { results } = await c.env.DB.prepare(`${GUIDE} ORDER BY g.created, g.rowid`)
+      .bind(c.get("chat").project_id)
+      .all<Guide>();
+    const found = deps.guides.find(results, c.req.query("q") || "");
+    return c.json({ guides: found.slice(0, 10).map(({ id, title }) => ({ id, title })) });
+  });
+  app.get(`${BASE}/guides/:id`, async (c) => {
+    const project = c.get("chat").project_id;
+    const [g, all] = await Promise.all([
+      c.env.DB.prepare(`${GUIDE} AND g.document_id = ?`)
+        .bind(project, c.req.param("id"))
+        .first<Guide>(),
+      // Links name documents, which may since have been called something else for customers.
+      c.env.DB.prepare(
+        `SELECT d.id, d.name FROM chat_guide g JOIN document d ON d.id = g.document_id
+          WHERE d.project_id = ?`,
+      )
+        .bind(project)
+        .all<{ id: string; name: string }>(),
+    ]);
+    if (!g) return err(c, 404, "This guide isn't available any more.");
+    return c.json({
+      id: g.id,
+      title: g.title,
+      /** Named as a reply is: by first name, or as the business where the team isn't named. */
+      by: signer(c.get("chat"), g.by),
+      at: g.updated,
+      body: deps.guides.read(g.title, g.body, all.results, deps.origin(c)),
+    });
+  });
+
   // What the window opens with: the business, and this visitor's own conversations.
   app.get(BASE, async (c) => {
     const chat = c.get("chat");
     const who = await visitor(c);
-    const [people, emails, { results }] = await Promise.all([
+    const [people, emails, guides, { results }] = await Promise.all([
       peopleOn(c.env.DB, chat.project_id),
       emailing(c.env, chat.project_id),
+      guidesOf(c.env.DB, chat.project_id),
       who
         ? c.env.DB.prepare(
             `SELECT r.id, r.text AS asked, r.state, r.created, r.chat_read,
@@ -1758,6 +1817,7 @@ export function chatRoutes(deps: ChatDeps) {
       look: lookOf(chat.look),
       people: lookOf(chat.look).who === "business" ? [] : people,
       emails: emails === "on",
+      guides,
       customer: who?.id ? { name: who.name, email: who.email } : null,
       conversations: results.map((r) => ({
         id: r.id,
@@ -1796,7 +1856,6 @@ export function chatRoutes(deps: ChatDeps) {
       .run();
   const today = () => now().slice(0, 10);
   const EXPIRED = "Reload this page to carry on.";
-  const BAD_EMAIL = "Enter a valid email address.";
   const PHOTOS = "A photo didn't upload. Remove it and add it again.";
   const body = async (c: C) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
@@ -1809,8 +1868,8 @@ export function chatRoutes(deps: ChatDeps) {
     const name = who.name || words(b.name).slice(0, 120);
     const email = who.email || words(b.email).slice(0, 200);
     if (!text) return err(c, 400, "Add your message.");
-    if ((email || lookOf(chat.look).email === "before") && !EMAIL.test(email))
-      return err(c, 400, BAD_EMAIL);
+    // Always asked for: without one, whoever leaves before the reply is lost.
+    if (!EMAIL.test(email)) return err(c, 400, "Enter a valid email address.");
     if (text.length > TEXT_MAX)
       return err(c, 400, `Your message is over ${TEXT_MAX.toLocaleString("en")} characters.`);
     if (
@@ -1945,19 +2004,6 @@ export function chatRoutes(deps: ChatDeps) {
     return c.body(null, 204);
   });
 
-  // Where to reach them once they leave. Only while there is none: whoever opened this from an email
-  // must not be able to send the replies somewhere else.
-  app.post(`${BASE}/conversations/:id/email`, async (c) => {
-    const r = await mine(c);
-    if (r instanceof Response) return r;
-    const email = words((await body(c)).email);
-    if (email.length > 200 || !EMAIL.test(email)) return err(c, 400, BAD_EMAIL);
-    await c.env.DB.prepare("UPDATE request SET from_email = ? WHERE id = ? AND from_email = ''")
-      .bind(email, r.id)
-      .run();
-    return c.json(await shown(c, (await mine(c)) as Conversation));
-  });
-
   // How it went, once for each time it was closed.
   app.post(`${BASE}/conversations/:id/rating`, async (c) => {
     const r = await mine(c);
@@ -2046,6 +2092,55 @@ export function chatRoutes(deps: ChatDeps) {
       return err(c, 402, "This team's plan has lapsed. Its website chat can't be changed.");
     return project;
   }
+
+  // One of the project's documents, shown to customers as a guide: the version named, until a person
+  // names a newer one. An agent can write the document but never show it.
+  const SHOW = "/v1/projects/:project/documents/:document/guide";
+  app.put(SHOW, async (c) => {
+    const project = await owned(c, true);
+    if (project instanceof Response) return project;
+    const id = c.req.param("document");
+    const { version } = await body(c);
+    const d = await c.env.DB.prepare(
+      `SELECT d.name, r.body FROM document d JOIN document_revision r ON r.document_id = d.id
+        WHERE d.project_id = ? AND d.id = ? AND r.version = ?`,
+    )
+      .bind(project.id, id, Number.isInteger(version) ? Number(version) : 0)
+      .first<{ name: string; body: string }>();
+    if (!d) return err(c, 404, "That document isn't in this project.");
+    const { longest, max } = deps.guides;
+    if (d.body.length > longest)
+      return err(
+        c,
+        400,
+        `This is too long for the chat. Keep it under ${longest.toLocaleString("en")} characters, or split it into several guides.`,
+      );
+    if (!deps.guides.read(d.name, d.body, [], deps.origin(c)).length)
+      return err(c, 400, "Write something in this document first.");
+    const shown = await guidesOf(c.env.DB, project.id);
+    if (shown.length >= max && !shown.some((g) => g.id === id))
+      return err(c, 409, `You can show up to ${max} guides. Stop showing one to add another.`);
+    await c.env.DB.prepare(
+      `INSERT INTO chat_guide (document_id, version, title, created, updated) VALUES (?1, ?2, ?3, ?4, ?4)
+       ON CONFLICT (document_id) DO UPDATE SET version = ?2, title = ?3, updated = ?4`,
+    )
+      .bind(id, version, d.name, now())
+      .run();
+    return c.json({ version, title: d.name });
+  });
+  // Allowed on a lapsed plan: taking something back from customers never waits for a payment.
+  app.delete(SHOW, async (c) => {
+    const project = await owned(c);
+    if (project instanceof Response) return project;
+    await c.env.DB.prepare(
+      `DELETE FROM chat_guide WHERE document_id = ?
+          AND EXISTS (SELECT 1 FROM document d WHERE d.id = document_id AND d.project_id = ?)`,
+    )
+      .bind(c.req.param("document"), project.id)
+      .run();
+    return c.json({ version: 0, title: "" });
+  });
+
   const rowOf = (c: C, id: string) =>
     c.env.DB.prepare("SELECT * FROM website_chat WHERE public_id = ?").bind(id).first<Chat>();
   /** The project and its chat this call is about, null when that is not saved yet, or the refusal. */
@@ -2081,6 +2176,17 @@ export function chatRoutes(deps: ChatDeps) {
       people: await peopleOn(c.env.DB, project),
       emails,
       look: lookOf(w?.look),
+      guides: await guidesOf(c.env.DB, project),
+      /** The rest of the project's documents, any of which could be one. */
+      documents: (
+        await c.env.DB.prepare(
+          `SELECT id, name FROM document d WHERE project_id = ? AND body <> ''
+              AND NOT EXISTS (SELECT 1 FROM chat_guide g WHERE g.document_id = d.id)
+            ORDER BY name COLLATE NOCASE`,
+        )
+          .bind(project)
+          .all<{ id: string; name: string }>()
+      ).results,
       chat: w && {
         id: w.public_id,
         name: w.name,

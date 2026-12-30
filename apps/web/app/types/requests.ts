@@ -56,7 +56,6 @@ export interface ChatLook {
   corners: "rounded" | "square";
   side: "right" | "left";
   who: "team" | "business";
-  email: "after" | "before";
   sound: "on" | "off";
   size: "large" | "medium" | "small";
   label: string;
@@ -67,6 +66,9 @@ export interface ChatLook {
 }
 export interface ChatSetup {
   look: ChatLook;
+  /** The project's documents customers read in its chats, and the ones they could. */
+  guides: { id: string; title: string }[];
+  documents: { id: string; name: string }[];
   people: string[];
   /** Whether customers who left are emailed; `confirm` until someone on the team confirms their own address. */
   emails: "on" | "confirm" | "off";
