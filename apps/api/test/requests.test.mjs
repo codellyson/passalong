@@ -423,6 +423,15 @@ test("connected apps are listed for the whole team, and a removed one is not", a
   assert.equal((await w.hub("GET", "/v1/product-apps")).status, 403);
 });
 
+test("an archived project's app is still listed, and its keys say whose they are", async () => {
+  const w = world();
+  w.db.raw.exec("UPDATE project SET archived = '2026-12-30T00:00:00Z' WHERE id = 'inv'");
+  const { apps } = (await w.hub("GET", "/v1/product-apps")).body;
+  assert.ok(apps.some((a) => a.project.id === "inv" && a.manages));
+  const { project } = (await w.hub("GET", "/v1/projects/inv/keys")).body;
+  assert.deepEqual(project, { id: "inv", title: "Invoices" });
+});
+
 test("a lapsed team still receives requests, and decides once it is back", async () => {
   const w = world({ lapsed: true });
   assert.equal((await w.app("POST", "/v1/requests", ask("81"))).status, 201);
