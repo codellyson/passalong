@@ -125,10 +125,7 @@ function over(i: number) {
           </fieldset>
           <fieldset class="m-0 border-0 p-0">
             <legend class="mb-2 p-0 font-medium">When a customer picks it</legend>
-            <div class="flex flex-wrap gap-2">
-              <label class="chip-pick relative m-0"><input v-model="row.does" type="radio" :name="`${uid}-${keyOf(row)}-does`" value="chat">Start a conversation</label>
-              <label class="chip-pick relative m-0"><input v-model="row.does" type="radio" :name="`${uid}-${keyOf(row)}-does`" value="link">Open a link</label>
-            </div>
+            <HubChatPick v-model="row.does" :options="[['chat', 'Start a conversation'], ['link', 'Open a link']]" />
           </fieldset>
           <template v-if="row.does === 'chat'">
             <label class="m-0 flex flex-col gap-2 font-medium">Message box hint<input v-model="row.hint" maxlength="80" placeholder="What's your order number?" class="font-normal"></label>

@@ -272,6 +272,11 @@ time is shown, because nothing records one. Only the layout is Intercom's: §0 s
   theme, rounded or square corners, bottom left or right, a small, medium or large chat button, and words on it. No custom CSS:
   it would break as the widget changes, and could hide **Powered by Passalong**.
 
+**The settings page** (2026-12-30) has four tabs with one Save for all of them: **Content** (name, greeting,
+hours, rows, guides), **Appearance**, **Replies** (who customers see, avatar, sound, email) and **Share** (link,
+domain, website and code, the developers' parts, turning it off). Each setting is one `ChatSetting.vue`: its
+name on the left, the control on the right.
+
 **Starting.** A first message always needs an email, asked for in the same form and checked by the server
 (2026-12-30). Without one, whoever leaves before the reply is lost, and a business can't follow up a lead.
 It is asked for once, never inside a conversation, and there is no setting for it. A signed-in
@@ -392,6 +397,10 @@ first, so replies close together are one email. Read from the conversations by t
   email, and at most 200 a product a day. These share a sending domain with sign-in emails.
 
 A server without the `EMAIL` binding (local) sends none and does not say it will.
+
+**The menu in a conversation** (2026-12-30): make the window bigger, search the messages, download them
+as a text file, and mute the sound. All of it happens in the browser, on the messages already there: the
+first and the newest 200. Agents and the team's hub have no part in it.
 
 **A reply they may not see** rings (`look.sound`, on by default; the customer can mute it in the
 conversation) when the window is shut or the page is in another tab, and in another tab the page's
