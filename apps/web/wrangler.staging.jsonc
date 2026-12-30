@@ -7,6 +7,10 @@
   "compatibility_date": "2026-08-16",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true, "head_sampling_rate": 1 },
+  // Runs beside the database, which answers from London, not beside the visitor: a hub request asks
+  // it several things in turn, at about 140 ms each from Nairobi. See "Where the Worker runs" in
+  // docs/DEPLOY.md.
+  "placement": { "region": "aws:eu-west-2" },
   "assets": { "directory": ".output/public", "binding": "ASSETS" },
   "ratelimits": [
     { "name": "ACCOUNT_LIMIT", "namespace_id": "1003", "simple": { "limit": 15, "period": 60 } },

@@ -379,6 +379,34 @@ pnpm -C apps/web exec wrangler deploy -c wrangler.staging.jsonc
 Check the `name` in the config says `passalong-web-staging` before deploying: the build is the
 same one production runs, and only the config decides where it goes.
 
+### Where the Worker runs
+
+A Worker runs in the data centre nearest the visitor unless `placement` in its config says otherwise.
+Our database answers from one place, so far from Europe every question to it crosses the distance:
+about 140 ms each from Nairobi against 8 from Amsterdam, and `/v1/me` asks seven in turn
+(2026-12-30). One visitor gets both: a provider in Nigeria sent about half of the requests to each.
+**Staging runs beside its database** (`placement.region`). Production does not yet: it gets the same
+setting once staging's timings say it helps.
+
+The region is the cloud region nearest the database, and the two databases are in different places:
+
+| Database | Answers from | `placement.region` |
+|---|---|---|
+| `passalong-staging` | London (`LHR`) | `aws:eu-west-2` |
+| `passalong` | Amsterdam (`AMS`) | `gcp:europe-west4`, not set yet |
+
+`served_by_colo` in this answer says where a database is; look again if one is ever made anew:
+
+```sh
+pnpm -C apps/web exec wrangler d1 execute passalong --remote --json --command "SELECT 1"
+```
+
+What it costs: files are still served near the visitor, but a page or answer that asks the database
+nothing makes the trip too. To judge it, compare the `db` part of `Server-Timing` and the whole
+request, before and after, from somewhere far from Europe, and group them by the data centre at the
+end of `cf-ray`: mixed together, the near ones hide the far ones. A placed answer carries
+`cf-placement`.
+
 ## 2. npm package
 
 0.1.0 was published by hand (2FA: `npm publish --otp=<code>`). Releases now go through
