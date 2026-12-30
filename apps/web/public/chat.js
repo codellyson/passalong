@@ -191,7 +191,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .peek .x::after{content:"";position:absolute;inset:-9px}
 @media (hover:hover){.peek .x.x:hover{background:var(--bg);color:var(--ink)}}
 .win{position:relative;width:384px;height:min(660px,calc(100vh - 116px));border-radius:20px;overflow:hidden;display:flex;flex-direction:column;background:var(--bg);box-shadow:0 0 0 1px var(--hair),0 4px 10px rgb(12 16 34/.12),0 28px 64px rgb(12 16 34/.38)}
-.win:has(>.home){background:none}.win>.home~:is(.tabs,.by){background-color:var(--bg);position:relative}
+.win:has(>.home){background:none}.win>.home~.tabs{background-color:var(--bg);position:relative}
 .win.fit{height:auto;max-height:min(660px,calc(100vh - 48px))}
 .ghost{position:absolute;inset:auto 0 0;display:flex;flex-direction:column;background:var(--bg);pointer-events:none;z-index:1}
 .round{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;transition:background-color .15s,opacity .15s,scale .15s}
@@ -280,7 +280,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .steps{display:flex;gap:4px;margin-top:10px}
 .steps i{flex:1 1 0;height:5px;border-radius:4px;background:var(--track)}.steps i.on{background:linear-gradient(var(--brand),var(--brand)) no-repeat var(--track);box-shadow:inset 0 0 0 1px var(--edge)}
 .now .steps .new{animation:fill .6s .15s cubic-bezier(.2,0,0,1) backwards}
-.tabs{display:flex;flex-shrink:0;padding:4px 8px 0;border-top:1px solid var(--rule)}
+.tabs{display:flex;flex-shrink:0;padding:4px 8px 6px;border-top:1px solid var(--rule)}
 .tabs button{position:relative;flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0 4px;border-radius:12px;font-size:12px;line-height:16px;font-weight:500;color:var(--mute);transition:color .15s}
 .tabs [aria-current]{color:var(--ink);font-weight:600}.tabs [aria-current] svg{color:var(--focus);fill:var(--soft)}
 @media (hover:hover){.tabs button:hover{color:var(--ink)}}
@@ -382,7 +382,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .dock.up{inset:0;bottom:auto;height:var(--tall,100dvh)}
 .dock .win,.dock .win.fit{width:100%;height:100%;max-height:none;box-shadow:none}.dock.up .win.win.win{border-radius:0}
 .top{padding-top:calc(20px + env(safe-area-inset-top))}.leave{top:calc(16px + env(safe-area-inset-top))}.bar{padding-top:calc(10px + env(safe-area-inset-top))}
-.by{padding-bottom:calc(4px + env(safe-area-inset-bottom))}
+.by{padding-bottom:calc(4px + env(safe-area-inset-bottom))}.tabs{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
 }
 @media (hover:none){
 input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{height:40px;min-height:40px}.comp .round{width:40px}
@@ -772,13 +772,15 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
           ? [
               drawBar(cfg, row.title, h("p", {}, cfg.name), () => go(-1), none),
               askForm(cfg, row).form,
+              powered(),
             ]
-          : drawHome(
-              { conversations: [], customer: null, ...cfg },
-              { close: none, pick: (x) => go(rows.indexOf(x)), open: none, read: none },
-            ),
-        !row && drawTabs({ conversations: [], ...cfg }, "home", none),
-        powered(),
+          : [
+              drawHome(
+                { conversations: [], customer: null, ...cfg },
+                { close: none, pick: (x) => go(rows.indexOf(x)), open: none, read: none },
+              ),
+              drawTabs({ conversations: [], ...cfg }, "home", none),
+            ],
       );
       root.append(win, launcher(cfg));
       // Only moving between the two screens works here: nothing sends, closes or leaves the page.
@@ -909,7 +911,8 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
       screen.tabs = drawTabs(cfg, view, go);
       win.append(screen.tabs);
     }
-    win.append(powered());
+    // Under the tabs it read as one more of them.
+    else win.append(powered());
     const was = root.querySelector(".win");
     const LISTS = ".home,.talks,.help";
     const place = was && {
@@ -957,7 +960,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     returning = false;
     const slide = [{ opacity: 0, transform: `translateX(${28 * way}px)` }, {}];
     for (const n of win.children)
-      if (!n.matches(flat ? ".by,.tabs" : ".by")) move(n, slide, 280, null, 90);
+      if (!n.matches(flat ? ".tabs" : ".by")) move(n, slide, 280, null, 90);
     resize(win, width, height);
     const ghost = h("div", { class: "ghost", inert: true, "aria-hidden": "true" }, [
       ...was.childNodes,
@@ -2131,6 +2134,10 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
   // ---- a reply they may not see: the sound, and the tab's title
 
   const hidden = () => document.visibilityState === "hidden";
+  /** When this page was last moved over, typed in or come back to. */
+  let used = Date.now();
+  /** Somebody is looking: a page left open on a screen, or beside the window they are working in, is not that. */
+  const here = () => !hidden() && document.hasFocus() && Date.now() - used < 60_000;
   let speaker;
   let tune;
   /** A browser plays nothing until the page has been clicked or typed in. Only for somebody with a reply to wait for. */
@@ -2214,14 +2221,14 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
       try {
         if (isOpen && view === "talk") {
           const of = conv.id;
-          // Not read while they are in another tab, so it is still emailed if they never come back.
-          const away = hidden();
+          // Not read unless they are here, so it is still emailed if they never come back.
+          const away = !here();
           const got = await call(`/conversations/${of}${away ? "" : "?reading=1"}`);
           if (asked === turn && isOpen && view === "talk" && conv?.id === of) {
             if (!conv.messages) screen.list.replaceChildren();
             const first = !conv.messages;
             land(of, got);
-            hear(fromTeam(got), first || !hidden());
+            hear(fromTeam(got), first || !away);
             const row = cfg.conversations.find((x) => x.id === of);
             if (row && !away) row.unread = false;
           }
@@ -2291,6 +2298,17 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
       if (!hidden()) untitle();
       poll();
     });
+    // Back at a conversation that was left open: what arrived meanwhile is read now.
+    for (const on of ["focus", "pointermove", "pointerdown", "keydown", "wheel"])
+      window.addEventListener(
+        on,
+        () => {
+          const was = on !== "focus" && here();
+          used = Date.now();
+          if (!was && here() && isOpen && view === "talk") poll();
+        },
+        { capture: true, passive: true },
+      );
     // A phone's keyboard covers the page without resizing it.
     window.visualViewport?.addEventListener("resize", () => {
       root.style.setProperty("--tall", `${window.visualViewport.height}px`);
