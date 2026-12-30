@@ -127,7 +127,7 @@ const EMPTY: ChatLook = {
   side: "right",
   who: "team",
   sound: "on",
-  size: "large",
+  size: "medium",
   label: "",
   logo: "",
   image: "",

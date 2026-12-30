@@ -63,7 +63,7 @@ Kept as it is: three faces, each with one job (2026-11-08).
 - Counts, ages and anything in a column take `font-variant-numeric: tabular-nums`; prose keeps
   proportional figures.
 
-The website chat follows the same split (2026-12-30): Geist for the window, Newsreader at 18px for a
+The website chat follows the same split (2026-12-30): Geist for the window, Newsreader at 16px for a
 guide's text, and the device's own monospace for code. It runs on other people's sites, so
 `public/_headers` has to allow each font file it loads.
 

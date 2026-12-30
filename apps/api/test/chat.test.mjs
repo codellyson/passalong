@@ -599,7 +599,7 @@ test("a business chooses its rows and its look, and a bad one is refused with wh
     assert.match(no.body.message, says);
   }
   assert.equal((await put({ theme: "neon" })).body.look.theme, "light");
-  assert.equal((await put({})).body.look.size, "large", "as it was before there was a choice");
+  assert.equal((await put({})).body.look.size, "medium", "what a new chat starts with");
   assert.equal((await put({ sound: "off" })).body.look.sound, "off");
   assert.equal((await put({ size: "small" })).body.look.size, "small");
   assert.equal((await put({ text: "white" })).body.look.text, "white");
