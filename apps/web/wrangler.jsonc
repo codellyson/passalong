@@ -6,6 +6,11 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true, "head_sampling_rate": 1 },
 
+  // Runs beside the database, which answers from Amsterdam, not beside the visitor: a hub request
+  // asks it several things in turn, at about 140 ms each from Nairobi. See "Where the Worker runs"
+  // in docs/DEPLOY.md.
+  "placement": { "region": "gcp:europe-west4" },
+
   // Nuxt's build writes the client bundle and anything from public/ here. Unlike apps/api this
   // directory is generated, so nothing in it is committed.
   "assets": {

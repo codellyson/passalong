@@ -385,15 +385,18 @@ A Worker runs in the data centre nearest the visitor unless `placement` in its c
 Our database answers from one place, so far from Europe every question to it crosses the distance:
 about 140 ms each from Nairobi against 8 from Amsterdam, and `/v1/me` asks seven in turn
 (2026-12-30). One visitor gets both: a provider in Nigeria sent about half of the requests to each.
-**Staging runs beside its database** (`placement.region`). Production does not yet: it gets the same
-setting once staging's timings say it helps.
+So **both Workers run beside their database** (`placement.region`).
+
+Staging went first. Signed in and through Nairobi, against production before it had the setting:
+`/v1/me` took 0.49 s instead of 1.13, `/v1/board` 0.53 instead of 1.01, and `/v1/projects`, which
+asks only two things, 0.44 instead of 0.57.
 
 The region is the cloud region nearest the database, and the two databases are in different places:
 
 | Database | Answers from | `placement.region` |
 |---|---|---|
 | `passalong-staging` | London (`LHR`) | `aws:eu-west-2` |
-| `passalong` | Amsterdam (`AMS`) | `gcp:europe-west4`, not set yet |
+| `passalong` | Amsterdam (`AMS`) | `gcp:europe-west4` |
 
 `served_by_colo` in this answer says where a database is; look again if one is ever made anew:
 
@@ -402,10 +405,10 @@ pnpm -C apps/web exec wrangler d1 execute passalong --remote --json --command "S
 ```
 
 What it costs: files are still served near the visitor, but a page or answer that asks the database
-nothing makes the trip too. To judge it, compare the `db` part of `Server-Timing` and the whole
-request, before and after, from somewhere far from Europe, and group them by the data centre at the
-end of `cf-ray`: mixed together, the near ones hide the far ones. A placed answer carries
-`cf-placement`.
+nothing makes the trip too: the landing page went from 0.25 s to 0.44 through Nairobi. To judge it,
+compare the `db` part of `Server-Timing` and the whole request, before and after, from somewhere far
+from Europe, and group them by the data centre at the end of `cf-ray`: mixed together, the near ones
+hide the far ones. A placed answer carries `cf-placement`.
 
 ## 2. npm package
 
