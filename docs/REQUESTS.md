@@ -23,6 +23,8 @@ often it is asked for.
 - Telling the team when a customer replies.
 - A chat on the business's own website (§4c), decided 2026-12-22: it is how a customer without an app
   to write from raises a request, and it stays open until that request is closed.
+- Guides in the chat (§4c), decided 2026-12-30: a project's documents that somebody chose to show, read
+  and searched inside the chat window, because one can answer a customer before anybody has to.
 - One rating each time a chat conversation closes, asked in the chat or by email (§4c), shown on that
   conversation and nowhere else.
 
@@ -35,7 +37,8 @@ often it is asked for.
 - Canned replies and macro libraries.
 - Agent performance reports, and ratings added up by person or team.
 - Phone, social inboxes, a shared support mailbox, and a queue of live chats to staff.
-- A public help centre or knowledge base.
+- A public help centre or knowledge base: a site of articles with pages, categories or view counts of
+  its own. Guides are read in the chat and nowhere else.
 
 **Grey, decided case by case against the test:** replies going out by email are in; a shared inbox
 is out. Reporting on time from ask to fix is in; tickets per agent is out.
@@ -252,6 +255,15 @@ shipped in the same place. Every screen ends with **Powered by Passalong**, link
 `passalong.dev/?ref=website-chat`. Server side in `apps/api/src/chat.ts`,
 migration 0108, set up at `/hub/requests?setup=chat`.
 
+**The window** is laid out as Intercom's Messenger is, because customers already know it (2026-12-30).
+Three tabs: **Home** (the greeting, a new reply or the latest open conversation, the choices, three
+guides), **Messages** (every conversation, and a button that starts one) and **Help** (the guides and
+their search; only when there are any). A conversation, a form or a guide opens over the tabs, and Back
+returns to the one it was opened from. The chat button stays in view and closes the window, except on a
+phone, where the window fills the screen. In a conversation, what one person writes within ten minutes
+is one group with their name and the time under it, and whoever answered last is at the top. No "active"
+time is shown, because nothing records one. Only the layout is Intercom's: §0 still decides what goes in it.
+
 **What a business chooses** (migration 0110, `website_chat.look`, checked by `readLook`):
 
 - **Rows:** one to five things a customer can choose. Each starts a conversation, with its own message
@@ -260,12 +272,16 @@ migration 0108, set up at `/hub/requests?setup=chat`.
   theme, rounded or square corners, bottom left or right, a small, medium or large chat button, and words on it. No custom CSS:
   it would break as the widget changes, and could hide **Powered by Passalong**.
 
-**Starting.** The business chooses when to ask for an email (`look.email`). `after`, the default: only
-the message is needed, and once it is sent the conversation offers to take an email
-(`POST …/conversations/:id/email`), which is set once and never sent back to the browser. `before`: the
-form asks for it and the server refuses a first message without one. A signed-in
+**The settings page** (2026-12-30) has four tabs with one Save for all of them: **Content** (name, greeting,
+hours, rows, guides), **Appearance**, **Replies** (who customers see, avatar, sound, email) and **Share** (link,
+domain, website and code, the developers' parts, turning it off). Each setting is one `ChatSetting.vue`: its
+name on the left, the control on the right.
+
+**Starting.** A first message always needs an email, asked for in the same form and checked by the server
+(2026-12-30). Without one, whoever leaves before the reply is lost, and a business can't follow up a lead.
+It is asked for once, never inside a conversation, and there is no setting for it. A signed-in
 customer's name and email come from `data-customer`. Closing the window on an unsent form brings back
-the first screen; what was typed is kept.
+the tab they were on; what was typed is kept.
 
 **Opening it from the business's own button:** `WebsiteChat.open({ topic, text })`. `topic` is a row's
 title, in any case, and opens that form; `text` fills the message in. Nothing is sent. Text the customer
@@ -278,6 +294,21 @@ from the business's own app, which never carry a name.
 
 The logo, header image and avatar are `chat_photo` rows with `chat = 'look'`, swept a day after nothing uses
 them. SVG is refused, because it can carry a script.
+
+**Guides** (migration 0118, `chat_guide`). A document stays private until somebody who manages the
+project, signed in to the hub, presses **Show to customers** on it. An agent can write one but never
+show it. Customers see the version that was shown, under the name it had then: later edits wait until
+somebody shows them. Moved to another project, it stops being shown. A guide shows in every chat of
+its project, up to 50 of them, 40,000 characters each.
+
+Home lists three, in the order they were first shown, and with more it offers **Search for
+help**, which opens the Help tab (`GET …/guides?q=`, by words in common, names first). A guide opens in the window
+(`GET …/guides/:id`), which widens for it unless the customer made it narrower, and ends with **Ask us**.
+It says who saved that version, named as replies are (`look.who`), and when it was shown. Three headings
+or more get a table of contents. The server sends it as pieces the widget draws
+(`apps/api/src/guide.ts`), so nothing is ever put in as HTML: comments and HTML in a document are left
+out, a link to another guide opens it, and a link to the hub is only its words. A picture is a link, as
+in the hub, and one kept in Passalong is left out.
 
 **Several chats on one project** (migration 0116), such as sales and support: **New chat** in Chat →
 Settings, for any project or a new one. Settings opens on the list of chats that are on; turned off, a
@@ -366,6 +397,10 @@ first, so replies close together are one email. Read from the conversations by t
   email, and at most 200 a product a day. These share a sending domain with sign-in emails.
 
 A server without the `EMAIL` binding (local) sends none and does not say it will.
+
+**The menu in a conversation** (2026-12-30): make the window bigger, search the messages, download them
+as a text file, and mute the sound. All of it happens in the browser, on the messages already there: the
+first and the newest 200. Agents and the team's hub have no part in it.
 
 **A reply they may not see** rings (`look.sound`, on by default; the customer can mute it in the
 conversation) when the window is shut or the page is in another tab, and in another tab the page's

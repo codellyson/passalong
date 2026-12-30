@@ -209,7 +209,7 @@ async function send(what: "reply" | "resolve") {
           <p v-if="m.head" class="m-0 text-xs text-muted"><template v-if="m.author === 'team'">{{ m.by || "Someone" }} · </template>{{ age(m.at) }} ago</p>
           <p
             v-if="m.text"
-            class="m-0 max-w-[85%] rounded-3 px-3 py-2 text-base leading-snug break-words whitespace-pre-line shadow-edge"
+            class="m-0 max-w-[85%] rounded-3 px-3 py-2 text-sm leading-snug break-words whitespace-pre-line shadow-edge"
             :class="m.author === 'team' ? 'bg-field' : 'bg-surface'"
           ><AppLinked :text="m.text" /></p>
           <HubFileLinks :files="m.files" />

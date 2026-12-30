@@ -312,7 +312,9 @@ button.
 **Documents** leads with the README rendered in full, then the other documents (last editor, person
 or agent, and when), projects inside it listed quietly, and files; a document opens in place
 (`?doc=`, `HubProjectDocument`), is edited as rich text (`HubDocEditor`, Markdown on the server), saves a new version with the version it opened and refuses a stale
-one, and an earlier version is read-only at `?doc=…&v=…` with "Put this version back". **Work** is
+one, and an earlier version is read-only at `?doc=…&v=…` with "Put this version back". Whoever manages
+the project can **Show to customers** a document: the chat's customers read that version until a newer
+one is shown ([docs/REQUESTS.md](../REQUESTS.md) §4c). **Work** is
 the project's register (Work · With · State · Age · one action) for open work. Under it, Done
 recently is closed by default (a reveal with its count); opened, it is a log by day (Today,
 Yesterday, This week, Last week): each row the hand-in's own words, who finished it and what was

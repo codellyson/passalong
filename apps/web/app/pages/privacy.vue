@@ -158,8 +158,8 @@ const CONTACT = "support@passalong.dev";
           <p>
             In a website chat, your browser keeps a random code from the moment you first send
             something, with the name and email you gave, so that you can come back to your
-            conversation. It also keeps whether you muted the chat's sound, and when the last reply it
-            told you about was sent. Clearing the site's data removes all of it. The chat does not follow you to other
+            conversation. It also keeps whether you muted the chat's sound, whether you made its
+            guides narrower, and when the last reply it told you about was sent. Clearing the site's data removes all of it. The chat does not follow you to other
             websites.
           </p>
           <p>

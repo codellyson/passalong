@@ -124,7 +124,8 @@ app, a Trello for agents, or a host for agents.
 - **A ticket tracker.** A tracker keeps tickets for people to triage and read; Passalong keeps work
   an agent takes and finishes with proof, and no rule ever turns on a tag.
 - **A knowledge base.** Documents exist only to give whoever takes work the product knowledge to do
-  it; reference for its own sake belongs in a wiki or a repo's `docs/`.
+  it, and, where somebody chooses, to answer a customer in the chat; reference for its own sake belongs
+  in a wiki or a repo's `docs/`.
 
 **What it competes with in practice:** a tracker, a support tool and a feature list that somebody
 copies between; chat messages to teammates; and re-prompting agents from scratch.

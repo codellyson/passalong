@@ -153,6 +153,11 @@ async function mergeInto(
          SELECT ?, work_id, added_by, added FROM project_work WHERE project_id = ?`,
       )
       .bind(into.id, from.id),
+    db
+      .prepare(
+        "DELETE FROM chat_guide WHERE document_id IN (SELECT id FROM document WHERE project_id = ?)",
+      )
+      .bind(from.id),
     db.prepare("UPDATE document SET project_id = ? WHERE project_id = ?").bind(into.id, from.id),
     db
       .prepare("UPDATE project_file SET project_id = ? WHERE project_id = ?")
@@ -621,8 +626,10 @@ routes.get("/:project", async (c) => {
               COALESCE(NULLIF(a.name, ''), CASE WHEN a.handle <> '' THEN '@' || a.handle END, '') AS editor,
               COALESCE((SELECT r.client FROM document_revision r WHERE r.document_id = d.id
                          ORDER BY r.version DESC LIMIT 1), '') AS client,
-              ${docChange("?2")} AS changed
+              ${docChange("?2")} AS changed,
+              COALESCE(g.version, 0) AS shown, COALESCE(g.title, '') AS shown_as
          FROM document d LEFT JOIN account a ON a.id = d.updated_by
+              LEFT JOIN chat_guide g ON g.document_id = d.id
         WHERE d.project_id = ?1 ORDER BY d.updated DESC`,
       )
         .bind(project.id, c.get("account"))
@@ -856,6 +863,10 @@ routes.patch("/:project/documents/:document", async (c) => {
         project.id,
         target.id,
       ),
+      // Another project's customers were never meant to read it.
+      ...(target.id === project.id
+        ? []
+        : [c.env.DB.prepare("DELETE FROM chat_guide WHERE document_id = ?").bind(document.id)]),
     ]);
   } catch {
     return message(

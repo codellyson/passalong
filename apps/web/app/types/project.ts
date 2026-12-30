@@ -38,6 +38,9 @@ export interface ProjectDocument {
   client?: string;
   /** "version 3 by Brian" when someone else saved it since you last opened it; "" otherwise. */
   changed?: string;
+  /** The version customers read in the project's chats, 0 for none, and its name there. Only on a project's read. */
+  shown?: number;
+  shown_as?: string;
   created: string;
   updated: string;
 }

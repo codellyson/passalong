@@ -227,6 +227,7 @@ import {
   superAccounts,
   unSuper,
 } from "./gifts.js";
+import { findGuides, GUIDE_MAX, GUIDES_MAX, readGuide } from "./guide.js";
 import { mintOrigin } from "./hosts.js";
 import {
   ANYTHING,
@@ -9933,6 +9934,7 @@ app.route(
     manages: (c, p) => manages(c as never, p as never),
     writable: (c, p) => writableProject(c as never, p as never),
     titleFrom,
+    guides: { max: GUIDES_MAX, longest: GUIDE_MAX, read: readGuide, find: findGuides },
     start: (c, ...a) => startRequest(requestDeps, c as never, ...a),
     write: (c, request, m) => customerWrites(requestDeps, c as never, request, m),
   }),

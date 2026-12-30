@@ -90,7 +90,13 @@ const TOC = [
         </p>
         <p>
           Customers see your team's first names. To show only your business's name, with an avatar if you add one,
-          change <b>Who customers see</b> in the chat's settings.
+          change <b>Who customers see</b> under <b>Replies</b> in the chat's settings.
+        </p>
+        <p>
+          Customers can also read guides in the chat, and search them under <b>Help</b>. A guide is one of
+          the project's documents. Open it and choose <b>Show to customers</b> from its menu, or add it under
+          <b>Content</b> in the chat's settings. Everything else stays private. When you edit a guide, customers keep
+          seeing the version you showed them until you press <b>Show them this version</b>.
         </p>
       </section>
 
@@ -137,7 +143,8 @@ const TOC = [
           opens the chat, where they press <b>Send rating</b>. They are asked once each time you resolve it.
         </p>
         <p>
-          A website chat starts with only a message, and the customer can add an email address once it is sent. To require one before the first message, change <b>Ask for an email</b> in the chat's settings.
+          A website chat asks for an email address with the first message, so you can still answer a customer who has
+          left. Customers signed in to your website aren't asked if it shares their email.
         </p>
         <p>
           <b>Details</b>, beside the conversation, shows the customer's approximate location, their local time and
@@ -145,8 +152,12 @@ const TOC = [
           mobile network or a VPN can show another place. Requests from a connected app don't have these.
         </p>
         <p>
-          If the customer has closed the chat or is in another tab, your reply plays a sound. They can mute it in the
-          conversation. To turn it off for everyone, change <b>Sound when you reply</b> in the chat's settings. Browsers
+          The menu at the top of a conversation lets the customer make the window bigger, search the conversation, and
+          download it as a text file.
+        </p>
+        <p>
+          If the customer has closed the chat or is in another tab, your reply plays a sound. They can mute it
+          from the menu in the conversation. To turn it off for everyone, change <b>Sound when you reply</b> under <b>Replies</b> in the chat's settings. Browsers
           play it only once the customer has clicked or typed on the page.
         </p>
         <p>
@@ -180,7 +191,7 @@ const TOC = [
         <h3>Recognise signed-in customers</h3>
         <p>
           For websites where customers have accounts. You see each customer's name and email, and they see their
-          conversations on every device. Make a signing secret in the chat's settings and keep it on your server, which
+          conversations on every device. Make a signing secret under <b>Share</b> in the chat's settings and keep it on your server, which
           signs a JWT (HS256) for the customer who is signed in:
         </p>
         <LandingCode kind="paste" label="On your server" :code="SIGN" />

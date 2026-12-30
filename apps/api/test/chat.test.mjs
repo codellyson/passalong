@@ -27,6 +27,7 @@ import {
   wordsIn,
 } from "../src/chat.ts";
 import { AwsError, emailCustomers, freshText, threadHeaders } from "../src/customer-email.ts";
+import { findGuides, GUIDE_MAX, readGuide } from "../src/guide.ts";
 import { parseEmail } from "../src/inbound.ts";
 import { button } from "../src/mail-html.ts";
 import {
@@ -97,7 +98,7 @@ async function world() {
     findVisible: async (_db, account, id) =>
       db.raw.prepare("SELECT * FROM project WHERE id = ? AND created_by = ?").get(id, account) ??
       null,
-    manages: async () => true,
+    manages: async () => !deps.outsider,
     writable: async () => true,
     makeWork: async (_c, w) => {
       db.raw
@@ -126,6 +127,7 @@ async function world() {
     "/",
     chatRoutes({
       titleFrom,
+      guides: { max: 3, longest: GUIDE_MAX, read: readGuide, find: findGuides },
       ...deps,
       start: (c, ...a) => startRequest(deps, c, ...a),
       write: (c, ...a) => customerWrites(deps, c, ...a),
@@ -352,7 +354,7 @@ const LAGOS = { city: "Lagos", country: "NG", timezone: "Africa/Lagos" };
 
 test("a chat keeps where it was started from, for the team and never for the customer", async () => {
   const w = await world();
-  const ask = { id: "1", text: "Do you deliver?" };
+  const ask = { id: "1", text: "Do you deliver?", email: "maya@example.com" };
   const sent = await w.web("POST", "/conversations", ask, MAYA, {
     "user-agent": IPHONE,
     "cf-connecting-ip": "203.0.113.9",
@@ -597,7 +599,7 @@ test("a business chooses its rows and its look, and a bad one is refused with wh
     assert.match(no.body.message, says);
   }
   assert.equal((await put({ theme: "neon" })).body.look.theme, "light");
-  assert.equal((await put({})).body.look.size, "large", "as it was before there was a choice");
+  assert.equal((await put({})).body.look.size, "medium", "what a new chat starts with");
   assert.equal((await put({ sound: "off" })).body.look.sound, "off");
   assert.equal((await put({ size: "small" })).body.look.size, "small");
   assert.equal((await put({ text: "white" })).body.look.text, "white");
@@ -793,33 +795,25 @@ test("a customer who left is emailed once, with replies close together in one", 
   assert.equal(w.out[1].headers["In-Reply-To"], "<sent-1@mail.passalong.dev>");
 });
 
-test("a message is enough to start, and an email can be added once, by whoever wrote it", async () => {
-  const w = await mailed();
-  const made = await w.start({ name: undefined, email: undefined });
-  assert.equal(made.status, 201);
-  assert.equal(made.body.reachable, false);
-  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
-  await w.hub("POST", `/v1/topics/${topic_id}/requests/${request}/messages`, { text: "It does." });
-  assert.equal(await w.tick(4), 0, "there is nowhere to email");
-  const at = `/conversations/${made.body.id}/email`;
-  assert.equal((await w.web("POST", at, { email: "nope" }, MAYA)).status, 400);
-  assert.equal((await w.web("POST", at, { email: "eve@example.com" }, EVE)).status, 404);
-  const added = await w.web("POST", at, { email: "maya@example.com" }, MAYA);
-  assert.equal(added.body.reachable, true);
-  assert.ok(!JSON.stringify(added.body).includes("maya@example.com"));
-  await w.web("POST", at, { email: "eve@example.com" }, MAYA);
-  const [r] = (await w.hub("GET", `/v1/topics/${topic_id}`)).body.requests;
-  assert.deepEqual([r.name, r.email], ["maya@example.com", "maya@example.com"]);
-  assert.equal(await w.tick(5), 1, "the reply they missed reaches the address they added");
-});
-
-test("a business can require an email with the first message", async () => {
+test("a first message always needs an email, unless the business's website gave it", async () => {
   const w = await world();
-  const path = "/v1/projects/lamps/chat";
-  const { chat, look } = (await w.hub("GET", path)).body;
-  await w.hub("PUT", path, { ...chat, look: { ...look, email: "before" } });
-  assert.equal((await w.start({ email: undefined })).status, 400);
-  assert.equal((await w.start()).body.reachable, true);
+  // Chosen before there was no choice.
+  w.db.raw.prepare("UPDATE website_chat SET look = json_set(look, '$.email', 'after')").run();
+  for (const email of [undefined, "", "nope"]) {
+    const refused = await w.start({ email });
+    assert.equal(refused.status, 400);
+    assert.match(refused.text, /Enter a valid email address/);
+  }
+  assert.equal((await w.start()).status, 201);
+  const { body } = await w.hub("POST", "/v1/projects/lamps/chat/secret", {});
+  const exp = Math.floor(Date.now() / 1000) + 600;
+  const signed = (more) => jwt({ sub: "cus_42", exp, ...more }, body.secret);
+  assert.equal((await w.start({ email: "" }, signed({ email: "ada@example.com" }))).status, 201);
+  for (const more of [{ sub: "cus_43" }, { sub: "cus_44", email: "not one" }]) {
+    assert.equal((await w.web("GET", "", undefined, signed(more))).body.customer.email, "");
+    assert.equal((await w.start({ email: "" }, signed(more))).status, 400);
+    assert.equal((await w.start({ email: "bo@example.com" }, signed(more))).status, 201);
+  }
 });
 
 /** `mailed`, with one conversation started and what the team and the customer do in it. */
@@ -1749,4 +1743,142 @@ test("a chat and its conversations made before 0116 keep working as they were", 
       ["talk", "pub"],
     ],
   );
+});
+
+// ---- guides
+
+async function library() {
+  const w = await world();
+  const doc = (id, name, body, project = "lamps") => {
+    w.db.raw
+      .prepare(
+        "INSERT INTO document (id, project_id, name, body, version, updated_by, created, updated) VALUES (?, ?, ?, ?, 1, 'ada', ?, ?)",
+      )
+      .run(id, project, name, body, AT, AT);
+    revise(id, 1, body);
+  };
+  const revise = (id, version, body) =>
+    w.db.raw
+      .prepare(
+        "INSERT INTO document_revision (document_id, version, body, saved_by, saved_at) VALUES (?, ?, ?, 'ada', ?)",
+      )
+      .run(id, version, body, AT);
+  doc("refunds", "Refunds", "# Refunds\n\nBack in 5 days. See [fees](fees.md).");
+  doc("fees", "Fees", "We take 2%.");
+  doc("plans", "Plans", "Launching Teams in March.");
+  const show = (id, version = 1, project = "lamps") =>
+    w.hub("PUT", `/v1/projects/${project}/documents/${id}/guide`, { version });
+  const listed = async () => (await w.web("GET", "")).body.guides.map((g) => g.title);
+  return { ...w, doc, revise, show, listed };
+}
+
+test("customers read only the documents somebody chose to show, and need no token", async () => {
+  const w = await library();
+  assert.deepEqual(await w.listed(), []);
+  assert.equal((await w.web("GET", "/guides/plans", undefined, "")).status, 404);
+  assert.equal((await w.show("refunds")).status, 200);
+  assert.deepEqual(await w.listed(), ["Refunds"]);
+  const read = await w.web("GET", "/guides/refunds", undefined, "");
+  assert.equal(read.status, 200);
+  assert.deepEqual(read.body, {
+    id: "refunds",
+    title: "Refunds",
+    by: "Ada",
+    at: read.body.at,
+    // Fees isn't shown, so its name is only words.
+    body: [{ t: "p", c: ["Back in 5 days. See ", "fees", "."] }],
+  });
+  await w.show("fees");
+  const linked = (await w.web("GET", "/guides/refunds")).body.body[0].c[1];
+  assert.deepEqual(linked, { t: "a", c: ["fees"], guide: "fees" });
+  // A search never says a private document exists.
+  assert.deepEqual((await w.web("GET", "/guides?q=teams%20march")).body.guides, []);
+  assert.deepEqual((await w.web("GET", "/guides?q=how+long+do+refunds+take")).body.guides, [
+    { id: "refunds", title: "Refunds" },
+  ]);
+  const elsewhere = await w.web("GET", "/guides/refunds", undefined, "", {
+    origin: "https://evil.example",
+  });
+  assert.equal(elsewhere.status, 403);
+});
+
+test("an edit waits until somebody shows it, and its old name stays with the old words", async () => {
+  const w = await library();
+  await w.show("fees");
+  w.db.raw.exec(
+    "UPDATE document SET body = 'Secret 3%', version = 2, name = 'New fees' WHERE id = 'fees'",
+  );
+  w.revise("fees", 2, "Secret 3%");
+  const now = async () => {
+    const { by, at, ...more } = (await w.web("GET", "/guides/fees")).body;
+    return more;
+  };
+  assert.deepEqual(await now(), {
+    id: "fees",
+    title: "Fees",
+    body: [{ t: "p", c: ["We take 2%."] }],
+  });
+  assert.deepEqual((await w.web("GET", "/guides?q=secret")).body.guides, []);
+  assert.deepEqual((await w.show("fees", 2)).body, { version: 2, title: "New fees" });
+  assert.deepEqual((await now()).body, [{ t: "p", c: ["Secret 3%"] }]);
+  assert.equal((await w.show("fees", 9)).status, 404, "a version that was never saved");
+});
+
+test("only a person who manages the project shows a document, and never another project's", async () => {
+  const w = await library();
+  w.as("ada", "claude");
+  assert.equal((await w.show("fees")).status, 403, "an agent");
+  w.as("ben", "hub");
+  assert.equal((await w.show("fees")).status, 404, "somebody else's project");
+  assert.equal((await w.show("fees", 1, "other")).status, 404, "through their own project");
+  w.as("ada", "hub");
+  w.deps.outsider = true;
+  assert.equal((await w.show("fees")).status, 403, "a member who doesn't manage it");
+  w.deps.outsider = false;
+  await w.show("fees");
+  w.as("ben", "hub");
+  await w.hub("DELETE", "/v1/projects/other/documents/fees/guide");
+  assert.deepEqual(await w.listed(), ["Fees"], "nor takes one away");
+  w.as("ada", "hub");
+  assert.equal((await w.hub("DELETE", "/v1/projects/lamps/documents/fees/guide")).status, 200);
+  assert.deepEqual(await w.listed(), []);
+});
+
+test("a guide says who wrote it as a reply does, and when customers got it", async () => {
+  const w = await library();
+  await w.show("fees");
+  const { by, at } = (await w.web("GET", "/guides/fees")).body;
+  assert.equal(by, "Ada", "a first name, never the whole one");
+  assert.ok(Date.now() - Date.parse(at) < 60_000, "not the day it was written");
+  const { chat, look } = (await w.hub("GET", "/v1/projects/lamps/chat")).body;
+  await w.hub("PUT", "/v1/projects/lamps/chat", { ...chat, look: { ...look, who: "business" } });
+  const hidden = (await w.web("GET", "/guides/fees")).text;
+  assert.ok(!hidden.includes("Ada"));
+  assert.equal(JSON.parse(hidden).by, "Halden Lamps");
+});
+
+test("what can't be a guide is refused with what to do", async () => {
+  const w = await library();
+  w.doc("empty", "Empty", "# Empty\n\n<!-- to do -->");
+  w.doc("long", "Long", "a".repeat(GUIDE_MAX + 1));
+  w.doc("fourth", "Fourth", "Four.");
+  assert.match((await w.show("empty")).body.message, /Write something/);
+  assert.match((await w.show("long")).body.message, /40,000 characters/);
+  for (const id of ["refunds", "fees", "plans"]) assert.equal((await w.show(id)).status, 200);
+  assert.equal((await w.show("fourth")).status, 409);
+  assert.equal((await w.show("fees")).status, 200, "one already shown can be shown again");
+});
+
+test("the settings list the guides and the documents that could be, and a deleted one is gone", async () => {
+  const w = await library();
+  await w.show("fees");
+  const setup = async () => (await w.hub("GET", "/v1/projects/lamps/chat")).body;
+  assert.deepEqual((await setup()).guides, [{ id: "fees", title: "Fees" }]);
+  assert.deepEqual(
+    (await setup()).documents.map((d) => d.name),
+    ["Plans", "Refunds"],
+  );
+  w.db.raw.exec("DELETE FROM document WHERE id = 'fees'");
+  assert.deepEqual((await setup()).guides, []);
+  assert.equal((await w.web("GET", "/guides/fees")).status, 404);
 });
