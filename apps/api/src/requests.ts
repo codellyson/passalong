@@ -79,6 +79,10 @@ const filesOf = (json: string): File[] => {
   }
 };
 
+/** The same files again. By name, because an app may sign new links each time it sends. */
+const sameFiles = (a: File[], b: File[]) =>
+  a.length === b.length && a.every((f, i) => f.name === b[i]!.name);
+
 /** Links the app sent, checked, or the sentence saying what is wrong. */
 export function readFiles(raw: unknown, field = "files"): File[] | string {
   if (raw === undefined || raw === null) return [];
@@ -821,15 +825,24 @@ export function requestRoutes(deps: Deps) {
     const sent = readRequest(body);
     if (typeof sent === "string") return err(c, 400, sent);
 
+    // A retry, or another request under a used id: answering 200 to that one would lose it unseen.
+    const again = (r: Request_ & { status: Status; reason: string }) =>
+      r.text === sent.text && r.from_id === sent.from_id && sameFiles(filesOf(r.files), sent.files)
+        ? c.json(shown(r), 200)
+        : err(
+            c,
+            409,
+            "This `id` already belongs to a different request in this product, so this one was not saved. Send it with a new `id`. If two apps or servers use this product, give each a project and key of its own.",
+          );
     const had = await one(c.env.DB, by.project, sent.id);
-    if (had) return c.json(shown(had), 200);
+    if (had) return again(had);
     let started: Awaited<ReturnType<typeof startRequest>>;
     try {
       started = await startRequest(deps, c, by.project, sent);
     } catch (e) {
       // Two sends of the same id at once: the batch is one transaction, so the second left nothing.
       const first = await one(c.env.DB, by.project, sent.id);
-      if (first) return c.json(shown(first), 200);
+      if (first) return again(first);
       throw e;
     }
     const made = shown((await one(c.env.DB, by.project, sent.id))!);
@@ -909,6 +922,12 @@ export function requestRoutes(deps: Deps) {
       files,
       sender: (given ?? "").trim(),
     });
+    if (!fresh && !(message.text === text && sameFiles(filesOf(message.files), files)))
+      return err(
+        c,
+        409,
+        "This `id` already belongs to a different message on this request, so this one was not saved. Send it with a new `id`.",
+      );
     return c.json(said(message), fresh ? 201 : 200);
   });
 
