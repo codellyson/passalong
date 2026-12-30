@@ -94,7 +94,7 @@ Sent as `Authorization: Bearer pr_…`, from a server. The routes send no CORS h
 
 Answers `201` with the request (below) as soon as it is stored. Sorting happens after, so a slow or failed model never slows or loses one.
 
-Sending the same `id` again answers `200` with the request as it is and changes nothing, so a timeout is always safe to retry.
+Sending the same request again answers `200` with it as it is and changes nothing, so a timeout is always safe to retry. A different request under a used `id` (other text, another `from.id` or other file names) answers `409` and is not saved: two servers sharing one product would otherwise lose requests without either knowing.
 
 ### The conversation: `/v1/requests/:id/messages`
 
@@ -103,7 +103,7 @@ customer's request, not to the topic: everyone who asked for the same thing has 
 
 `POST /v1/requests/:id/messages` `{ "id": "m-1", "text": "Still broken on 90 days." }` is the customer
 writing. `text` is up to 8,000 characters and required unless there are `files`; `id` is the app's own id for the message,
-optional, and makes a retry safe (`200` with the message as it was). Answers `201` with
+optional, and makes a retry safe (`200` with the message as it was, `409` if the text or file names differ). Answers `201` with
 `{ id, author: "requester", text, at }`. It sets the request's `state` to `open` and tells the team.
 
 `GET /v1/requests/:id/messages` answers `{ state, messages: [{ id, author, text, at }] }`, oldest

@@ -198,7 +198,8 @@ https://passalong.dev/docs/api). Never use it for requests about Passalong.
 - A product key (`pr_…`) is made by a person in the hub, Requests, Connect an app. Send it as
   `Authorization: Bearer pr_…`, from a server only. It opens one project's requests and nothing else.
 - `POST https://passalong.dev/v1/requests` with `{"id": "81", "text": "…", "from": {"id": "cus_42",
-  "name": "Maya Lindqvist"}}`. `id` is the app's own, and sending it twice is safe.
+  "name": "Maya Lindqvist"}}`. `id` is the app's own, and sending the same request twice is safe.
+  A different request under a used `id` is refused with `409` and not saved.
 - `GET /v1/requests?changed_after=<time>` lists what changed, 100 at a time (`next`, then `cursor`).
   `GET` and `DELETE /v1/requests/<id>` read and remove one.
 - `status` is `received`, `planned`, `started`, `shipped` or `declined` (with a `reason`). Only a
