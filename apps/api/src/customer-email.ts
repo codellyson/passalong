@@ -847,11 +847,14 @@ export async function emailCustomers(
   /** Shipped or declined, and not emailed yet. ?2 is the oldest that goes. */
   const TO_TELL = `t.status IN ('shipped', 'declined') AND r.mailed_status <> t.status
     AND t.decided_at > MAX(e.verified_at, ?2)`;
+  /** What is attached to a reply, as links under its words. */
+  const fileLines = (files: string) =>
+    (JSON.parse(files) as { url: string }[]).flatMap((f) => ["", `Attachment: ${f.url}`]);
   const signed = (r: Out, who = "") => ["", ...(who ? [who] : []), r.sender];
 
   const { results: replies } = await db
     .prepare(
-      `SELECT ${OUT}, m.id AS message, m.text,
+      `SELECT ${OUT}, m.id AS message, m.text, m.files,
               -- The question goes in the last of the emails about to go.
               NOT (${TO_TELL}) AND NOT EXISTS (SELECT 1 FROM request_message n WHERE n.request_id = r.id
                 AND n.author = 'team' AND n.mailed = '' AND (n.created, n.rowid) > (m.created, m.rowid)) AS last,
@@ -865,7 +868,7 @@ export async function emailCustomers(
         ORDER BY m.created LIMIT ${A_RUN}`,
     )
     .bind(settled, oldest)
-    .all<Out & { message: string; text: string; writer: string; last: number }>();
+    .all<Out & { message: string; text: string; files: string; writer: string; last: number }>();
   for (const m of replies) {
     // shortcut: a send cut off mid-way stays 'sending' and is never retried; sweep old ones if it happens.
     const { meta } = await db
@@ -885,6 +888,7 @@ export async function emailCustomers(
         { ...m, ...fresh },
         [
           m.text,
+          ...fileLines(m.files),
           ...signed(m, m.writer),
           "",
           `You asked ${m.sender} about this on ${day(m.created)}.`,

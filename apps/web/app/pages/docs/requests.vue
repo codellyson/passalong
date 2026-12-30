@@ -36,8 +36,10 @@ const CALLS = [
   { name: "Not now", note: "Give a reason. Your app can show it to the customer." },
 ];
 
-const OPEN = `document.querySelector("#contact").addEventListener("click", () => {
-  window.WebsiteChat?.open({
+const OPEN = `// Keeps a press made before the chat has loaded; the chat opens with it when it arrives.
+window.WebsiteChat ??= { open: (want = {}) => { window.WebsiteChat.asked = want; } };
+document.querySelector("#contact").addEventListener("click", () => {
+  window.WebsiteChat.open({
     topic: "Ask a question",
     text: "I have a question about pricing.",
   });
@@ -150,6 +152,10 @@ const TOC = [
           <b>Details</b>, beside the conversation, shows the customer's approximate location, their local time and
           their device, as they were when the conversation started. Location comes from their internet connection, so a
           mobile network or a VPN can show another place. Requests from a connected app don't have these.
+        </p>
+        <p>
+          To send a photo or a PDF, press <b>Add attachment</b> under your reply. You can also paste a photo into it. A
+          reply takes up to 4, each up to 5 MB.
         </p>
         <p>
           The menu at the top of a conversation lets the customer make the window bigger, search the conversation, and

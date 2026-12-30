@@ -754,6 +754,9 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
       icon("down", 28, 1.8),
     );
 
+  /** What the page's own button asked for before this script arrived: the code it is given keeps it. */
+  const early = window.WebsiteChat?.asked;
+
   // The hub's setup page draws the real window from what is being typed there: the first screen, or
   // the form that choice `at` opens. `go` is told which one is pressed, or -1 for Back.
   window.WebsiteChat = {
@@ -1079,7 +1082,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
   /** What `open` put in a message box, so it can be changed until they edit it. */
   const filled = {};
   /** What the page asked for before the chat had loaded. */
-  let waiting;
+  let waiting = early;
   // For the business's own buttons: WebsiteChat.open({ topic: "Sales", text: "Which plan ..." }).
   // It fills the message in and never sends it.
   window.WebsiteChat.open = (want = {}) => {
@@ -1616,11 +1619,17 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
       );
     }
     const pics = (x.files || []).map((f) =>
-      h(
-        "a",
-        { class: "shot", href: f.url, target: "_blank", rel: "noopener noreferrer" },
-        h("img", { src: f.url, alt: f.name || "Photo", onload: toEnd }),
-      ),
+      f.url.endsWith(".pdf")
+        ? h(
+            "a",
+            { class: "say", href: f.url, target: "_blank", rel: "noopener noreferrer" },
+            f.name || "Attachment",
+          )
+        : h(
+            "a",
+            { class: "shot", href: f.url, target: "_blank", rel: "noopener noreferrer" },
+            h("img", { src: f.url, alt: f.name || "Photo", onload: toEnd }),
+          ),
     );
     const words = x.text && h("div", { class: "say" }, linked(x.text, screen.term));
     const side = `${x.joined ? "joined" : ""} ${x.tail ? "tail" : ""}`;
@@ -2119,7 +2128,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
         return [
           `${x.mine ? "You" : x.by || cfg.name}, ${when(x.at)}`,
           x.text,
-          ...(x.files || []).map((f) => `Photo: ${f.url}`),
+          ...(x.files || []).map((f) => `${f.url.endsWith(".pdf") ? "File" : "Photo"}: ${f.url}`),
         ];
       });
     const text = [[`Conversation with ${cfg.name}`, `Saved ${when(Date.now())}`], ...said]
