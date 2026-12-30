@@ -38,6 +38,7 @@ type Topic = {
 };
 type Request_ = {
   id: string;
+  project_id: string;
   sender_id: string;
   topic_id: string;
   from_id: string;
@@ -119,6 +120,8 @@ export type Deps = {
   sign: Sign;
   /** Asks the reader about one request, or null when there is no reader (reader.ts). */
   reader(c: C): ((input: SortInput) => Promise<Sorted | null>) | null;
+  /** Drafts a reply to a customer, or null when there is no reader (reader.ts). */
+  drafter(c: C): ((input: DraftInput) => Promise<Drafted | null>) | null;
   /** Tell the product's people that a request arrived (notify.ts). */
   arrived(c: C, topic: string): Promise<void>;
   /** Tell the team that a customer wrote on their request (notify.ts). */
@@ -131,6 +134,13 @@ type SortInput = {
   topics: { id: string; title: string }[];
 };
 type Sorted = { kind: string; title: string; like: string; why: string };
+type DraftInput = {
+  product: string;
+  standing: string;
+  conversation: { by: "customer" | "team"; text: string; pictures: number }[];
+  documents: { name: string; body: string }[];
+};
+type Drafted = { reply: string; from: string[]; missing: string };
 /** The `Passalong-Signature` value for a body (work-events.ts). */
 type Sign = (secret: string, t: number, body: string) => Promise<string>;
 
@@ -142,7 +152,7 @@ export const TEXT_MAX = 8000;
 const TITLE_MAX = 120;
 const TYPES = ["feature", "bug", "question"];
 const PAGE = 100;
-/** Requests read for one product in a day. Past it they arrive unsorted. */
+/** What the reader does for one product in a day. Past it requests arrive unsorted and undrafted. */
 export const READS_A_DAY = 500;
 const LAPSED = "This team's plan has lapsed. Its requests can still be read, but not decided.";
 const GONE = "That request isn't available. It may have been joined with another or deleted.";
@@ -547,6 +557,19 @@ export async function after(c: C, job: Promise<unknown>) {
   }
 }
 
+/** Counts one use of the reader for a product. False once it has had today's. */
+async function mayRead(db: Db, project: string): Promise<boolean> {
+  const { meta } = await db
+    .prepare(
+      `INSERT INTO product_reads (project_id, day, n) VALUES (?1, ?2, 1)
+       ON CONFLICT (project_id) DO UPDATE SET n = CASE WHEN day = ?2 THEN n + 1 ELSE 1 END, day = ?2
+        WHERE day <> ?2 OR n < ${READS_A_DAY}`,
+    )
+    .bind(project, now().slice(0, 10))
+    .run();
+  return meta.changes > 0;
+}
+
 /**
  * Have the reader label a request that just arrived, name it when the app didn't, and point at one
  * it looks the same as. It decides nothing. Anything that goes wrong leaves the request unsorted.
@@ -575,15 +598,7 @@ async function sort(
     .bind(r.project, r.topic)
     .all<{ id: string; title: string }>();
   if (sent.type && sent.title && !topics.length) return;
-  const { meta } = await db
-    .prepare(
-      `INSERT INTO product_reads (project_id, day, n) VALUES (?1, ?2, 1)
-       ON CONFLICT (project_id) DO UPDATE SET n = CASE WHEN day = ?2 THEN n + 1 ELSE 1 END, day = ?2
-        WHERE day <> ?2 OR n < ${READS_A_DAY}`,
-    )
-    .bind(r.project, now().slice(0, 10))
-    .run();
-  if (!meta.changes) return;
+  if (!(await mayRead(db, r.project))) return;
   const got = await read({ product: project.title, title: sent.title, text: sent.text, topics });
   if (!got) return;
   const name = sent.title ? "" : got.title;
@@ -1299,6 +1314,15 @@ export function requestRoutes(deps: Deps) {
     if (!project || !(await deps.writable(c, project))) return err(c, 402, LAPSED);
     return t;
   }
+  /** What a customer could be told about their request, for a draft. */
+  const STANDING: Record<Status, string> = {
+    received: "",
+    planned: "The team has decided to do it. Work has not started and there is no date.",
+    started:
+      "The team is working on it. It is not available to customers yet and there is no date.",
+    shipped: "It is done and customers can use it now.",
+    declined: "The team decided not to do it for now. The reason given:",
+  };
   const DECIDED: Record<Status, string> = {
     received: "sent it back to be decided",
     planned: "chose to build this",
@@ -1538,6 +1562,7 @@ export function requestRoutes(deps: Deps) {
           ? { to: r.from_email, stopped: now_.mail_stopped }
           : null,
       emailed: now_?.chat_mailed ?? "",
+      drafts: Boolean(deps.drafter(c)),
       typing: Date.now() - Date.parse(now_?.chat_typing || "0") < TYPING_MS,
       closes,
       messages: results.map((m) => ({
@@ -1608,6 +1633,58 @@ export function requestRoutes(deps: Deps) {
       c.env.DB.prepare("UPDATE request SET team_typing = '' WHERE id = ?").bind(r.id),
     ]);
     return c.json(await conversation(c, r), 201);
+  });
+
+  /**
+   * A reply drafted from the project's documents, for a person to edit and send. Made only when
+   * somebody asks, and neither kept nor sent: what reaches the customer is the POST above.
+   */
+  app.post("/v1/topics/:id/requests/:request/draft", async (c) => {
+    const r = await customer(c, true);
+    if (r instanceof Response) return r;
+    const draft = deps.drafter(c);
+    if (!draft) return err(c, 404, "Drafted replies aren't set up here.");
+    const db = c.env.DB;
+    const [about, { results: said_ }, { results: documents }] = await Promise.all([
+      db
+        .prepare(
+          `SELECT p.title, t.status, t.reason FROM topic t JOIN project p ON p.id = t.project_id
+            WHERE t.id = ?`,
+        )
+        .bind(r.topic_id)
+        .first<{ title: string; status: Status; reason: string }>(),
+      thread(db, r.id),
+      // shortcut: the 100 changed last; page or index them when a project has more.
+      db
+        .prepare(
+          "SELECT name, body FROM document WHERE project_id = ? AND body <> '' ORDER BY updated DESC LIMIT 100",
+        )
+        .bind(r.project_id)
+        .all<{ name: string; body: string }>(),
+    ]);
+    if (!about) return err(c, 404, GONE);
+    if (!(await mayRead(db, r.project_id)))
+      return err(c, 429, "This project has used today's drafts. Write this one yourself.");
+    const got = await draft({
+      product: about.title,
+      standing: STANDING[about.status] + (about.status === "declined" ? ` ${about.reason}` : ""),
+      conversation: [
+        { by: "customer", text: r.text, pictures: filesOf(r.files).length },
+        ...said_.map((m) => ({
+          by: m.author === "team" ? ("team" as const) : ("customer" as const),
+          text: m.text,
+          pictures: filesOf(m.files).length,
+        })),
+      ],
+      documents,
+    });
+    return got
+      ? c.json(got)
+      : err(
+          c,
+          502,
+          "A draft couldn't be written this time. Try again, or write the reply yourself.",
+        );
   });
 
   // A chat customer asked for theirs to be deleted. What an app sent is deleted by the app.

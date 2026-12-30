@@ -19,6 +19,8 @@ export interface ThreadView {
   /** On a website chat: whether the customer is writing, and each time it closed, rated or not. */
   typing: boolean;
   closes: { at: string; stars: number; comment: string }[];
+  /** Whether a reply can be drafted here. */
+  drafts: boolean;
   messages: {
     id: string;
     author: "team" | "requester";
@@ -27,6 +29,13 @@ export interface ThreadView {
     files: RequestFiles;
     at: string;
   }[];
+}
+
+/** A reply to edit and send: the documents it came from, and what they don't say. */
+export interface ReplyDraft {
+  reply: string;
+  from: string[];
+  missing: string;
 }
 
 /** One of a project's website chats, as `/v1/projects/:id/chats/:chat` gives it (apps/api/src/chat.ts). */
@@ -47,7 +56,6 @@ export interface ChatLook {
   corners: "rounded" | "square";
   side: "right" | "left";
   who: "team" | "business";
-  email: "after" | "before";
   sound: "on" | "off";
   size: "large" | "medium" | "small";
   label: string;
@@ -58,6 +66,9 @@ export interface ChatLook {
 }
 export interface ChatSetup {
   look: ChatLook;
+  /** The project's documents customers read in its chats, and the ones they could. */
+  guides: { id: string; title: string }[];
+  documents: { id: string; name: string }[];
   people: string[];
   /** Whether customers who left are emailed; `confirm` until someone on the team confirms their own address. */
   emails: "on" | "confirm" | "off";

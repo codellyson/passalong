@@ -6,7 +6,7 @@
 -->
 <script setup lang="ts">
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import type { RequestFiles, RequestState, ThreadView } from "~/types/requests";
+import type { ReplyDraft, RequestFiles, RequestState, ThreadView } from "~/types/requests";
 import { age } from "~/utils/projects";
 
 const props = defineProps<{
@@ -39,14 +39,23 @@ const state = computed(() => thread.value?.state ?? props.request.state);
 
 const text = ref("");
 const busy = ref<"" | "reply" | "resolve">("");
+const box = ref<{ focus?: () => void } | null>(null);
+const drafting = ref(false);
+/** Where the words in the box came from, while any of them are there. */
+const draft = ref<ReplyDraft | null>(null);
 const trouble = ref("");
 watch(
   () => props.request.id,
   () => {
     text.value = trouble.value = "";
     busy.value = "";
+    drafting.value = false;
+    draft.value = null;
   },
 );
+watch(text, (words) => {
+  if (!words.trim()) draft.value = null;
+});
 
 const LABEL: Record<RequestState, string> = {
   "": "",
@@ -63,6 +72,15 @@ const waitingOnUs = computed(() =>
     : props.request.needs_reply,
 );
 const label = computed(() => (waitingOnUs.value ? "Needs reply" : LABEL[state.value]));
+
+/** A rating, 1 to 5, as the customer chose it in the chat or the email (chat.js, and FACES in the API's chat.ts). */
+const RATINGS = [
+  ["😠", "Poor"],
+  ["🙁", "Not great"],
+  ["😐", "Okay"],
+  ["🙂", "Good"],
+  ["🤩", "Great"],
+];
 
 /**
  * What they asked, the messages after it and each time a chat closed, with its rating, oldest first.
@@ -93,6 +111,31 @@ const lines = computed(() => {
       return { ...m, head: !same || Date.parse(m.at) - Date.parse(was.at) > HOUR };
     });
 });
+
+const named = (list: string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(list);
+/** Nobody has answered what the customer wrote last. */
+const draftable = computed(
+  () => thread.value?.drafts && thread.value.messages.at(-1)?.author !== "team",
+);
+/** A reply to start from. Nothing is sent, and words typed meanwhile are kept. */
+async function writeDraft() {
+  if (drafting.value) return;
+  const of = props.request.id;
+  drafting.value = true;
+  trouble.value = "";
+  try {
+    const got = await api<ReplyDraft>(`${base.value}/draft`, json("POST", {}));
+    if (props.request.id !== of || !got || text.value.trim()) return;
+    text.value = got.reply;
+    await nextTick();
+    draft.value = got;
+    box.value?.focus?.();
+  } catch (e) {
+    if (props.request.id === of) trouble.value = (e as Error).message;
+  } finally {
+    if (props.request.id === of) drafting.value = false;
+  }
+}
 
 /** The last thing said was a reply that went out by email. */
 const emailed = computed(() => {
@@ -153,11 +196,10 @@ async function send(what: "reply" | "resolve") {
         <template v-if="m.close">
           <p class="m-0 text-xs text-muted">Conversation closed · {{ age(m.at) }} ago</p>
           <div v-if="m.close.stars" class="flex w-full flex-col gap-1 rounded-3 px-4 py-3 shadow-edge">
-            <p class="m-0 flex items-center gap-2 font-medium">
-              <span role="img" :aria-label="`${m.close.stars} out of 5`" class="flex gap-0.5">
-                <svg v-for="n in 5" :key="n" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" :fill="n <= m.close.stars ? 'currentColor' : 'none'"><path d="M12 3.2l2.7 5.5l6.1.9l-4.4 4.3l1 6l-5.4-2.9l-5.4 2.9l1-6l-4.4-4.3l6.1-.9z" /></svg>
-              </span>
-              Rated by {{ request.name || "the customer" }}
+            <p class="m-0 flex flex-wrap items-center gap-x-2">
+              <span aria-hidden="true" class="text-xl leading-none">{{ RATINGS[m.close.stars - 1]?.[0] }}</span>
+              <span class="font-medium">{{ RATINGS[m.close.stars - 1]?.[1] }}</span>
+              <span class="text-sm text-muted">Rated by {{ request.name || "the customer" }}</span>
             </p>
             <p v-if="m.close.comment" class="m-0 break-words whitespace-pre-line">{{ m.close.comment }}</p>
           </div>
@@ -167,7 +209,7 @@ async function send(what: "reply" | "resolve") {
           <p v-if="m.head" class="m-0 text-xs text-muted"><template v-if="m.author === 'team'">{{ m.by || "Someone" }} · </template>{{ age(m.at) }} ago</p>
           <p
             v-if="m.text"
-            class="m-0 max-w-[85%] rounded-3 px-3 py-2 text-base leading-snug break-words whitespace-pre-line shadow-edge"
+            class="m-0 max-w-[85%] rounded-3 px-3 py-2 text-sm leading-snug break-words whitespace-pre-line shadow-edge"
             :class="m.author === 'team' ? 'bg-field' : 'bg-surface'"
           ><AppLinked :text="m.text" /></p>
           <HubFileLinks :files="m.files" />
@@ -180,6 +222,7 @@ async function send(what: "reply" | "resolve") {
 
     <form class="flex flex-col gap-2" @submit.prevent="send('reply')">
       <LazyHubWriter
+        ref="box"
         v-model="text"
         plain
         class="compact"
@@ -190,11 +233,16 @@ async function send(what: "reply" | "resolve") {
       >
         <template #footer>
           <div class="flex w-full items-center justify-end gap-2">
+            <button v-if="draftable && !text.trim()" class="btn me-auto shrink-0" type="button" :disabled="drafting || Boolean(busy)" @click="writeDraft">{{ drafting ? "Drafting…" : "Draft a reply" }}</button>
             <button v-if="state !== 'resolved'" class="btn shrink-0" type="button" :disabled="Boolean(busy)" @click="send('resolve')">{{ busy === "resolve" ? "Resolving…" : text.trim() ? "Reply and resolve" : "Resolve" }}</button>
             <button class="btn primary shrink-0" type="submit" :disabled="Boolean(busy) || !text.trim()">{{ busy === "reply" ? "Sending…" : "Reply" }}</button>
           </div>
         </template>
       </LazyHubWriter>
+      <div v-if="draft" role="status" class="flex flex-col gap-1 text-muted">
+        <p class="m-0">{{ draft.from.length ? `Drafted from ${named(draft.from)}.` : "Not based on any of the project's documents." }} Check it before you send it.</p>
+        <p v-if="draft.missing" class="m-0 text-fg">Your documents don't say {{ draft.missing }}.</p>
+      </div>
       <p v-if="trouble" role="alert" class="m-0 text-danger">{{ trouble }}</p>
     </form>
   </div>

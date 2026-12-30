@@ -131,6 +131,7 @@ import {
 } from "./billing.js";
 import { type BoardClaim, boardPlace, lanesOf, type WorkListScope, workList } from "./board.js";
 import {
+  askByEmail,
   type ChatMail,
   chatRoutes,
   connectDomains,
@@ -226,6 +227,7 @@ import {
   superAccounts,
   unSuper,
 } from "./gifts.js";
+import { findGuides, GUIDE_MAX, GUIDES_MAX, readGuide } from "./guide.js";
 import { mintOrigin } from "./hosts.js";
 import {
   ANYTHING,
@@ -329,6 +331,7 @@ import {
   takesMembers,
 } from "./quota.js";
 import {
+  askDraft,
   askFinishNote,
   askReader,
   askSorted,
@@ -1319,7 +1322,14 @@ export const tellRequestApps = (env: Env) => tellProducts(env.DB, signature);
 
 /** Email each customer the team's replies and decisions from their project's own address (customer-email.ts). */
 export const emailRequestCustomers = (env: Env) =>
-  emailCustomers(env, rid, undefined, undefined, (to) => allowMail(env.DB, to));
+  emailCustomers(
+    env,
+    rid,
+    undefined,
+    undefined,
+    (to) => allowMail(env.DB, to),
+    (request, at) => askByEmail(env, chatMailer(env), request, at),
+  );
 
 /** Look again for the domains businesses pointed at their chat (chat.ts). */
 export const connectChatDomains = (env: Env) => connectDomains(env);
@@ -9909,6 +9919,7 @@ const requestDeps: RequestDeps = {
   addressAllowed: webhookAllowed,
   sign: signature,
   reader: (c) => (readerReady(c.env as Env) ? (r) => askSorted(c.env as Env, r) : null),
+  drafter: (c) => (readerReady(c.env as Env) ? (d) => askDraft(c.env as Env, d) : null),
   arrived: (c, topic) => requestArrived(c.env as Env, `${origin(c as never)}/hub`, topic),
   replied: (c, request) => requestReplied(c.env as Env, request),
 };
@@ -9923,6 +9934,7 @@ app.route(
     manages: (c, p) => manages(c as never, p as never),
     writable: (c, p) => writableProject(c as never, p as never),
     titleFrom,
+    guides: { max: GUIDES_MAX, longest: GUIDE_MAX, read: readGuide, find: findGuides },
     start: (c, ...a) => startRequest(requestDeps, c as never, ...a),
     write: (c, request, m) => customerWrites(requestDeps, c as never, request, m),
   }),

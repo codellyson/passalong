@@ -439,7 +439,12 @@ const esc = (s: string) =>
   s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
 
 /** Plain lines, and the same as simple HTML, with the one line that says who carried it. */
-export function customerMail(lines: string[], origin: string): { text: string; html: string } {
+export function customerMail(
+  lines: string[],
+  origin: string,
+  /** A website chat's "How did we do?", under everything else. */
+  question?: { text: string; html: string } | null,
+): { text: string; html: string } {
   const body = lines.join("\n").trim();
   const paragraphs = body
     .split(/\n{2,}/)
@@ -447,8 +452,8 @@ export function customerMail(lines: string[], origin: string): { text: string; h
     .join("");
   const link = `${origin}/?ref=customer-email`;
   return {
-    text: `${body}\n\n--\nPowered by Passalong: ${link}`,
-    html: `<!doctype html><html><body style="font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1a1a1a;max-width:600px">${paragraphs}<p style="margin:32px 0 0;font-size:12px;color:#8a8a8a">Powered by <a href="${esc(link)}" style="color:#8a8a8a">Passalong</a></p></body></html>`,
+    text: `${body}${question ? `\n\n${question.text}` : ""}\n\n--\nPowered by Passalong: ${link}`,
+    html: `<!doctype html><html><body style="font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1a1a1a;max-width:600px">${paragraphs}${question?.html ?? ""}<p style="margin:32px 0 0;font-size:12px;color:#8a8a8a">Powered by <a href="${esc(link)}" style="color:#8a8a8a">Passalong</a></p></body></html>`,
   };
 }
 
@@ -740,7 +745,16 @@ export async function takeReply(
 const SETTLE_MS = 30_000;
 /** Past this, an email is stale news and is never sent. */
 const GIVE_UP_MS = 3 * 24 * 60 * 60_000;
+/** A chat that closed with nothing said waits this long, as the chat's own emails do (chat.ts). */
+const CLOSED_MS = 3 * 60_000;
 const A_RUN = 50;
+
+/** How a chat went, asked once for each close (`askByEmail` in chat.ts), or null when there is nothing to ask. */
+type Question = {
+  text: string;
+  html: string;
+  undo(mailed: "" | "held"): Promise<unknown>;
+} | null;
 
 type Out = {
   id: string;
@@ -782,6 +796,7 @@ export async function emailCustomers(
   ses = sesFor(env),
   /** Whether an email may go: the pause and the hourly limit (allowMail in mail-send.ts). */
   allow: (to: string) => Promise<boolean> = async () => true,
+  question: (request: string, at: string) => Promise<Question> = async () => null,
 ): Promise<number> {
   if (!ses) return 0;
   const db = env.DB;
@@ -790,11 +805,11 @@ export async function emailCustomers(
   const oldest = ago(at, GIVE_UP_MS);
   let sent = 0;
 
-  async function send(r: Out, lines: string[], auto: boolean) {
+  async function send(r: Out, lines: string[], auto: boolean, asking: Question) {
     // Not `passing`, so it is never tried again: a stopped email is not sent later.
     if (!(await allow(r.from_email))) throw new AwsError("Stopped by Passalong", "HELD");
     const token = r.reply_token || rand(24);
-    const { text, html } = customerMail(lines, origin);
+    const { text, html } = customerMail(lines, origin, asking);
     const { messageId } = await ses!.send(
       {
         from: fromLine(r.address, r.sender),
@@ -818,11 +833,28 @@ export async function emailCustomers(
       .run();
     sent++;
   }
+  /** What the team wrote goes whether or not the question can. */
+  const ask = (request: string) =>
+    question(request, at).catch((e) => {
+      console.error("asking how it went", (e as Error).message);
+      return null;
+    });
+  /** An email that did not go: ask in the next one, or never when Passalong stopped it. */
+  const unask = async (e: unknown, asking: Question) => {
+    const held = (e as AwsError).code === "HELD";
+    if (held || passing(e)) await asking?.undo(held ? "held" : "");
+  };
+  /** Shipped or declined, and not emailed yet. ?2 is the oldest that goes. */
+  const TO_TELL = `t.status IN ('shipped', 'declined') AND r.mailed_status <> t.status
+    AND t.decided_at > MAX(e.verified_at, ?2)`;
   const signed = (r: Out, who = "") => ["", ...(who ? [who] : []), r.sender];
 
   const { results: replies } = await db
     .prepare(
       `SELECT ${OUT}, m.id AS message, m.text,
+              -- The question goes in the last of the emails about to go.
+              NOT (${TO_TELL}) AND NOT EXISTS (SELECT 1 FROM request_message n WHERE n.request_id = r.id
+                AND n.author = 'team' AND n.mailed = '' AND (n.created, n.rowid) > (m.created, m.rowid)) AS last,
               CASE WHEN r.chat <> '' AND EXISTS (SELECT 1 FROM conversation_chat v JOIN website_chat w ON w.public_id = v.chat_id
                     WHERE v.request_id = r.id AND w.look ->> 'who' = 'business') THEN '' ELSE COALESCE(a.name, '') END AS writer
          FROM request_message m JOIN request r ON r.id = m.request_id
@@ -833,7 +865,7 @@ export async function emailCustomers(
         ORDER BY m.created LIMIT ${A_RUN}`,
     )
     .bind(settled, oldest)
-    .all<Out & { message: string; text: string; writer: string }>();
+    .all<Out & { message: string; text: string; writer: string; last: number }>();
   for (const m of replies) {
     // shortcut: a send cut off mid-way stays 'sending' and is never retried; sweep old ones if it happens.
     const { meta } = await db
@@ -842,6 +874,7 @@ export async function emailCustomers(
       .run();
     if (!meta.changes) continue;
     let mailed = at;
+    const asking = m.last ? await ask(m.id) : null;
     try {
       // A reply takes the token the request already has, so read it fresh: an earlier send may have made it.
       const fresh = await db
@@ -857,9 +890,11 @@ export async function emailCustomers(
           `You asked ${m.sender} about this on ${day(m.created)}.`,
         ],
         false,
+        asking,
       );
     } catch (e) {
       console.error("customer email", (e as AwsError).code ?? "", (e as Error).message);
+      await unask(e, asking);
       mailed = passing(e) ? "" : (e as AwsError).code === "HELD" ? "held" : "failed";
     }
     await db
@@ -885,6 +920,7 @@ export async function emailCustomers(
       .run();
     if (!meta.changes) continue;
     const what = r.title || "what you asked for";
+    const asking = await ask(r.id);
     try {
       await send(
         r,
@@ -903,14 +939,53 @@ export async function emailCustomers(
               ...signed(r),
             ],
         true,
+        asking,
       );
     } catch (e) {
       console.error("customer email", (e as AwsError).code ?? "", (e as Error).message);
+      await unask(e, asking);
       if (passing(e))
         await db
           .prepare("UPDATE request SET mailed_status = ? WHERE id = ?")
           .bind(r.mailed_status, r.id)
           .run();
+    }
+  }
+
+  // A chat the team closed with nothing more to say. Not while an email above is still to go, which
+  // asks then, nor when their reply never went out, nor when the customer saw it close in the chat.
+  const { results: closed } = await db
+    .prepare(
+      `SELECT ${OUT} FROM close_to_ask q JOIN request r ON r.id = q.request_id
+         JOIN topic t ON t.id = r.topic_id ${READY}
+        WHERE ${TOLD} AND q.answered AND q.at <= ?1 AND q.at > MAX(e.verified_at, r.chat_read, ?2)
+          AND NOT (${TO_TELL}) AND NOT EXISTS (SELECT 1 FROM request_message n
+            WHERE n.request_id = r.id AND n.author = 'team'
+              AND n.mailed IN ('', 'sending', 'held', 'failed') AND n.created > MAX(e.verified_at, ?2))
+        ORDER BY q.at LIMIT ${A_RUN}`,
+    )
+    .bind(ago(at, CLOSED_MS), oldest)
+    .all<Out>();
+  for (const r of closed) {
+    const asking = await ask(r.id);
+    if (!asking) continue;
+    try {
+      await send(
+        r,
+        [
+          "We've closed this conversation.",
+          "",
+          "If you need anything else, reply to this email.",
+          ...signed(r),
+          "",
+          `You asked ${r.sender} about this on ${day(r.created)}.`,
+        ],
+        true,
+        asking,
+      );
+    } catch (e) {
+      console.error("customer email", (e as AwsError).code ?? "", (e as Error).message);
+      await unask(e, asking);
     }
   }
   return sent;

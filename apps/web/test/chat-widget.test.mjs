@@ -23,3 +23,37 @@ test("every icon a row can have is drawn by the widget and offered in the hub", 
     assert.ok(hub.includes(`value: "${name}"`), name);
   }
 });
+
+test("an answer chosen in an email is one the chat reads, in the same words, and only fills it in", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const [server, widget] = [read("../../api/src/chat.ts"), read("../public/chat.js")];
+  const words = JSON.parse(server.match(/const ANSWERS = (\[.+\]);/)[1]);
+  assert.equal(words.length, 5);
+  const faces = JSON.parse(server.match(/const FACES = (\[.+\]);/)[1]);
+  const drawn = (code) => new Function(`return ${code.match(/const RATINGS = (\[[^;]+\]);/)[1]}`)();
+  const pairs = words.map((w, i) => [faces[i], w]);
+  assert.deepEqual(drawn(widget), pairs);
+  assert.deepEqual(drawn(read("../app/components/hub/RequestThread.vue")), pairs, "in the hub");
+  assert.ok(server.includes("`${open}&rate=${i + 1}`"));
+  const hash = new RegExp(widget.match(/\/(\^#website-chat=.+\$)\/\.exec/)[1]);
+  const code = "a".repeat(40);
+  assert.deepEqual(hash.exec(`#website-chat=${code}&rate=4`).slice(1), [code, "4"]);
+  assert.deepEqual(hash.exec(`#website-chat=${code}`).slice(1), [code, undefined]);
+  assert.equal(hash.exec(`#website-chat=${code}&rate=6`), null);
+  // Sent from the form's own submit and nowhere else.
+  assert.equal(widget.split("/rating`").length, 2);
+});
+
+test("every font the chat loads exists and may be loaded by another website", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const files = [...read("../public/chat.js").matchAll(/"([a-z-]+-var)"/g)].map((m) => m[1]);
+  assert.deepEqual(files, ["geist-var", "newsreader-var", "newsreader-italic-var"]);
+  for (const file of files) {
+    assert.ok(read(`../public/fonts/${file}.woff2`).length > 0);
+    assert.match(
+      read("../public/_headers"),
+      new RegExp(`^/fonts/${file}\\.woff2\\n\\s+Access-Control-Allow-Origin: \\*$`, "m"),
+      file,
+    );
+  }
+});

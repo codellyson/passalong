@@ -22,6 +22,9 @@ const props = defineProps<{
   doc: string;
   version?: number;
   startEditing?: boolean;
+  /** Whether this person may show it to customers, and whether they came here to. */
+  canShow?: boolean;
+  startShowing?: boolean;
   /** The document's row from the project's list: who saved it last, which a single read lacks. */
   row?: ProjectDocument;
   /** The document as the page already holds it (the README comes with the project), so it is not read twice. */
@@ -114,6 +117,39 @@ async function load() {
 }
 watch(() => [props.doc, props.project, props.version], load, { immediate: true });
 
+// Customers read it in the project's chats, as the version somebody chose (docs/REQUESTS.md §4c).
+const shownVersion = computed(() => props.row?.shown ?? 0);
+/** What customers see is not what this page says. */
+const behind = computed(
+  () =>
+    Boolean(shownVersion.value && current.value) &&
+    (shownVersion.value !== current.value?.version || props.row?.shown_as !== current.value?.name),
+);
+const askingShow = ref(Boolean(props.startShowing && props.canShow));
+const showing = ref(false);
+const pictures = computed(() => /!\[/.test(raw.value));
+async function setShown(on: boolean) {
+  if (!current.value || showing.value) return;
+  showing.value = true;
+  problem.value = "";
+  notice.value = "";
+  try {
+    await api(
+      `${base.value}/guide`,
+      on ? json("PUT", { version: current.value.version }) : { method: "DELETE" },
+    );
+    askingShow.value = false;
+    notice.value = on
+      ? "Customers can read this in the chat now."
+      : "Customers can't read this in the chat any more.";
+    emit("changed");
+  } catch (err) {
+    problem.value = (err as Error).message;
+  } finally {
+    showing.value = false;
+  }
+}
+
 async function save() {
   if (!current.value) return;
   saving.value = true;
@@ -127,7 +163,7 @@ async function save() {
     );
     if (got?.document) current.value = got.document;
     editing.value = false;
-    notice.value = `Saved as version ${current.value.version}.`;
+    notice.value = `Saved as version ${current.value.version}.${shownVersion.value ? ` Customers still see version ${shownVersion.value}.` : ""}`;
     emit("changed");
     if (props.version) await navigateTo(docLink());
   } catch (err) {
@@ -222,7 +258,10 @@ async function move(to: { id: string; title: string }) {
   moreOpen.value = false;
   try {
     await api(base.value, json("PATCH", { project: to.id }));
-    emit("gone", `Moved ${current.value.name} to ${to.title}.`);
+    emit(
+      "gone",
+      `Moved ${current.value.name} to ${to.title}.${shownVersion.value ? " Customers can't read it in the chat any more." : ""}`,
+    );
   } catch (err) {
     problem.value = (err as Error).message;
   }
@@ -284,7 +323,7 @@ function cancel() {
           </p>
         </div>
         <div v-if="!renaming && !editing && !earlier" class="flex gap-2">
-          <button class="btn primary sm" type="button" @click="editing = true">Edit</button>
+          <button class="btn sm" :class="{ primary: !askingShow }" type="button" @click="editing = true">Edit</button>
           <HubPopMenu v-model:open="moreOpen" v-slot="{ close }" :label="moving ? 'Move this document to' : 'More for this document'" menu-class="max-h-72 overflow-y-auto">
             <template v-if="moving">
               <p class="menu-note mt-0 mb-1">Move {{ current.name }} to</p>
@@ -294,6 +333,7 @@ function cancel() {
               <p v-if="!targets.length" class="menu-note">No other project in this space yet.</p>
             </template>
             <template v-else>
+              <button v-if="canShow && !shownVersion" class="menu-item" type="button" role="menuitem" @click="close(); askingShow = true">Show to customers…</button>
               <button class="menu-item" type="button" role="menuitem" @click="close(); renaming = true">Rename</button>
               <button class="menu-item" type="button" role="menuitem" @click="openMove">Move to…</button>
               <button class="menu-item destructive" type="button" role="menuitem" @click="close(); confirmingDelete = true">Delete…</button>
@@ -302,9 +342,29 @@ function cancel() {
         </div>
       </div>
       <div v-if="confirmingDelete" class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3" role="alert">
-        <p class="m-0 min-w-0 grow font-ui text-sm">Delete {{ current.name }} and all {{ current.version }} of its versions? This cannot be undone.</p>
+        <p class="m-0 min-w-0 grow font-ui text-sm">Delete {{ current.name }} and all {{ current.version }} of its versions? <template v-if="shownVersion">Customers won't see it in the chat any more. </template>This cannot be undone.</p>
         <button class="btn sm outline danger" type="button" @click="remove">Delete</button>
         <button class="btn sm" type="button" @click="confirmingDelete = false">Keep it</button>
+      </div>
+
+      <div v-if="askingShow && !shownVersion && !editing && !earlier" class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3" role="alert">
+        <p class="m-0 min-w-0 grow basis-64 font-ui text-sm">
+          Show this to customers? Anyone who opens this project's chat can read it. Later edits wait until you show them.
+          <template v-if="pictures">Pictures appear as links, and pictures kept in Passalong are left out.</template>
+        </p>
+        <button class="btn sm primary" type="button" :disabled="showing" @click="setShown(true)">{{ showing ? "Showing…" : "Show to customers" }}</button>
+        <button class="btn sm" type="button" @click="askingShow = false">Not now</button>
+      </div>
+      <div v-else-if="shownVersion && !editing && !earlier" class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3 font-ui text-sm">
+        <p class="m-0 inline-flex min-w-0 grow basis-64 items-center gap-2">
+          <AppIcon name="chat" :size="16" class="shrink-0 text-muted" />
+          <span v-if="behind">Customers still see version {{ shownVersion }}<template v-if="row?.shown_as !== current.name">, called {{ row?.shown_as }}</template>, in the chat.</span>
+          <span v-else>Customers can read this in the chat.</span>
+        </p>
+        <template v-if="canShow">
+          <button v-if="behind" class="btn sm primary" type="button" :disabled="showing" @click="setShown(true)">Show them this version</button>
+          <button class="btn sm" type="button" :disabled="showing" @click="setShown(false)">Stop showing</button>
+        </template>
       </div>
 
       <p v-if="notice" role="status" class="m-0 font-ui text-sm">{{ notice }}</p>

@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import type { ChatSetup } from "~/types/requests";
 
-const props = defineProps<{ base: string; setup: ChatSetup }>();
+const props = defineProps<{ base: string; setup: ChatSetup; section: string; heading: string }>();
 const emit = defineEmits<{ saved: [ChatSetup] }>();
 const { api, json } = useHub();
 
@@ -44,10 +44,10 @@ function edit() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4 rounded-3 bg-raised px-5 py-4 shadow-edge">
-    <section class="flex flex-col gap-3" aria-labelledby="chat-link-h">
+  <div class="contents">
+    <section :class="section" aria-labelledby="chat-link-h">
       <div class="flex flex-col gap-1">
-        <h2 id="chat-link-h" class="m-0 font-ui text-base font-semibold">Chat link</h2>
+        <h2 id="chat-link-h" :class="heading">Chat link</h2>
         <p class="m-0 text-muted">Opens the chat on its own page. Share it on WhatsApp, Instagram, receipts or a QR code.</p>
       </div>
 
@@ -67,7 +67,7 @@ function edit() {
           <button class="btn sm" type="button" @click="sure = ''">Keep it</button>
         </div>
         <div v-else class="flex flex-wrap items-center gap-3">
-          <button class="btn primary" type="button" @click="copy(chat.link, $event.currentTarget)"><AppIcon name="copy" /><span data-label>Copy link</span></button>
+          <button class="btn" type="button" @click="copy(chat.link, $event.currentTarget)"><AppIcon name="copy" /><span data-label>Copy link</span></button>
           <a class="btn" :href="chat.link" target="_blank" rel="noopener">Open</a>
           <button class="btn" type="button" @click="edit">Change</button>
           <button class="btn" type="button" @click="sure = 'link'">Turn off…</button>
@@ -77,9 +77,9 @@ function edit() {
       <p v-if="trouble?.at === 'link'" role="alert" class="m-0 text-danger">{{ trouble.text }}</p>
     </section>
 
-    <section v-if="domain" class="flex flex-col gap-3 border-t border-line pt-4" aria-labelledby="chat-domain-h">
+    <section v-if="domain" :class="section" aria-labelledby="chat-domain-h">
       <div class="flex flex-col gap-1">
-        <h2 id="chat-domain-h" class="m-0 font-ui text-base font-semibold">Your own domain <span class="font-normal text-muted">Optional</span></h2>
+        <h2 id="chat-domain-h" :class="heading">Your own domain <span class="font-normal text-muted">Optional</span></h2>
         <p class="m-0 text-muted">Open the same page at an address of yours, like chat.example.com.</p>
       </div>
 

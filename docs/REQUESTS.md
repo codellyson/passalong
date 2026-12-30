@@ -23,7 +23,10 @@ often it is asked for.
 - Telling the team when a customer replies.
 - A chat on the business's own website (§4c), decided 2026-12-22: it is how a customer without an app
   to write from raises a request, and it stays open until that request is closed.
-- One rating each time a chat conversation closes, shown on that conversation and nowhere else.
+- Guides in the chat (§4c), decided 2026-12-30: a project's documents that somebody chose to show, read
+  and searched inside the chat window, because one can answer a customer before anybody has to.
+- One rating each time a chat conversation closes, asked in the chat or by email (§4c), shown on that
+  conversation and nowhere else.
 
 **Out** (it runs a support team or manages customers):
 
@@ -34,7 +37,8 @@ often it is asked for.
 - Canned replies and macro libraries.
 - Agent performance reports, and ratings added up by person or team.
 - Phone, social inboxes, a shared support mailbox, and a queue of live chats to staff.
-- A public help centre or knowledge base.
+- A public help centre or knowledge base: a site of articles with pages, categories or view counts of
+  its own. Guides are read in the chat and nowhere else.
 
 **Grey, decided case by case against the test:** replies going out by email are in; a shared inbox
 is out. Reporting on time from ask to fix is in; tickets per agent is out.
@@ -208,7 +212,11 @@ is verified, never a backlog:
 - Each team reply, signed with the writer's name and the sender name, and a line saying when the
   customer asked.
 - **Shipped**: "This is now live: …". **Not now**: the reason the team wrote. Each once.
-- Internal notes never go out. Resolved and waiting send nothing.
+- Internal notes never go out. Resolved and waiting send nothing, except that a website chat that
+  closes asks how it went, as §4c says: in the email with the reply or **Shipped** that closed it, or
+  in a short one of its own 3 minutes after. Its links open the chat, on the business's website or the
+  chat's own page. These emails have no link that stops them, as none from this address do; a customer
+  who stopped the chat's emails gets none.
 
 Sent by the every-minute tick once a reply or decision is 30 seconds old, as the webhook is. An
 email SES refuses for good is marked failed and not retried; throttling waits for the next run.
@@ -243,9 +251,19 @@ account (Kowa's role-based sender ports over when one asks), and choosing which 
 
 One script on the business's own website (`apps/web/public/chat.js`), so a customer can write without
 an app or an account. Each conversation is a request with `request.chat` set: decided, built and
-shipped in the same place. Every screen ends with **Powered by Passalong**, linking to
-`passalong.dev/?ref=website-chat`. Server side in `apps/api/src/chat.ts`,
+shipped in the same place. A conversation, the form that starts one and a guide end with
+**Powered by Passalong**, linking to `passalong.dev/?ref=website-chat`; the three tabs don't (2026-12-30), where it
+read as one more tab. Server side in `apps/api/src/chat.ts`,
 migration 0108, set up at `/hub/requests?setup=chat`.
+
+**The window** is laid out as Intercom's Messenger is, because customers already know it (2026-12-30).
+Three tabs: **Home** (the greeting, a new reply or the latest open conversation, the choices, three
+guides), **Messages** (every conversation, and a button that starts one) and **Help** (the guides and
+their search; only when there are any). A conversation, a form or a guide opens over the tabs, and Back
+returns to the one it was opened from. The chat button stays in view and closes the window, except on a
+phone, where the window fills the screen. In a conversation, what one person writes within ten minutes
+is one group with their name and the time under it, and whoever answered last is at the top. No "active"
+time is shown, because nothing records one. Only the layout is Intercom's: §0 still decides what goes in it.
 
 **What a business chooses** (migration 0110, `website_chat.look`, checked by `readLook`):
 
@@ -255,12 +273,16 @@ migration 0108, set up at `/hub/requests?setup=chat`.
   theme, rounded or square corners, bottom left or right, a small, medium or large chat button, and words on it. No custom CSS:
   it would break as the widget changes, and could hide **Powered by Passalong**.
 
-**Starting.** The business chooses when to ask for an email (`look.email`). `after`, the default: only
-the message is needed, and once it is sent the conversation offers to take an email
-(`POST …/conversations/:id/email`), which is set once and never sent back to the browser. `before`: the
-form asks for it and the server refuses a first message without one. A signed-in
+**The settings page** (2026-12-30) has four tabs with one Save for all of them: **Content** (name, greeting,
+hours, rows, guides), **Appearance**, **Replies** (who customers see, avatar, sound, email) and **Share** (link,
+domain, website and code, the developers' parts, turning it off). Each setting is one `ChatSetting.vue`: its
+name on the left, the control on the right.
+
+**Starting.** A first message always needs an email, asked for in the same form and checked by the server
+(2026-12-30). Without one, whoever leaves before the reply is lost, and a business can't follow up a lead.
+It is asked for once, never inside a conversation, and there is no setting for it. A signed-in
 customer's name and email come from `data-customer`. Closing the window on an unsent form brings back
-the first screen; what was typed is kept.
+the tab they were on; what was typed is kept.
 
 **Opening it from the business's own button:** `WebsiteChat.open({ topic, text })`. `topic` is a row's
 title, in any case, and opens that form; `text` fills the message in. Nothing is sent. Text the customer
@@ -273,6 +295,21 @@ from the business's own app, which never carry a name.
 
 The logo, header image and avatar are `chat_photo` rows with `chat = 'look'`, swept a day after nothing uses
 them. SVG is refused, because it can carry a script.
+
+**Guides** (migration 0118, `chat_guide`). A document stays private until somebody who manages the
+project, signed in to the hub, presses **Show to customers** on it. An agent can write one but never
+show it. Customers see the version that was shown, under the name it had then: later edits wait until
+somebody shows them. Moved to another project, it stops being shown. A guide shows in every chat of
+its project, up to 50 of them, 40,000 characters each.
+
+Home lists three, in the order they were first shown, and with more it offers **Search for
+help**, which opens the Help tab (`GET …/guides?q=`, by words in common, names first). A guide opens in the window
+(`GET …/guides/:id`), which widens for it unless the customer made it narrower, and ends with **Ask us**.
+It says who saved that version, named as replies are (`look.who`), and when it was shown. Three headings
+or more get a table of contents. The server sends it as pieces the widget draws
+(`apps/api/src/guide.ts`), so nothing is ever put in as HTML: comments and HTML in a document are left
+out, a link to another guide opens it, and a link to the hub is only its words. A picture is a link, as
+in the hub, and one kept in Passalong is left out.
 
 **Several chats on one project** (migration 0116), such as sales and support: **New chat** in Chat →
 Settings, for any project or a new one. Settings opens on the list of chats that are on; turned off, a
@@ -346,16 +383,33 @@ first, so replies close together are one email. Read from the conversations by t
   conversation. Only its SHA-256 is stored.
 - **Stopping them:** a link in each email and the mail app's own Unsubscribe button (RFC 8058). It
   covers every conversation that address has with the product. The thread says so.
+- **How it went.** The first email after a conversation closes asks **How did we do?**, with the
+  chat's five answers as links, drawn as the chat draws them: a face over each word (`question` in `chat.ts`). An answer opens the conversation with that
+  choice filled in, and the customer presses **Send rating** there: mail scanners open every link, so
+  opening one records nothing. Asked once for each close (`request_close.mailed`, migration 0117), and
+  not of somebody who rated it, opened it again, or had the chat in front of them when it closed.
+  - Closed by **Reply and resolve** or **Shipped**: in that same email, never a second one.
+  - Closed with no words: a short email of its own, "We've closed this conversation", 3 minutes later.
+    It is worth sending because a customer who left has no other way to learn that nobody is still
+    working on it, and that a reply opens it again. Only when the team told them something since the
+    last close (`close_to_ask.answered`), so a "thank you" that opened it, or a conversation nobody
+    answered, sends nothing.
 - **Against abuse:** only when whoever made the project, or a team owner, has confirmed their own
   email, and at most 200 a product a day. These share a sending domain with sign-in emails.
 
 A server without the `EMAIL` binding (local) sends none and does not say it will.
 
+**The menu in a conversation** (2026-12-30): make the window bigger, search the messages, download them
+as a text file, and mute the sound. All of it happens in the browser, on the messages already there: the
+first and the newest 200. Agents and the team's hub have no part in it.
+
 **A reply they may not see** rings (`look.sound`, on by default; the customer can mute it in the
-conversation) when the window is shut or the page is in another tab, and in another tab the page's
+conversation) when the window is shut or nobody is at the page, and in another tab the page's
 title says **New reply from** the business until they return. One tab rings when several are open. A
-browser allows sound only once the page has been clicked or typed in. A reply that arrives in another
-tab isn't marked as read, so it is still emailed if they never come back.
+browser allows sound only once the page has been clicked or typed in. A reply counts as
+read only while the conversation is open in a window that has the focus and was used in the last minute (2026-12-30).
+One that arrives in another tab, beside the window they are working in, or on a screen they walked away from is
+still emailed if they don't come back.
 
 **Not built.** A socket: the script asks every 3 seconds while a conversation is open, 20 when the
 window is shut, and 30 in another tab for up to two hours after they last used the chat. Browsers
@@ -380,6 +434,22 @@ The reader (`reader.ts`) already turns a note into a title, tag and project. Req
 - It is not asked when the app sent a title and a type and nothing else is open, or when the team's plan has lapsed.
 - A suggestion goes when the request it names is closed, and does not return once a person took the two apart.
 - At most 500 readings a product a day. After that, or with no model set up, requests arrive unsorted with the app's title.
+
+### Drafting a reply
+
+**Draft a reply**, in the reply box while the customer wrote last (`POST
+/v1/topics/:id/requests/:request/draft`, `askDraft`). Decided 2026-12-30: a person asks for each one,
+edits it and sends it. The reader never answers a customer, and no draft is kept.
+
+- It is given the last 12 messages, where the request stands, and the parts of the project's documents
+  with most words in common with what the customer wrote, up to 20,000 characters. Never who the
+  customer is, and not their pictures.
+- It returns the reply, which parts it used, and what the documents don't say. The hub shows the last
+  two under the box, so a gap in the documents is seen.
+- The documents are the team's own, so it is told to leave out anything internal. That is an
+  instruction to a model and not a guarantee: the person sending it is the check.
+- An answer with a link or an email address the documents don't contain is dropped whole.
+- It counts towards the 500 readings a product a day. With no model set up the button isn't there.
 
 ### Who hears that one arrived
 
@@ -409,6 +479,7 @@ For the signed-in hub only, and not in `openapi.json`. A token, an agent or a pr
 | `POST /v1/topics/:id/reopen` | Back to deciding. `received`. |
 | `GET /v1/topics/:id/requests/:request/messages` | One customer's thread, with who on the team wrote each reply. |
 | `POST /v1/topics/:id/requests/:request/messages` `{ text, state }` | A team reply. `state` is `open` (default), `waiting` or `resolved`. Sent to the app as `request.message`. |
+| `POST /v1/topics/:id/requests/:request/draft` | A reply to edit and send (§5): `{ reply, from, missing }`. Nothing is kept or sent. |
 | `PATCH /v1/topics/:id/requests/:request` `{ state }` | Changes the conversation's state without a reply. |
 | `PATCH /v1/topics/:id` `{ type }` | Corrects the label: `feature`, `bug`, `question` or `junk`. It wins over the app and the reader, and the app is not told. A title is corrected in **Build this**. |
 

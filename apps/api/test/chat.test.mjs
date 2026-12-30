@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
+  askByEmail,
   CHATS_A_DAY,
   chatDomain,
   chatMail,
@@ -25,7 +26,8 @@ import {
   waitingMail,
   wordsIn,
 } from "../src/chat.ts";
-import { freshText, threadHeaders } from "../src/customer-email.ts";
+import { AwsError, emailCustomers, freshText, threadHeaders } from "../src/customer-email.ts";
+import { findGuides, GUIDE_MAX, readGuide } from "../src/guide.ts";
 import { parseEmail } from "../src/inbound.ts";
 import { button } from "../src/mail-html.ts";
 import {
@@ -96,7 +98,7 @@ async function world() {
     findVisible: async (_db, account, id) =>
       db.raw.prepare("SELECT * FROM project WHERE id = ? AND created_by = ?").get(id, account) ??
       null,
-    manages: async () => true,
+    manages: async () => !deps.outsider,
     writable: async () => true,
     makeWork: async (_c, w) => {
       db.raw
@@ -109,6 +111,7 @@ async function world() {
     },
     hub: () => "",
     reader: () => null,
+    drafter: () => null,
     arrived: async (_c, topic) => void told.push(["arrived", topic]),
     replied: async (_c, request) => void told.push(["replied", request]),
   };
@@ -124,6 +127,7 @@ async function world() {
     "/",
     chatRoutes({
       titleFrom,
+      guides: { max: 3, longest: GUIDE_MAX, read: readGuide, find: findGuides },
       ...deps,
       start: (c, ...a) => startRequest(deps, c, ...a),
       write: (c, ...a) => customerWrites(deps, c, ...a),
@@ -350,7 +354,7 @@ const LAGOS = { city: "Lagos", country: "NG", timezone: "Africa/Lagos" };
 
 test("a chat keeps where it was started from, for the team and never for the customer", async () => {
   const w = await world();
-  const ask = { id: "1", text: "Do you deliver?" };
+  const ask = { id: "1", text: "Do you deliver?", email: "maya@example.com" };
   const sent = await w.web("POST", "/conversations", ask, MAYA, {
     "user-agent": IPHONE,
     "cf-connecting-ip": "203.0.113.9",
@@ -595,7 +599,7 @@ test("a business chooses its rows and its look, and a bad one is refused with wh
     assert.match(no.body.message, says);
   }
   assert.equal((await put({ theme: "neon" })).body.look.theme, "light");
-  assert.equal((await put({})).body.look.size, "large", "as it was before there was a choice");
+  assert.equal((await put({})).body.look.size, "medium", "what a new chat starts with");
   assert.equal((await put({ sound: "off" })).body.look.sound, "off");
   assert.equal((await put({ size: "small" })).body.look.size, "small");
   assert.equal((await put({ text: "white" })).body.look.text, "white");
@@ -734,6 +738,7 @@ test("an email is a letter: each person's words run on, signed once, with nothin
     ],
     decision: "",
     reason: "",
+    ask: false,
     open: "https://halden.example/",
     stop: "https://passalong.dev/stop",
     replyTo: "chat+x@passalong.dev",
@@ -790,33 +795,317 @@ test("a customer who left is emailed once, with replies close together in one", 
   assert.equal(w.out[1].headers["In-Reply-To"], "<sent-1@mail.passalong.dev>");
 });
 
-test("a message is enough to start, and an email can be added once, by whoever wrote it", async () => {
-  const w = await mailed();
-  const made = await w.start({ name: undefined, email: undefined });
-  assert.equal(made.status, 201);
-  assert.equal(made.body.reachable, false);
-  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
-  await w.hub("POST", `/v1/topics/${topic_id}/requests/${request}/messages`, { text: "It does." });
-  assert.equal(await w.tick(4), 0, "there is nowhere to email");
-  const at = `/conversations/${made.body.id}/email`;
-  assert.equal((await w.web("POST", at, { email: "nope" }, MAYA)).status, 400);
-  assert.equal((await w.web("POST", at, { email: "eve@example.com" }, EVE)).status, 404);
-  const added = await w.web("POST", at, { email: "maya@example.com" }, MAYA);
-  assert.equal(added.body.reachable, true);
-  assert.ok(!JSON.stringify(added.body).includes("maya@example.com"));
-  await w.web("POST", at, { email: "eve@example.com" }, MAYA);
-  const [r] = (await w.hub("GET", `/v1/topics/${topic_id}`)).body.requests;
-  assert.deepEqual([r.name, r.email], ["maya@example.com", "maya@example.com"]);
-  assert.equal(await w.tick(5), 1, "the reply they missed reaches the address they added");
+test("a first message always needs an email, unless the business's website gave it", async () => {
+  const w = await world();
+  // Chosen before there was no choice.
+  w.db.raw.prepare("UPDATE website_chat SET look = json_set(look, '$.email', 'after')").run();
+  for (const email of [undefined, "", "nope"]) {
+    const refused = await w.start({ email });
+    assert.equal(refused.status, 400);
+    assert.match(refused.text, /Enter a valid email address/);
+  }
+  assert.equal((await w.start()).status, 201);
+  const { body } = await w.hub("POST", "/v1/projects/lamps/chat/secret", {});
+  const exp = Math.floor(Date.now() / 1000) + 600;
+  const signed = (more) => jwt({ sub: "cus_42", exp, ...more }, body.secret);
+  assert.equal((await w.start({ email: "" }, signed({ email: "ada@example.com" }))).status, 201);
+  for (const more of [{ sub: "cus_43" }, { sub: "cus_44", email: "not one" }]) {
+    assert.equal((await w.web("GET", "", undefined, signed(more))).body.customer.email, "");
+    assert.equal((await w.start({ email: "" }, signed(more))).status, 400);
+    assert.equal((await w.start({ email: "bo@example.com" }, signed(more))).status, 201);
+  }
 });
 
-test("a business can require an email with the first message", async () => {
-  const w = await world();
-  const path = "/v1/projects/lamps/chat";
-  const { chat, look } = (await w.hub("GET", path)).body;
-  await w.hub("PUT", path, { ...chat, look: { ...look, email: "before" } });
-  assert.equal((await w.start({ email: undefined })).status, 400);
-  assert.equal((await w.start()).body.reachable, true);
+/** `mailed`, with one conversation started and what the team and the customer do in it. */
+async function closing(inbox = "") {
+  const w = await mailed(inbox);
+  const { id } = (await w.start()).body;
+  const { topic_id, id: request } = w.db.raw.prepare("SELECT * FROM request").get();
+  const at = `/v1/topics/${topic_id}/requests/${request}`;
+  // Everything here is ordered by its time, and a test does two things in one millisecond.
+  const then = async (what) => {
+    await new Promise((done) => setTimeout(done, 3));
+    return what();
+  };
+  return {
+    ...w,
+    id,
+    request,
+    at,
+    topic_id,
+    reply: (text, state) => then(() => w.hub("POST", `${at}/messages`, { text, state })),
+    resolve: () => then(() => w.hub("PATCH", at, { state: "resolved" })),
+    write: (text) => then(() => w.web("POST", `/conversations/${id}/messages`, { id: text, text })),
+    closes: () => w.db.raw.prepare("SELECT stars, mailed FROM request_close ORDER BY id").all(),
+    text: (n) => w.out[n].lines.join("\n"),
+  };
+}
+const asks = (m) => /How did we do\?/.test(m.lines.join("\n")) && /How did we do\?/.test(m.html);
+
+test("reply and resolve asks how it went in the same email, and the answer is sent in the chat", async () => {
+  const w = await closing("in.passalong.dev");
+  await w.reply("Yes, it does.", "resolved");
+  assert.equal(await w.tick(4), 1);
+  assert.equal(await w.tick(9), 0, "never a second email");
+  const [m] = w.out;
+  assert.ok(asks(m));
+  assert.match(w.text(0), /Yes, it does\.[^]*Ada\nHalden Lamps[^]*How did we do\?/);
+  assert.match(w.text(0), /If you need anything else, reply to this email, or continue/);
+  const links = [...w.text(0).matchAll(/^(.+): (https:\S+&rate=(\d))$/gm)];
+  assert.deepEqual(
+    links.map((l) => [l[1], l[3]]),
+    [
+      ["Poor", "1"],
+      ["Not great", "2"],
+      ["Okay", "3"],
+      ["Good", "4"],
+      ["Great", "5"],
+    ],
+  );
+  for (const [, , url] of links) assert.ok(m.html.includes(`href="${url.replace("&", "&amp;")}"`));
+  // A face over each word, which a screen reader skips: the word is the answer.
+  assert.equal(m.html.match(/<span aria-hidden="true"[^>]*>\p{Emoji}/gu).length, 5);
+  // What a mail scanner, or a customer who only looks, does: opens it and reads.
+  const code = codeIn(m);
+  assert.equal((await w.web("POST", "/open", { code }, EVE)).body.id, w.id);
+  await w.web("GET", `/conversations/${w.id}?reading=1`, undefined, EVE);
+  assert.equal(w.closes()[0].stars, 0, "opening the link records nothing");
+  const sent = await w.web("POST", `/conversations/${w.id}/rating`, { stars: 4 }, EVE);
+  assert.equal(sent.body.closes[0].stars, 4);
+  assert.equal((await w.hub("GET", `${w.at}/messages`)).body.closes[0].stars, 4, "in the hub");
+});
+
+test("an email while the conversation is open does not ask", async () => {
+  const w = await closing();
+  await w.reply("Which lamp?", "waiting");
+  await w.tick(4);
+  assert.ok(!asks(w.out[0]));
+  assert.match(w.text(0), /To answer, continue in the chat/);
+});
+
+test("closed with no words after an answer, a customer who left is told once, in the same thread", async () => {
+  const w = await closing();
+  await w.reply("Yes, it does.", "waiting");
+  assert.equal(await w.tick(4), 1);
+  await w.resolve();
+  assert.equal(await w.tick(2), 0, "it may be opened again");
+  assert.equal(await w.tick(9), 1);
+  assert.equal(await w.tick(14), 0, "once");
+  assert.ok(!asks(w.out[0]) && asks(w.out[1]));
+  assert.match(w.text(1), /^Hello Maya,\n\nWe've closed this conversation\.\n\nHalden Lamps\n/);
+  assert.doesNotMatch(w.text(1), /Yes, it does/, "they were sent that already");
+  assert.match(w.out[1].html, /<title>Your conversation is closed</);
+  assert.equal(w.out[1].subject, w.out[0].subject);
+  assert.equal(w.out[1].headers["In-Reply-To"], "<sent-1@mail.passalong.dev>");
+  assert.ok(stopIn(w.out[1]));
+});
+
+test("shipped closes the conversation, so its email asks too", async () => {
+  const w = await closing();
+  const now = new Date().toISOString();
+  w.db.raw.prepare("UPDATE topic SET status = 'shipped', decided_at = ?").run(now);
+  w.db.raw.prepare("INSERT INTO request_close (request_id, at) VALUES (?, ?)").run(w.request, now);
+  w.db.raw.exec("UPDATE request SET state = 'resolved'");
+  assert.equal(await w.tick(4), 1);
+  assert.ok(asks(w.out[0]));
+  assert.match(w.text(0), /is ready/);
+  assert.equal(await w.tick(9), 0);
+});
+
+test("nobody is asked who saw it close, rated it, opened it again, or stopped the emails", async () => {
+  const skipped = {
+    "saw it close in the chat": (w) => w.web("GET", `/conversations/${w.id}?reading=1`),
+    "rated it": (w) => w.web("POST", `/conversations/${w.id}/rating`, { stars: 5 }),
+    "wrote again": (w) => w.write("One more thing"),
+    "stopped the emails": (w) => w.call("POST", stopIn(w.out[0])),
+    "the team opened it again": (w) => w.hub("PATCH", w.at, { state: "open" }),
+  };
+  for (const [why, act] of Object.entries(skipped)) {
+    const w = await closing();
+    await w.reply("Yes, it does.", "waiting");
+    await w.tick(4);
+    await w.resolve();
+    await act(w);
+    assert.equal(await w.tick(9), 0, why);
+  }
+  // Another tab asks for the conversation without anybody looking at it.
+  const w = await closing();
+  await w.reply("Yes, it does.", "waiting");
+  await w.tick(4);
+  await w.resolve();
+  await w.web("GET", `/conversations/${w.id}`);
+  assert.equal(await w.tick(9), 1);
+
+  const rated = await closing();
+  await rated.reply("Yes, it does.", "resolved");
+  await rated.web("POST", `/conversations/${rated.id}/rating`, { stars: 5 });
+  assert.equal(await rated.tick(4), 1, "the reply still goes");
+  assert.ok(!asks(rated.out[0]), "without the question");
+});
+
+test("a reply after they rated a closed conversation is emailed, with the chat left open on their screen", async () => {
+  const w = await closing();
+  await w.reply("I don't have a price for that yet.", "resolved");
+  await w.web("GET", `/conversations/${w.id}?reading=1`);
+  await w.web("POST", `/conversations/${w.id}/rating`, { stars: 3 });
+  await w.reply("I have it now: it's $100.", "waiting");
+  // What the page asks while nobody is at it (chat.js, `here`).
+  await w.web("GET", `/conversations/${w.id}`);
+  assert.equal(await w.tick(2), 0, "they may come back");
+  assert.equal(await w.tick(4), 1);
+  assert.match(w.text(0), /it's \$100/);
+  assert.doesNotMatch(w.text(0), /for that yet/, "they saw that one");
+  assert.ok(!asks(w.out[0]), "they rated it already");
+  assert.equal(await w.tick(9), 0, "once");
+});
+
+test("closing with nothing new said since the last close sends nothing", async () => {
+  const w = await closing();
+  await w.resolve();
+  assert.equal(await w.tick(4), 0, "the team never answered");
+  await w.write("Hello?");
+  await w.reply("Yes, it does.", "resolved");
+  assert.equal(await w.tick(9), 1);
+  await w.write("Thanks!");
+  await w.resolve();
+  assert.equal(await w.tick(14), 0, "a thank you is not asked about again");
+  await w.write("And in blue?");
+  await w.reply("In blue too.", "resolved");
+  assert.equal(await w.tick(19), 1);
+  assert.ok(asks(w.out[1]), "each close with an answer is its own");
+});
+
+test("a closing email counts toward the day's limit, and is tried again or not as a reply is", async () => {
+  const w = await closing();
+  await w.reply("Yes, it does.", "waiting");
+  await w.tick(4);
+  await w.resolve();
+  w.refuse("E_DAILY_LIMIT_EXCEEDED");
+  assert.equal(await w.tick(9), 0);
+  assert.equal(w.closes()[0].mailed, "");
+  w.refuse("");
+  const day = new Date(Date.now() + 10 * 60_000).toISOString();
+  const add = w.db.raw.prepare(
+    "INSERT INTO chat_link (hash, stop, request_id, project_id, created) VALUES (?, ?, 'x', 'lamps', ?)",
+  );
+  for (let i = 0; i < EMAILS_A_DAY; i++) add.run(`l${i}`, `l${i}`, day);
+  assert.equal(await w.tick(10), 0, "past the limit");
+  w.db.raw.exec("DELETE FROM chat_link WHERE request_id = 'x'");
+  w.refuse("HELD");
+  assert.equal(await w.tick(11), 0);
+  w.refuse("");
+  assert.equal(await w.tick(12), 0, "stopped by us is final");
+  assert.equal(w.closes()[0].mailed, "held");
+});
+
+test("a close from before emails asked is never asked about", () => {
+  const sql = new DatabaseSync(":memory:");
+  const files = readdirSync(MIGRATIONS).sort();
+  const cut = files.findIndex((f) => f.startsWith("0117"));
+  const run = (list) => {
+    for (const f of list) sql.exec(readFileSync(new URL(f, MIGRATIONS), "utf8"));
+  };
+  run(files.slice(0, cut));
+  sql.exec(`
+    INSERT INTO account (id, token_hash, created) VALUES ('ada', 'h', '${AT}');
+    INSERT INTO project (id, created_by, title, created, updated) VALUES ('p', 'ada', 'P', '${AT}', '${AT}');
+    INSERT INTO topic (id, project_id, title, created) VALUES ('t', 'p', 'T', '${AT}');
+    INSERT INTO request (id, project_id, sender_id, topic_id, title, text, created, changed, chat, state)
+      VALUES ('r', 'p', 's', 't', 'T', 'Hi', '${AT}', '${AT}', 'k', 'resolved');
+    INSERT INTO request_message (id, request_id, author, text, created) VALUES ('m', 'r', 'team', 'Yes', '${AT}');
+    INSERT INTO request_close (request_id, at) VALUES ('r', '${AT}');`);
+  run(files.slice(cut));
+  const left = () => sql.prepare("SELECT COUNT(*) AS n FROM close_to_ask").get().n;
+  assert.equal(left(), 0);
+  sql.exec("INSERT INTO request_close (request_id, at) VALUES ('r', '2026-12-02T09:00:00.000Z')");
+  assert.equal(left(), 1);
+});
+
+/** A project that emails from its own address, with the same conversation. */
+async function own() {
+  const w = await closing();
+  w.db.raw.exec(`INSERT INTO customer_email (project_id, address, name, domain, dkim, replies, verified_at, created)
+    VALUES ('lamps', 'help@halden.example', 'Halden Support', 'halden.example', 'verified', 1, '${AT}', '${AT}')`);
+  const sent = [];
+  let refuse = null;
+  let n = 0;
+  const rand = (len) => (++n).toString(36).padStart(len, "y");
+  const deps = { rand, sha256: async (s) => sha(s), origin: "https://passalong.dev" };
+  const ses = {
+    async send(m) {
+      if (refuse) throw refuse;
+      sent.push(m);
+      return { messageId: `own-${sent.length}@ses` };
+    },
+  };
+  return {
+    ...w,
+    sent,
+    refuse: (e) => {
+      refuse = e;
+    },
+    run: (sec, allow) =>
+      emailCustomers(
+        { DB: w.db },
+        rand,
+        new Date(Date.now() + sec * 1000).toISOString(),
+        ses,
+        allow,
+        (request, at) => askByEmail({ DB: w.db }, deps, request, at),
+      ),
+  };
+}
+
+test("a project's own address asks in the reply that closed it, once, and the link opens the chat", async () => {
+  const w = await own();
+  await w.reply("Let me look.", "waiting");
+  await w.reply("Yes, it does.", "resolved");
+  assert.equal(await w.run(31), 2);
+  assert.doesNotMatch(w.sent[0].text, /How did we do/, "only in the last of them");
+  assert.match(w.sent[1].text, /Yes, it does\.[^]*How did we do\?[^]*Good: https:\/\/\S+&rate=4/);
+  assert.match(w.sent[1].html, /How did we do\?/);
+  assert.equal(await w.run(600), 0, "no second email");
+  assert.equal(await w.tick(9), 0, "nor one from our address");
+  const code = /#website-chat=([a-z0-9]{40})/.exec(w.sent[1].text)[1];
+  assert.equal((await w.web("POST", "/open", { code }, EVE)).body.id, w.id);
+});
+
+test("a project's own address says it closed when nothing else was said, unless they saw it", async () => {
+  const w = await own();
+  await w.reply("Yes, it does.", "waiting");
+  assert.equal(await w.run(31), 1);
+  await w.resolve();
+  assert.equal(await w.run(60), 0, "it may be opened again");
+  assert.equal(await w.run(200), 1);
+  assert.match(w.sent[1].text, /^We've closed this conversation\.[^]*Halden Support[^]*How did we/);
+  assert.equal(w.sent[1].subject, w.sent[0].subject);
+  assert.equal(w.sent[1].headers["In-Reply-To"], "<own-1@ses>");
+  assert.equal(await w.run(900), 0, "once");
+
+  const saw = await own();
+  await saw.reply("Yes, it does.", "waiting");
+  await saw.run(31);
+  await saw.resolve();
+  await saw.web("GET", `/conversations/${saw.id}?reading=1`);
+  assert.equal(await saw.run(200), 0);
+});
+
+test("a project's own address asks again after a passing failure, and not once it is stopped", async () => {
+  const w = await own();
+  await w.reply("Yes, it does.", "resolved");
+  w.refuse(new AwsError("slow down", "TooManyRequestsException"));
+  assert.equal(await w.run(31), 0);
+  assert.equal(await w.run(300), 0, "the reply goes first, not a closing email");
+  assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS n FROM chat_link").get().n, 0);
+  w.refuse(null);
+  assert.equal(await w.run(301), 1);
+  assert.match(w.sent[0].text, /Yes, it does[^]*How did we do/);
+
+  const held = await own();
+  await held.reply("Yes, it does.", "resolved");
+  assert.equal(await held.run(31, async () => false), 0);
+  assert.equal(await held.run(300), 0);
+  assert.equal(held.closes()[0].mailed, "held");
 });
 
 test("nobody is emailed for a team that has not confirmed its address, or past the day's limit", async () => {
@@ -1470,4 +1759,142 @@ test("a chat and its conversations made before 0116 keep working as they were", 
       ["talk", "pub"],
     ],
   );
+});
+
+// ---- guides
+
+async function library() {
+  const w = await world();
+  const doc = (id, name, body, project = "lamps") => {
+    w.db.raw
+      .prepare(
+        "INSERT INTO document (id, project_id, name, body, version, updated_by, created, updated) VALUES (?, ?, ?, ?, 1, 'ada', ?, ?)",
+      )
+      .run(id, project, name, body, AT, AT);
+    revise(id, 1, body);
+  };
+  const revise = (id, version, body) =>
+    w.db.raw
+      .prepare(
+        "INSERT INTO document_revision (document_id, version, body, saved_by, saved_at) VALUES (?, ?, ?, 'ada', ?)",
+      )
+      .run(id, version, body, AT);
+  doc("refunds", "Refunds", "# Refunds\n\nBack in 5 days. See [fees](fees.md).");
+  doc("fees", "Fees", "We take 2%.");
+  doc("plans", "Plans", "Launching Teams in March.");
+  const show = (id, version = 1, project = "lamps") =>
+    w.hub("PUT", `/v1/projects/${project}/documents/${id}/guide`, { version });
+  const listed = async () => (await w.web("GET", "")).body.guides.map((g) => g.title);
+  return { ...w, doc, revise, show, listed };
+}
+
+test("customers read only the documents somebody chose to show, and need no token", async () => {
+  const w = await library();
+  assert.deepEqual(await w.listed(), []);
+  assert.equal((await w.web("GET", "/guides/plans", undefined, "")).status, 404);
+  assert.equal((await w.show("refunds")).status, 200);
+  assert.deepEqual(await w.listed(), ["Refunds"]);
+  const read = await w.web("GET", "/guides/refunds", undefined, "");
+  assert.equal(read.status, 200);
+  assert.deepEqual(read.body, {
+    id: "refunds",
+    title: "Refunds",
+    by: "Ada",
+    at: read.body.at,
+    // Fees isn't shown, so its name is only words.
+    body: [{ t: "p", c: ["Back in 5 days. See ", "fees", "."] }],
+  });
+  await w.show("fees");
+  const linked = (await w.web("GET", "/guides/refunds")).body.body[0].c[1];
+  assert.deepEqual(linked, { t: "a", c: ["fees"], guide: "fees" });
+  // A search never says a private document exists.
+  assert.deepEqual((await w.web("GET", "/guides?q=teams%20march")).body.guides, []);
+  assert.deepEqual((await w.web("GET", "/guides?q=how+long+do+refunds+take")).body.guides, [
+    { id: "refunds", title: "Refunds" },
+  ]);
+  const elsewhere = await w.web("GET", "/guides/refunds", undefined, "", {
+    origin: "https://evil.example",
+  });
+  assert.equal(elsewhere.status, 403);
+});
+
+test("an edit waits until somebody shows it, and its old name stays with the old words", async () => {
+  const w = await library();
+  await w.show("fees");
+  w.db.raw.exec(
+    "UPDATE document SET body = 'Secret 3%', version = 2, name = 'New fees' WHERE id = 'fees'",
+  );
+  w.revise("fees", 2, "Secret 3%");
+  const now = async () => {
+    const { by, at, ...more } = (await w.web("GET", "/guides/fees")).body;
+    return more;
+  };
+  assert.deepEqual(await now(), {
+    id: "fees",
+    title: "Fees",
+    body: [{ t: "p", c: ["We take 2%."] }],
+  });
+  assert.deepEqual((await w.web("GET", "/guides?q=secret")).body.guides, []);
+  assert.deepEqual((await w.show("fees", 2)).body, { version: 2, title: "New fees" });
+  assert.deepEqual((await now()).body, [{ t: "p", c: ["Secret 3%"] }]);
+  assert.equal((await w.show("fees", 9)).status, 404, "a version that was never saved");
+});
+
+test("only a person who manages the project shows a document, and never another project's", async () => {
+  const w = await library();
+  w.as("ada", "claude");
+  assert.equal((await w.show("fees")).status, 403, "an agent");
+  w.as("ben", "hub");
+  assert.equal((await w.show("fees")).status, 404, "somebody else's project");
+  assert.equal((await w.show("fees", 1, "other")).status, 404, "through their own project");
+  w.as("ada", "hub");
+  w.deps.outsider = true;
+  assert.equal((await w.show("fees")).status, 403, "a member who doesn't manage it");
+  w.deps.outsider = false;
+  await w.show("fees");
+  w.as("ben", "hub");
+  await w.hub("DELETE", "/v1/projects/other/documents/fees/guide");
+  assert.deepEqual(await w.listed(), ["Fees"], "nor takes one away");
+  w.as("ada", "hub");
+  assert.equal((await w.hub("DELETE", "/v1/projects/lamps/documents/fees/guide")).status, 200);
+  assert.deepEqual(await w.listed(), []);
+});
+
+test("a guide says who wrote it as a reply does, and when customers got it", async () => {
+  const w = await library();
+  await w.show("fees");
+  const { by, at } = (await w.web("GET", "/guides/fees")).body;
+  assert.equal(by, "Ada", "a first name, never the whole one");
+  assert.ok(Date.now() - Date.parse(at) < 60_000, "not the day it was written");
+  const { chat, look } = (await w.hub("GET", "/v1/projects/lamps/chat")).body;
+  await w.hub("PUT", "/v1/projects/lamps/chat", { ...chat, look: { ...look, who: "business" } });
+  const hidden = (await w.web("GET", "/guides/fees")).text;
+  assert.ok(!hidden.includes("Ada"));
+  assert.equal(JSON.parse(hidden).by, "Halden Lamps");
+});
+
+test("what can't be a guide is refused with what to do", async () => {
+  const w = await library();
+  w.doc("empty", "Empty", "# Empty\n\n<!-- to do -->");
+  w.doc("long", "Long", "a".repeat(GUIDE_MAX + 1));
+  w.doc("fourth", "Fourth", "Four.");
+  assert.match((await w.show("empty")).body.message, /Write something/);
+  assert.match((await w.show("long")).body.message, /40,000 characters/);
+  for (const id of ["refunds", "fees", "plans"]) assert.equal((await w.show(id)).status, 200);
+  assert.equal((await w.show("fourth")).status, 409);
+  assert.equal((await w.show("fees")).status, 200, "one already shown can be shown again");
+});
+
+test("the settings list the guides and the documents that could be, and a deleted one is gone", async () => {
+  const w = await library();
+  await w.show("fees");
+  const setup = async () => (await w.hub("GET", "/v1/projects/lamps/chat")).body;
+  assert.deepEqual((await setup()).guides, [{ id: "fees", title: "Fees" }]);
+  assert.deepEqual(
+    (await setup()).documents.map((d) => d.name),
+    ["Plans", "Refunds"],
+  );
+  w.db.raw.exec("DELETE FROM document WHERE id = 'fees'");
+  assert.deepEqual((await setup()).guides, []);
+  assert.equal((await w.web("GET", "/guides/fees")).status, 404);
 });
