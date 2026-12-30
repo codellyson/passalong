@@ -362,8 +362,10 @@ const code = computed(
 );
 const opener = computed(() => {
   const topic = chatQ.data.value?.look.rows.find((r) => r.does !== "link")?.title ?? "";
-  return `document.querySelector("#contact").addEventListener("click", () => {
-  window.WebsiteChat?.open({
+  return `// Keeps a press made before the chat has loaded; the chat opens with it when it arrives.
+window.WebsiteChat ??= { open: (want = {}) => { window.WebsiteChat.asked = want; } };
+document.querySelector("#contact").addEventListener("click", () => {
+  window.WebsiteChat.open({
     topic: ${JSON.stringify(topic)},
     text: "I have a question about pricing.",
   });

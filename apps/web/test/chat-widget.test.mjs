@@ -57,3 +57,32 @@ test("every font the chat loads exists and may be loaded by another website", ()
     );
   }
 });
+
+test("the button code we give keeps a press made before the chat arrives, and the chat reads it", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  for (const [path, given] of [
+    ["../app/pages/docs/requests.vue", /const OPEN = `([^`]+)`/],
+    ["../app/components/hub/RequestChat.vue", /const opener = [^`]+`([^`]+)`/],
+  ]) {
+    const code = read(path)
+      .match(given)[1]
+      .replace(/\$\{JSON\.stringify\(topic\)\}/, '"Ask a question"');
+    let press;
+    const button = { addEventListener: (_, does) => (press = does) };
+    const run = (window) =>
+      new Function("window", "document", code)(window, { querySelector: () => button });
+
+    const before = {};
+    run(before);
+    press();
+    const want = { topic: "Ask a question", text: "I have a question about pricing." };
+    assert.deepEqual(before.WebsiteChat.asked, want, path);
+
+    const opened = [];
+    run({ WebsiteChat: { open: (x) => opened.push(x) } });
+    press();
+    assert.deepEqual(opened, [want], "a chat that is already there is not replaced");
+  }
+  const widget = read("../public/chat.js");
+  assert.ok(widget.indexOf("window.WebsiteChat?.asked") < widget.indexOf("window.WebsiteChat = {"));
+});
