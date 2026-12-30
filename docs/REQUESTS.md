@@ -408,10 +408,13 @@ A server without the `EMAIL` binding (local) sends none and does not say it will
 
 **Emailing the team when nobody has read a message** (`emailTeams`, migration 0113). A customer who has
 waited 5 minutes with nobody reading or answering is emailed to the team once a wait, at each person's
-own confirmed address, unless they turned **Customer requests** emails off.
+own confirmed address, unless they turned **Customer requests** emails off. It covers a website chat and,
+since migration 0120, a request a connected app sent (§3), whose thread counts as read once a person
+opens it in the hub. Junk is told to nobody, and a decision on the topic ends the wait.
 
-**Email alerts to** (migration 0119, `chat_alert`), under **Replies** in the chat's settings, sends those
-emails to up to five addresses instead, such as a shared inbox. One list for all of a project's chats.
+**Email alerts to** (migration 0119, `chat_alert`, `/v1/projects/:id/alerts`) sends those emails to up to
+five addresses instead, such as a shared inbox. One list for a project, set under **Replies** in its
+chat's settings or on **Connected apps**.
 
 - An address is sent nothing until somebody who reads it confirms it, because the emails carry
   customers' words. The link opens a page with a button: mail scanners open every link, so opening it
@@ -477,8 +480,8 @@ edits it and sends it. The reader never answers a customer, and no draft is kept
 ### Who hears that one arrived
 
 Everyone in the project's team, or whoever made the project when it has no team: on the Notifications
-page, as a toast and a push, and in the team's channels. The only email is about a website chat nobody
-has read (§4c). It is said once the request
+page, as a toast and a push, and in the team's channels. The only email is about one nobody
+has read for 5 minutes (§4c). It is said once the request
 is labelled, or once labelling has failed, and junk is told to nobody. Until a person reads it, more
 requests for the same product become one line, such as "12 new requests in Invoices". Each person can
 turn it off as **Customer requests** in Settings → Notifications. A customer writing on their

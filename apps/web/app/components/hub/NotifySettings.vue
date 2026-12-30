@@ -28,7 +28,7 @@ const ROWS = [
   {
     id: "requests",
     label: "Customer requests",
-    hint: "A customer wrote to you. Emailed when a chat waits 5 minutes, unless its settings name other addresses",
+    hint: "A customer wrote to you. Emailed when nobody reads it for 5 minutes, unless the project names other addresses",
   },
   { id: "reminders", label: "Reminders", hint: "A draft left a day, or work back in the queue" },
   { id: "team", label: "Team", hint: "Someone joined, or your role in a team changed" },

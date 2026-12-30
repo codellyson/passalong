@@ -1494,14 +1494,14 @@ test("the team is emailed once when a customer has waited and nobody has read it
   assert.equal(await tick(9), 0, "nor to an address nobody confirmed");
 });
 
-/** Two people on a team, one customer who wrote, and the emails that go out about it. */
-async function waiting() {
+/** Two people on a team, one customer who wrote in the chat unless `chat` is false, and the emails about it. */
+async function waiting(chat = true) {
   const w = await world();
   w.db.raw.exec(`UPDATE account SET email = id || '@halden.example', email_verified = 'x';
     INSERT INTO team (id, slug, name, created_by, created) VALUES ('t', 'halden', 'Halden', 'ada', '${AT}');
     INSERT INTO membership (team_id, account_id, role, joined) VALUES ('t', 'ada', 'owner', '${AT}'), ('t', 'ben', 'member', '${AT}');
     UPDATE project SET team_id = 't' WHERE id = 'lamps'`);
-  await w.start();
+  if (chat) await w.start();
   const refuse = {};
   /** Who the next email about this wait goes to, as if it had not gone yet. */
   const goes = async () => {
@@ -1521,7 +1521,7 @@ async function waiting() {
     );
     return out.sort((a, b) => (a.to < b.to ? -1 : 1));
   };
-  const path = "/v1/projects/lamps/chat/alerts";
+  const path = "/v1/projects/lamps/alerts";
   const env = { EMAIL: {} };
   const add = (email) => w.hub("POST", path, { email }, env);
   const drop = (email) => w.hub("DELETE", path, { email }, env);
@@ -1535,7 +1535,7 @@ const alertIn = (m) =>
   m.lines.join("\n").match(/https:\/\/passalong\.dev(\/v1\/chat\/alerts\/\w+)/)[1];
 const TEAM = ["ada@halden.example", "ben@halden.example"];
 
-test("an address gets chat alerts instead of the team only once somebody there confirms it", async () => {
+test("an address gets the alerts instead of the team only once somebody there confirms it", async () => {
   const w = await waiting();
   const to = async () => (await w.goes()).map((m) => m.to);
   assert.deepEqual(await to(), TEAM);
@@ -1554,16 +1554,16 @@ test("an address gets chat alerts instead of the team only once somebody there c
 
   const link = alertIn(w.asked[0]);
   const page = await w.call("GET", link);
-  assert.match(page.text, /Get chat alerts for Lamps\?/);
+  assert.match(page.text, /Get customer alerts for Lamps\?/);
   assert.deepEqual(await to(), TEAM, "a mail scanner opens links");
   assert.match((await w.press(link, "start")).text, /Address confirmed/);
   const [mail, ...rest] = await w.goes();
   assert.equal(rest.length, 0);
   assert.equal(mail.to, "support@halden.example");
-  assert.match(mail.lines.join("\n"), /chose this address for its chat alerts/);
+  assert.match(mail.lines.join("\n"), /chose this address for its customer alerts/);
 
   assert.equal(alertIn(mail), link);
-  assert.match((await w.call("GET", link)).text, /Stop chat alerts for Lamps\?/);
+  assert.match((await w.call("GET", link)).text, /Stop customer alerts for Lamps\?/);
   await w.press(link, "stop");
   assert.deepEqual(await to(), TEAM, "stopped, so the team is told again");
   assert.equal((await w.add("support@halden.example")).status, 409, "only they turn it back on");
@@ -1573,6 +1573,74 @@ test("an address gets chat alerts instead of the team only once somebody there c
   assert.deepEqual((await w.drop("support@halden.example")).body.alerts, []);
   assert.deepEqual(await to(), TEAM);
   assert.match((await w.call("GET", link)).text, /This link has expired/);
+});
+
+test("a request from the business's own app is emailed about as a chat is", async () => {
+  const w = await waiting(false);
+  const key = { authorization: "Bearer pr_lamps" };
+  const later = () => new Promise((done) => setTimeout(done, 3));
+  w.db.raw.exec("DELETE FROM website_chat");
+  const sent = await w.call(
+    "POST",
+    "/v1/requests",
+    {
+      id: "81",
+      text: "The invoice page is blank.",
+      from: { id: "cus_42", name: "Maya Lindqvist", email: "maya@example.com" },
+      url: "https://app.halden.example/invoices",
+    },
+    key,
+  );
+  assert.equal(sent.status, 201);
+  const mails = await w.goes();
+  assert.deepEqual(
+    mails.map((m) => m.to),
+    TEAM,
+    "with no address chosen, the team is told",
+  );
+  assert.equal(mails[0].subject, "Maya Lindqvist: The invoice page is blank.");
+  assert.match(
+    mails[0].lines.join("\n"),
+    /^Maya Lindqvist has waited 6 minutes .* in the Lamps app\./,
+  );
+  assert.match(mails[0].lines.join("\n"), /nobody on your team has read this request/);
+
+  assert.equal((await w.add("support@halden.example")).status, 200, "it needs no website chat");
+  await w.press(alertIn(w.asked[0]), "start");
+  const to = async () => (await w.goes()).map((m) => m.to);
+  assert.deepEqual(await to(), ["support@halden.example"]);
+
+  const r = w.db.raw.prepare("SELECT id, topic_id FROM request").get();
+  const thread = `/v1/topics/${r.topic_id}/requests/${r.id}/messages`;
+  await w.hub("GET", `${thread}?reading=0`);
+  assert.equal((await to()).length, 1, "a tab in the background is not reading");
+  await later();
+  await w.hub("GET", thread);
+  assert.deepEqual(await to(), [], "somebody read it");
+  await later();
+  await w.call("POST", "/v1/requests/81/messages", { text: "Any news?" }, key);
+  const [again] = await w.goes();
+  assert.equal(again.subject, "Maya Lindqvist: Any news?", "what they wrote since");
+  await later();
+  await w.hub("POST", thread, { text: "Fixed." });
+  assert.deepEqual(await to(), [], "answered");
+});
+
+test("requests already here when app alerts arrived are not emailed about", () => {
+  const sql = new DatabaseSync(":memory:");
+  const all = readdirSync(MIGRATIONS).sort();
+  const at = all.findIndex((f) => f.startsWith("0120"));
+  const run = (f) => sql.exec(readFileSync(new URL(f, MIGRATIONS), "utf8"));
+  all.slice(0, at).forEach(run);
+  sql.exec(`INSERT INTO account (id, token_hash, created) VALUES ('ada', 'h', '${AT}');
+    INSERT INTO project (id, created_by, team_id, title, created, updated) VALUES ('p', 'ada', '', 'P', '${AT}', '${AT}');
+    INSERT INTO topic (id, project_id, title, created) VALUES ('t', 'p', 'T', '${AT}');
+    INSERT INTO request (id, project_id, sender_id, topic_id, title, text, created, changed, chat) VALUES
+      ('app', 'p', '1', 't', 'T', 'x', '${AT}', '${AT}', ''), ('web', 'p', '2', 't', 'T', 'x', '${AT}', '${AT}', 'v:1')`);
+  run(all[at]);
+  const read = (id) => sql.prepare("SELECT team_read AS r FROM request WHERE id = ?").get(id).r;
+  assert.match(read("app"), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+  assert.equal(read("web"), "", "a chat keeps its own");
 });
 
 test("the team is told when none of the chosen addresses can be reached", async () => {
@@ -1610,7 +1678,7 @@ test("adding an address can't be used to email somebody over and over", async ()
   assert.equal(w.asked.length, 5);
   await w.press(link, "start");
   assert.equal(
-    (await w.hub("GET", "/v1/projects/lamps/chat")).body.alerts[0].state,
+    (await w.hub("GET", "/v1/projects/lamps/alerts")).body.alerts[0].state,
     "waiting",
     "a link this old confirms nothing",
   );
@@ -1658,6 +1726,7 @@ test("the team's email carries a customer's words as words, and not all of a lon
   const mail = waitingMail({
     to: "ada@halden.example",
     business: "Halden",
+    app: false,
     customer: "",
     email: "",
     page: "",
