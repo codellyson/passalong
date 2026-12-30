@@ -20,7 +20,7 @@
       if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
       else n.setAttribute(k, v === true ? "" : v);
     }
-    n.append(...kids.flat().filter((x) => x || x === 0));
+    n.append(...kids.flat(2).filter((x) => x || x === 0));
     return n;
   }
   const ICON = {
@@ -53,6 +53,9 @@
     wider: "M16 4l4 0l0 4M14 10l6 -6M8 20l-4 0l0 -4M4 20l6 -6",
     narrower: "M18 10h-4v-4M20 4l-6 6M6 14h4v4M10 14l-6 6",
     down: "M6 9l6 6l6 -6",
+    over: "M6 15l6 -6l6 6",
+    more: "M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+    save: "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2M7 11l5 5l5 -5M12 4v12",
     home: "M5 12l-2 0l9 -9l9 9l-2 0M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6",
     help: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M12 17v.01M12 13.5a1.5 1.5 0 0 1 1 -1.5a2.6 2.6 0 1 0 -3 -4",
     out: "M17 7l-10 10M8 7l9 0l0 9",
@@ -108,14 +111,25 @@
       (cfg.people.length ? cfg.people : [cfg.name]).map((p) => faceOf(cfg, p, size)),
     );
   /** Words with their web addresses as links. */
-  const linked = (text) =>
+  const linked = (text, term) =>
     text
       .split(/(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])/)
       .map((part, i) =>
         i % 2
-          ? h("a", { href: part, target: "_blank", rel: "noopener noreferrer nofollow" }, part)
-          : part,
+          ? h(
+              "a",
+              { href: part, target: "_blank", rel: "noopener noreferrer nofollow" },
+              marked(part, term),
+            )
+          : marked(part, term),
       );
+  /** The same words, with each place `term` is in them marked. */
+  const marked = (text, term) =>
+    term
+      ? text
+          .split(new RegExp(`(${term.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")})`, "gi"))
+          .map((part, i) => (i % 2 ? h("mark", {}, part) : part))
+      : [text];
   function ago(at) {
     const m = Math.max(0, (Date.now() - Date.parse(at)) / 60000);
     if (m < 1) return "now";
@@ -141,8 +155,8 @@
   const CSS = `
 :host{all:initial}
 *{box-sizing:border-box}
-.root{--ink:#1c2238;--mute:#5c6275;--rule:#e7e8ee;--wash:#f4f5f8;--bg:#fff;--lift:#fff;--line:#c6c9d4;--bad:#a3231c;--track:#e1e3ea;--hair:rgb(12 16 34/.08);--hover:rgb(12 16 34/.07);--from:100%;font-family:"Website Chat",ui-sans-serif,system-ui,sans-serif;font-feature-settings:"rlig" 1,"calt" 0,"ss11" 1;font-size:14px;line-height:1.4;color:var(--ink);text-align:start;-webkit-font-smoothing:antialiased}
-.dark{--ink:#eceef4;--mute:#a4a9ba;--rule:#2c2f3a;--wash:#262933;--bg:#15171e;--lift:#1d2029;--line:#4a4f60;--bad:#ff9c92;--track:#383c49;--hair:rgb(255 255 255/.12);--hover:rgb(255 255 255/.1);color-scheme:dark}
+.root{--ink:#1c2238;--mute:#5c6275;--rule:#eceef2;--wash:#f4f5f8;--bg:#fff;--lift:#fff;--line:#dfe1e8;--at:#8b91a4;--bad:#a3231c;--track:#e1e3ea;--hair:rgb(12 16 34/.08);--hover:rgb(12 16 34/.07);--from:100%;font-family:"Website Chat",ui-sans-serif,system-ui,sans-serif;font-feature-settings:"rlig" 1,"calt" 0,"ss11" 1;font-size:14px;line-height:1.4;color:var(--ink);text-align:start;-webkit-font-smoothing:antialiased}
+.dark{--ink:#eceef4;--mute:#a4a9ba;--rule:#272a34;--wash:#262933;--bg:#15171e;--lift:#1d2029;--line:#343845;--at:#71778a;--bad:#ff9c92;--track:#383c49;--hair:rgb(255 255 255/.12);--hover:rgb(255 255 255/.1);color-scheme:dark}
 .dock{position:fixed;right:20px;bottom:20px;z-index:2147483000;display:flex;flex-direction:column;align-items:flex-end;gap:14px}
 .left{--from:0%}.dock.left{right:auto;left:20px;align-items:flex-start}
 button,input,textarea{font:inherit;color:inherit;margin:0;letter-spacing:inherit}
@@ -150,11 +164,11 @@ button{cursor:pointer;border:0;background:transparent;padding:0;text-align:start
 button:disabled{opacity:.5;cursor:default}
 textarea,input{outline:none;border:0;background:transparent;border-radius:0;padding:0;appearance:none}
 a{color:inherit}
-:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.top :focus-visible{outline-color:currentColor}
+:focus-visible{outline:2px solid color-mix(in srgb,var(--focus) 65%,transparent);outline-offset:2px}.round:focus-visible{outline-offset:-2px}
+.leave:focus-visible{outline-color:currentColor}
 input:focus-visible,textarea:focus-visible{outline:none}
 .box{transition:box-shadow .15s}
-.box:focus-within{box-shadow:0 0 0 2px var(--focus)}
+.box:focus-within{box-shadow:0 0 0 1px var(--at)}
 ::placeholder{color:var(--mute);opacity:1}
 [hidden]{display:none!important}
 .launch{position:relative;width:56px;height:56px;border-radius:50%;background:var(--brand);color:var(--on);display:grid;place-items:center;box-shadow:0 1px 6px rgb(8 12 28/.1),0 4px 24px rgb(8 12 28/.24);transition:scale .2s cubic-bezier(.2,0,0,1)}
@@ -177,7 +191,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .peek .x::after{content:"";position:absolute;inset:-9px}
 @media (hover:hover){.peek .x.x:hover{background:var(--bg);color:var(--ink)}}
 .win{position:relative;width:384px;height:min(660px,calc(100vh - 116px));border-radius:20px;overflow:hidden;display:flex;flex-direction:column;background:var(--bg);box-shadow:0 0 0 1px var(--hair),0 4px 10px rgb(12 16 34/.12),0 28px 64px rgb(12 16 34/.38)}
-.win:has(>.top){background:none}.win>.top~*{background-color:var(--bg)}.win>.top~.home{background:linear-gradient(transparent 43px,var(--bg) 43px)}
+.win:has(>.home){background:none}.win>.home~:is(.tabs,.by){background-color:var(--bg);position:relative}
 .win.fit{height:auto;max-height:min(660px,calc(100vh - 48px))}
 .ghost{position:absolute;inset:auto 0 0;display:flex;flex-direction:column;background:var(--bg);pointer-events:none;z-index:1}
 .round{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;transition:background-color .15s,opacity .15s,scale .15s}
@@ -186,15 +200,19 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .face{border-radius:50%;object-fit:cover;color:#fff;display:grid;place-items:center;font-weight:600;flex-shrink:0}
 .f32{width:32px;height:32px;font-size:13px}
 .faces{display:flex}.faces .face{box-shadow:0 0 0 2px var(--bg)}.faces .face+.face{margin-inline-start:-10px}
-.top{background:var(--brand);color:var(--on);padding:16px 12px 62px 20px;flex-shrink:0}
-.top .faces .face{box-shadow:0 0 0 3px var(--brand)}
-.top.gradient{background:linear-gradient(135deg,var(--brand),color-mix(in oklab,var(--brand) 68%,var(--off)))}
-.top.image{background:var(--brand) center/cover;color:#fff}.top.image .faces .face{box-shadow:0 0 0 2px rgb(255 255 255/.6)}
+.top{position:relative;color:var(--on);padding:20px 20px 16px;flex-shrink:0}.top.image{color:#fff}
+.tint{position:absolute;inset:0;--cut:calc(var(--deep,190px) - 14px);background:linear-gradient(var(--brand) var(--cut),var(--bg) var(--cut))}
+.tint i{position:absolute;inset:0 0 auto;height:calc(var(--deep,190px) + 110px);background:var(--brand);mask-image:linear-gradient(#000 calc(100% - 124px),transparent)}
+.tint.gradient i{background:linear-gradient(135deg,var(--brand),color-mix(in oklab,var(--brand) 68%,var(--off)))}
+.tint.image i{background:var(--brand) center/cover}
+.top .faces .face{box-shadow:0 0 0 3px var(--brand)}.top.image .faces .face{box-shadow:0 0 0 2px rgb(255 255 255/.6)}
+.leave{position:absolute;top:18px;inset-inline-end:12px;z-index:1;color:var(--on)}.leave.pale{color:#fff}
+.leave.over,.leave.over.round:hover{background:var(--brand);color:var(--on);box-shadow:0 0 0 1px var(--edge),0 2px 8px rgb(8 12 28/.2)}
 .logo{display:block;height:32px;max-width:180px;object-fit:contain;object-position:0 50%}
-.top>div{display:flex;align-items:center;justify-content:space-between;min-height:36px}
-.top h2{margin:16px 0 0;font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.025em;max-width:330px;white-space:pre-line;overflow-wrap:anywhere;text-wrap:balance}
+.top .mark{display:flex;align-items:center;min-height:36px;padding-inline-end:44px}
+.top h2{margin:52px 0 0;font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.025em;max-width:330px;white-space:pre-line;overflow-wrap:anywhere;text-wrap:balance}
 .top p{margin:6px 0 0}
-.home{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-top:-44px;padding:0 14px 14px;display:flex;flex-direction:column;gap:10px}
+.home{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:none;padding-bottom:14px;display:flex;flex-direction:column;gap:10px;position:relative}.home>.lift{margin:0 14px}
 .lift{background:var(--lift);border-radius:14px;overflow:hidden;flex-shrink:0;box-shadow:0 0 0 1px var(--hair),0 2px 8px rgb(28 34 56/.07)}
 .row{display:flex;align-items:center;gap:12px;width:100%;padding:9px 14px;min-height:54px;background:var(--lift);text-decoration:none;transition:background-color .15s}
 .row>svg{transition:translate .2s cubic-bezier(.2,0,0,1)}
@@ -216,13 +234,21 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .bar p{margin:0;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar.top-level{position:relative;justify-content:center;min-height:52px}.top-level h2{font-size:15px}.top-level .round{position:absolute;inset-inline-end:10px;bottom:7px}
 .bar.bare{border:0;padding-bottom:0}
+.bar:has(.menu){position:relative}
+.menu{position:absolute;top:calc(100% - 6px);inset-inline-end:12px;z-index:2;min-width:220px;padding:6px;background:var(--lift);border-radius:14px;box-shadow:0 0 0 1px var(--hair),0 8px 28px rgb(8 12 28/.2);transform-origin:90% 0}
+.menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:38px;padding:0 12px;border-radius:9px;transition:background-color .15s}
+.menu button:focus{background:var(--hover);outline-offset:-2px}
+@media (hover:hover){.menu button:not(:disabled):hover{background:var(--hover)}}
+.menu .size{display:none}
+.hunt{gap:0}.hunt .seek{flex:1 1 0;min-width:0;height:36px;margin-inline-end:6px}.hunt .round{width:28px;height:28px}.hunt [role=status]{font-size:12px;white-space:nowrap}
+.say mark{background:#ffe08a;color:#1c2238;border-radius:3px}.say mark.at{background:#ff9f43}
 .bar .t~.round+.round{margin-inline-start:-6px}
 .ask{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:14px 14px 4px}
 .need{flex:1 1 0;min-height:190px;display:flex;flex-direction:column;background:var(--wash);border-radius:14px;padding:12px 14px 4px}
 .fit .ask{flex:0 1 auto}.fit .need{flex:none;height:220px}
 .need textarea{flex:1 1 0;min-height:90px;resize:none;line-height:1.5}
 .add{display:inline-flex;align-items:center;gap:6px;min-height:36px;font-size:13px;font-weight:500;padding-inline-end:8px}
-.who{display:block;position:relative;flex-shrink:0;border:1px solid var(--line);border-radius:12px;color:var(--mute);cursor:text}
+.who{display:block;position:relative;flex-shrink:0;border:1px solid var(--line);border-radius:12px;color:var(--mute);cursor:text}.who.who:focus-within{border-color:var(--at);box-shadow:none}
 .who input{display:block;width:100%;height:46px;padding:17px 14px 3px;border-radius:inherit;color:var(--ink)}
 .who span{position:absolute;left:14px;top:12px;line-height:21px;pointer-events:none;transform-origin:0 0;transition:transform .15s cubic-bezier(.2,0,0,1)}
 .who input:is(:focus,:not(:placeholder-shown),:-webkit-autofill)+span{transform:translateY(-8px) scale(.8)}
@@ -301,21 +327,21 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .still-stuck .send{min-height:36px}
 .rate{width:min(100%,300px);border:1px solid var(--rule);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px;text-align:center}
 .rate h3{margin:0;font-size:14px;line-height:20px;font-weight:600}
-.home,.ask,.thread,.talks,.help,.read{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.home,.ask,.thread,.talks,.help,.read{scrollbar-width:thin;scrollbar-color:rgb(128 134 150/.5) transparent}
 .marks{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin:0 -10px}
 .marks button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;border-radius:10px;font-size:11px;line-height:15px;color:var(--mute);text-align:center;white-space:nowrap}
 .marks button:focus-visible{outline-offset:-2px}
 .marks i{font-style:normal;font-size:24px;line-height:30px;transition:opacity .15s}
-.marks .on{box-shadow:inset 0 0 0 2px var(--focus);color:var(--ink);font-weight:600}
+.marks .on{box-shadow:inset 0 0 0 1px var(--focus);color:var(--ink);font-weight:600}
 .marks:has(.on) button:not(.on,:hover) i{opacity:.5}
 .rate form{display:flex;flex-direction:column;gap:8px}
 .rate input{width:100%;height:38px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px}
-.rate input:focus{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
+.rate input:focus{border-color:var(--at)}
 .rate form button{min-height:38px;border-radius:19px;background:var(--brand);box-shadow:inset 0 0 0 1px var(--edge);color:var(--on);font-weight:600;text-align:center}
 .rate form .err:empty{display:none}
 .comp{padding:8px 12px 2px;flex-shrink:0}
 .comp .err{padding:0 4px 8px}
-.comp .box{border-radius:16px;padding:4px;box-shadow:0 0 0 1px var(--line)}.comp .box:focus-within{box-shadow:0 0 0 2px var(--focus)}
+.comp .box{border-radius:16px;padding:4px;box-shadow:0 0 0 1px var(--line)}.comp .box:focus-within{box-shadow:0 0 0 1px var(--at)}
 .comp .line{display:flex;align-items:center;justify-content:space-between}.comp .round{width:32px;height:32px}
 .comp textarea{display:block;width:100%;height:38px;max-height:130px;resize:none;padding:9px 10px;line-height:20px}
 .go{background:var(--brand);box-shadow:inset 0 0 0 1px var(--edge);color:var(--on)}
@@ -339,27 +365,28 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .grow{animation:grow .38s cubic-bezier(.2,0,0,1);transform-origin:var(--from) 100%}
 .win.grow :is(.top h2,.top p,.lift){animation:rise .4s .08s cubic-bezier(.2,0,0,1) backwards}
 .win.grow .top p{animation-delay:.13s}.win.grow .lift{animation-delay:.18s}.win.grow .lift+.lift{animation-delay:.24s}
-.sq :is(.win,.tabs button,.peek,.peek .open,.lift,.row,.pict,.need,.who,.send,.me .say,.them .say,.shot,.track,.steps i,.rate,.rate input,.rate form button,.marks button,.comp .box,.seek,.toc,.toc summary,.read pre,.read blockquote,.typing,.round,.launch,.launch.wide){border-radius:4px}
+.sq :is(.win,.tabs button,.peek,.peek .open,.lift,.row,.pict,.need,.who,.send,.me .say,.them .say,.shot,.track,.steps i,.rate,.rate input,.rate form button,.marks button,.comp .box,.seek,.menu,.menu button,.toc,.toc summary,.read pre,.read blockquote,.typing,.round,.launch,.launch.wide){border-radius:4px}
 .dock.page{inset:0;align-items:center;justify-content:center;background:var(--wash)}
 .page .win{width:min(480px,100%);height:min(760px,calc(100% - 48px))}
 @media (min-width:760px){
 .win.wide{width:min(680px,calc(100vw - 48px));height:min(780px,calc(100vh - 116px))}.page .win.wide{width:720px;height:min(860px,calc(100% - 48px))}
-.size{display:grid}
+.size{display:grid}.menu .size{display:flex}
 .wide .read{padding:12px 32px 28px}.wide .read h3{font-size:24px;margin-bottom:10px}.wide .read h4{margin-top:24px;font-size:18px}.wide .read h5{margin-top:18px;font-size:15px}
 }
 @media (max-width:480px),(max-height:600px){.up .launch{display:none}}
+@media (max-height:680px){.top h2{margin-top:20px}}
 @media (max-height:600px){.dock:not(.page) .win{height:calc(100vh - 48px)}}
-@media (max-height:480px){.top{padding:6px 12px 52px 20px}.top h2{margin:2px 0 0;font-size:20px}.top p:not([role]){display:none}.tabs{padding-top:2px}.tabs button{flex-direction:row;justify-content:center;gap:8px}}
+@media (max-height:480px){.top{padding:10px 20px 6px}.leave{top:8px}.top h2{margin:6px 0 0;font-size:20px}.top p:not([role]){display:none}.tabs{padding-top:2px}.tabs button{flex-direction:row;justify-content:center;gap:8px}}
 @media (max-width:480px){
 .dock{right:16px;bottom:16px}.dock.left{left:16px}
 .dock.up{inset:0;bottom:auto;height:var(--tall,100dvh)}
 .dock .win,.dock .win.fit{width:100%;height:100%;max-height:none;box-shadow:none}.dock.up .win.win.win{border-radius:0}
-.top{padding-top:calc(16px + env(safe-area-inset-top))}.bar{padding-top:calc(10px + env(safe-area-inset-top))}
+.top{padding-top:calc(20px + env(safe-area-inset-top))}.leave{top:calc(16px + env(safe-area-inset-top))}.bar{padding-top:calc(10px + env(safe-area-inset-top))}
 .by{padding-bottom:calc(4px + env(safe-area-inset-bottom))}
 }
 @media (hover:none){
 input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{height:40px;min-height:40px}.comp .round{width:40px}
-.bar{padding-block:6px}.top-level .round{bottom:4px}.row.doc,.toc button,.toc summary,.send,.rate form button,.rate input,.still-stuck .send{min-height:44px}.seek{height:44px}
+.bar{padding-block:6px}.top-level .round{bottom:4px}.row.doc,.toc button,.toc summary,.send,.rate form button,.rate input,.still-stuck .send,.menu button{min-height:44px}.seek,.hunt .seek{height:44px}.hunt .round{width:36px;height:44px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .still{display:flex;flex-direction:column;align-items:flex-end;gap:14px;width:384px;max-width:100%;margin:0 auto}.still.left{align-items:flex-start}.still .win{max-width:100%}`;
@@ -409,6 +436,19 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     });
     if (then) setTimeout(then, ms);
   }
+
+  // A browser outlines what they clicked as soon as they press any key, Shift included, as for a
+  // screenshot. So the outline waits for a key that moves around or presses something.
+  const pointed = new CSSStyleSheet();
+  const outline = (on) => pointed.replaceSync(on ? "" : ".root :focus-visible{outline:none}");
+  document.addEventListener("pointerdown", () => outline(false), { capture: true, passive: true });
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (!e.metaKey && /^(Tab|Enter| |Escape|Arrow.*)$/.test(e.key)) outline(true);
+    },
+    { capture: true, passive: true },
+  );
   const powered = () =>
     h(
       "a",
@@ -438,7 +478,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
         );
     }
     const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
-    shadow.adoptedStyleSheets = [sheet];
+    shadow.adoptedStyleSheets = [sheet, pointed];
     const root = h("div", { class: `root ${cls}`, lang: "en" });
     shadow.replaceChildren(root);
     return root;
@@ -560,18 +600,32 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     const top = h(
       "div",
       { class: `top ${header}` },
-      h("div", {}, mark, close && iconButton("x", "Close chat", close)),
+      h("div", { class: "mark" }, mark),
       h("h2", {}, hello.replace(/([.!?])\s+/, "$1\n")),
       h("p", notice && { role: "alert" }, notice || replies(cfg)),
     );
+    // Their colour, behind everything: as deep as the greeting is, then fading under the first cards.
+    const paper = h("i");
+    const tint = h("div", { class: `tint ${header}`, "aria-hidden": "true" }, paper);
+    new ResizeObserver(() => tint.style.setProperty("--deep", `${top.offsetHeight}px`)).observe(
+      top,
+    );
     // Darkened enough that white words reach 4.5:1 on a white picture.
     if (header === "image")
-      top.style.backgroundImage = `linear-gradient(rgb(0 0 0/.55),rgb(0 0 0/.55)),url("${photo(image)}")`;
+      paper.style.backgroundImage = `linear-gradient(rgb(0 0 0/.55),rgb(0 0 0/.55)),url("${photo(image)}")`;
+    // It stays in its corner while the rest scrolls, on their colour once a card may be under it.
+    const leave =
+      close && iconButton("x", "Close chat", close, `leave ${header === "image" ? "pale" : ""}`);
     return [
-      top,
+      tint,
+      leave,
       h(
         "div",
-        { class: "home" },
+        {
+          class: "home",
+          onscroll: (e) => leave && leave.classList.toggle("over", e.target.scrollTop > 60),
+        },
+        top,
         recent &&
           (recent.unread || !recent.closed) &&
           h(
@@ -610,7 +664,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
             guides.slice(0, GUIDES).map((g) => guideRow(g, read)),
           ),
       ),
-    ];
+    ].filter(Boolean);
   }
 
   /** The top of a screen that has a tab. */
@@ -824,7 +878,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     root.classList.toggle("up", isOpen);
     if (!isOpen) return drawShut();
     const win = h("div", {
-      class: `win ${view === "guide" && !kept.narrow ? "wide" : ""}`,
+      class: `win ${(view === "guide" && !kept.narrow) || (view === "talk" && kept.wide) ? "wide" : ""}`,
       role: alone ? "main" : "dialog",
       "aria-label": `Chat with ${cfg.name}`,
     });
@@ -859,7 +913,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     const place = was && {
       height: was.offsetHeight,
       width: was.offsetWidth,
-      scroll: was.querySelector(".thread")?.scrollTop,
+      scroll: was.querySelector(`.thread,${LISTS}`)?.scrollTop,
       list: was.querySelector(LISTS)?.scrollTop,
     };
     if (!was && !alone) win.classList.add("grow");
@@ -908,7 +962,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     ]);
     ghost.style.height = `${height}px`;
     win.append(ghost);
-    if (scroll) ghost.querySelector(".thread").scrollTop = scroll;
+    if (scroll) ghost.querySelector(".thread,.home,.talks,.help").scrollTop = scroll;
     move(ghost, [{}, { opacity: 0 }], 130, () => ghost.remove());
   }
 
@@ -1265,17 +1319,21 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
       ),
     );
   }
-  /** Reads guides in a wide window or the chat's own. Kept for the next one. */
+  /** Makes the window wide, or the chat's own size again, and keeps that for the next one like it. */
+  function widen(wide, as) {
+    const win = root.querySelector(".win");
+    const [width, height] = [win.offsetWidth, win.offsetHeight];
+    keep(as);
+    win.classList.toggle("wide", wide);
+    resize(win, width, height);
+  }
+  /** Reads guides in a wide window or the chat's own. */
   function sizer() {
     const b = iconButton(
       kept.narrow ? "wider" : "narrower",
       kept.narrow ? "Make wider" : "Make narrower",
       () => {
-        const win = root.querySelector(".win");
-        const [width, height] = [win.offsetWidth, win.offsetHeight];
-        keep({ narrow: !kept.narrow });
-        win.classList.toggle("wide", !kept.narrow);
-        resize(win, width, height);
+        widen(kept.narrow, { narrow: !kept.narrow });
         const next = sizer();
         b.replaceWith(next);
         next.focus({ preventScroll: true });
@@ -1559,7 +1617,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
         h("img", { src: f.url, alt: f.name || "Photo", onload: toEnd }),
       ),
     );
-    const words = x.text && h("div", { class: "say" }, linked(x.text));
+    const words = x.text && h("div", { class: "say" }, linked(x.text, screen.term));
     const side = `${x.joined ? "joined" : ""} ${x.tail ? "tail" : ""}`;
     // Kept up to date by drawThread, and never read out again as it grows old.
     const when = x.at && h("time", { datetime: x.at, "aria-live": "off" }, ago(x.at));
@@ -1596,7 +1654,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
   /** Until when the thread is still gliding to its end, and so isn't yet where it will be. */
   let gliding = 0;
   function toEnd(glide) {
-    if (!follow || !screen.thread) return;
+    if (!follow || !screen.thread || screen.term) return;
     const smooth = glide === true && !calm();
     if (smooth) gliding = Date.now() + 500;
     screen.thread.scrollTo({
@@ -1640,7 +1698,12 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
         drawn.delete(k);
       }
     now.forEach((x, i) => {
-      const sig = JSON.stringify([x, x.kind === "step" && [conv.status, conv.reason]]);
+      const has = screen.term && x.text?.toLowerCase().includes(screen.term.toLowerCase());
+      const sig = JSON.stringify([
+        x,
+        x.kind === "step" && [conv.status, conv.reason],
+        has && screen.term,
+      ]);
       let d = drawn.get(x.id);
       if (d?.sig !== sig) {
         const node = drawItem(x);
@@ -1660,6 +1723,8 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     });
     for (const t of list.querySelectorAll("time"))
       if (t.textContent !== ago(t.dateTime)) t.textContent = ago(t.dateTime);
+    if (screen.count) count();
+    screen.more.disabled = false;
     screen.typing.hidden = !conv.typing;
     const who = conv.messages.findLast((m) => m.by)?.by || "";
     const by = who || cfg.people[0] || cfg.name;
@@ -1851,6 +1916,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
           grow();
           ready();
           outbox.push(m);
+          screen.done?.();
           follow = true;
           void deliver(m);
           text.focus();
@@ -1876,9 +1942,188 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     screen.rating = 0;
     if (!conv.messages) screen.list.append(h("div", { class: "note" }, "Opening\u2026"));
     screen.thread = h("div", { class: "thread" }, screen.list, screen.typing, screen.rate);
-    win.append(bar(cfg.name, "", { tool: bell() }), screen.thread, form);
+    screen.more = more();
+    screen.bar = bar(cfg.name, "", { tool: screen.more });
+    win.append(screen.bar, screen.thread, form);
     headed(cfg.conversations.find((x) => x.id === of)?.by || "");
     requestAnimationFrame(grow);
+  }
+
+  /** The button for what else can be done in a conversation, and its menu. Off until its messages are here. */
+  function more() {
+    let menu;
+    const button = iconButton("more", "More options", () => (menu ? shutMenu() : openMenu()));
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    button.disabled = !conv.messages;
+    const away = (e) => {
+      const path = e.composedPath();
+      if (!path.includes(menu) && !path.includes(button)) shutMenu(false);
+    };
+    function shutMenu(focus = true) {
+      document.removeEventListener("pointerdown", away, true);
+      menu?.remove();
+      menu = null;
+      button.setAttribute("aria-expanded", "false");
+      if (focus) button.focus({ preventScroll: true });
+    }
+    const item = (name, label, does, cls) =>
+      h(
+        "button",
+        {
+          type: "button",
+          role: "menuitem",
+          tabindex: -1,
+          class: cls,
+          onclick: () => {
+            shutMenu();
+            does();
+          },
+        },
+        icon(name, 18),
+        label,
+      );
+    function openMenu() {
+      menu = h(
+        "div",
+        { class: "menu", role: "menu", "aria-label": "More options" },
+        item(
+          kept.wide ? "narrower" : "wider",
+          kept.wide ? "Make window smaller" : "Expand window",
+          () => widen(!kept.wide, { wide: !kept.wide }),
+          "size",
+        ),
+        item("find", "Search conversation", hunt),
+        item("save", "Download transcript", transcript),
+        cfg.look.sound !== "off" &&
+          item(kept.quiet ? "bell" : "quiet", kept.quiet ? "Turn on sound" : "Mute sound", () =>
+            keep({ quiet: !kept.quiet }),
+          ),
+      );
+      menu.addEventListener("keydown", (e) => {
+        const all = [...menu.children].filter((x) => x.offsetParent);
+        const at = all.indexOf(root.getRootNode().activeElement);
+        const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[e.key];
+        if (to !== undefined) all.at(to % all.length).focus();
+        // Tab goes on from the button, and Escape shuts the menu and not the chat.
+        else if (e.key === "Tab") return shutMenu();
+        else if (e.key === "Escape") shutMenu();
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      button.after(menu);
+      button.setAttribute("aria-expanded", "true");
+      document.addEventListener("pointerdown", away, true);
+      move(menu, [{ opacity: 0, transform: "scale(.96)" }, {}], 140);
+      [...menu.children].find((x) => x.offsetParent)?.focus({ preventScroll: true });
+    }
+    return button;
+  }
+
+  /** Looks through the conversation from its top bar, newest first, until they are done. */
+  function hunt() {
+    const { bar: top } = screen;
+    const input = h("input", {
+      type: "search",
+      "aria-label": "Search conversation",
+      placeholder: "Search conversation",
+      maxlength: 100,
+      autocomplete: "off",
+      enterkeyhint: "search",
+    });
+    const older = iconButton("over", "Older result", () => step(-1));
+    const newer = iconButton("down", "Newer result", () => step(1));
+    const done = () => {
+      follow = false;
+      screen.done = null;
+      screen.term = "";
+      screen.count = null;
+      screen.list.removeAttribute("aria-live");
+      drawThread();
+      looking.replaceWith(top);
+      screen.more.focus({ preventScroll: true });
+    };
+    const looking = h(
+      "div",
+      { class: "bar hunt", role: "search" },
+      h("label", { class: "seek box" }, icon("find", 17), input, h("span", { role: "status" })),
+      older,
+      newer,
+      iconButton("x", "Stop searching", done),
+    );
+    input.oninput = () => {
+      screen.term = input.value.trim();
+      screen.nth = Number.POSITIVE_INFINITY;
+      drawThread();
+      step(0);
+    };
+    looking.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") done();
+      else if (e.key === "Enter" && e.target === input && !e.isComposing) step(e.shiftKey ? 1 : -1);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    screen.done = done;
+    screen.count = { status: looking.querySelector("[role=status]"), older, newer };
+    // Marking words draws their messages again, which is not news.
+    screen.list.setAttribute("aria-live", "off");
+    top.replaceWith(looking);
+    count();
+    input.focus({ preventScroll: true });
+  }
+  /** Which result they are at, of how many. */
+  function count() {
+    const { status, older, newer } = screen.count;
+    const all = [...screen.list.querySelectorAll("mark")];
+    screen.nth = Math.max(0, Math.min(screen.nth ?? 0, all.length - 1));
+    all.forEach((x, i) => {
+      x.classList.toggle("at", i === screen.nth);
+    });
+    const said = !screen.term
+      ? ""
+      : all.length
+        ? `${screen.nth + 1} of ${all.length}`
+        : "No results";
+    if (status.textContent !== said) status.textContent = said;
+    older.disabled = newer.disabled = all.length < 2;
+    return all;
+  }
+  /** To the next result, round from the last to the first. */
+  function step(by) {
+    const total = count().length;
+    if (!total) return;
+    screen.nth = (screen.nth + by + total) % total;
+    const { thread } = screen;
+    const at = count()[screen.nth].getBoundingClientRect().top - thread.getBoundingClientRect().top;
+    thread.scrollTo({
+      top: thread.scrollTop + at - thread.clientHeight / 2,
+      behavior: calm() ? "instant" : "smooth",
+    });
+  }
+
+  /** The conversation as a text file. Made here, from what is already on the screen. */
+  function transcript() {
+    const when = (at) =>
+      new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    const said = items()
+      .filter((x) => x.at && !x.sending && !x.failed)
+      .map((x) => {
+        if (x.kind === "step") return [when(x.at), ...stepped({ ...conv, step: conv.status })];
+        return [
+          `${x.mine ? "You" : x.by || cfg.name}, ${when(x.at)}`,
+          x.text,
+          ...(x.files || []).map((f) => `Photo: ${f.url}`),
+        ];
+      });
+    const text = [[`Conversation with ${cfg.name}`, `Saved ${when(Date.now())}`], ...said]
+      .map((lines) => lines.filter(Boolean).join("\n"))
+      .join("\n\n");
+    const url = URL.createObjectURL(new Blob([`${text}\n`], { type: "text/plain;charset=utf-8" }));
+    const name = cfg.name.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    h("a", { href: url, download: `Chat with ${name}.txt` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   // ---- a reply they may not see: the sound, and the tab's title
@@ -1912,17 +2157,6 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     } catch {
       tune = null;
     }
-  }
-  function bell() {
-    if (cfg.look.sound === "off") return null;
-    const on = !kept.quiet;
-    const b = iconButton(on ? "bell" : "quiet", on ? "Mute sound" : "Turn on sound", () => {
-      keep({ quiet: on });
-      const next = bell();
-      b.replaceWith(next);
-      next.focus({ preventScroll: true });
-    });
-    return b;
   }
   /** The page's own title, while ours is over it. */
   let titled = "";
