@@ -9938,6 +9938,8 @@ app.route(
     manages: (c, p) => manages(c as never, p as never),
     writable: (c, p) => writableProject(c as never, p as never),
     titleFrom,
+    button,
+    mail: (c, m) => sendMail(c.env as Env, m.to, m.subject, m.lines, m.html),
     guides: { max: GUIDES_MAX, longest: GUIDE_MAX, read: readGuide, find: findGuides },
     start: (c, ...a) => startRequest(requestDeps, c as never, ...a),
     write: (c, request, m) => customerWrites(requestDeps, c as never, request, m),

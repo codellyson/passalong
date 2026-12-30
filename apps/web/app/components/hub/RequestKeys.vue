@@ -136,9 +136,16 @@ const call = computed(
           <button class="btn sm" type="button" @click="copy(call, $event.currentTarget)"><AppIcon name="copy" /><span data-label>Copy</span></button>
         </div>
         <pre class="m-0 overflow-x-auto rounded-2 border border-line bg-field px-4 py-3 font-code text-xs leading-relaxed"><code>{{ call }}</code></pre>
-        <p class="m-0 max-w-[65ch] text-muted"><code class="font-code text-xs">id</code> is your own id for the request, so sending it twice is safe. <code class="font-code text-xs">from</code> is who asked. To read the status, call <code class="font-code text-xs">GET /v1/requests/81</code> with the same key. <a href="/docs/api" target="_blank">Read the API docs</a></p>
+        <p class="m-0 max-w-[65ch] text-muted"><code class="font-code text-xs">id</code> is your own id for the request, so sending the same one twice is safe. Two apps or servers that number requests separately need a project each. <code class="font-code text-xs">from</code> is who asked. To read the status, call <code class="font-code text-xs">GET /v1/requests/81</code> with the same key. <a href="/docs/api" target="_blank">Read the API docs</a></p>
       </div>
       <HubRequestApp v-if="keysQ.isSuccess.value" :project="product" :title="title" @changed="emit('changed')" />
+      <div v-if="keysQ.isSuccess.value" class="flex flex-col gap-3 border-t border-line pt-4">
+        <div class="flex flex-col gap-1">
+          <h3 class="m-0 font-ui text-sm font-semibold">Email alerts</h3>
+          <p class="m-0 max-w-[65ch] text-muted">An email goes out when a request has waited 5 minutes and nobody has read it. This covers all of {{ title }}: its connected app and its website chats.</p>
+        </div>
+        <HubAlertAddresses :project="product" class="max-w-xl" />
+      </div>
       <HubRequestEmail v-if="keysQ.isSuccess.value" :project="product" :title="title" />
     </template>
   </section>

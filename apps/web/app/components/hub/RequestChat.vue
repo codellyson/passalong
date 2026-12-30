@@ -550,6 +550,14 @@ watch(
           </div>
         </form>
 
+        <section v-if="chat" v-show="part === 'replies'" data-part="replies" class="flex flex-col gap-5 border-t border-line pt-6" aria-labelledby="chat-alerts">
+          <div class="flex flex-col gap-1">
+            <h2 id="chat-alerts" :class="heading">When a customer is waiting</h2>
+            <p class="m-0 text-muted">An email goes out when a message has waited 5 minutes and nobody has read it. This covers all of {{ title }}: its chats and its connected app.</p>
+          </div>
+          <HubChatSetting label="Email alerts to" group><HubAlertAddresses :project="product" /></HubChatSetting>
+        </section>
+
         <div v-show="part === 'share'" data-part="share" class="flex flex-col gap-6">
           <HubChatLink v-if="chat" :key="current" :base="base" :setup="chatQ.data.value!" :section="section" :heading="heading" @saved="keepSetup" />
 

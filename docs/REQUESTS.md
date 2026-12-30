@@ -94,7 +94,7 @@ Sent as `Authorization: Bearer pr_…`, from a server. The routes send no CORS h
 
 Answers `201` with the request (below) as soon as it is stored. Sorting happens after, so a slow or failed model never slows or loses one.
 
-Sending the same `id` again answers `200` with the request as it is and changes nothing, so a timeout is always safe to retry.
+Sending the same request again answers `200` with it as it is and changes nothing, so a timeout is always safe to retry. A different request under a used `id` (other text, another `from.id` or other file names) answers `409` and is not saved: two servers sharing one product would otherwise lose requests without either knowing.
 
 ### The conversation: `/v1/requests/:id/messages`
 
@@ -103,7 +103,7 @@ customer's request, not to the topic: everyone who asked for the same thing has 
 
 `POST /v1/requests/:id/messages` `{ "id": "m-1", "text": "Still broken on 90 days." }` is the customer
 writing. `text` is up to 8,000 characters and required unless there are `files`; `id` is the app's own id for the message,
-optional, and makes a retry safe (`200` with the message as it was). Answers `201` with
+optional, and makes a retry safe (`200` with the message as it was, `409` if the text or file names differ). Answers `201` with
 `{ id, author: "requester", text, at }`. It sets the request's `state` to `open` and tells the team.
 
 `GET /v1/requests/:id/messages` answers `{ state, messages: [{ id, author, text, at }] }`, oldest
@@ -406,6 +406,25 @@ first, so replies close together are one email. Read from the conversations by t
 
 A server without the `EMAIL` binding (local) sends none and does not say it will.
 
+**Emailing the team when nobody has read a message** (`emailTeams`, migration 0113). A customer who has
+waited 5 minutes with nobody reading or answering is emailed to the team once a wait, at each person's
+own confirmed address, unless they turned **Customer requests** emails off. It covers a website chat and,
+since migration 0120, a request a connected app sent (§3), whose thread counts as read once a person
+opens it in the hub. Junk is told to nobody, and a decision on the topic ends the wait.
+
+**Email alerts to** (migration 0119, `chat_alert`, `/v1/projects/:id/alerts`) sends those emails to up to
+five addresses instead, such as a shared inbox. One list for a project, set under **Replies** in its
+chat's settings or on **Connected apps**.
+
+- An address is sent nothing until somebody who reads it confirms it, because the emails carry
+  customers' words. The link opens a page with a button: mail scanners open every link, so opening it
+  changes nothing. The person adding their own confirmed address needs no link.
+- The team is emailed as before until one address is confirmed, and whenever none of them can be
+  reached (refused for good, or past the hourly limit), so a customer is not missed.
+- Each alert has a link that stops them for that address. Only that link turns them back on.
+- **Against abuse:** ten new addresses a person a day, five confirmation emails to an address and one
+  every five minutes. An address taken off is remembered for 30 days, so these can't be reset.
+
 **The menu in a conversation** (2026-12-30): make the window bigger, search the messages, download them
 as a text file, and mute the sound. All of it happens in the browser, on the messages already there: the
 first and the newest 200. Agents and the team's hub have no part in it.
@@ -461,7 +480,8 @@ edits it and sends it. The reader never answers a customer, and no draft is kept
 ### Who hears that one arrived
 
 Everyone in the project's team, or whoever made the project when it has no team: on the Notifications
-page, as a toast and a push, and in the team's channels. There is no email. It is said once the request
+page, as a toast and a push, and in the team's channels. The only email is about one nobody
+has read for 5 minutes (§4c). It is said once the request
 is labelled, or once labelling has failed, and junk is told to nobody. Until a person reads it, more
 requests for the same product become one line, such as "12 new requests in Invoices". Each person can
 turn it off as **Customer requests** in Settings → Notifications. A customer writing on their
