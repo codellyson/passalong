@@ -406,6 +406,22 @@ first, so replies close together are one email. Read from the conversations by t
 
 A server without the `EMAIL` binding (local) sends none and does not say it will.
 
+**Emailing the team when nobody has read a message** (`emailTeams`, migration 0113). A customer who has
+waited 5 minutes with nobody reading or answering is emailed to the team once a wait, at each person's
+own confirmed address, unless they turned **Customer requests** emails off.
+
+**Email alerts to** (migration 0119, `chat_alert`), under **Replies** in the chat's settings, sends those
+emails to up to five addresses instead, such as a shared inbox. One list for all of a project's chats.
+
+- An address is sent nothing until somebody who reads it confirms it, because the emails carry
+  customers' words. The link opens a page with a button: mail scanners open every link, so opening it
+  changes nothing. The person adding their own confirmed address needs no link.
+- The team is emailed as before until one address is confirmed, and whenever none of them can be
+  reached (refused for good, or past the hourly limit), so a customer is not missed.
+- Each alert has a link that stops them for that address. Only that link turns them back on.
+- **Against abuse:** ten new addresses a person a day, five confirmation emails to an address and one
+  every five minutes. An address taken off is remembered for 30 days, so these can't be reset.
+
 **The menu in a conversation** (2026-12-30): make the window bigger, search the messages, download them
 as a text file, and mute the sound. All of it happens in the browser, on the messages already there: the
 first and the newest 200. Agents and the team's hub have no part in it.
@@ -461,7 +477,8 @@ edits it and sends it. The reader never answers a customer, and no draft is kept
 ### Who hears that one arrived
 
 Everyone in the project's team, or whoever made the project when it has no team: on the Notifications
-page, as a toast and a push, and in the team's channels. There is no email. It is said once the request
+page, as a toast and a push, and in the team's channels. The only email is about a website chat nobody
+has read (§4c). It is said once the request
 is labelled, or once labelling has failed, and junk is told to nobody. Until a person reads it, more
 requests for the same product become one line, such as "12 new requests in Invoices". Each person can
 turn it off as **Customer requests** in Settings → Notifications. A customer writing on their
