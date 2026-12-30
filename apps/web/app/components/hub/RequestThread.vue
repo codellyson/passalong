@@ -39,6 +39,12 @@ const state = computed(() => thread.value?.state ?? props.request.state);
 
 const text = ref("");
 const busy = ref<"" | "reply" | "resolve">("");
+/** Photos and PDFs uploaded for this reply. They go to the customer only when it is sent. */
+const FILES_MAX = 4;
+const attached = ref<{ id: string; name: string; pdf: boolean }[]>([]);
+const uploading = ref(false);
+const picker = ref<HTMLInputElement | null>(null);
+const written = computed(() => Boolean(text.value.trim() || attached.value.length));
 const box = ref<{ focus?: () => void } | null>(null);
 const drafting = ref(false);
 /** Where the words in the box came from, while any of them are there. */
@@ -49,6 +55,8 @@ watch(
   () => {
     text.value = trouble.value = "";
     busy.value = "";
+    attached.value = [];
+    uploading.value = false;
     drafting.value = false;
     draft.value = null;
   },
@@ -151,19 +159,60 @@ watch(text, (words) => {
   void api(`${base.value}/typing`, json("POST", {})).catch(() => {});
 });
 
+async function attach(files: File[]) {
+  const of = props.request.id;
+  if (uploading.value || busy.value) return;
+  const room = FILES_MAX - attached.value.length;
+  trouble.value =
+    files.length > room ? `You can add up to ${FILES_MAX} attachments to a reply.` : "";
+  uploading.value = true;
+  try {
+    for (const file of files.slice(0, room)) {
+      const got = await api<{ id: string }>(
+        `/v1/topics/${props.topic}/requests/${of}/attachments`,
+        {
+          method: "POST",
+          headers: { "content-type": file.type, "x-photo-name": encodeURIComponent(file.name) },
+          body: file,
+        },
+      );
+      if (props.request.id !== of) return;
+      if (got)
+        attached.value = [
+          ...attached.value,
+          { id: got.id, name: file.name || "Attachment", pdf: file.type === "application/pdf" },
+        ];
+    }
+  } catch (e) {
+    if (props.request.id === of) trouble.value = (e as Error).message;
+  } finally {
+    if (props.request.id === of) uploading.value = false;
+  }
+}
+function picked(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const files = [...(input.files ?? [])];
+  input.value = "";
+  void attach(files);
+}
+
 /** A reply waits on the customer. Resolving closes it, sending what is written first, if anything. */
 async function send(what: "reply" | "resolve") {
   const words = text.value.trim();
-  if (busy.value || (what === "reply" && !words)) return;
+  if (busy.value || uploading.value || (what === "reply" && !written.value)) return;
   const next: RequestState = what === "resolve" ? "resolved" : "waiting";
   busy.value = what;
   trouble.value = "";
   try {
-    const got = words
-      ? await api<ThreadView>(`${base.value}/messages`, json("POST", { text: words, state: next }))
+    const got = written.value
+      ? await api<ThreadView>(
+          `${base.value}/messages`,
+          json("POST", { text: words, state: next, attachments: attached.value.map((f) => f.id) }),
+        )
       : await api<ThreadView>(base.value, json("PATCH", { state: next }));
     if (got) queryClient.setQueryData(["request-thread", props.request.id], got);
     text.value = "";
+    attached.value = [];
     void queryClient.invalidateQueries({ queryKey: hubKeys.topic(props.topic) });
     void queryClient.invalidateQueries({ queryKey: hubKeys.topics });
   } catch (e) {
@@ -230,15 +279,31 @@ async function send(what: "reply" | "resolve") {
         :label="`Reply to ${request.name || 'the customer'}`"
         :placeholder="`Reply to ${request.name || 'the customer'}`"
         @submit="send('reply')"
+        @file="(file: File) => attach([file])"
       >
         <template #footer>
-          <div class="flex w-full items-center justify-end gap-2">
-            <button v-if="draftable && !text.trim()" class="btn me-auto shrink-0" type="button" :disabled="drafting || Boolean(busy)" @click="writeDraft">{{ drafting ? "Drafting…" : "Draft a reply" }}</button>
-            <button v-if="state !== 'resolved'" class="btn shrink-0" type="button" :disabled="Boolean(busy)" @click="send('resolve')">{{ busy === "resolve" ? "Resolving…" : text.trim() ? "Reply and resolve" : "Resolve" }}</button>
-            <button class="btn primary shrink-0" type="submit" :disabled="Boolean(busy) || !text.trim()">{{ busy === "reply" ? "Sending…" : "Reply" }}</button>
+          <div class="flex w-full flex-wrap items-center justify-end gap-2">
+            <button class="btn me-auto shrink-0" type="button" :disabled="uploading || Boolean(busy) || attached.length >= FILES_MAX" @click="picker?.click()">{{ uploading ? "Uploading…" : "Add attachment" }}</button>
+            <button v-if="draftable && !text.trim()" class="btn shrink-0" type="button" :disabled="drafting || Boolean(busy)" @click="writeDraft">{{ drafting ? "Drafting…" : "Draft a reply" }}</button>
+            <button v-if="state !== 'resolved'" class="btn shrink-0" type="button" :disabled="uploading || Boolean(busy)" @click="send('resolve')">{{ busy === "resolve" ? "Resolving…" : written ? "Reply and resolve" : "Resolve" }}</button>
+            <button class="btn primary shrink-0" type="submit" :disabled="uploading || Boolean(busy) || !written">{{ busy === "reply" ? "Sending…" : "Reply" }}</button>
           </div>
         </template>
       </LazyHubWriter>
+      <input ref="picker" type="file" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" multiple hidden aria-label="Files to attach" @change="picked">
+      <ul v-if="attached.length" class="m-0 flex list-none flex-wrap items-center gap-3 p-0">
+        <li v-for="f in attached" :key="f.id" class="relative">
+          <span v-if="f.pdf" class="flex h-16 max-w-48 items-center gap-1.5 rounded-1 px-3 text-xs shadow-edge"><AppIcon name="attach" class="shrink-0" /><span class="truncate">{{ f.name }}</span></span>
+          <img v-else :src="`/v1/chat/photos/${f.id}`" :alt="f.name" class="block size-16 rounded-1 object-cover outline outline-image-edge">
+          <button
+            type="button"
+            class="absolute -top-2 -right-2 grid size-6 place-items-center rounded-pill border-0 bg-fg p-0 text-bg"
+            :aria-label="`Remove ${f.name}`"
+            :disabled="Boolean(busy)"
+            @click="attached = attached.filter((x) => x.id !== f.id)"
+          ><AppIcon name="x" :size="12" /></button>
+        </li>
+      </ul>
       <div v-if="draft" role="status" class="flex flex-col gap-1 text-muted">
         <p class="m-0">{{ draft.from.length ? `Drafted from ${named(draft.from)}.` : "Not based on any of the project's documents." }} Check it before you send it.</p>
         <p v-if="draft.missing" class="m-0 text-fg">Your documents don't say {{ draft.missing }}.</p>

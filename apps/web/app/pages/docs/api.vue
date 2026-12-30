@@ -287,7 +287,8 @@ const open = ref(false);
             </ol>
             <p>
               When someone on your team replies to a customer, your app gets <code>request.message</code> with the
-              request's id, its <code>state</code> and the reply's <code>text</code>, and shows it to that customer. The
+              request's id, its <code>state</code> and the reply's <code>text</code>, and shows it to that customer.
+              Photos and PDFs your team attached are links in <code>files</code>. The
               customer answers through <code>POST /v1/requests/:id/messages</code>.
             </p>
             <p>

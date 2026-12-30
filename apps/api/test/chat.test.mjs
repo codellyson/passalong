@@ -16,12 +16,14 @@ import {
   EMAILS_A_DAY,
   emailTeams,
   emailVisitors,
+  fileUrl,
   onSite,
   readCustomer,
   siteHost,
   sweepLinks,
   sweepPhotos,
   takeEmail,
+  teamFile,
   visitorOf,
   waitingMail,
   wordsIn,
@@ -110,6 +112,8 @@ async function world() {
       return null;
     },
     hub: () => "",
+    keepFile: (c, project, by) => teamFile(c, deps.rand, project, by),
+    fileUrl: (_c, file) => fileUrl("https://passalong.dev", file),
     reader: () => null,
     drafter: () => null,
     arrived: async (_c, topic) => void told.push(["arrived", topic]),
@@ -520,6 +524,77 @@ test("photos go with the message of whoever added them, and are swept when nobod
   assert.equal(w.bytes.size, 0);
 });
 
+test("a teammate's attachments go with their reply, and only the one who added them can send them", async () => {
+  const w = await world();
+  const { id } = (await w.start()).body;
+  const at = `/v1/topics/${(await w.topic()).id}/requests/${id}`;
+  const png = new Uint8Array([137, 80, 78, 71]);
+  const type = { "content-type": "image/png", "x-photo-name": "where%20to%20tap.png" };
+  const add = async () => (await w.call("POST", `${at}/attachments`, png, type)).body.id;
+  const [one, two] = [await add(), await add()];
+  const reply = (attachments, text = "") => w.hub("POST", `${at}/messages`, { text, attachments });
+  assert.equal(
+    (await w.call("POST", `${at}/attachments`, png, { "content-type": "text/html" })).status,
+    415,
+  );
+  const theirs = (await w.web("POST", "/photos", png, MAYA, type)).body.id;
+  assert.equal((await reply([theirs])).status, 400, "a customer's photo");
+  w.as("ben", "hub");
+  assert.equal(
+    (await w.call("POST", `${at}/attachments`, png, type)).status,
+    404,
+    "not their project",
+  );
+  w.as("ada", "agent");
+  assert.equal(
+    (await w.call("POST", `${at}/attachments`, png, type)).status,
+    403,
+    "a person replies",
+  );
+  w.as("ada", "hub");
+  assert.equal((await reply([])).status, 400);
+  assert.equal((await reply([one, one])).status, 400);
+  assert.equal((await reply(Array(5).fill(one))).status, 400);
+
+  const sent = await reply([one, two]);
+  assert.equal(sent.status, 201);
+  const files = [one, two].map((p) => ({
+    url: `https://passalong.dev/v1/chat/photos/${p}`,
+    name: "where to tap.png",
+  }));
+  assert.deepEqual(sent.body.messages.at(-1).files, files);
+  const seen = (await w.web("GET", `/conversations/${id}`)).body.messages.at(-1);
+  assert.deepEqual([seen.mine, seen.files], [false, files], "the customer sees them");
+  assert.equal((await reply([one], "Again")).status, 400, "sent already");
+  await sweepPhotos({ DB: w.db, SHOTS: w.bucket }, Date.now() + 25 * 3600_000);
+  assert.deepEqual([...w.bytes.keys()].sort(), [`chat/${one}.png`, `chat/${two}.png`].sort());
+});
+
+test("a teammate can attach a PDF: its link says what it is, and it is saved, not opened", async () => {
+  const w = await world();
+  const { id } = (await w.start()).body;
+  const at = `/v1/topics/${(await w.topic()).id}/requests/${id}`;
+  const type = { "content-type": "application/pdf", "x-photo-name": "Ada%27s%20guide.pdf" };
+  const pdf = new TextEncoder().encode("%PDF-1.7");
+  assert.equal((await w.web("POST", "/photos", pdf, MAYA, type)).status, 415, "customers: photos");
+  const html = new TextEncoder().encode("<html>");
+  assert.equal((await w.call("POST", `${at}/attachments`, html, type)).status, 400, "not a PDF");
+  const added = (await w.call("POST", `${at}/attachments`, pdf, type)).body.id;
+  const sent = await w.hub("POST", `${at}/messages`, { attachments: [added] });
+  const [file] = sent.body.messages.at(-1).files;
+  assert.deepEqual(file, {
+    url: `https://passalong.dev/v1/chat/photos/${added}.pdf`,
+    name: "Ada's guide.pdf",
+  });
+  const got = await w.call("GET", new URL(file.url).pathname);
+  assert.equal(got.status, 200);
+  assert.equal(got.headers.get("content-type"), "application/pdf");
+  assert.equal(
+    got.headers.get("content-disposition"),
+    "attachment; filename*=UTF-8''Ada%27s%20guide.pdf",
+  );
+});
+
 test("a flood is slowed by address and stopped for the day by product", async () => {
   const w = await world();
   const env = { CHAT_START_LIMIT: { limit: async () => ({ success: false }) } };
@@ -732,9 +807,9 @@ test("an email is a letter: each person's words run on, signed once, with nothin
     asked: "Does it come in brass?",
     askedAt: "2026-12-22T16:40:00.000Z",
     replies: [
-      { by: "Sade", text: "Yes.", photos: [] },
-      { by: "Sade", text: "Four are left.", photos: [] },
-      { by: "Ben", text: "I can post one.", photos: [] },
+      { by: "Sade", text: "Yes.", files: [] },
+      { by: "Sade", text: "Four are left.", files: [] },
+      { by: "Ben", text: "I can post one.", files: [] },
     ],
     decision: "",
     reason: "",

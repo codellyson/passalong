@@ -102,7 +102,7 @@ A customer and the team can write to each other on one request (§0). The thread
 customer's request, not to the topic: everyone who asked for the same thing has their own.
 
 `POST /v1/requests/:id/messages` `{ "id": "m-1", "text": "Still broken on 90 days." }` is the customer
-writing. `text` is required, up to 8,000 characters; `id` is the app's own id for the message,
+writing. `text` is up to 8,000 characters and required unless there are `files`; `id` is the app's own id for the message,
 optional, and makes a retry safe (`200` with the message as it was). Answers `201` with
 `{ id, author: "requester", text, at }`. It sets the request's `state` to `open` and tells the team.
 
@@ -189,9 +189,12 @@ same retries:
 {
   "event": "request.message",
   "request": { "id": "81", "from": { "id": "cus_42" }, "state": "waiting" },
-  "message": { "id": "8k9wazyjc6vx", "author": "team", "text": "Which date range?", "at": "2026-12-17T19:40:02.000Z" }
+  "message": { "id": "8k9wazyjc6vx", "author": "team", "text": "Which date range?", "files": [], "at": "2026-12-17T19:40:02.000Z" }
 }
 ```
+
+`files` are the photos and PDFs on the reply, as `{ url, name }`; a PDF's link ends in `.pdf`. A reply to an app's customer always has words,
+because an app may show only those.
 
 `request.changed` carries each request's `state` beside its `id`, and is also sent when only the
 conversation's state moved.
@@ -244,7 +247,9 @@ knows from elsewhere (Passalong's own, or another product's) is refused.
 **Bounces and complaints.** SES's configuration set reports them to the same hook. A hard bounce or a
 spam complaint stops emails to that customer, and the thread says why.
 
-Left out for now: attachments on emailed replies (the thread keeps text only), a customer's own SES
+Attachments on a team reply are links under its words.
+
+Left out for now: attachments on a customer's emailed reply (the thread keeps text only), a customer's own SES
 account (Kowa's role-based sender ports over when one asks), and choosing which events are emailed.
 
 ## 4c. Website chat
@@ -478,7 +483,8 @@ For the signed-in hub only, and not in `openapi.json`. A token, an agent or a pr
 | `POST /v1/topics/:id/shipped` | `shipped`. See below. |
 | `POST /v1/topics/:id/reopen` | Back to deciding. `received`. |
 | `GET /v1/topics/:id/requests/:request/messages` | One customer's thread, with who on the team wrote each reply. |
-| `POST /v1/topics/:id/requests/:request/messages` `{ text, state }` | A team reply. `state` is `open` (default), `waiting` or `resolved`. Sent to the app as `request.message`. |
+| `POST /v1/topics/:id/requests/:request/attachments` | Keeps a photo or PDF sent as the body for the reply being written: `{ id }`. The chat's limits (§4c), and swept the same way. |
+| `POST /v1/topics/:id/requests/:request/messages` `{ text, state, attachments }` | A team reply. `attachments` are up to 4 of the ids above, added by the same person. `state` is `open` (default), `waiting` or `resolved`. Sent to the app as `request.message`. |
 | `POST /v1/topics/:id/requests/:request/draft` | A reply to edit and send (§5): `{ reply, from, missing }`. Nothing is kept or sent. |
 | `PATCH /v1/topics/:id/requests/:request` `{ state }` | Changes the conversation's state without a reply. |
 | `PATCH /v1/topics/:id` `{ type }` | Corrects the label: `feature`, `bug`, `question` or `junk`. It wins over the app and the reader, and the app is not told. A title is corrected in **Build this**. |
@@ -515,7 +521,7 @@ The topic is claimed for its work before the work is made, only while it is stil
 
 ## 9. Left out
 
-Public voting, scores, a roadmap page, editing a sent request, an npm package. Add one when a customer asks and it passes §0. Threads, attachments (as links) and priority are built (company Q, 2026-12-17). Uploading files to Passalong itself is left out: the app already stores them.
+Public voting, scores, a roadmap page, editing a sent request, an npm package. Add one when a customer asks and it passes §0. Threads, attachments (as links) and priority are built (company Q, 2026-12-17). An app's customers upload nothing to Passalong: the app already stores their files. The team's attachments are kept here (2026-12-30), because a reply is written in the hub and has nowhere else to put them.
 
 ## 10. Order to build
 
