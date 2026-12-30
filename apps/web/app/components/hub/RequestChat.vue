@@ -98,10 +98,6 @@ const title = computed(
     chats.value.find((x) => x.project.id === product.value)?.project.title ??
     "",
 );
-const inTeam = computed(
-  () =>
-    (projectsQ.data.value?.projects ?? []).find((p) => p.id === product.value)?.team_slug !== "",
-);
 /** Whether the project has another chat, so this one's name has to tell them apart. */
 const another = computed(() =>
   chats.value.some((x) => x.project.id === product.value && x.id !== current.value),
@@ -114,10 +110,9 @@ const chatQ = useQuery({
   queryFn: async () => (await api<ChatSetup>(base.value)) as ChatSetup,
   enabled: computed(() => ready.value && Boolean(product.value && current.value)),
   retry: false,
-  // Until the script is seen on the website, the domain is live and an address is confirmed, which happen elsewhere.
+  // Until the script is seen on the website and the domain is live, which happen elsewhere.
   refetchInterval: ({ state: { data } }) =>
     (data?.chat?.site && !data.chat.visited) ||
-    data?.alerts.some((a) => a.state === "waiting") ||
     (data?.domain?.name && !["live", "stopped"].includes(data.domain.step))
       ? 5000
       : false,
@@ -203,11 +198,10 @@ watch(base, () => {
   open.value = shown.value = -1;
   trouble.value = told.value = secret.value = sure.value = gone.value = "";
 });
-function keepSetup({ people, emails, alerts, look, guides, documents, chat, domain }: ChatSetup) {
+function keepSetup({ people, emails, look, guides, documents, chat, domain }: ChatSetup) {
   queryClient.setQueryData(keyOf(chat?.id ?? "new"), {
     people,
     emails,
-    alerts,
     look,
     guides,
     documents,
@@ -556,9 +550,13 @@ watch(
           </div>
         </form>
 
-        <div v-if="chat && chatQ.data.value?.emails !== 'off'" v-show="part === 'replies'" data-part="replies" class="border-t border-line pt-6">
-          <HubChatAlerts :key="current" :base="base" :setup="chatQ.data.value!" :section="section" :heading="heading" :shared="another" :alone="!inTeam" @saved="keepSetup" />
-        </div>
+        <section v-if="chat" v-show="part === 'replies'" data-part="replies" class="flex flex-col gap-5 border-t border-line pt-6" aria-labelledby="chat-alerts">
+          <div class="flex flex-col gap-1">
+            <h2 id="chat-alerts" :class="heading">When a customer is waiting</h2>
+            <p class="m-0 text-muted">An email goes out when a message has waited 5 minutes and nobody has read it. This covers all of {{ title }}: its chats and its connected app.</p>
+          </div>
+          <HubChatSetting label="Email alerts to" group><HubAlertAddresses :project="product" /></HubChatSetting>
+        </section>
 
         <div v-show="part === 'share'" data-part="share" class="flex flex-col gap-6">
           <HubChatLink v-if="chat" :key="current" :base="base" :setup="chatQ.data.value!" :section="section" :heading="heading" @saved="keepSetup" />
