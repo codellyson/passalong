@@ -158,13 +158,48 @@ test("a request arrives, waits off the board, and sending it again changes nothi
   assert.equal(first.body.status, "received");
   assert.equal(first.body.title, "The page lights up the whole room");
   assert.deepEqual(first.body.from, { id: "cus_42", name: "Maya Lindqvist" });
-  const again = await w.app("POST", "/v1/requests", ask("81", { text: "Something else" }));
+  const again = await w.app("POST", "/v1/requests", ask("81"));
   assert.equal(again.status, 200);
   assert.deepEqual(again.body, first.body);
   assert.equal((await waiting(w)).length, 1);
   assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS n FROM work").get().n, 0);
   // The same id in another product is another request.
   assert.equal((await w.app("POST", "/v1/requests", ask("81"), "pr_book")).status, 201);
+});
+
+test("another request under a used id is refused, not dropped", async () => {
+  const w = world();
+  const shot = (name, key = "a") => [{ url: `https://cdn.example.com/${name}?sig=${key}`, name }];
+  const sent = ask("81", { files: shot("one.png") });
+  assert.equal((await w.app("POST", "/v1/requests", sent)).status, 201);
+  // A retry may carry a newly signed link, or a customer's new name.
+  const retry = { ...sent, files: shot("one.png", "b"), from: { id: "cus_42", name: "Maya L." } };
+  assert.equal((await w.app("POST", "/v1/requests", retry)).status, 200);
+  for (const other of [
+    { ...sent, text: "Something else" },
+    { ...sent, from: { id: "cus_7" } },
+    { ...sent, files: shot("two.png") },
+    { ...sent, files: [] },
+  ]) {
+    const no = await w.app("POST", "/v1/requests", other);
+    assert.equal(no.status, 409);
+    assert.match(no.body.message, /was not saved.*new `id`/);
+  }
+  assert.equal((await waiting(w)).length, 1);
+  assert.equal(
+    (await w.app("POST", "/v1/requests", { ...sent, id: "82", text: "Else" })).status,
+    201,
+  );
+});
+
+test("two different requests under one id at once: one is saved, the other is refused", async () => {
+  const w = world();
+  const both = await Promise.all([
+    w.app("POST", "/v1/requests", ask("81")),
+    w.app("POST", "/v1/requests", ask("81", { text: "Something else" })),
+  ]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [201, 409]);
+  assert.equal((await waiting(w)).length, 1);
 });
 
 test("the app is told which field is wrong", () => {
@@ -866,8 +901,17 @@ test("a customer and the team write to each other on one request, and the state 
   });
   assert.equal(wrote.status, 201);
   assert.equal(wrote.body.author, "requester");
-  const again = await w.app("POST", "/v1/requests/81/messages", { id: "m1", text: "Twice" });
-  assert.equal(again.status, 200, "the same message id twice is one message");
+  const again = await w.app("POST", "/v1/requests/81/messages", {
+    id: "m1",
+    text: "Still broken.",
+  });
+  assert.equal(again.status, 200, "the same message twice is one message");
+  assert.equal(again.body.id, wrote.body.id);
+  for (const other of [
+    { id: "m1", text: "Now it is worse." },
+    { id: "m1", text: "Still broken.", files: [{ url: "https://x.example/a.png", name: "a.png" }] },
+  ])
+    assert.equal((await w.app("POST", "/v1/requests/81/messages", other)).status, 409);
   assert.equal((await w.app("POST", "/v1/requests/99/messages", { text: "x" })).status, 404);
   assert.equal((await w.app("POST", "/v1/requests/81/messages", { text: " " })).status, 400);
 

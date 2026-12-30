@@ -309,8 +309,9 @@ export function openapi(origin: string) {
           summary:
             "Send what one customer asked for. It waits in Requests until your team decides.",
           description:
-            "Sending the same `id` again changes nothing and answers with the request you already " +
-            "sent, so it is safe to retry after a timeout.",
+            "Sending the same request again changes nothing and answers with the one you already " +
+            "sent, so it is safe to retry after a timeout. A different request under an `id` you " +
+            "already used is refused with 409 and not saved.",
           security: productKey,
           requestBody: {
             required: true,
@@ -380,8 +381,13 @@ export function openapi(origin: string) {
           },
           responses: {
             201: json200("Received.", ONE_REQUEST),
-            200: json200("You already sent this `id`. Nothing changed.", ONE_REQUEST),
+            200: json200("You already sent this request. Nothing changed.", ONE_REQUEST),
             400: { description: "Something is missing or too long. `message` says what." },
+            409: {
+              description:
+                "This `id` belongs to a request with other text, another `from.id` or other files. " +
+                "Nothing was saved. Send it with a new `id`.",
+            },
             413: { description: "Over 64 KB." },
             ...KEY_REFUSED,
           },
@@ -463,7 +469,8 @@ export function openapi(origin: string) {
           description:
             "It sets the request's `state` to `open`. Your team's replies come to your app as " +
             "`request.message` events. To make a retry safe, add `id` to the body: your own id for " +
-            "the message, up to 100 characters. Sent twice, it answers 200 with the first.",
+            "the message, up to 100 characters. Sent twice, it answers 200 with the first. " +
+            "A different message under a used `id` is refused with 409.",
           security: productKey,
           parameters: [REQUEST_ID],
           requestBody: {
@@ -486,9 +493,14 @@ export function openapi(origin: string) {
           },
           responses: {
             201: json200("Received.", MESSAGE),
-            200: json200("You already sent this message `id`. Nothing changed.", MESSAGE),
+            200: json200("You already sent this message. Nothing changed.", MESSAGE),
             400: { description: "`text` is missing or too long." },
             404: { description: "No request with that id in this product." },
+            409: {
+              description:
+                "This `id` belongs to a message with other text or files. Nothing was saved. Send " +
+                "it with a new `id`.",
+            },
             ...KEY_REFUSED,
           },
         },
