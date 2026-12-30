@@ -291,7 +291,9 @@ the tab they were on; what was typed is kept.
 
 **Opening it from the business's own button:** `WebsiteChat.open({ topic, text })`. `topic` is a row's
 title, in any case, and opens that form; `text` fills the message in. Nothing is sent. Text the customer
-typed is never replaced. An unknown topic opens the first screen and says so in the console.
+typed is never replaced. An unknown topic opens the first screen and says so in the console. The script
+is `async`, so `WebsiteChat` doesn't exist until it arrives. The code the hub and the docs give starts with
+one that keeps the press in `WebsiteChat.asked`, and the chat opens with it (2026-12-30).
 
 **Who customers see** (`look.who`): the first names of the team, or the business's name only, with an
 avatar of its own (`look.avatar`). With names hidden the server never sends them, to the widget or in
