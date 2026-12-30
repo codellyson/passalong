@@ -251,8 +251,9 @@ account (Kowa's role-based sender ports over when one asks), and choosing which 
 
 One script on the business's own website (`apps/web/public/chat.js`), so a customer can write without
 an app or an account. Each conversation is a request with `request.chat` set: decided, built and
-shipped in the same place. Every screen ends with **Powered by Passalong**, linking to
-`passalong.dev/?ref=website-chat`. Server side in `apps/api/src/chat.ts`,
+shipped in the same place. A conversation, the form that starts one and a guide end with
+**Powered by Passalong**, linking to `passalong.dev/?ref=website-chat`; the three tabs don't (2026-12-30), where it
+read as one more tab. Server side in `apps/api/src/chat.ts`,
 migration 0108, set up at `/hub/requests?setup=chat`.
 
 **The window** is laid out as Intercom's Messenger is, because customers already know it (2026-12-30).
