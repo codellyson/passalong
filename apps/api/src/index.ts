@@ -138,7 +138,9 @@ import {
   conversationAt,
   emailTeams,
   emailVisitors,
+  fileUrl,
   takeEmail,
+  teamFile,
 } from "./chat.js";
 import * as claims from "./claims.js";
 import { CLIENT_HEADER, tooOld, writtenBy } from "./clients.js";
@@ -9916,6 +9918,8 @@ const requestDeps: RequestDeps = {
   writable: writableProject,
   makeWork: (c, w) => makeWork(c as never, w),
   hub: (c) => `${origin(c as never)}/hub`,
+  keepFile: (c, project, by) => teamFile(c as never, rid, project, by),
+  fileUrl: (c, file) => fileUrl(origin(c as never), file),
   addressAllowed: webhookAllowed,
   sign: signature,
   reader: (c) => (readerReady(c.env as Env) ? (r) => askSorted(c.env as Env, r) : null),

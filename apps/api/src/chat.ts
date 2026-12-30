@@ -394,7 +394,77 @@ export async function readCustomer(token: string, secret: string, at = Date.now(
   }
 }
 
-const photoKey = (id: string, type: string) => `chat/${id}.${EXT[type] ?? "png"}`;
+/** Only the team adds these. The customer's side of the chat takes photos. */
+const PDF = "application/pdf";
+const photoKey = (id: string, type: string) =>
+  `chat/${id}.${type === PDF ? "pdf" : (EXT[type] ?? "png")}`;
+/** Where a kept file is read from. A PDF's link says so, because whoever draws it needs to know. */
+export const fileUrl = (origin: string, f: { id: string; type: string }) =>
+  `${origin}/v1/chat/photos/${f.id}${f.type === PDF ? ".pdf" : ""}`;
+const isPdf = (f: File) => f.url.endsWith(".pdf");
+
+/** Keeps a file sent as the body: a photo, or a PDF with `pdf`. `chat` says whose it is; past `max` a day the answer is `full`. */
+async function receive(
+  c: C,
+  rand: (n: number) => string,
+  project: string,
+  chat: string,
+  max: number,
+  full: string,
+  pdf = false,
+) {
+  const what = pdf ? "file" : "photo";
+  const bucket = c.env.SHOTS;
+  if (!bucket) return err(c, 501, `${pdf ? "Files" : "Photos"} can't be added right now.`);
+  const type = (c.req.header("content-type") || "").split(";")[0]!.trim();
+  if (!EXT[type] && !(pdf && type === PDF))
+    return err(
+      c,
+      415,
+      pdf
+        ? "That file can't be attached. Use a PNG, JPEG, WebP, GIF or PDF."
+        : "That file isn't a photo. Use a PNG, JPEG, WebP or GIF.",
+    );
+  if (Number(c.req.header("content-length") || 0) > PHOTO_MAX)
+    return err(c, 413, `That ${what} is over 5 MB. Choose a smaller one.`);
+  const bytes = await c.req.arrayBuffer();
+  if (!bytes.byteLength) return err(c, 400, `That ${what} is empty. Choose it again.`);
+  if (type === PDF && new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-")
+    return err(c, 400, "That file isn't a PDF we can read. Choose another.");
+  if (bytes.byteLength > PHOTO_MAX)
+    return err(c, 413, `That ${what} is over 5 MB. Choose a smaller one.`);
+  const count = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND created >= ?
+        AND (chat = '${LOOKS}') = ?`,
+  )
+    .bind(project, now().slice(0, 10), chat === LOOKS ? 1 : 0)
+    .first<{ n: number }>();
+  if ((count?.n ?? 0) >= max) return err(c, 429, full);
+  const id = rand(28);
+  let name = "";
+  try {
+    name = decodeURIComponent(c.req.header("x-photo-name") || "").slice(0, 120);
+  } catch {}
+  await bucket.put(photoKey(id, type), bytes, { httpMetadata: { contentType: type } });
+  await c.env.DB.prepare(
+    "INSERT INTO chat_photo (id, project_id, chat, name, type, bytes, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  )
+    .bind(id, project, chat, name, type, bytes.byteLength, now())
+    .run();
+  return c.json({ id }, 201);
+}
+
+/** A photo or PDF somebody on the team adds to a reply, kept until it is sent (requests.ts). */
+export const teamFile = (c: C, rand: (n: number) => string, project: string, by: string) =>
+  receive(
+    c,
+    rand,
+    project,
+    by,
+    PHOTOS_A_DAY,
+    "This project has used today's attachments. Send your reply without one.",
+    true,
+  );
 
 /** Photos nobody sent within a day, those of conversations that were deleted, and logos no chat uses. */
 export async function sweepPhotos(env: ChatEnv, at = Date.now()): Promise<number> {
@@ -757,7 +827,7 @@ export function chatMail(
     /** What they last wrote, and when. */
     asked: string;
     askedAt: string;
-    replies: { by: string; text: string; photos: string[] }[];
+    replies: { by: string; text: string; files: File[] }[];
     decision: string;
     reason: string;
     /** It is closed and they haven't said how it went, so this asks. */
@@ -804,12 +874,13 @@ export function chatMail(
     ...(news ? [para(esc(news)), ...(reason ? [para(html(reason))] : [])] : []),
     ...(news && !o.replies.length ? [signed("")] : []),
     ...o.replies.flatMap((m, i) => {
-      const words = m.text || m.photos.length ? html(m.text) : "Sent a photo";
+      const words = m.text || m.files.length ? html(m.text) : "Sent a photo";
       return [
         ...(words ? [para(words)] : []),
-        ...m.photos.map(
-          (url) =>
-            `<img src="${esc(url)}" alt="Photo from ${esc(m.by || o.business)}" width="320" style="display:block;width:320px;max-width:100%;height:auto;border:0;border-radius:8px;margin:0 0 16px">`,
+        ...m.files.map((f) =>
+          isPdf(f)
+            ? para(mailLink(f.url, f.name || "Attachment", wordsIn(o.color)))
+            : `<img src="${esc(f.url)}" alt="Photo from ${esc(m.by || o.business)}" width="320" style="display:block;width:320px;max-width:100%;height:auto;border:0;border-radius:8px;margin:0 0 16px">`,
         ),
         ...(o.replies[i + 1]?.by === m.by ? [] : [signed(m.by)]),
       ];
@@ -840,7 +911,8 @@ export function chatMail(
         ...(reason ? [reason] : []),
         ...(news && !o.replies.length ? [o.business] : []),
         ...o.replies.flatMap((m, i) => [
-          m.text || "Sent a photo",
+          m.text || (m.files.some(isPdf) ? "Sent a file" : "Sent a photo"),
+          ...m.files.filter(isPdf).map((f) => `Attachment: ${f.url}`),
           ...(o.replies[i + 1]?.by === m.by
             ? []
             : [m.by && m.by !== o.business ? `${m.by}\n${o.business}` : o.business]),
@@ -1055,7 +1127,7 @@ export async function emailVisitors(
       replies: replies.map((m) => ({
         by: signer(r, m.by),
         text: m.text,
-        photos: (JSON.parse(m.files) as File[]).map((f) => f.url),
+        files: filesOf(m.files),
       })),
       decision,
       reason: r.reason,
@@ -1480,16 +1552,21 @@ export function chatRoutes(deps: ChatDeps) {
 
   // Before the routes below it, which would read "photos" as a chat. The id is the secret.
   app.get("/v1/chat/photos/:id", async (c) => {
-    const id = c.req.param("id");
-    const p = await c.env.DB.prepare(`SELECT type FROM chat_photo WHERE id = ? AND (request_id = ''
+    const id = c.req.param("id").replace(/\.pdf$/, "");
+    const p =
+      await c.env.DB.prepare(`SELECT type, name FROM chat_photo WHERE id = ? AND (request_id = ''
          OR EXISTS (SELECT 1 FROM request r WHERE r.id = chat_photo.request_id))`)
-      .bind(id)
-      .first<{ type: string }>();
+        .bind(id)
+        .first<{ type: string; name: string }>();
     const object = p && (await c.env.SHOTS?.get(photoKey(id, p.type)));
     if (!object) return c.notFound();
     return new Response(object.body, {
       headers: {
         "content-type": p.type,
+        // Saved rather than opened: the sandbox below stops a browser's PDF viewer.
+        ...(p.type === PDF && {
+          "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(p.name || "file.pdf").replace(/['()*]/g, (x) => `%${x.charCodeAt(0).toString(16)}`)}`,
+        }),
         "cache-control": "private, max-age=31536000, immutable",
         "content-security-policy": "default-src 'none'; sandbox",
         "x-content-type-options": "nosniff",
@@ -2021,43 +2098,12 @@ export function chatRoutes(deps: ChatDeps) {
     return c.json(await shown(c, r));
   });
 
-  /** Keeps a photo sent as the body. `chat` says whose it is; past `max` a day the answer is `full`. */
-  async function receive(c: C, project: string, chat: string, max: number, full: string) {
-    const bucket = c.env.SHOTS;
-    if (!bucket) return err(c, 501, "Photos can't be added right now.");
-    const type = (c.req.header("content-type") || "").split(";")[0]!.trim();
-    if (!EXT[type]) return err(c, 415, "That file isn't a photo. Use a PNG, JPEG, WebP or GIF.");
-    if (Number(c.req.header("content-length") || 0) > PHOTO_MAX)
-      return err(c, 413, "That photo is over 5 MB. Choose a smaller one.");
-    const bytes = await c.req.arrayBuffer();
-    if (!bytes.byteLength) return err(c, 400, "That photo is empty. Choose it again.");
-    if (bytes.byteLength > PHOTO_MAX)
-      return err(c, 413, "That photo is over 5 MB. Choose a smaller one.");
-    const count = await c.env.DB.prepare(
-      `SELECT COUNT(*) AS n FROM chat_photo WHERE project_id = ? AND created >= ?
-          AND (chat = '${LOOKS}') = ?`,
-    )
-      .bind(project, today(), chat === LOOKS ? 1 : 0)
-      .first<{ n: number }>();
-    if ((count?.n ?? 0) >= max) return err(c, 429, full);
-    const id = deps.rand(28);
-    let name = "";
-    try {
-      name = decodeURIComponent(c.req.header("x-photo-name") || "").slice(0, 120);
-    } catch {}
-    await bucket.put(photoKey(id, type), bytes, { httpMetadata: { contentType: type } });
-    await c.env.DB.prepare(
-      "INSERT INTO chat_photo (id, project_id, chat, name, type, bytes, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    )
-      .bind(id, project, chat, name, type, bytes.byteLength, now())
-      .run();
-    return c.json({ id }, 201);
-  }
   app.post(`${BASE}/photos`, async (c) => {
     const who = await visitor(c);
     if (!who) return err(c, 401, EXPIRED);
     return receive(
       c,
+      deps.rand,
       c.get("chat").project_id,
       who.key,
       PHOTOS_A_DAY,
@@ -2367,6 +2413,7 @@ export function chatRoutes(deps: ChatDeps) {
     if (project instanceof Response) return project;
     return receive(
       c,
+      deps.rand,
       project.id,
       LOOKS,
       LOOKS_A_DAY,

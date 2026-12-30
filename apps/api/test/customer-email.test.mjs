@@ -170,8 +170,9 @@ test("emails: a team reply and a decision, threaded, once, from the project's ad
   w.db.raw.exec(`INSERT INTO request_message (id, request_id, author, account_id, text, created)
     VALUES ('old', 'r1', 'team', 'ada', 'Before', '2026-11-30T09:00:00.000Z')`);
   verify(w);
-  w.db.raw.exec(`INSERT INTO request_message (id, request_id, author, account_id, text, created)
-    VALUES ('m1', 'r1', 'team', 'ada', 'Thanks, Maya. Is it the April invoices?', '${LATER}')`);
+  w.db.raw.exec(`INSERT INTO request_message (id, request_id, author, account_id, text, files, created)
+    VALUES ('m1', 'r1', 'team', 'ada', 'Thanks, Maya. Is it the April invoices?',
+      '[{"url":"https://passalong.dev/v1/chat/photos/pic","name":"a.png"}]', '${LATER}')`);
   assert.equal(await emailCustomers(w.env, w.deps.rand, RUN, ses), 1);
   const [first] = ses.sent;
   assert.equal(first.to, "maya@acme.com");
@@ -181,7 +182,7 @@ test("emails: a team reply and a decision, threaded, once, from the project's ad
   assert.match(first.replyTo, /^q+\d+@reply\.acme-co\.com$/);
   assert.match(
     first.text,
-    /Is it the April invoices\?\n\nAda Okafor\nAcme Support\n\nYou asked Acme Support about this on 1 December 2026\./,
+    /Is it the April invoices\?\n\nAttachment: https:\/\/passalong\.dev\/v1\/chat\/photos\/pic\n\nAda Okafor\nAcme Support\n\nYou asked Acme Support about this on 1 December 2026\./,
   );
   assert.match(first.text, /Powered by Passalong/);
   assert.match(first.html, /Powered by <a /);

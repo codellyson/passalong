@@ -472,12 +472,11 @@ export function openapi(origin: string) {
               "application/json": {
                 schema: {
                   type: "object",
-                  required: ["text"],
                   properties: {
                     text: {
                       type: "string",
                       maxLength: 8000,
-                      description: "What the customer wrote.",
+                      description: "What the customer wrote. Required unless there are `files`.",
                     },
                     files: FILES,
                   },

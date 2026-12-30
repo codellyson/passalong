@@ -152,6 +152,10 @@ const TOC = [
           mobile network or a VPN can show another place. Requests from a connected app don't have these.
         </p>
         <p>
+          To send a photo or a PDF, press <b>Add attachment</b> under your reply. You can also paste a photo into it. A
+          reply takes up to 4, each up to 5 MB.
+        </p>
+        <p>
           The menu at the top of a conversation lets the customer make the window bigger, search the conversation, and
           download it as a text file.
         </p>

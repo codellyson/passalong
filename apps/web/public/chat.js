@@ -1616,11 +1616,17 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
       );
     }
     const pics = (x.files || []).map((f) =>
-      h(
-        "a",
-        { class: "shot", href: f.url, target: "_blank", rel: "noopener noreferrer" },
-        h("img", { src: f.url, alt: f.name || "Photo", onload: toEnd }),
-      ),
+      f.url.endsWith(".pdf")
+        ? h(
+            "a",
+            { class: "say", href: f.url, target: "_blank", rel: "noopener noreferrer" },
+            f.name || "Attachment",
+          )
+        : h(
+            "a",
+            { class: "shot", href: f.url, target: "_blank", rel: "noopener noreferrer" },
+            h("img", { src: f.url, alt: f.name || "Photo", onload: toEnd }),
+          ),
     );
     const words = x.text && h("div", { class: "say" }, linked(x.text, screen.term));
     const side = `${x.joined ? "joined" : ""} ${x.tail ? "tail" : ""}`;
@@ -2119,7 +2125,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
         return [
           `${x.mine ? "You" : x.by || cfg.name}, ${when(x.at)}`,
           x.text,
-          ...(x.files || []).map((f) => `Photo: ${f.url}`),
+          ...(x.files || []).map((f) => `${f.url.endsWith(".pdf") ? "File" : "Photo"}: ${f.url}`),
         ];
       });
     const text = [[`Conversation with ${cfg.name}`, `Saved ${when(Date.now())}`], ...said]

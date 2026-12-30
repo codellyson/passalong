@@ -96,6 +96,7 @@ function world({ lapsed = false, refuse = null, reader = null, drafter = null } 
     manages: async (c, p) => p.created_by === c.get("account"),
     writable: async () => !lapsed,
     hub: () => "https://passalong.dev/hub",
+    fileUrl: (_c, { id }) => `https://passalong.dev/v1/chat/photos/${id}`,
     addressAllowed: (url) => url.startsWith("https://"),
     sign: signature,
     reader: () => reader,
@@ -904,6 +905,10 @@ test("a customer and the team write to each other on one request, and the state 
   const resolved = await w.hub("PATCH", base, { state: "resolved" });
   assert.equal(resolved.body.state, "resolved");
   assert.equal((await w.hub("PATCH", base, { state: "gone" })).status, 400);
+
+  const shot = [{ url: "https://cdn.example/a.png", name: "a.png" }];
+  const pictured = await w.app("POST", "/v1/requests/81/messages", { files: shot });
+  assert.deepEqual([pictured.status, pictured.body.text, pictured.body.files], [201, "", shot]);
 });
 
 test("a reply is drafted for a person when they ask, and is neither kept nor sent", async () => {
@@ -1009,12 +1014,27 @@ test("a customer's reply is told to whoever decided, and the app hears team repl
   assert.ok(!ada.some((n) => n.kind === "request_reply"), "only whoever decided");
 
   const r = (await w.hub("GET", `/v1/topics/${topic.id}`)).body.requests[0];
-  await w.hub("POST", `/v1/topics/${topic.id}/requests/${r.id}/messages`, { text: "Next week." });
+  w.db.raw
+    .prepare(
+      `INSERT INTO chat_photo (id, project_id, chat, name, type, bytes, created)
+       SELECT 'pic', project_id, 'team:ada', 'where.png', 'image/png', 4, ? FROM topic WHERE id = ?`,
+    )
+    .run(AT, topic.id);
+  const reply = (body) =>
+    w.hub("POST", `/v1/topics/${topic.id}/requests/${r.id}/messages`, {
+      attachments: ["pic"],
+      ...body,
+    });
+  assert.equal((await reply({})).status, 400, "an app may show only the words");
+  assert.equal((await reply({ text: "Next week." })).status, 201);
   await tell(w);
   const message = to.got.find((g) => g.body.event === "request.message");
   assert.ok(message, "a team reply is sent to the app");
   assert.equal(message.body.request.id, "81");
   assert.equal(message.body.message.text, "Next week.");
+  assert.deepEqual(message.body.message.files, [
+    { url: "https://passalong.dev/v1/chat/photos/pic", name: "where.png" },
+  ]);
   assert.ok(
     await verify(secret, message.headers["passalong-signature"], message.raw, Date.now() / 1000),
   );
