@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
+  ALERTS_MAX,
   askByEmail,
   CHATS_A_DAY,
   chatDomain,
@@ -87,6 +88,7 @@ async function world() {
   let n = 0;
   let who = ["ada", "hub"];
   const told = [];
+  const asked = [];
   const bytes = new Map();
   const bucket = {
     put: async (k, v) => bytes.set(k, v),
@@ -131,6 +133,8 @@ async function world() {
     "/",
     chatRoutes({
       titleFrom,
+      button,
+      mail: async (_c, m) => !deps.unsent && Boolean(asked.push(m)),
       guides: { max: 3, longest: GUIDE_MAX, read: readGuide, find: findGuides },
       ...deps,
       start: (c, ...a) => startRequest(deps, c, ...a),
@@ -189,6 +193,7 @@ async function world() {
     db,
     deps,
     told,
+    asked,
     bytes,
     bucket,
     hub,
@@ -1489,6 +1494,166 @@ test("the team is emailed once when a customer has waited and nobody has read it
   assert.equal(await tick(9), 0, "nor to an address nobody confirmed");
 });
 
+/** Two people on a team, one customer who wrote, and the emails that go out about it. */
+async function waiting() {
+  const w = await world();
+  w.db.raw.exec(`UPDATE account SET email = id || '@halden.example', email_verified = 'x';
+    INSERT INTO team (id, slug, name, created_by, created) VALUES ('t', 'halden', 'Halden', 'ada', '${AT}');
+    INSERT INTO membership (team_id, account_id, role, joined) VALUES ('t', 'ada', 'owner', '${AT}'), ('t', 'ben', 'member', '${AT}');
+    UPDATE project SET team_id = 't' WHERE id = 'lamps'`);
+  await w.start();
+  const refuse = {};
+  /** Who the next email about this wait goes to, as if it had not gone yet. */
+  const goes = async () => {
+    w.db.raw.exec("UPDATE request SET team_mailed = ''");
+    const out = [];
+    await emailTeams(
+      { DB: w.db },
+      {
+        origin: "https://passalong.dev",
+        button,
+        send: async (m) => {
+          if (!refuse[m.to]) out.push(m);
+          return { failed: refuse[m.to] ?? "" };
+        },
+      },
+      Date.now() + 6 * 60_000,
+    );
+    return out.sort((a, b) => (a.to < b.to ? -1 : 1));
+  };
+  const path = "/v1/projects/lamps/chat/alerts";
+  const env = { EMAIL: {} };
+  const add = (email) => w.hub("POST", path, { email }, env);
+  const drop = (email) => w.hub("DELETE", path, { email }, env);
+  const press = (link, does) =>
+    w.call("POST", link, new TextEncoder().encode(`does=${does}`), {
+      "content-type": "application/x-www-form-urlencoded",
+    });
+  return { ...w, goes, refuse, add, drop, press };
+}
+const alertIn = (m) =>
+  m.lines.join("\n").match(/https:\/\/passalong\.dev(\/v1\/chat\/alerts\/\w+)/)[1];
+const TEAM = ["ada@halden.example", "ben@halden.example"];
+
+test("an address gets chat alerts instead of the team only once somebody there confirms it", async () => {
+  const w = await waiting();
+  const to = async () => (await w.goes()).map((m) => m.to);
+  assert.deepEqual(await to(), TEAM);
+
+  const added = await w.add(" Support@Halden.example ");
+  assert.deepEqual(added.body.alerts, [{ email: "support@halden.example", state: "waiting" }]);
+  assert.equal(added.text.includes("alerts/"), false, "the hub never sees the link");
+  assert.equal(w.asked.length, 1);
+  assert.equal(w.asked[0].to, "support@halden.example");
+  assert.equal(
+    w.asked[0].lines.join().includes("dimmer"),
+    false,
+    "nothing a customer wrote before they confirm",
+  );
+  assert.deepEqual(await to(), TEAM, "the team still hears while it waits");
+
+  const link = alertIn(w.asked[0]);
+  const page = await w.call("GET", link);
+  assert.match(page.text, /Get chat alerts for Lamps\?/);
+  assert.deepEqual(await to(), TEAM, "a mail scanner opens links");
+  assert.match((await w.press(link, "start")).text, /Address confirmed/);
+  const [mail, ...rest] = await w.goes();
+  assert.equal(rest.length, 0);
+  assert.equal(mail.to, "support@halden.example");
+  assert.match(mail.lines.join("\n"), /chose this address for its chat alerts/);
+
+  assert.equal(alertIn(mail), link);
+  assert.match((await w.call("GET", link)).text, /Stop chat alerts for Lamps\?/);
+  await w.press(link, "stop");
+  assert.deepEqual(await to(), TEAM, "stopped, so the team is told again");
+  assert.equal((await w.add("support@halden.example")).status, 409, "only they turn it back on");
+  await w.press(link, "start");
+  assert.deepEqual(await to(), ["support@halden.example"]);
+
+  assert.deepEqual((await w.drop("support@halden.example")).body.alerts, []);
+  assert.deepEqual(await to(), TEAM);
+  assert.match((await w.call("GET", link)).text, /This link has expired/);
+});
+
+test("the team is told when none of the chosen addresses can be reached", async () => {
+  const w = await waiting();
+  for (const x of ["one", "two"]) {
+    await w.add(`${x}@halden.example`);
+    await w.press(alertIn(w.asked.at(-1)), "start");
+  }
+  const to = async () => (await w.goes()).map((m) => m.to);
+  w.refuse["one@halden.example"] = "E_RECIPIENT_SUPPRESSED";
+  assert.deepEqual(await to(), ["two@halden.example"], "one is enough");
+  w.refuse["two@halden.example"] = "HELD";
+  assert.deepEqual(await to(), TEAM);
+  w.refuse["two@halden.example"] = "E_INTERNAL";
+  assert.deepEqual(await to(), [], "a passing failure is tried again first");
+  assert.equal(w.db.raw.prepare("SELECT team_mailed AS m FROM request").get().m, "");
+});
+
+test("adding an address can't be used to email somebody over and over", async () => {
+  const w = await waiting();
+  assert.equal((await w.add("nonsense")).status, 400);
+  assert.equal((await w.add("a@halden.example")).status, 200);
+  assert.equal((await w.add("a@halden.example")).status, 429, "one just went");
+  await w.drop("a@halden.example");
+  assert.equal((await w.add("a@halden.example")).body.alerts.length, 1);
+  assert.equal(w.asked.length, 1, "taking it off and adding it again sends nothing more");
+  const link = alertIn(w.asked[0]);
+  const old = () => w.db.raw.exec(`UPDATE chat_alert SET asked = '${AT}'`);
+  for (let i = 0; i < 4; i++) {
+    old();
+    assert.equal((await w.add("a@halden.example")).status, 200);
+  }
+  old();
+  assert.equal((await w.add("a@halden.example")).status, 409);
+  assert.equal(w.asked.length, 5);
+  await w.press(link, "start");
+  assert.equal(
+    (await w.hub("GET", "/v1/projects/lamps/chat")).body.alerts[0].state,
+    "waiting",
+    "a link this old confirms nothing",
+  );
+
+  w.deps.unsent = true;
+  const failed = await w.add("b@halden.example");
+  assert.equal(failed.status, 502);
+  w.deps.unsent = false;
+  assert.equal((await w.add("b@halden.example")).status, 200, "one that never went is not counted");
+  for (let i = 2; i < ALERTS_MAX; i++) await w.add(`c${i}@halden.example`);
+  assert.equal((await w.add("more@halden.example")).status, 409);
+  for (let i = 0; i < 6; i++) {
+    await w.drop(`c${i}@halden.example`);
+    await w.drop("b@halden.example");
+    const { status } = await w.add(`d${i}@halden.example`);
+    await w.drop(`d${i}@halden.example`);
+    assert.equal(status, i < 5 ? 200 : 429, `new address ${i}`);
+  }
+});
+
+test("your own confirmed address needs no link, and only a manager in the hub changes the list", async () => {
+  const w = await waiting();
+  assert.deepEqual((await w.add("ada@halden.example")).body.alerts, [
+    { email: "ada@halden.example", state: "on" },
+  ]);
+  assert.equal(w.asked.length, 0);
+  assert.deepEqual(
+    (await w.goes()).map((m) => m.to),
+    ["ada@halden.example"],
+  );
+  assert.equal(
+    (await w.add("ben@halden.example")).body.alerts[1].state,
+    "waiting",
+    "theirs to say",
+  );
+  w.deps.outsider = true;
+  assert.equal((await w.add("x@halden.example")).status, 403);
+  assert.equal((await w.drop("ada@halden.example")).status, 403);
+  w.deps.outsider = false;
+  w.as("ada", "token");
+  assert.equal((await w.add("x@halden.example")).status, 403);
+});
+
 test("the team's email carries a customer's words as words, and not all of a long wait", () => {
   const mail = waitingMail({
     to: "ada@halden.example",
@@ -1500,6 +1665,7 @@ test("the team's email carries a customer's words as words, and not all of a lon
     said: ["<b>Friday</b> & more", "", "3", "4", "5", "6", "7"].map((text) => ({ at: AT, text })),
     open: "https://passalong.dev/hub/requests?id=x",
     origin: "https://passalong.dev",
+    stop: "",
     button,
   });
   assert.match(mail.html, /&lt;b&gt;Friday&lt;\/b&gt; &amp; more/);

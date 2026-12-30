@@ -72,6 +72,8 @@ export interface ChatSetup {
   people: string[];
   /** Whether customers who left are emailed; `confirm` until someone on the team confirms their own address. */
   emails: "on" | "confirm" | "off";
+  /** Who is emailed when a customer waits, when not everyone on the team. The team still is until one is `on`. */
+  alerts: { email: string; state: "waiting" | "on" | "stopped" }[];
   chat: {
     id: string;
     name: string;

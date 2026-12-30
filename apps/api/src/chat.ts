@@ -121,6 +121,9 @@ export type ChatDeps = {
   manages(c: C, project: Project): Promise<boolean>;
   writable(c: C, project: Project): Promise<boolean>;
   titleFrom(text: string): string;
+  /** Email somebody from Passalong, with a button of its own (mail-html.ts). False when it did not go. */
+  mail(c: C, m: TeamMail): Promise<boolean>;
+  button(label: string, href: string): string;
   /** A project's documents as guides customers read (guide.ts). */
   guides: {
     max: number;
@@ -1194,6 +1197,10 @@ const WAIT_SHOWN = 5;
 
 export type TeamMail = { to: string; subject: string; lines: string[]; html: string };
 
+/** Passalong's own mark, as mail-html.ts draws it: with images off, the name beside it still reads. */
+const ours = (origin: string) =>
+  `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="line-height:0"><img src="${esc(origin)}/icon-192.png" width="26" height="26" alt="" style="display:block;width:26px;height:26px;border:0;border-radius:6px"></td><td style="padding-left:9px;font-size:13px;font-weight:700;line-height:1;letter-spacing:.14em">PASSALONG</td></tr></table>`;
+
 /** What the team gets: the customer's own words and when they wrote them, who they are, one button. */
 export function waitingMail(o: {
   to: string;
@@ -1206,6 +1213,8 @@ export function waitingMail(o: {
   said: { at: string; text: string }[];
   open: string;
   origin: string;
+  /** For an address the project chose: the link that stops these. "" for somebody on the team. */
+  stop: string;
   /** Passalong\'s own, from mail-html.ts. */
   button(label: string, href: string): string;
 }): TeamMail {
@@ -1220,8 +1229,10 @@ export function waitingMail(o: {
   const rest = more ? `And ${more} more in the chat.` : "";
   const about = [o.email, o.page && `writing from ${o.page}`].filter(Boolean).join(", ");
   const answer = `Answer ${first(o.customer) || "them"}`;
-  const why = "Sent because nobody on your team has read this chat.";
-  const settings = `${o.origin}/hub/settings/notifications`;
+  const why = o.stop
+    ? `Sent because ${o.business} chose this address for its chat alerts. Answering opens Passalong, for people on its team.`
+    : "Sent because nobody on your team has read this chat.";
+  const off = o.stop || `${o.origin}/hub/settings/notifications`;
   const opening = said[0]!.text.replace(/\s+/g, " ");
   return {
     to: o.to,
@@ -1236,12 +1247,11 @@ export function waitingMail(o: {
       ...(about ? [about, ""] : []),
       "--",
       why,
-      `Turn these emails off: ${settings}`,
+      `Turn these emails off: ${off}`,
     ],
     html: page({
       title: waited,
-      // As mail-html.ts draws it: with images off, the name beside it still reads.
-      head: `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="line-height:0"><img src="${esc(o.origin)}/icon-192.png" width="26" height="26" alt="" style="display:block;width:26px;height:26px;border:0;border-radius:6px"></td><td style="padding-left:9px;font-size:13px;font-weight:700;line-height:1;letter-spacing:.14em">PASSALONG</td></tr></table>`,
+      head: ours(o.origin),
       body: [
         `<p style="margin:0 0 4px;font-size:14px;line-height:1.5;color:${GREY}">${esc(o.business)} chat</p>`,
         `<h1 style="margin:0 0 24px;font-size:20px;line-height:1.35;font-weight:600">${esc(waited)}</h1>`,
@@ -1253,16 +1263,76 @@ export function waitingMail(o: {
         `<div style="padding:8px 0 12px">${o.button(answer, o.open)}</div>`,
         ...(about ? [para(esc(about), `font-size:14px;color:${GREY};`)] : []),
       ].join(""),
-      foot: `${why}<br>${mailLink(settings, "Turn these emails off")}`,
+      foot: `${esc(why)}<br>${mailLink(off, "Turn these emails off")}`,
+    }),
+  };
+}
+
+// ---- the addresses a project chose for those emails ----------------------------------------------
+
+/** Per project. */
+export const ALERTS_MAX = 5;
+/** New addresses one person can add in a day, and confirmation emails one address is ever sent: they go to strangers. */
+export const ALERTS_A_DAY = 10;
+const ASKS_MAX = 5;
+/** Between two confirmation emails to one address. */
+const ASK_AGAIN_MS = 5 * 60_000;
+/** How long the link in one confirms the address. The one that stops the alerts always works. */
+const ASK_MS = 7 * 24 * 3600_000;
+/** How long an address taken off is remembered, for the limits above. */
+const REMOVED_MS = 30 * 24 * 3600_000;
+
+type Alert = {
+  project_id: string;
+  email: string;
+  code: string;
+  asked: string;
+  asks: number;
+  confirmed: string;
+  stopped: string;
+  removed: string;
+};
+
+const alertLink = (origin: string, code: string) => `${origin}/v1/chat/alerts/${code}`;
+
+/** What an address is asked before it is sent any customer's words. */
+export function alertAskMail(o: {
+  to: string;
+  by: string;
+  project: string;
+  open: string;
+  origin: string;
+  button(label: string, href: string): string;
+}): TeamMail {
+  const title = `Get chat alerts for ${o.project}?`;
+  const asked = `${o.by} chose this address for chat alerts from ${o.project}.`;
+  const what =
+    "When a customer waits and nobody has read their message, it is emailed here with their name and email address.";
+  const not = "If you weren't expecting this, ignore it. Nothing is sent until you confirm.";
+  return {
+    to: o.to,
+    subject: title,
+    lines: [asked, "", what, "", `Confirm this address: ${o.open}`, "", "--", not],
+    html: page({
+      title,
+      head: ours(o.origin),
+      body: [
+        `<h1 style="margin:0 0 16px;font-size:20px;line-height:1.35;font-weight:600">${esc(title)}</h1>`,
+        para(esc(asked)),
+        para(what),
+        `<div style="padding:8px 0 12px">${o.button("Confirm this address", o.open)}</div>`,
+      ].join(""),
+      foot: not,
     }),
   };
 }
 
 /**
  * Email the team about each customer who has waited `WAIT_MS` with nobody reading or answering: once
- * a wait, however much they write, and again only after somebody has read it. Told is whoever
- * decided on the request, or everyone when nobody has or that person cannot be emailed: at an
- * address they confirmed, unless they turned it off in Settings.
+ * a wait, however much they write, and again only after somebody has read it. Told are the addresses
+ * the project chose, once confirmed. Without one that can be reached, it is whoever decided on the
+ * request, or everyone when nobody has or that person cannot be emailed: at an address they
+ * confirmed, unless they turned it off in Settings.
  */
 export async function emailTeams(
   env: ChatEnv,
@@ -1279,7 +1349,7 @@ export async function emailTeams(
        SELECT id AS request_id, created AS at, text FROM request WHERE chat <> '' AND created > ?1
        UNION ALL
        SELECT request_id, created, text FROM request_message WHERE author = 'requester' AND created > ?1)
-     SELECT r.id, r.topic_id, r.from_name, r.from_email, r.url, r.team_mailed, w.name, w.site, t.decided_by, p.team_id, p.created_by,
+     SELECT r.id, r.project_id, r.topic_id, r.from_name, r.from_email, r.url, r.team_mailed, w.name, w.site, t.decided_by, p.team_id, p.created_by,
             MIN(s.at) AS since, json_group_array(json_array(s.at, s.text)) AS texts
        FROM said s JOIN request r ON r.id = s.request_id JOIN topic t ON t.id = r.topic_id
        JOIN project p ON p.id = r.project_id ${IN_CHAT}
@@ -1294,6 +1364,7 @@ export async function emailTeams(
     .bind(before(WAIT_STALE_MS), before(WAIT_MS), before(0).slice(0, 10))
     .all<{
       id: string;
+      project_id: string;
       topic_id: string;
       from_name: string;
       from_email: string;
@@ -1319,9 +1390,17 @@ export async function emailTeams(
     )
       .bind(r.team_id, r.created_by)
       .all<{ id: string; email: string }>();
-    if (!team.length) continue;
     const decider = team.filter((a) => a.id === r.decided_by);
-    const people = decider.length ? decider : team;
+    const people = (decider.length ? decider : team).map((a) => ({ email: a.email, code: "" }));
+    const { results: chosen } = await env.DB.prepare(
+      `SELECT email, code FROM chat_alert
+        WHERE project_id = ? AND confirmed <> '' AND stopped = '' AND removed = ''`,
+    )
+      .bind(r.project_id)
+      .all<{ email: string; code: string }>();
+    // The team is next, for when none of the chosen addresses can be reached: a customer must not be missed.
+    const turns = [chosen, people].filter((to) => to.length);
+    if (!turns.length) continue;
     // Claimed first, so two runs never both send it.
     const { meta } = await env.DB.prepare(
       "UPDATE request SET team_mailed = ? WHERE id = ? AND team_mailed = ?",
@@ -1336,24 +1415,28 @@ export async function emailTeams(
     const from = onSite(r.url, r.site) ? new URL(r.url) : null;
     let went = false;
     let again = false;
-    for (const { email } of people) {
-      const { failed } = await deps.send(
-        waitingMail({
-          to: email,
-          business: r.name,
-          customer: r.from_name.replace(/\s+/g, " ").trim(),
-          email: r.from_email,
-          page: from ? `${from.host}${from.pathname.replace(/\/$/, "")}`.slice(0, 120) : "",
-          minutes: Math.floor((at - Date.parse(r.since)) / 60_000),
-          said,
-          open: `${deps.origin}/hub/requests?id=${r.topic_id}`,
-          origin: deps.origin,
-          button: deps.button,
-        }),
-      );
-      if (!failed) went = true;
-      else if (!["HELD", "E_RECIPIENT_SUPPRESSED", "E_VALIDATION_ERROR"].includes(failed))
-        again = true;
+    for (const to of turns) {
+      for (const { email, code } of to) {
+        const { failed } = await deps.send(
+          waitingMail({
+            to: email,
+            business: r.name,
+            customer: r.from_name.replace(/\s+/g, " ").trim(),
+            email: r.from_email,
+            page: from ? `${from.host}${from.pathname.replace(/\/$/, "")}`.slice(0, 120) : "",
+            minutes: Math.floor((at - Date.parse(r.since)) / 60_000),
+            said,
+            open: `${deps.origin}/hub/requests?id=${r.topic_id}`,
+            origin: deps.origin,
+            stop: code && alertLink(deps.origin, code),
+            button: deps.button,
+          }),
+        );
+        if (!failed) went = true;
+        else if (!["HELD", "E_RECIPIENT_SUPPRESSED", "E_VALIDATION_ERROR"].includes(failed))
+          again = true;
+      }
+      if (went || again) break;
     }
     if (went) sent++;
     else if (again)
@@ -1538,11 +1621,16 @@ function refusedMail(
   };
 }
 
-/** Links from emails too old to open anything or stop anything. */
-export const sweepLinks = (env: ChatEnv, at = Date.now()) =>
-  env.DB.prepare("DELETE FROM chat_link WHERE created < ?")
-    .bind(new Date(at - 2 * LINK_MS).toISOString())
+/** Links from emails too old to open anything or stop anything, and alert addresses taken off long ago. */
+export async function sweepLinks(env: ChatEnv, at = Date.now()) {
+  const before = (ms: number) => new Date(at - ms).toISOString();
+  await env.DB.prepare("DELETE FROM chat_alert WHERE removed <> '' AND removed < ?")
+    .bind(before(REMOVED_MS))
     .run();
+  return env.DB.prepare("DELETE FROM chat_link WHERE created < ?")
+    .bind(before(2 * LINK_MS))
+    .run();
+}
 
 export function chatRoutes(deps: ChatDeps) {
   const app = new Hono<Context>();
@@ -1629,6 +1717,62 @@ export function chatRoutes(deps: ChatDeps) {
       "Emails stopped",
       `<p>${esc(l.name)} won't email you about these conversations.</p>`,
     );
+  });
+
+  // An address chosen for chat alerts says yes here, and later stops them or has them back. Opening it
+  // changes nothing: mail scanners open every link.
+  const ALERT = "/v1/chat/alerts/:code";
+  const alerting = (c: C) =>
+    c.env.DB.prepare(
+      `SELECT a.*, p.title FROM chat_alert a JOIN project p ON p.id = a.project_id
+        WHERE a.code = ?1 AND a.removed = '' AND (a.confirmed <> '' OR a.asked > ?2)`,
+    )
+      .bind(c.req.param("code") || "", new Date(Date.now() - ASK_MS).toISOString())
+      .first<Alert & { title: string }>();
+  app.get(ALERT, async (c) => {
+    const a = await alerting(c);
+    if (!a) return page(c, ...GONE);
+    const [to, project] = [esc(a.email), esc(a.title)];
+    const form = (does: string, label: string) =>
+      `<form method="post"><input type="hidden" name="does" value="${does}"><button>${label}</button></form>`;
+    if (!a.confirmed)
+      return page(
+        c,
+        `Get chat alerts for ${project}?`,
+        `<p>When a customer waits and nobody has read their message, ${to} gets it by email, with their name and email address.</p>${form("start", "Confirm")}`,
+      );
+    if (a.stopped)
+      return page(
+        c,
+        "Chat alerts are off",
+        `<p>${to} gets no chat alerts for ${project}.</p>${form("start", "Turn them back on")}`,
+      );
+    return page(
+      c,
+      `Stop chat alerts for ${project}?`,
+      `<p>${to} won't be told when a customer is waiting.</p>${form("stop", "Stop alerts")}`,
+    );
+  });
+  app.post(ALERT, async (c) => {
+    const a = await alerting(c);
+    if (!a) return page(c, ...GONE);
+    const { does } = await c.req.parseBody();
+    if (does !== "start" && does !== "stop") return page(c, ...GONE);
+    await c.env.DB.prepare(
+      does === "stop"
+        ? "UPDATE chat_alert SET stopped = ?1 WHERE code = ?2 AND confirmed <> ''"
+        : "UPDATE chat_alert SET stopped = '', confirmed = ?1 WHERE code = ?2",
+    )
+      .bind(now(), a.code)
+      .run();
+    const [to, project] = [esc(a.email), esc(a.title)];
+    return does === "stop"
+      ? page(c, "Chat alerts stopped", `<p>${to} gets no more chat alerts for ${project}.</p>`)
+      : page(
+          c,
+          "Address confirmed",
+          `<p>${to} gets chat alerts for ${project}. Each one has a link to stop them.</p>`,
+        );
   });
 
   // The chat with a page to itself. The script draws it, as it does the window on a website.
@@ -2215,12 +2359,24 @@ export function chatRoutes(deps: ChatDeps) {
       (await c.env.DB.prepare("SELECT 1 FROM website_chat WHERE slug = ?").bind(slug).first());
     return taken ? `${OURS.test(slug) || !slug ? "chat" : slug}-${deps.rand(6)}` : slug;
   }
+  const alertsOf = async (c: C, project: string) =>
+    (
+      await c.env.DB.prepare(
+        "SELECT * FROM chat_alert WHERE project_id = ? AND removed = '' ORDER BY created, email",
+      )
+        .bind(project)
+        .all<Alert>()
+    ).results.map((a) => ({
+      email: a.email,
+      state: a.stopped ? "stopped" : a.confirmed ? "on" : "waiting",
+    }));
   const setup = async (c: C, project: string, chat = "") => {
     const emails = await emailing(c.env, project);
     const w = chat ? await rowOf(c, chat) : null;
     return {
       people: await peopleOn(c.env.DB, project),
       emails,
+      alerts: await alertsOf(c, project),
       look: lookOf(w?.look),
       guides: await guidesOf(c.env.DB, project),
       /** The rest of the project's documents, any of which could be one. */
@@ -2386,6 +2542,118 @@ export function chatRoutes(deps: ChatDeps) {
     if (next?.domain && !next.domain_live)
       await connect(c.env, next).catch((e) => console.error(`connecting ${domain} failed`, e));
     return c.json(await setup(c, project.id, w.public_id));
+  });
+  // Who is emailed when a customer waits, when not everyone on the team. One list for all the project's chats.
+  app.on("POST", SETUP("/alerts"), async (c) => {
+    const at = await chosen(c, true);
+    if (at instanceof Response) return at;
+    const { project, w } = at;
+    if (!w) return err(c, 404, "Save the website chat first.");
+    if (!c.env.EMAIL) return err(c, 501, "Email can't be sent right now.");
+    const email = words((await body(c)).email).toLowerCase();
+    if (!EMAIL.test(email) || email.length > 200)
+      return err(c, 400, "Enter an email address, like support@example.com.");
+    const me = c.get("account");
+    const had = await c.env.DB.prepare(
+      "SELECT * FROM chat_alert WHERE project_id = ? AND email = ?",
+    )
+      .bind(project.id, email)
+      .first<Alert>();
+    const answer = async () => c.json(await setup(c, project.id, w.public_id));
+    const listed = await alertsOf(c, project.id);
+    if ((!had || had.removed) && listed.length >= ALERTS_MAX)
+      return err(c, 409, `A project can have up to ${ALERTS_MAX} addresses. Remove one first.`);
+    if (had?.stopped)
+      return err(
+        c,
+        409,
+        `${email} turned these emails off. They can turn them on again from the link in one.`,
+      );
+    const by = await c.env.DB.prepare(
+      "SELECT name, email, email_verified FROM account WHERE id = ?",
+    )
+      .bind(me)
+      .first<{ name: string; email: string; email_verified: string }>();
+    // Their own address, which they have confirmed to Passalong already.
+    const own = Boolean(by?.email_verified) && by?.email.toLowerCase() === email;
+    if (!had) {
+      const day = await c.env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM chat_alert WHERE added_by = ? AND created > ?",
+      )
+        .bind(me, new Date(Date.now() - 24 * 3600_000).toISOString())
+        .first<{ n: number }>();
+      if ((day?.n ?? 0) >= ALERTS_A_DAY)
+        return err(c, 429, "That's a lot of addresses for one day. Try again tomorrow.");
+    }
+    await c.env.DB.prepare(
+      `INSERT INTO chat_alert (project_id, email, code, added_by, created, confirmed) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT (project_id, email) DO UPDATE SET removed = '',
+         confirmed = CASE WHEN confirmed = '' THEN excluded.confirmed ELSE confirmed END`,
+    )
+      .bind(project.id, email, deps.rand(32), me, now(), own ? now() : "")
+      .run();
+    if (own || had?.confirmed) return answer();
+    // Claimed first, so pressing twice sends one.
+    const { meta } = await c.env.DB.prepare(
+      `UPDATE chat_alert SET asked = ?1, asks = asks + 1
+        WHERE project_id = ?2 AND email = ?3 AND asks < ${ASKS_MAX} AND asked < ?4`,
+    )
+      .bind(now(), project.id, email, new Date(Date.now() - ASK_AGAIN_MS).toISOString())
+      .run();
+    if (!meta.changes) {
+      if ((had?.asks ?? 0) >= ASKS_MAX)
+        return err(
+          c,
+          409,
+          `${email} was sent ${ASKS_MAX} emails and hasn't confirmed. Check the address, or use another.`,
+        );
+      return had?.removed
+        ? answer()
+        : err(
+            c,
+            429,
+            "An email went there a few minutes ago. Check the spam folder, then try again.",
+          );
+    }
+    const row = await c.env.DB.prepare(
+      "SELECT code FROM chat_alert WHERE project_id = ? AND email = ?",
+    )
+      .bind(project.id, email)
+      .first<{ code: string }>();
+    const origin = deps.origin(c);
+    const went = await deps.mail(
+      c,
+      alertAskMail({
+        to: email,
+        by: first(by?.name ?? "") || "Someone on the team",
+        project: project.title,
+        open: alertLink(origin, row!.code),
+        origin,
+        button: deps.button,
+      }),
+    );
+    if (went) return answer();
+    await c.env.DB.prepare(
+      "UPDATE chat_alert SET asked = ?, asks = asks - 1 WHERE project_id = ? AND email = ?",
+    )
+      .bind(had?.asked ?? "", project.id, email)
+      .run();
+    return err(
+      c,
+      502,
+      `The email to ${email} couldn't be sent. Check the address, then send it again.`,
+    );
+  });
+  // Allowed on a lapsed plan: customers' words can always be kept from going somewhere.
+  app.on("DELETE", SETUP("/alerts"), async (c) => {
+    const at = await chosen(c);
+    if (at instanceof Response) return at;
+    await c.env.DB.prepare(
+      "UPDATE chat_alert SET removed = ? WHERE project_id = ? AND email = ? AND removed = ''",
+    )
+      .bind(now(), at.project.id, words((await body(c)).email).toLowerCase())
+      .run();
+    return c.json(await setup(c, at.project.id, at.w?.public_id));
   });
   /** Every chat this person can see, with its public address or ''. */
   app.get("/v1/chats", async (c) => {
