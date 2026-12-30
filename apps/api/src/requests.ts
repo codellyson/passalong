@@ -69,6 +69,8 @@ type Priority = (typeof PRIORITIES)[number];
 /** A link to a file the app keeps. Passalong stores no bytes, so a screenshot stays the app's. */
 type File = { url: string; name: string };
 export const FILES_MAX = 10;
+/** Attachments on one team reply, the same as photos on a customer's message in the chat. */
+const REPLY_FILES_MAX = 4;
 const filesOf = (json: string): File[] => {
   try {
     return JSON.parse(json || "[]");
@@ -116,6 +118,10 @@ export type Deps = {
   /** Put a piece of work in Ready as the person signed in: null, or why it was refused. */
   makeWork(c: C, work: NewWork): Promise<{ status: number; message: string } | null>;
   hub(c: C): string;
+  /** Keeps the photo or PDF sent as the body until it goes with a reply: `{ id }`, or why not (chat.ts). */
+  keepFile(c: C, project: string, by: string): Promise<Response>;
+  /** Where a kept file is read from. */
+  fileUrl(c: C, file: { id: string; type: string }): string;
   addressAllowed(url: string): boolean;
   sign: Sign;
   /** Asks the reader about one request, or null when there is no reader (reader.ts). */
@@ -434,7 +440,7 @@ export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<numb
   const UNTOLD = `r.project_id = a.project_id AND r.chat = '' AND r.changed > a.since AND r.changed > r.told
     AND r.changed <> r.created AND r.changed <= ?1 AND r.changed > ?2`;
   // A team reply the app has not been sent yet. `a` is the app, `?2` the oldest worth sending.
-  const REPLIES = `SELECT m.id, m.text, m.created, r.sender_id, r.from_id, r.state
+  const REPLIES = `SELECT m.id, m.text, m.files, m.created, r.sender_id, r.from_id, r.state
     FROM request_message m JOIN request r ON r.id = m.request_id
    WHERE r.project_id = a.project_id AND r.chat = '' AND m.author = 'team' AND m.told = ''
      AND m.created > a.since AND m.created > ?2`;
@@ -508,6 +514,7 @@ export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<numb
             .all<{
               id: string;
               text: string;
+              files: string;
               created: string;
               sender_id: string;
               from_id: string;
@@ -517,7 +524,13 @@ export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<numb
         const got = await sendEvent(sign, app, {
           event: "request.message",
           request: { id: m.sender_id, from: { id: m.from_id }, state: m.state },
-          message: { id: m.id, author: "team", text: m.text, at: m.created },
+          message: {
+            id: m.id,
+            author: "team",
+            text: m.text,
+            files: filesOf(m.files),
+            at: m.created,
+          },
         } as { event: string });
         if (got.error) {
           error = got.error;
@@ -883,13 +896,14 @@ export function requestRoutes(deps: Deps) {
     const b = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
     const text = typeof b?.text === "string" ? b.text.trim() : "";
     const given = typeof b?.id === "number" ? String(b.id) : b?.id;
-    if (!text) return err(c, 400, "`text` is missing. Send what the customer wrote.");
+    const files = readFiles(b?.files);
+    if (typeof files === "string") return err(c, 400, files);
+    if (!text && !files.length)
+      return err(c, 400, "`text` is missing. Send what the customer wrote, or `files`.");
     if (text.length > TEXT_MAX)
       return err(c, 400, `\`text\` is over ${TEXT_MAX.toLocaleString("en")} characters.`);
     if (given !== undefined && (typeof given !== "string" || given.length > 100))
       return err(c, 400, "`id` is your own id for this message, as text of up to 100 characters.");
-    const files = readFiles(b?.files);
-    if (typeof files === "string") return err(c, 400, files);
     const { message, fresh } = await customerWrites(deps, c, r.id, {
       text,
       files,
@@ -1613,6 +1627,13 @@ export function requestRoutes(deps: Deps) {
     return c.body(null, 204);
   });
 
+  /** Files somebody added and has not sent. Only they can send them. */
+  const addedBy = (c: C) => `team:${c.get("account")}`;
+  app.post("/v1/topics/:id/requests/:request/attachments", async (c) => {
+    const r = await customer(c, true);
+    return r instanceof Response ? r : deps.keepFile(c, r.project_id, addedBy(c));
+  });
+
   // A team reply, sent to the app as `request.message`. `state` waits on the customer or resolves.
   app.post("/v1/topics/:id/requests/:request/messages", async (c) => {
     const r = await customer(c, true);
@@ -1620,15 +1641,32 @@ export function requestRoutes(deps: Deps) {
     const b = await body(c);
     const text = words(b.text, TEXT_MAX);
     const state = (b.state ?? "open") as State;
-    if (!text) return err(c, 400, "Write a reply first.");
+    const added = b.attachments ?? [];
+    if (!Array.isArray(added) || added.length > REPLY_FILES_MAX)
+      return err(c, 400, `Add up to ${REPLY_FILES_MAX} attachments to a reply.`);
+    if (!text && !added.length) return err(c, 400, "Write a reply first.");
+    // An app may show only the words, so a file alone would reach its customer as nothing.
+    if (!text && !r.chat) return err(c, 400, "Write a few words to go with the attachment.");
     if (!STATES.includes(state as (typeof STATES)[number]))
       return err(c, 400, "`state` is open, waiting or resolved.");
+    const { results: kept } = await c.env.DB.prepare(
+      `SELECT id, name, type FROM chat_photo WHERE project_id = ? AND chat = ? AND request_id = ''
+          AND id IN (SELECT value FROM json_each(?)) ORDER BY created, rowid`,
+    )
+      .bind(r.project_id, addedBy(c), JSON.stringify(added))
+      .all<{ id: string; name: string; type: string }>();
+    if (kept.length !== added.length)
+      return err(c, 400, "An attachment didn't upload. Remove it and add it again.");
+    const files: File[] = kept.map((p) => ({ url: deps.fileUrl(c, p), name: p.name }));
     const at = now();
     await c.env.DB.batch([
       c.env.DB.prepare(
-        `INSERT INTO request_message (id, request_id, author, account_id, text, created)
-         VALUES (?, ?, 'team', ?, ?, ?)`,
-      ).bind(deps.rand(12), r.id, c.get("account"), text, at),
+        `INSERT INTO request_message (id, request_id, author, account_id, text, files, created)
+         VALUES (?, ?, 'team', ?, ?, ?, ?)`,
+      ).bind(deps.rand(12), r.id, c.get("account"), text, JSON.stringify(files), at),
+      c.env.DB.prepare(
+        "UPDATE chat_photo SET request_id = ? WHERE id IN (SELECT value FROM json_each(?))",
+      ).bind(r.id, JSON.stringify(kept.map((p) => p.id))),
       ...setState(c.env.DB, r, state, at),
       c.env.DB.prepare("UPDATE request SET team_typing = '' WHERE id = ?").bind(r.id),
     ]);
