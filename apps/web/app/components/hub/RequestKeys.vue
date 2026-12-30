@@ -11,12 +11,27 @@ const product = defineModel<string>("project", { default: "" });
 const emit = defineEmits<{ changed: [] }>();
 const { api, json, ready, projectsQ } = useHub();
 
-const options = computed(() =>
-  (projectsQ.data.value?.projects ?? [])
-    .filter((p) => !p.archived || p.id === product.value)
+type Key = { id: string; name: string; created: string; last_used: string };
+const keysQ = useQuery({
+  queryKey: computed(() => ["product-keys", product.value]),
+  queryFn: () =>
+    api<{ project: { id: string; title: string }; keys: Key[] }>(
+      `/v1/projects/${product.value}/keys`,
+    ),
+  enabled: computed(() => ready.value && Boolean(product.value)),
+  retry: false,
+});
+const keys = computed(() => keysQ.data.value?.keys ?? []);
+
+/** The list leaves out archived projects, whose apps still send, so the open one adds itself. */
+const options = computed(() => {
+  const listed = (projectsQ.data.value?.projects ?? []).map((p) => ({ id: p.id, title: p.title }));
+  const open = keysQ.data.value?.project;
+  if (open && !listed.some((p) => p.id === open.id)) listed.push(open);
+  return listed
     .map((p) => ({ value: p.id, label: p.title }))
-    .sort((a, b) => a.label.localeCompare(b.label)),
-);
+    .sort((a, b) => a.label.localeCompare(b.label));
+});
 watch(
   options,
   (all) => {
@@ -25,15 +40,6 @@ watch(
   { immediate: true },
 );
 const title = computed(() => options.value.find((o) => o.value === product.value)?.label ?? "");
-
-type Key = { id: string; name: string; created: string; last_used: string };
-const keysQ = useQuery({
-  queryKey: computed(() => ["product-keys", product.value]),
-  queryFn: async () =>
-    (await api<{ keys: Key[] }>(`/v1/projects/${product.value}/keys`))?.keys ?? [],
-  enabled: computed(() => ready.value && Boolean(product.value)),
-  retry: false,
-});
 
 const fresh = ref("");
 const removing = ref("");
@@ -85,14 +91,14 @@ const call = computed(
 <template>
   <section class="flex flex-col gap-4 rounded-3 bg-raised px-5 py-4 font-ui text-sm shadow-edge" aria-labelledby="connect-h">
     <div class="flex flex-col gap-1">
-      <h2 id="connect-h" class="m-0 font-ui text-base font-semibold">Connect your app</h2>
+      <h2 id="connect-h" class="m-0 font-ui text-base font-semibold break-words">{{ title ? `Connect your app to ${title}` : "Connect your app" }}</h2>
       <p class="m-0 max-w-[65ch] text-muted">Send customer requests from your app with a project API key.</p>
     </div>
 
     <p v-if="projectsQ.isSuccess.value && !options.length" class="m-0">Create a project first. <NuxtLink to="/hub/projects">Projects</NuxtLink></p>
     <div v-else class="flex flex-wrap items-end gap-3">
       <div class="flex w-72 flex-col gap-2 font-medium max-md:w-full">Project<AppSelect v-model="product" class="w-full" label="Project" placeholder="Choose a project" :options="options" /></div>
-      <button type="button" class="btn" :class="fresh || keysQ.data.value?.length ? '' : 'primary'" :disabled="!product || busy || keysQ.isPending.value || keysQ.isError.value" @click="make">{{ busy && !removing ? "Creating…" : "Create API key" }}</button>
+      <button type="button" class="btn" :class="fresh || keys.length ? '' : 'primary'" :disabled="!product || busy || keysQ.isPending.value || keysQ.isError.value" @click="make">{{ busy && !removing ? "Creating…" : "Create API key" }}</button>
     </div>
 
     <p v-if="trouble || keysQ.error.value" role="alert" class="m-0 text-danger">{{ trouble || keysQ.error.value?.message }}</p>
@@ -110,8 +116,8 @@ const call = computed(
     </div>
 
     <template v-if="product && !keysQ.isError.value">
-      <ul v-if="keysQ.data.value?.length" class="m-0 flex list-none flex-col border-t border-line p-0" aria-label="Keys in use">
-        <li v-for="k in keysQ.data.value" :key="k.id" class="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2">
+      <ul v-if="keys.length" class="m-0 flex list-none flex-col border-t border-line p-0" aria-label="Keys in use">
+        <li v-for="k in keys" :key="k.id" class="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2">
           <template v-if="removing === k.id">
             <p class="m-0 min-w-0 grow basis-64" role="alert">Remove this key? An app using it can't send requests any more.</p>
             <button class="btn sm outline danger" type="button" :disabled="busy" @click="remove(k.id)">Remove</button>

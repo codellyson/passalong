@@ -37,8 +37,8 @@ const detail = (a: Connected) =>
     <p class="m-0 min-w-0 grow font-ui text-sm text-danger">{{ appsQ.error.value?.message }}</p>
     <button class="btn outline danger sm" type="button" @click="appsQ.refetch()">Try again</button>
   </div>
-  <ul v-else-if="appsQ.data.value?.length" class="m-0 list-none rounded-3 bg-raised px-5 py-0 font-ui text-sm shadow-edge" aria-label="Connected apps">
-    <li v-for="a in appsQ.data.value" :key="a.project.id" class="m-0 flex flex-wrap items-center gap-x-6 gap-y-2 border-line py-4 not-first:border-t">
+  <ul v-else-if="appsQ.data.value?.length" class="m-0 list-none overflow-hidden rounded-3 bg-raised px-5 py-0 font-ui text-sm shadow-edge" aria-label="Connected apps">
+    <li v-for="a in appsQ.data.value" :key="a.project.id" class="-mx-5 flex flex-wrap items-center gap-x-6 gap-y-2 border-line px-5 py-4 not-first:border-t" :class="product === a.project.id ? 'bg-surface' : ''">
       <div class="flex min-w-0 grow basis-64 flex-col gap-1">
         <p class="m-0 text-base font-semibold break-words">{{ a.project.title }}</p>
         <p class="m-0 break-words text-muted">{{ detail(a) }}</p>

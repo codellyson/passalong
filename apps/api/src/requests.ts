@@ -986,7 +986,7 @@ export function requestRoutes(deps: Deps) {
     )
       .bind(project.id)
       .all();
-    return c.json({ keys: results });
+    return c.json({ project: { id: project.id, title: project.title }, keys: results });
   });
   app.post("/v1/projects/:project/keys", async (c) => {
     const project = await keyProject(c);
