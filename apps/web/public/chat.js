@@ -201,7 +201,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 .f32{width:32px;height:32px;font-size:13px}
 .faces{display:flex}.faces .face{box-shadow:0 0 0 2px var(--bg)}.faces .face+.face{margin-inline-start:-10px}
 .top{position:relative;color:var(--on);padding:20px 20px 16px;flex-shrink:0}.top.image{color:#fff}
-.tint{position:absolute;inset:0;--cut:calc(var(--deep,190px) - 14px);background:linear-gradient(var(--brand) var(--cut),var(--bg) var(--cut))}
+.tint{position:absolute;inset:0 -2px;opacity:.999;--cut:calc(var(--deep,190px) - 14px);background:linear-gradient(var(--brand) var(--cut),var(--bg) var(--cut))}
 .tint i{position:absolute;inset:0 0 auto;height:calc(var(--deep,190px) + 110px);background:var(--brand);mask-image:linear-gradient(#000 calc(100% - 124px),transparent)}
 .tint.gradient i{background:linear-gradient(135deg,var(--brand),color-mix(in oklab,var(--brand) 68%,var(--off)))}
 .tint.image i{background:var(--brand) center/cover}
@@ -605,6 +605,8 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
       h("p", notice && { role: "alert" }, notice || replies(cfg)),
     );
     // Their colour, behind everything: as deep as the greeting is, then fading under the first cards.
+    // Past the window's sides, and drawn as one piece (the opacity), or a page drawn scaled shows a
+    // white line down each side, from under the fade.
     const paper = h("i");
     const tint = h("div", { class: `tint ${header}`, "aria-hidden": "true" }, paper);
     new ResizeObserver(() => tint.style.setProperty("--deep", `${top.offsetHeight}px`)).observe(
