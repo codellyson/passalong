@@ -404,10 +404,12 @@ as a text file, and mute the sound. All of it happens in the browser, on the mes
 first and the newest 200. Agents and the team's hub have no part in it.
 
 **A reply they may not see** rings (`look.sound`, on by default; the customer can mute it in the
-conversation) when the window is shut or the page is in another tab, and in another tab the page's
+conversation) when the window is shut or nobody is at the page, and in another tab the page's
 title says **New reply from** the business until they return. One tab rings when several are open. A
-browser allows sound only once the page has been clicked or typed in. A reply that arrives in another
-tab isn't marked as read, so it is still emailed if they never come back.
+browser allows sound only once the page has been clicked or typed in. A reply counts as
+read only while the conversation is open in a window that has the focus and was used in the last minute (2026-12-30).
+One that arrives in another tab, beside the window they are working in, or on a screen they walked away from is
+still emailed if they don't come back.
 
 **Not built.** A socket: the script asks every 3 seconds while a conversation is open, 20 when the
 window is shut, and 30 in another tab for up to two hours after they last used the chat. Browsers

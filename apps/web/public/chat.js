@@ -2134,6 +2134,10 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
   // ---- a reply they may not see: the sound, and the tab's title
 
   const hidden = () => document.visibilityState === "hidden";
+  /** When this page was last moved over, typed in or come back to. */
+  let used = Date.now();
+  /** Somebody is looking: a page left open on a screen, or beside the window they are working in, is not that. */
+  const here = () => !hidden() && document.hasFocus() && Date.now() - used < 60_000;
   let speaker;
   let tune;
   /** A browser plays nothing until the page has been clicked or typed in. Only for somebody with a reply to wait for. */
@@ -2217,14 +2221,14 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
       try {
         if (isOpen && view === "talk") {
           const of = conv.id;
-          // Not read while they are in another tab, so it is still emailed if they never come back.
-          const away = hidden();
+          // Not read unless they are here, so it is still emailed if they never come back.
+          const away = !here();
           const got = await call(`/conversations/${of}${away ? "" : "?reading=1"}`);
           if (asked === turn && isOpen && view === "talk" && conv?.id === of) {
             if (!conv.messages) screen.list.replaceChildren();
             const first = !conv.messages;
             land(of, got);
-            hear(fromTeam(got), first || !hidden());
+            hear(fromTeam(got), first || !away);
             const row = cfg.conversations.find((x) => x.id === of);
             if (row && !away) row.unread = false;
           }
@@ -2294,6 +2298,17 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
       if (!hidden()) untitle();
       poll();
     });
+    // Back at a conversation that was left open: what arrived meanwhile is read now.
+    for (const on of ["focus", "pointermove", "pointerdown", "keydown", "wheel"])
+      window.addEventListener(
+        on,
+        () => {
+          const was = on !== "focus" && here();
+          used = Date.now();
+          if (!was && here() && isOpen && view === "talk") poll();
+        },
+        { capture: true, passive: true },
+      );
     // A phone's keyboard covers the page without resizing it.
     window.visualViewport?.addEventListener("resize", () => {
       root.style.setProperty("--tall", `${window.visualViewport.height}px`);

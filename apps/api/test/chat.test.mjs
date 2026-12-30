@@ -943,6 +943,22 @@ test("nobody is asked who saw it close, rated it, opened it again, or stopped th
   assert.ok(!asks(rated.out[0]), "without the question");
 });
 
+test("a reply after they rated a closed conversation is emailed, with the chat left open on their screen", async () => {
+  const w = await closing();
+  await w.reply("I don't have a price for that yet.", "resolved");
+  await w.web("GET", `/conversations/${w.id}?reading=1`);
+  await w.web("POST", `/conversations/${w.id}/rating`, { stars: 3 });
+  await w.reply("I have it now: it's $100.", "waiting");
+  // What the page asks while nobody is at it (chat.js, `here`).
+  await w.web("GET", `/conversations/${w.id}`);
+  assert.equal(await w.tick(2), 0, "they may come back");
+  assert.equal(await w.tick(4), 1);
+  assert.match(w.text(0), /it's \$100/);
+  assert.doesNotMatch(w.text(0), /for that yet/, "they saw that one");
+  assert.ok(!asks(w.out[0]), "they rated it already");
+  assert.equal(await w.tick(9), 0, "once");
+});
+
 test("closing with nothing new said since the last close sends nothing", async () => {
   const w = await closing();
   await w.resolve();
