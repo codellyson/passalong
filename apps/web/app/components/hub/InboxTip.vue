@@ -25,7 +25,7 @@ const show = computed(
 );
 
 const SOURCES = [
-  { label: "Your app", mark: "", to: "/hub/requests?connect=1" },
+  { label: "Your app", mark: "", to: "/hub/channels?connect=1" },
   { label: "Sentry", mark: "sentry", to: "/hub/settings/integrations?source=sentry" },
   { label: "PostHog", mark: "posthog", to: "/hub/settings/integrations?source=posthog" },
   { label: "Webhook", mark: "script", to: "/hub/settings/integrations?source=code" },

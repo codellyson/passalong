@@ -236,6 +236,10 @@ test("the chat opens only on the business's website, and a refusal says where it
   assert.match(away.body.message, /only works on halden\.example/);
   await w.hub("PUT", "/v1/projects/lamps/chat/link", { slug: null });
   assert.equal((await w.web("GET", "", undefined, "", { origin: "" })).status, 403);
+  // Passalong's own website is on the API's host, where a browser reads without naming an Origin.
+  w.db.raw.prepare("UPDATE website_chat SET site = 'passalong.dev'").run();
+  assert.equal((await w.web("GET", "", undefined, "", { origin: "" })).status, 200);
+  w.db.raw.prepare("UPDATE website_chat SET site = ?").run(new URL(SITE).host);
   assert.equal((await w.web("OPTIONS", "/conversations")).status, 204);
   await w.hub("DELETE", "/v1/projects/lamps/chat");
   assert.equal((await w.web("GET", "")).status, 404);
@@ -288,24 +292,17 @@ test("a conversation goes both ways, closes, is rated once, and opens again", as
     [true, true, "open", `${SITE}/lamps/globe`],
   );
   assert.equal((await w.hub("GET", "/v1/topics?state=reply")).body.topics.length, 1);
-  // Narrowed to the chat or to a type, the tabs count only those; the menu's numbers stay whole.
+  // Narrowed to a type, the tabs count only that; the menu's numbers stay whole.
   const only = async (q) => (await w.hub("GET", `/v1/topics?${q}`)).body;
   for (const [q, n] of [
-    ["from=chat", 1],
     ["kind=feature", 1],
     ["kind=bug", 0],
-    ["kind=bug&from=chat", 0],
   ]) {
     const got = await only(q);
     assert.deepEqual([got.topics.length, got.counts.received, got.counts.reply], [n, n, n], q);
-    assert.deepEqual([got.kinds, got.chats], [{ feature: 1, bug: 0, question: 0 }, 1], q);
+    assert.deepEqual(got.kinds, { feature: 1, bug: 0, question: 0 }, q);
   }
   assert.equal((await w.hub("GET", "/v1/topics?kind=wish")).status, 400);
-  const recent = (await only("state=recent&from=chat")).topics;
-  assert.deepEqual(
-    recent.map((x) => [x.id, x.waiting]),
-    [[t.id, true]],
-  );
   const team = `/v1/topics/${t.id}/requests/${r.id}`;
   const at = `/conversations/${made.body.id}`;
 
@@ -1464,7 +1461,9 @@ test("the team is emailed once when a customer has waited and nobody has read it
     words,
     /^Maya has waited \d minutes for an answer in the Halden Lamps chat\.\n\nCould [^]*\d\d:\d\d UTC\n\nHello\?\n/,
   );
-  assert.ok(words.includes(`Answer Maya: https://passalong.dev/hub/requests?id=${topic_id}\n`));
+  assert.ok(
+    words.includes(`Answer Maya: https://passalong.dev/hub/inbox?id=${topic_id}&who=${request}\n`),
+  );
   assert.ok(words.includes("maya@example.com"));
   assert.equal(await tick(9), 0, "once a wait");
 

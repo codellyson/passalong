@@ -296,7 +296,7 @@ export function openapi(origin: string) {
           type: "http",
           scheme: "bearer",
           description:
-            "A product key (`pr_…`), made on the hub's Requests page. It opens one product's " +
+            "A product key (`pr_…`), made in the hub's Connected apps. It opens one product's " +
             "requests and nothing else.",
         },
       },
@@ -307,7 +307,7 @@ export function openapi(origin: string) {
         post: {
           operationId: "sendRequest",
           summary:
-            "Send what one customer asked for. It waits in Requests until your team decides.",
+            "Send what one customer asked for. It waits in Requests until your team decides, or in the Inbox when it is a question.",
           description:
             "Sending the same request again changes nothing and answers with the one you already " +
             "sent, so it is safe to retry after a timeout. A different request under an `id` you " +
@@ -465,7 +465,7 @@ export function openapi(origin: string) {
       "/v1/requests/{id}/messages": {
         post: {
           operationId: "sendMessage",
-          summary: "The customer writes on their request. Your team sees it under Needs reply.",
+          summary: "The customer writes on their request. Your team sees it in the Inbox.",
           description:
             "It sets the request's `state` to `open`. Your team's replies come to your app as " +
             "`request.message` events. To make a retry safe, add `id` to the body: your own id for " +

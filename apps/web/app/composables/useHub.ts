@@ -28,7 +28,7 @@ import type {
   Working,
 } from "~/types/hub";
 import type { ProjectPage, ProjectViewData } from "~/types/project";
-import type { TopicList, TopicOnly, TopicTab, TopicWhole } from "~/types/requests";
+import type { Inbox, InboxTab, TopicList, TopicOnly, TopicTab, TopicWhole } from "~/types/requests";
 import { HttpError, SignedOut } from "~/utils/http";
 import {
   ctxFinished,
@@ -291,12 +291,18 @@ function build(queryClient: QueryClient) {
       queryFn: async () => (await api<ProjectPage>(`/v1/projects/${id}`)) ?? null,
     }),
     /** What customers ask for, one tab of it, in one product or all of them. */
-    topics: (state: TopicTab | "recent", project = "", only: TopicOnly = {}) => ({
-      queryKey: [...hubKeys.topics, state, project, only.kind ?? "", only.from ?? ""] as const,
+    topics: (state: TopicTab, project = "", only: TopicOnly = {}) => ({
+      queryKey: [...hubKeys.topics, state, project, only.kind ?? ""] as const,
       queryFn: async () =>
         (await api<TopicList>(
           `/v1/topics?${new URLSearchParams({ state, project, ...only })}`,
         )) as TopicList,
+    }),
+    /** Customers' conversations. Under `topics`, so whatever changes one list reads the other again. */
+    inbox: (state: InboxTab = "waiting", project = "") => ({
+      queryKey: [...hubKeys.topics, "inbox", state, project] as const,
+      queryFn: async () =>
+        (await api<Inbox>(`/v1/inbox?${new URLSearchParams({ state, project })}`)) as Inbox,
     }),
     /** Every chat: what customers see it called, its project, and its link or "". */
     chats: () => ({

@@ -81,7 +81,8 @@ const CONTACT = "support@passalong.dev";
               address and the id it knows them by. If your team puts the website chat on its site,
               the same is kept for each person who writes there, with the photos they add and any
               rating they give. We also keep their approximate city and country, time zone, and type
-              of device and browser, as they were when the conversation started.
+              of device and browser, as they were when the conversation started. The chat on our own
+              pages is the same one, so all of this holds when you write to us there.
             </li>
             <li>
               <strong>Connections:</strong> the agent tokens you create, the apps you sign in to
@@ -260,7 +261,8 @@ const CONTACT = "support@passalong.dev";
             Three, all ours: <code>pa_session</code> keeps you signed in for up to 30 days,
             <code>theme</code> remembers light or dark, and <code>rail-small</code> remembers whether
             you folded the side menu. Your browser also keeps a few choices of its own, such as
-            whether sounds are on.
+            whether sounds are on, and, once you write in our chat, the key that opens your
+            conversation again.
             No advertising or tracking cookies, and no third-party scripts on our pages.
           </p>
         </div>

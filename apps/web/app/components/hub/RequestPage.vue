@@ -10,10 +10,15 @@ import type { ThreadView, TopicTab, TopicWhole } from "~/types/requests";
 import { age } from "~/utils/projects";
 import { timeIn, visitorPlace } from "~/utils/visitor";
 
-const props = defineProps<{ id: string }>();
+const props = defineProps<{
+  id: string;
+  /** Opened from the Inbox: Previous and Next go from one conversation to the next. */
+  inbox?: boolean;
+}>();
 const { api, json, ready, reads, projectsQ } = useHub();
 const queryClient = useQueryClient();
 const router = useRouter();
+const route = useRoute();
 
 const topicQ = useQuery({
   queryKey: computed(() => hubKeys.topic(props.id)),
@@ -27,24 +32,65 @@ const readyName = computed(() => nameOf(t.value?.team, "todo"));
 const people = (n: number) => `${n} ${n === 1 ? "customer" : "customers"}`;
 const who = (name: string) => name || "Someone";
 
+/** A question nobody chose to build: it wants an answer, and there is nothing to decide. */
+const asks = computed(() => t.value?.status === "received" && t.value.kind === "question");
 /** The list it was opened from, for Previous and Next and for what it can be the same as. */
 const tab = computed<TopicTab>(() => {
   const status = t.value?.status ?? "received";
-  if (status === "received" && t.value?.kind === "junk") return "junk";
+  if (status === "received")
+    return t.value?.kind === "junk" ? "junk" : asks.value ? "received" : "decide";
   return status === "started" ? "planned" : status;
 });
 const only = useTopicOnly();
 const beside = useQuery({
   queryKey: computed(() => reads.topics(tab.value, "", only.value).queryKey),
   queryFn: () => reads.topics(tab.value, "", only.value).queryFn(),
-  enabled: computed(() => ready.value && Boolean(t.value)),
+  enabled: computed(() => ready.value && Boolean(t.value) && !props.inbox),
+});
+const inboxOf = computed(() =>
+  reads.inbox(
+    route.query.state === "all" ? "all" : "waiting",
+    typeof route.query.product === "string" ? route.query.product : "",
+  ),
+);
+const inboxQ = useQuery({
+  queryKey: computed(() => inboxOf.value.queryKey),
+  queryFn: () => inboxOf.value.queryFn(),
+  enabled: computed(() => ready.value && Boolean(props.inbox)),
 });
 const near = computed(() => {
-  const all = beside.data.value?.topics ?? [];
-  const i = all.findIndex((x) => x.id === props.id);
-  return { i, n: i < 0 ? 0 : all.length, back: all[i - 1]?.id, on: all[i + 1]?.id };
+  const all = props.inbox
+    ? (inboxQ.data.value?.conversations ?? []).map((x) => ({ id: x.topic, who: x.id }))
+    : (beside.data.value?.topics ?? []).map((x) => ({ id: x.id, who: "" }));
+  const i = all.findIndex((x) => x.id === props.id && (!x.who || x.who === pick.value));
+  // Answered, it has left the ones waiting, and the next of those is the way on.
+  if (i < 0 && props.inbox) return { i, n: all.length, back: undefined, on: all[0] };
+  return { i, n: i < 0 ? 0 : all.length, back: all[i - 1], on: all[i + 1] };
 });
-const go = (id: string) => router.push({ query: { ...only.value, id } });
+/** The list this goes back to. A question opened from anywhere else is listed only in the Inbox. */
+const back = computed(() =>
+  props.inbox || asks.value
+    ? {
+        label: "Inbox",
+        to: {
+          path: "/hub/inbox",
+          query: props.inbox ? { ...route.query, id: undefined, who: undefined } : {},
+        },
+      }
+    : {
+        label: "Requests",
+        to: {
+          path: "/hub/requests",
+          query: { ...only.value, state: tab.value === "decide" ? undefined : tab.value },
+        },
+      },
+);
+const go = (x: { id: string; who: string }) =>
+  router.push({
+    query: props.inbox ? { ...route.query, id: x.id, who: x.who } : { ...only.value, id: x.id },
+  });
+/** Whose conversation is open. It stays theirs after a reply, until you choose another. */
+const pick = ref("");
 
 const panel = ref<"" | "build" | "same" | "no">("");
 const form = ref({ title: "", project: "", to: "", note: "" });
@@ -167,15 +213,25 @@ const relabel = (type: string) => {
     "",
     { type },
     () =>
-      type === "junk" ? "Moved to Junk." : was === "junk" ? "Back in To decide." : "Label changed.",
+      type === "junk"
+        ? "Moved to Junk."
+        : type === "question"
+          ? "Moved to the Inbox."
+          : was === "decide"
+            ? "Label changed."
+            : "It's in Requests now, to decide.",
     "PATCH",
   );
 };
-/** Whose conversation is open. It stays theirs after a reply, until you choose another. */
-const pick = ref("");
+/** The one the address names is opened once: after that, whoever is chosen here. */
+let named = "";
 watch(
-  () => t.value?.requests,
-  (all = []) => {
+  [() => t.value?.requests, () => route.query.who],
+  ([all = [], who]) => {
+    if (typeof who === "string" && who !== named && all.some((x) => x.id === who)) {
+      named = pick.value = who;
+      return;
+    }
     if (!all.some((x) => x.id === pick.value))
       pick.value = (all.find((x) => x.needs_reply) ?? all[0])?.id ?? "";
   },
@@ -217,7 +273,7 @@ async function remove() {
     await api(base.value, { method: "DELETE" });
     deleting.value = false;
     void queryClient.invalidateQueries({ queryKey: hubKeys.topics });
-    if (t.value?.requests.length === 1 && !t.value.work) await router.push({ query: only.value });
+    if (t.value?.requests.length === 1 && !t.value.work) await router.push(back.value.to);
     else await topicQ.refetch();
   } catch (e) {
     trouble.value = (e as Error).message;
@@ -225,7 +281,10 @@ async function remove() {
     busy.value = false;
   }
 }
-const reopen = () => decide("reopen", {}, () => "Back in To decide.");
+const reopen = () =>
+  decide("reopen", {}, (x) =>
+    x.kind === "question" ? "Back in the Inbox." : "Back in To decide.",
+  );
 
 async function join(into: string) {
   const from = t.value!.title;
@@ -274,6 +333,12 @@ const steps = computed(() => {
 });
 const stands = computed(() => {
   const x = t.value!;
+  if (asks.value)
+    return x.requests.some((r) => r.needs_reply)
+      ? "Waiting for a reply"
+      : x.requests.every((r) => r.state === "resolved")
+        ? "Resolved"
+        : "Answered";
   if (x.status === "received") return "Waiting for a decision";
   if (x.status === "declined") return "Not now";
   if (x.status === "shipped") return "Shipped";
@@ -292,15 +357,15 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
   <HubSkeleton v-if="topicQ.isPending.value" variant="lines" :rows="8" label="Loading the request" />
   <div v-else-if="!t" role="alert" class="flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3">
     <p class="m-0 min-w-0 grow font-ui text-sm text-danger">{{ topicQ.error.value?.message }}</p>
-    <NuxtLink to="/hub/requests" class="btn sm">All requests</NuxtLink>
+    <NuxtLink :to="inbox ? '/hub/inbox' : '/hub/requests'" class="btn sm">{{ inbox ? "Inbox" : "All requests" }}</NuxtLink>
   </div>
 
   <article v-else class="flex flex-col gap-6">
     <nav class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-ui text-sm" aria-label="Back">
-      <NuxtLink :to="{ query: { ...only, state: tab === 'received' ? undefined : tab } }" class="inline-flex items-center gap-1 text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />{{ only.from ? "Chat" : "Requests" }}</NuxtLink>
-      <div v-if="near.n > 1" class="flex items-center gap-2">
-        <span class="text-muted tabular-nums">{{ near.i + 1 }} of {{ near.n }}</span>
-        <button type="button" class="btn sm" :disabled="!near.back" @click="go(near.back!)">Previous</button>
+      <NuxtLink :to="back.to" class="inline-flex items-center gap-1 text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />{{ back.label }}</NuxtLink>
+      <div v-if="near.n > 1 || (near.i < 0 && near.on)" class="flex items-center gap-2">
+        <span class="text-muted tabular-nums">{{ near.i < 0 ? `${near.n} more waiting` : `${near.i + 1} of ${near.n}` }}</span>
+        <button v-if="near.i >= 0" type="button" class="btn sm" :disabled="!near.back" @click="go(near.back!)">Previous</button>
         <button type="button" class="btn sm" :disabled="!near.on" @click="go(near.on!)">Next</button>
       </div>
     </nav>
@@ -322,7 +387,11 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
       </div>
       <p v-else-if="t.status === 'received' && (t.kind === 'unsure' || t.kind === 'junk')" class="m-0 font-ui text-sm text-muted">{{ t.kind === "junk" ? "This looks like junk." : "Not sure what this is." }} {{ t.why }}</p>
 
-      <div v-if="t.status === 'received'" class="mt-2 flex flex-wrap items-center gap-2">
+      <div v-if="asks" class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <AppSelect :model-value="t.kind" label="Label" :options="KINDS" :disabled="busy" @update:model-value="relabel" />
+        <p class="m-0 font-ui text-sm text-muted">Asking for a feature or reporting a bug? Change the label and it moves to Requests.</p>
+      </div>
+      <div v-else-if="t.status === 'received'" class="mt-2 flex flex-wrap items-center gap-2">
         <button type="button" class="btn" :class="panel ? '' : 'primary'" :aria-expanded="panel === 'build'" @click="show('build')">Build this<AppIcon name="reveal" class="transition-transform" :class="panel === 'build' ? 'rotate-180' : ''" /></button>
         <button type="button" class="btn" :aria-expanded="panel === 'same'" @click="show('same')">Same as another<AppIcon name="reveal" class="transition-transform" :class="panel === 'same' ? 'rotate-180' : ''" /></button>
         <button type="button" class="btn" :aria-expanded="panel === 'no'" @click="show('no')">Not now<AppIcon name="reveal" class="transition-transform" :class="panel === 'no' ? 'rotate-180' : ''" /></button>

@@ -1,5 +1,5 @@
 <!-- Requests, for the people who talk to customers. The buttons and lists named here are the hub's own
-     (pages/hub/requests.vue, hub/RequestPage.vue, hub/RequestThread.vue): change them together. -->
+     (pages/hub/inbox.vue, pages/hub/requests.vue, hub/RequestPage.vue, hub/RequestThread.vue): change them together. -->
 <script setup lang="ts">
 import { APEX } from "#api/hosts";
 import { publicPage } from "#shared/pages";
@@ -16,8 +16,10 @@ usePage({
 });
 
 const LISTS = [
-  { name: "To decide", note: "New requests. Urgent ones come first, then the most asked for." },
-  { name: "Needs reply", note: "A customer wrote last and is waiting for an answer." },
+  {
+    name: "To decide",
+    note: "New features and bugs. Urgent ones come first, then the most asked for.",
+  },
   { name: "Planned", note: "The team is building it, or has finished and not shipped it yet." },
   { name: "Shipped", note: "Customers have it." },
   { name: "Not now", note: "Turned down, with the reason. You can decide again at any time." },
@@ -78,15 +80,15 @@ const TOC = [
       <section id="arrive">
         <h2>How requests arrive</h2>
         <p>
-          Customers ask in your own app, and your app sends each request to <b>Requests</b> in the hub. Passalong gives
+          Customers ask in your own app, and your app sends each request to the hub. Passalong gives
           it a title and a label, and points out one that looks the same. It does not decide anything.
         </p>
         <p>
-          A developer connects the app once, with a key from <b>Customers → Connected apps</b> and
+          A developer connects the app once, with a key from <b>Channels → Connected apps</b> and
           <a href="/docs/api">the API</a>.
         </p>
         <p>
-          Customers can also write to you in a chat. Set it up in <b>Customers → Chat → Settings</b>. Share its link
+          Customers can also write to you in a chat. Set it up in <b>Channels → Website chat</b>. Share its link
           anywhere, such as WhatsApp or a QR code, or paste one line of code to show it on your website. Each conversation arrives as a request. You choose the options customers see, and the
           chat's colour, logo, theme and position.
         </p>
@@ -104,7 +106,14 @@ const TOC = [
 
       <section id="read">
         <h2>Find what needs you</h2>
-        <p>Start with <b>To decide</b> and <b>Needs reply</b>. The number beside each one is how many are waiting.</p>
+        <p>
+          <b>Inbox</b> is where you answer people. It holds every conversation, from your website chat and your app, with
+          whoever is waiting for a reply first. A question stays there, because it needs an answer and not a decision.
+        </p>
+        <p>
+          <b>Requests</b> is where you decide what to build or fix. It holds features and bugs, and the number beside it is
+          how many are waiting for a decision. A customer who asked for something and is waiting for a reply is in both.
+        </p>
         <ul class="drows narrow">
           <li v-for="x in LISTS" :key="x.name"><b>{{ x.name }}</b><span>{{ x.note }}</span></li>
         </ul>
@@ -214,7 +223,7 @@ const TOC = [
         <p>
           When a customer tells you something outside your app, write it in the hub in their words, or forward their
           email to <a href="/docs/integrations#email">your team's address</a>. It becomes work on the board straight
-          away. It does not appear in Requests or count towards what customers ask for there.
+          away. It does not appear in your Inbox or Requests, or count towards what customers ask for there.
         </p>
       </section>
     </DocsPage>

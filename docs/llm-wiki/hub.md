@@ -97,7 +97,7 @@ exists (an agent signed in or a CLI token, a project in the team) and is then sa
 setup page agrees; a tick on screen pops its check and plays the card sound. The last says "You're
 set up." once, with New, and the card is gone on the next visit. **Where work comes in** is a tip
 on Home (`HubInboxTip`) once work has arrived and the checklist is done or dismissed, offering the
-person's own app (`/hub/requests?connect=1`), Sentry, PostHog and a webhook
+person's own app (`/hub/channels?connect=1`), Sentry, PostHog and a webhook
 (`/hub/settings/integrations?source=…` opens that source); email forwarding is left out, as it
 easily turns into noise, and stays in Settings; What to know is
 the project page's own "No README yet"; who's on it and groups are in Settings, Teams. The reader does not polish the three answers yet. `FirstRun` ("Get
@@ -111,9 +111,9 @@ light dot when something in it changed; somebody with projects in more than one 
 **Only me** or **All teams** beside the heading, kept in a cookie, and the open project always stays), Work, Support, **New** (the box at `/hub/new`), and
 Settings and the account menu at the foot. On a phone the places are docked along the bottom as
 in a phone app (`HubDock`, 2026-10-30, the author's call): Home with the Needs you count, Projects, New,
-Work and Support on a 56px ink bar that clears the home indicator (`viewport-fit=cover` on hub pages
+Work and Inbox on a 56px ink bar that clears the home indicator (`viewport-fit=cover` on hub pages
 only); the current one is coral with a 2px coral bar along its top. The rest of the rail — Go to id,
-each project, Settings, you — is a drawer that slides in from the right, behind the menu at the top bar's right; the mark is at its left. Anything fixed
+Requests, each project, Settings, you — is a drawer that slides in from the right, behind the menu at the top bar's right; the mark is at its left. Anything fixed
 or sticky at the foot (toasts, the bulk bar, a conversation's composer) stands `--dock` clear of it,
 which is 0 from 768px up.
 
@@ -211,9 +211,15 @@ one, those names stay on their work outside it. Across all teams the board has t
 and what agents, mail and the API say, stay as they were. Anything in the hub that names a column asks
 `useColumnNames()`, never a literal.
 
-## Requests — `/hub/requests`
+## Customers — `/hub/inbox`, `/hub/requests`, `/hub/channels`
 
-What the team's own customers ask for, sent in by the team's app, never requests about Passalong. Off
+Three places on the rail, by what a person does there (2026-12-31). **Inbox** (`GET /v1/inbox`) is every
+conversation, from a website chat or an app: **Waiting for a reply**, longest first, then all of them. A
+question stays there and has no Build this; changing its label to feature or bug moves it to Requests.
+**Channels** is where chats (`?setup=chat`) and connected apps (`?connect=1`) are set up. Links from when
+these were parts of Requests still open the right page (the middleware in `pages/hub/requests.vue`).
+
+**Requests** is what the team's own customers want built or fixed, never requests about Passalong. Off
 the board until a person decides: **Build this** puts work in Ready, **Same as another** joins it with
 one already here (Undo, or **Not the same** on one customer's words, takes it out again), **Not now**
 needs a reason the app can show. Done tells customers nothing; a person presses **Shipped**.
@@ -222,7 +228,7 @@ The reader labels each one (`askSorted()`), names it when the app did not, and s
 over the app's, and the app's over the reader's.
 **Draft a reply**, while the customer wrote last, fills the reply box from the project's documents
 (`askDraft()`), names the ones it used and says what they don't cover. A person sends it.
-**Connected apps** in the menu makes the product's key
+**Connected apps**, under Channels, makes the product's key
 and sets the address the app is told at, with **Send a test** and the last failure in words. See [docs/REQUESTS.md](../REQUESTS.md).
 
 ## The work page — `/hub/w/:id`

@@ -1,6 +1,7 @@
 <!-- The docs tab bar, shared by every /docs page. -->
 <script setup lang="ts">
 const route = useRoute();
+useSiteChat();
 const TABS = [
   { href: "/docs", label: "Overview" },
   { href: "/docs/requests", label: "Customer requests" },
