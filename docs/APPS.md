@@ -1,7 +1,6 @@
 # Apps and projects: two things, not one
 
-**Status:** 2026-12-31. The author agreed the split. Step 1a (the word, for people and agents) is built;
-1b, 2 and 3 are not. It replaces the "Projects" idea in [LOOP.md §0](LOOP.md).
+**Status:** 2026-12-31. The author agreed the split. Step 1 is built; 2 and 3 are not. It replaces the "Projects" idea in [LOOP.md §0](LOOP.md).
 
 ## The problem
 
@@ -71,15 +70,15 @@ The word is the risk: `find_projects` means apps today and would mean the new th
 
 Each step ships alone and leaves nothing half named.
 
-1. **Apps.** No behaviour changes, in two releases.
-   - **1a, the word:** the hub, the docs and the agents' tools. `/hub/projects/:id` redirects to `/hub/apps/:id`.
-   - **1b, the names inside:** the code, the database and the routes, which frees `project` for step 2.
+1. **Apps.** The word, in the hub, the docs and the agents' tools. No behaviour changes.
 2. **Projects.** The new item, its two pages, the filter on Work, and the choice on Build this.
 3. **The sorting question**, for the few that are jobs, and General.
 
-1b renames database tables, as migration 0068 did for folders. The live site cannot read them between the
-migration and the new Worker, about ten seconds on past releases, and rolling the code back does not undo it. So
-it ships alone, at a quiet hour, after a restore point.
+**The code, the database and the routes keep `project` for an app.** Renaming them was planned and dropped
+(2026-12-31). `app` already means five other things in the code: the web server, a customer's webhook, a
+kind of team channel, a flag on a chat and the assistants people connect. The live site also could not read
+its tables for about ten seconds during the change, and rolling the code back would not undo it. So the new
+thing is a `job` in the code and a project to everybody else.
 
 ## Not decided
 
