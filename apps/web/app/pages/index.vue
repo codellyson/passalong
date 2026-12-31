@@ -11,6 +11,8 @@ usePage({
   url: `${APEX}/`,
 });
 
+useSiteChat();
+
 const PRICING = {
   team: 20,
   teamYear: 200,
