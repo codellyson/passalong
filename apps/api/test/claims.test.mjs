@@ -560,7 +560,7 @@ test("a finished hand-in keeps the link to its change, and only a link a person 
   assert.equal(changeLink(""), "");
 });
 
-test("every piece of work goes into a project: its repo's, a new one, or its team's General (0082)", async () => {
+test("work goes into its repo's app or a new one, and work with no repo into none (0082)", async () => {
   const db = d1();
   const work = seed(db);
   db.raw.exec(`INSERT INTO team (id, slug, name, created_by, created) VALUES ('tg', 'tg', 'T', 'me', '${T0}');
@@ -582,10 +582,13 @@ test("every piece of work goes into a project: its repo's, a new one, or its tea
   assert.equal(ios.repo, "acme/ios");
   assert.equal(await file("w3", "acme/ios"), made, "and the next piece from it joins that project");
 
-  const general = await file("w4", "");
-  assert.equal(project(general).title, "General");
-  assert.equal(project(general).auto, "default");
-  assert.equal(await file("w5", ""), general, "one General per team");
+  assert.equal(await file("w4", ""), "", "work with no repo is in no app, and no General is made");
+  db.raw.exec(`INSERT INTO project (id, created_by, team_id, title, auto, created, updated)
+    VALUES ('gen', 'me', 'tg', 'General', 'default', '${T0}', '${T0}');`);
+  assert.equal(await file("w5", ""), "", "nor does an empty General take it");
+  db.raw.exec(`INSERT INTO document (id, project_id, name, body, updated_by, created, updated)
+    VALUES ('gd', 'gen', 'README', 'How we work', 'me', '${T0}', '${T0}');`);
+  assert.equal(await file("w8", ""), "gen", "one with documents does, so agents still get them");
   assert.equal(await file("w6", "", ""), "", "a person's own work with no repo stays out");
   assert.equal(
     await fileWork(
@@ -615,7 +618,7 @@ test("the minute check files open work that is in no project, and leaves done wo
   db.raw.exec("UPDATE work SET status = 'done', outcome = 'finished' WHERE id = 'd1'");
   work("dr", { target: "acme/web" });
   db.raw.exec("UPDATE work SET team_id = 'tf', status = 'draft' WHERE id = 'dr'");
-  assert.equal(await fileUnfiled(db, T0), 2);
+  assert.equal(await fileUnfiled(db, T0), 1);
   const where = (id) =>
     db.raw
       .prepare(
@@ -623,7 +626,7 @@ test("the minute check files open work that is in no project, and leaves done wo
       )
       .get(id)?.title;
   assert.equal(where("o1"), "web");
-  assert.equal(where("o2"), "General");
+  assert.equal(where("o2"), undefined, "no repo, so no app");
   assert.equal(where("d1"), undefined, "finished work is history: not filed");
   assert.equal(where("dr"), undefined, "a draft reaches nobody, so no project lists it yet");
   assert.equal(await fileUnfiled(db, T0), 0, "and nothing twice");

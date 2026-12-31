@@ -155,6 +155,8 @@ const day = (at?: string) =>
 
       <p v-if="notice" role="status" class="m-0 mb-4 border-t border-line pt-3 font-ui text-sm">{{ notice }}</p>
 
+      <HubJobSort />
+
       <!-- The plain way: a name, a line saying what it is, and whose it is. -->
       <form
         v-if="creating || (projectsQ.isSuccess.value && !projects.length)"

@@ -10,6 +10,7 @@ import { appInQuery } from "../app/utils/app-query.ts";
 const ABOUT = /pages\/hub\/projects\/|components\/hub\/Job[A-Z]/;
 /** Everywhere else, only these: each was read and means the job. */
 const MEANT = new Set([
+  "pages/hub/apps/[id].vue: >\n            This became a project, <",
   "components/hub/CardDetail.vue: >Project <",
   "components/hub/RequestPage.vue: >Project<",
   'components/hub/RequestPage.vue:  label="Project"',

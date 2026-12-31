@@ -3,7 +3,7 @@ import { Hono, type Context as HonoContext } from "hono";
 import { ATTACH_MAX, safeName, sniffAttachment } from "./attachments.js";
 import { gatherRepoWork, repoKey, reposOf } from "./claims.js";
 import { mintOrigin } from "./hosts.js";
-import { changeWords } from "./needs.js";
+import { changeWords, NOT_GENERAL } from "./needs.js";
 import { docChange, projectView, SAVER, seeDocument } from "./project.js";
 import { findVisible, moveProblem, type Project, repoOf } from "./project-tree.js";
 import { planNow } from "./quota.js";
@@ -218,6 +218,8 @@ routes.get("/", async (c) => {
   }
   // Archived projects are put away: out of every list unless asked for, `archived=1` adding them.
   if (c.req.query("archived") !== "1") where = `(${where}) AND f.archived = ''`;
+  // General is not an app, so no list of apps has it (docs/APPS.md).
+  where = `(${where}) AND ${NOT_GENERAL("f")}`;
   // Two filters an agent needs to find its way back: the projects a piece of work sits in, and the
   // projects whose name or description, or any document's name or text, mention some words.
   const work = c.req.query("work") || "";
@@ -419,7 +421,7 @@ routes.post("/", async (c) => {
     updated: now(),
   };
   await c.env.DB.prepare(
-    "INSERT INTO project (id, created_by, team_id, title, description, parent_id, color, repo, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO project (id, created_by, team_id, title, description, parent_id, color, repo, created, updated, kind_answered) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   )
     .bind(
       project.id,
@@ -432,6 +434,8 @@ routes.post("/", async (c) => {
       repo,
       project.created,
       project.updated,
+      // Added as an app, so nobody is asked whether it is one (jobs.ts).
+      project.created,
     )
     .run();
   // Its other repos, then the open work already written in any of them (claims.gatherRepoWork).
@@ -597,7 +601,7 @@ routes.get("/:project", async (c) => {
   const project = await visible(c, c.req.param("project"));
   if (!project) return message(c, 404, "That app isn't available to you.");
   // Asked at once: one after another they were a dozen round trips before the page could draw.
-  const [ownership, team, repos, space, readme, documents, files, work, children, ancestors] =
+  const [ownership, team, repos, space, readme, documents, files, work, children, ancestors, job] =
     await Promise.all([
       project.team_id
         ? c.env.DB.prepare("SELECT role FROM membership WHERE team_id = ? AND account_id = ?")
@@ -661,10 +665,19 @@ routes.get("/:project", async (c) => {
       )
         .bind(project.id)
         .all(),
+      // The project it turned out to be, whose documents these are (jobs.ts).
+      project.archived
+        ? c.env.DB.prepare(
+            "SELECT id, title FROM job WHERE app_id = ? AND team_id = ? ORDER BY created DESC LIMIT 1",
+          )
+            .bind(project.id, project.team_id)
+            .first<{ id: string; title: string }>()
+        : null,
     ]);
   return c.json({
     project: {
       ...project,
+      job,
       repos,
       team_slug: team?.slug || "",
       manage: project.created_by === c.get("account") || ownership?.role === "owner",

@@ -128,6 +128,7 @@ const heading =
       <div v-if="data.me" class="flex flex-col empty:hidden [&>:last-child]:mb-0">
         <HubNameNote />
         <HubRepoQuestions />
+        <HubJobSort brief />
         <HubSetupNote />
         <HubInboxTip />
         <HubPushNote />

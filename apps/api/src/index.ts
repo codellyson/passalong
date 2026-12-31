@@ -254,7 +254,7 @@ import { BRAND, button } from "./mail-html.js";
 import { allowMail, fromLine, mailState, pauseMail } from "./mail-send.js";
 import { handleMcp } from "./mcp-http.js";
 import { type MetaEnv, type MetaEvent, metaEvent } from "./meta.js";
-import { marksOf, needs, projectsOf } from "./needs.js";
+import { IS_APP, marksOf, NOT_GENERAL, needs, projectsOf } from "./needs.js";
 import { newsFor } from "./news.js";
 import {
   announce,
@@ -1145,7 +1145,7 @@ const publicWebhook = (method: string, path: string) =>
 const INTERNAL = Symbol("passalong.internal.account");
 /** What wrote it, when that is not the MCP server: a piece of work from email is `email`. */
 const INTERNAL_CLIENT = Symbol("passalong.internal.client");
-/** The project new work was made for, so it never passes through its team's General. */
+/** The app new work was made for. */
 const INTERNAL_PROJECT = Symbol("passalong.internal.project");
 
 type Marked = Record<symbol, unknown>;
@@ -5323,8 +5323,8 @@ app.put("/v1/work/:id", async (c) => {
     ).run();
 
   await claimShots(c, account, id, markdown);
-  // Every piece of work goes into a project: its repo's, one made for a new repo, or its team's
-  // General (claims.fileWork). Not a draft: a project's page lists its work to the whole team, and
+  // Work from a repo goes into its app, one made for it when nobody's app lists it
+  // (claims.fileWork). Not a draft: a project's page lists its work to the whole team, and
   // a draft reaches nobody until it is ready, which files it then.
   // Made for a project: into it first, through its own route, so who may put work there is decided
   // in one place. Refused, it is filed like any other.
@@ -5751,6 +5751,7 @@ app.get("/v1/work/:id/context", async (c) => {
         WHERE fg.work_id = ?
           AND ((f.team_id = '' AND f.created_by = ?)
             OR f.team_id IN (SELECT team_id FROM membership WHERE account_id = ?))
+          AND ${IS_APP("f")}
         ORDER BY f.title`,
     )
       .bind(row.id, me, me)
@@ -7634,7 +7635,8 @@ async function composeTeam(c: Ctx, me: string, slug: string) {
   const projects = team
     ? (
         await c.env.DB.prepare(
-          "SELECT id, title, description, color FROM project WHERE team_id = ? AND parent_id = '' AND archived = '' ORDER BY title",
+          `SELECT p.id, p.title, p.description, p.color FROM project p
+            WHERE p.team_id = ? AND p.parent_id = '' AND p.archived = '' AND ${NOT_GENERAL("p")} ORDER BY p.title`,
         )
           .bind(team.id)
           .all<ComposeProject & { description: string }>()
@@ -7742,7 +7744,9 @@ app.get("/v1/compose/recent", async (c) => {
        FROM work g LEFT JOIN team t ON t.id = g.team_id
        LEFT JOIN team_group tg ON tg.id = g.to_group_id
        LEFT JOIN account ta ON ta.id = g.to_account_id
-       LEFT JOIN project f ON f.id = (SELECT fg.project_id FROM project_work fg WHERE fg.work_id = g.id
+       LEFT JOIN project f ON f.id = (SELECT fg.project_id FROM project_work fg
+                                       JOIN project a ON a.id = fg.project_id
+                                      WHERE fg.work_id = g.id AND ${IS_APP("a")}
                                       ORDER BY fg.added LIMIT 1)
       WHERE g.account_id = ? AND g.client = 'hub'
         AND EXISTS (SELECT 1 FROM task_event e WHERE e.work_id = g.id AND e.kind = 'noted'
@@ -7866,11 +7870,11 @@ app.post("/v1/compose", async (c) => {
   if (job) await addToJob(c.env.DB, job.id, id, me, now());
   const routed = proof.route ? groups.find((g) => g.slug === proof.route) : undefined;
   // Where it went: the project chosen, or, with none, wherever it was filed when it was written
-  // (claims.fileWork), its team's General or its repo's project.
+  // (claims.fileWork): its repo's app, or none.
   const project =
     (await c.env.DB.prepare(
       `SELECT p.id, p.title, p.color FROM project_work pw JOIN project p ON p.id = pw.project_id
-        WHERE pw.work_id = ? ORDER BY pw.added LIMIT 1`,
+        WHERE pw.work_id = ? AND ${IS_APP("p")} ORDER BY pw.added LIMIT 1`,
     )
       .bind(id)
       .first<ComposeProject>()) ?? null;

@@ -1383,19 +1383,15 @@ test("work is always filed: a new repo gets a project, asked once whether it joi
     "and the repo's next work goes to the product",
   );
 
-  // Team work with no repo: the team's General, until it is put somewhere.
+  // Team work with no repo is in no app, until it is put in one.
   const w3 = (await p.publish(work(serialize, "Update the pricing page copy"), { to: team.slug }))
     .work.meta.id;
-  assert.deepEqual(await projectOf(w3), ["General"]);
+  assert.deepEqual(await projectOf(w3), []);
   await call("POST", `/v1/projects/${product.project.id}/work`, { work: w3 });
-  assert.deepEqual(
-    await projectOf(w3),
-    ["Acme app"],
-    "moving it to a project takes it out of General",
-  );
+  assert.deepEqual(await projectOf(w3), ["Acme app"]);
 });
 
-test("work made for a project goes straight there, and leaves its team no empty General", {
+test("work made for a project goes straight there, and its team gets no General", {
   skip,
 }, async () => {
   const { cookie } = await setup();

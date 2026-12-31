@@ -21,6 +21,8 @@ export type Job = {
   done_means: string;
   finished: string;
   finished_by: string;
+  /** The app it was until its owner said it is a project; '' for every other. */
+  app_id: string;
   created: string;
   updated: string;
 };
@@ -46,6 +48,7 @@ const JOBS_MAX = 100;
 const GONE =
   "That project isn't available. It may have been deleted, or it belongs to another team.";
 const LAPSED = "This team's plan has lapsed. Its projects can still be read, but not changed.";
+const FULL = `You have ${JOBS_MAX} projects already. Delete one you no longer need.`;
 const FINISHED = "This project is finished. Reopen it to add work.";
 
 const now = () => new Date().toISOString();
@@ -122,21 +125,12 @@ export function jobRoutes(deps: Deps) {
           .all<Fact>()
       : { results: [] as Fact[] };
     const apps = await deps.apps(c, [...new Set(results.map((r) => r.id))]);
-    // A team's General holds work that changes no app, so it is not one a project can touch.
-    const { results: general } = await c.env.DB.prepare(
-      "SELECT id FROM project WHERE auto = 'default' AND id IN (SELECT value FROM json_each(?))",
-    )
-      .bind(JSON.stringify([...new Set([...apps.values()].map((a) => a.id))]))
-      .all<{ id: string }>();
-    const none = new Set(general.map((g) => g.id));
     const manage = await Promise.all(jobs.map((j) => deps.manages(c, j)));
     return jobs.map((j, i) => {
       const mine = results.filter((r) => r.job_id === j.id);
       // A piece of work comes back once for each person on it.
       const work = [...new Map(mine.map((r) => [r.id, r])).values()];
-      const touched = work
-        .map((w) => apps.get(w.id))
-        .filter((a): a is App => a !== undefined && !none.has(a.id));
+      const touched = work.map((w) => apps.get(w.id)).filter((a): a is App => a !== undefined);
       return {
         id: j.id,
         title: j.title,
@@ -178,14 +172,30 @@ export function jobRoutes(deps: Deps) {
     )
       .bind(id)
       .all<{ id: string }>();
+    // What was written while it was an app stays there, archived, and its page leads to it.
+    const kept = await c.env.DB.prepare(
+      `SELECT p.id, (SELECT COUNT(*) FROM document d WHERE d.project_id = p.id) AS documents,
+              (SELECT COUNT(*) FROM project_file x WHERE x.project_id = p.id) AS files
+         FROM project p JOIN job j ON j.app_id = p.id AND j.team_id = p.team_id
+        WHERE j.id = ? AND (j.team_id <> '' OR p.created_by = j.created_by)`,
+    )
+      .bind(id)
+      .first<{ id: string; documents: number; files: number }>();
     return {
-      project: job,
+      project: { ...job!, kept: kept && kept.documents + kept.files ? kept : null },
       cards: await deps.cards(
         c,
         results.map((r) => r.id),
       ),
     };
   }
+
+  const full = async (c: C) => {
+    const made = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM job WHERE created_by = ?")
+      .bind(c.get("account"))
+      .first<{ n: number }>();
+    return (made?.n ?? 0) >= JOBS_MAX;
+  };
 
   /** The project a change is for, or why it can't be made. */
   async function changing(c: C): Promise<Job | Response> {
@@ -223,11 +233,7 @@ export function jobRoutes(deps: Deps) {
       team = row.id;
     }
     if (!(await deps.writable(c, { team_id: team }))) return say(c, 402, LAPSED);
-    const made = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM job WHERE created_by = ?")
-      .bind(me)
-      .first<{ n: number }>();
-    if ((made?.n ?? 0) >= JOBS_MAX)
-      return say(c, 409, `You have ${JOBS_MAX} projects already. Delete one you no longer need.`);
+    if (await full(c)) return say(c, 409, FULL);
     const id = deps.rand(12);
     const at = now();
     await c.env.DB.prepare(
@@ -235,6 +241,109 @@ export function jobRoutes(deps: Deps) {
     )
       .bind(id, me, team, title, text(input?.done_means, DONE_MAX), at, at)
       .run();
+    return c.json(await whole(c, id), 201);
+  });
+
+  // ---- is it an app or a project? (docs/APPS.md, step 3) ---------------------------------------------
+  //
+  // Until 2026-12-31 one item was both. One with a repo or anything customers use is an app and nobody is
+  // asked. One without could be either, and only the people who may change it can say.
+
+  /**
+   * Items somebody still has to sort. One holding others is asked about once they have moved, because a
+   * project holds no apps.
+   */
+  const UNSORTED = `p.kind_answered = '' AND p.archived = '' AND p.auto <> 'default' AND p.repo = ''
+    AND NOT EXISTS (SELECT 1 FROM project s WHERE s.parent_id = p.id)
+    ${[
+      "project_repo",
+      "product_key",
+      "website_chat",
+      "topic",
+      "request",
+      "product_app",
+      "customer_email",
+    ]
+      .map((t) => `AND NOT EXISTS (SELECT 1 FROM ${t} x WHERE x.project_id = p.id)`)
+      .join("\n    ")}`;
+  /** Whoever made it and still sees it, or an owner of its team, as for deleting one. */
+  const THEIRS = `((p.team_id = '' AND p.created_by = ?1) OR EXISTS (SELECT 1 FROM membership m
+      WHERE m.team_id = p.team_id AND m.account_id = ?1 AND (m.role = 'owner' OR p.created_by = ?1)))`;
+
+  routes.get("/questions", async (c) => {
+    const { results } = await c.env.DB.prepare(
+      `SELECT p.id, p.title, p.description, p.color, COALESCE(t.name, '') AS team_name,
+              (SELECT COUNT(*) FROM document d WHERE d.project_id = p.id) AS documents,
+              (SELECT COUNT(*) FROM project_work l JOIN work w ON w.id = l.work_id
+                WHERE l.project_id = p.id AND w.outcome <> 'archived') AS work
+         FROM project p LEFT JOIN team t ON t.id = p.team_id
+        WHERE ${THEIRS} AND ${UNSORTED} ORDER BY p.title COLLATE NOCASE LIMIT ${JOBS_MAX}`,
+    )
+      .bind(c.get("account"))
+      .all();
+    return c.json({ questions: results });
+  });
+
+  /**
+   * The answer, for good. "app" changes nothing else. "project" makes a project of the same name with its
+   * work, and archives the item: its documents stay readable there, still reach agents who take that work,
+   * and Unarchive brings it back.
+   */
+  routes.post("/questions", async (c) => {
+    const me = c.get("account");
+    const input = await c.req.json<{ items?: unknown; is?: unknown }>().catch(() => null);
+    const items = (Array.isArray(input?.items) ? input.items : [])
+      .filter((v): v is string => typeof v === "string")
+      .slice(0, JOBS_MAX);
+    if (!items.length || (input?.is !== "app" && input?.is !== "project"))
+      return say(c, 400, "Say which item, and whether it is an app or a project.");
+    if (input.is === "project" && items.length > 1)
+      return say(c, 400, "Say which are projects one at a time.");
+    const { results } = await c.env.DB.prepare(
+      `SELECT p.id, p.title, p.team_id FROM project p
+        WHERE p.id IN (SELECT value FROM json_each(?2)) AND ${THEIRS} AND ${UNSORTED}`,
+    )
+      .bind(me, JSON.stringify(items))
+      .all<{ id: string; title: string; team_id: string }>();
+    if (!results.length)
+      return say(
+        c,
+        409,
+        "That was answered already, or it now has something customers use, so it is an app.",
+      );
+    for (const item of results) if (!(await deps.writable(c, item))) return say(c, 402, LAPSED);
+    const at = now();
+    if (input.is === "app") {
+      await c.env.DB.prepare(
+        "UPDATE project SET kind_answered = ? WHERE kind_answered = '' AND id IN (SELECT value FROM json_each(?))",
+      )
+        .bind(at, JSON.stringify(results.map((r) => r.id)))
+        .run();
+      return c.json({ apps: results.map((r) => r.id) });
+    }
+    const item = results[0]!;
+    if (await full(c)) return say(c, 409, FULL);
+    const id = deps.rand(12);
+    // All of it or none, and only the first of two answers: the project is made only while the item is
+    // still unanswered, and its work follows only if it was made.
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO job (id, created_by, team_id, title, app_id, created, updated)
+         SELECT ?1, ?2, team_id, title, id, ?3, ?3 FROM project WHERE id = ?4 AND kind_answered = ''`,
+      ).bind(id, me, at, item.id),
+      // Work already in a project was put there on purpose, and stays in it.
+      c.env.DB.prepare(
+        `INSERT OR IGNORE INTO job_work (work_id, job_id, added_by, added)
+         SELECT w.id, j.id, ?2, ?3 FROM job j JOIN project_work l ON l.project_id = j.app_id
+           JOIN work w ON w.id = l.work_id WHERE j.id = ?1 AND ${IN_SPACE}`,
+      ).bind(id, me, at),
+      c.env.DB.prepare(
+        `UPDATE project SET kind_answered = ?2, archived = ?2
+          WHERE id = ?3 AND kind_answered = '' AND EXISTS (SELECT 1 FROM job WHERE id = ?1)`,
+      ).bind(id, at, item.id),
+    ]);
+    if (!(await findJob(c.env.DB, me, id)))
+      return say(c, 409, "Somebody answered that a moment ago.");
     return c.json(await whole(c, id), 201);
   });
 

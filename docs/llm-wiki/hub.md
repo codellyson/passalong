@@ -310,7 +310,7 @@ and sets the address the app is told at, with **Send a test** and the last failu
 A project is a job the team is doing, that somebody finishes ([docs/APPS.md](../APPS.md)). It is a `job` in the
 code (`/v1/jobs`, `apps/api/src/jobs.ts`, migration 0121), because `project` there is an app. It holds work and what
 done means. How much is done, who is on it, what waits on a person and which apps it changes are read from
-its work every time and stored nowhere. General is left out of its apps.
+its work every time and stored nowhere. General is not one of them.
 - The list has one row each and folds finished ones under it. `/hub/projects/:id` has what done means, the work,
   Add existing work, New work and **Finish**, which asks first while work is open and never changes that work.
 - One piece of work is for one project at most (`job_work`), in its own space. It is chosen on Build this ("No
@@ -318,6 +318,9 @@ its work every time and stored nowhere. General is left out of its apps.
 - Work filters by app (`?app=`) and by project (`?project=`). Until 2026-12-31 `?project=` and `/hub/projects/:id`
   were an app's: the board changes the first to `?app=`, and `GET /v1/jobs/:id` answers `{ app }` for the second, so the
   page goes to the app.
+- **Is it an app or a project?** Older items that could be either are asked about once (`HubJobSort`, on Apps, with one
+  line on Home; `GET` and `POST /v1/jobs/questions`, migration 0122). "Project" makes one with the item's work and
+  archives the item, which keeps its documents (`job.app_id`); the two pages link to each other.
 
 ## Apps — `/hub/apps`
 
