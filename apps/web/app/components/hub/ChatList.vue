@@ -1,6 +1,6 @@
 <!--
-  The chats that are on, each with its project and its link: the first thing in Chat settings, and
-  at the top of the Chat page. The whole row opens that chat's settings.
+  The chats that are on, each with its project and its link: the first thing in Website chat,
+  and on Channels. The whole row opens that chat's settings.
 -->
 <script setup lang="ts">
 defineProps<{

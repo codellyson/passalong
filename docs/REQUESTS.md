@@ -21,6 +21,9 @@ often it is asked for.
 - The agent drafting a reply from the project's documents.
 - A request becoming work, and the customer told when it ships.
 - Telling the team when a customer replies.
+- An **Inbox** page (2026-12-31): every conversation in one list, whoever waits for an answer first. It
+  replaced **Chat** and **Needs reply**, which listed the same things twice. Nothing is assigned in it,
+  and mail to the team's own addresses is never read into it.
 - A chat on the business's own website (§4c), decided 2026-12-22: it is how a customer without an app
   to write from raises a request, and it stays open until that request is closed.
 - Guides in the chat (§4c), decided 2026-12-30: a project's documents that somebody chose to show, read
@@ -43,6 +46,11 @@ often it is asked for.
 **Grey, decided case by case against the test:** replies going out by email are in; a shared inbox
 is out. Reporting on time from ask to fix is in; tickets per agent is out.
 
+**Three places, by what a person does there** (2026-12-31). **Inbox** is who to answer. **Requests** is
+what to build or fix, so a question is not in it: a question wants an answer, and becomes a request only
+when a person labels it a feature or a bug. **Channels** is how customers reach the team: its website
+chats and connected apps.
+
 **Holding the line.** Price per team, never per support seat. When a customer asks for something
 that is out, the answer is to connect their helpdesk or CRM through the webhook (§4): Requests stays
 where support meets the work, not the support desk. If asks start coming from support managers
@@ -62,7 +70,7 @@ The app only ever uses **its own ids**. When two requests are joined in the hub,
 
 `/v1/in/:key` is not enough here: its key belongs to one person, so it changes when they make new addresses and dies with their account. An API token is too much: it reaches everything its person can.
 
-So each product gets its own key, `pr_…`, made on the Requests page by whoever made the project or a team owner, shown once and kept as a SHA-256 like a token. It can send requests for that product, read them back and delete them. It cannot see the board, other products or other teams. A product can have several keys, so one can be replaced without a gap.
+So each product gets its own key, `pr_…`, made in **Connected apps** by whoever made the project or a team owner, shown once and kept as a SHA-256 like a token. It can send requests for that product, read them back and delete them. It cannot see the board, other products or other teams. A product can have several keys, so one can be replaced without a gap.
 
 Sent as `Authorization: Bearer pr_…`, from a server. The routes send no CORS headers, so a browser cannot call them and a key is not tempted into a web page.
 
@@ -234,7 +242,7 @@ not accept more than that line.
 team points `reply.<domain>`'s MX at SES receiving, a receipt rule posts each message to SNS, and SNS
 posts it to `POST /v1/hooks/ses`. A reply is kept only when SPF or DKIM passed, it is from the
 request's own `from.email`, and no machine wrote it. Quoted history is cut, the message joins the
-thread, the request goes back to **Needs reply** and the team is told, as a reply through the API
+thread, the request waits in the **Inbox** again and the team is told, as a reply through the API
 is. The team's own mailbox is never touched, which keeps this on the right side of §0: no shared
 inbox, and email to any other address is dropped, never bounced.
 
@@ -259,7 +267,7 @@ an app or an account. Each conversation is a request with `request.chat` set: de
 shipped in the same place. A conversation, the form that starts one and a guide end with
 **Powered by Passalong**, linking to `passalong.dev/?ref=website-chat`; the three tabs don't (2026-12-30), where it
 read as one more tab. Server side in `apps/api/src/chat.ts`,
-migration 0108, set up at `/hub/requests?setup=chat`.
+migration 0108, set up at `/hub/channels?setup=chat`.
 
 **The window** is laid out as Intercom's Messenger is, because customers already know it (2026-12-30).
 Three tabs: **Home** (the greeting, a new reply or the latest open conversation, the choices, three
@@ -496,7 +504,8 @@ For the signed-in hub only, and not in `openapi.json`. A token, an agent or a pr
 
 | Call | Does |
 |---|---|
-| `GET /v1/topics?project=&state=` | The list: `received`, `planned` (started included), `shipped`, `declined`. Most asked first. `junk` is its own list, and `received` leaves it out. `reply` is every topic where a customer wrote last on an `open` conversation, across the others: **Needs reply** in the hub. |
+| `GET /v1/inbox?project=&state=` | Customers' conversations, one row each, junk left out. `waiting` for an answer, urgent first and then the longest wait: the customer wrote last, or an app sent a question nobody has answered. `all` of them, newest first. |
+| `GET /v1/topics?project=&state=` | The list: `received`, `decide` (`received` without its questions: **To decide** in the hub), `planned` (started included), `shipped`, `declined`. Most asked first. `junk` is its own list, and `received` leaves it out. `reply` is every topic where a customer wrote last on an `open` conversation, across the others. |
 | `GET /v1/topics/:id` | One, with every request in it, its sorting and its work. |
 | `POST /v1/topics/:id/build` `{ title, project, to, note }` | Makes the work in Ready, `planned`. What customers said is read from the topic whenever the work is, never copied in, so a deleted request is gone from the work too. |
 | `POST /v1/topics/:id/decline` `{ reason }` | `declined`. The reason is required. |

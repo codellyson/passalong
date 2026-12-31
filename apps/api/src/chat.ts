@@ -1442,7 +1442,7 @@ export async function emailTeams(
             page: from ? `${from.host}${from.pathname.replace(/\/$/, "")}`.slice(0, 120) : "",
             minutes: Math.floor((at - Date.parse(r.since)) / 60_000),
             said,
-            open: `${deps.origin}/hub/requests?id=${r.topic_id}`,
+            open: `${deps.origin}/hub/inbox?id=${r.topic_id}&who=${r.id}`,
             origin: deps.origin,
             stop: code && alertLink(deps.origin, code),
             button: deps.button,

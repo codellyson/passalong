@@ -1074,7 +1074,7 @@ export async function requestArrived(env: NotifyEnv, hub: string, topic: string)
     team_id: r.team_id,
     text: line({ ...r, kind: "requested", times: 1, title, asker: plain(r.asker) }),
     title,
-    url: `${hub}/requests?id=${topic}`,
+    url: `${hub}/${r.ask === "question" ? "inbox" : "requests"}?id=${topic}`,
   });
 }
 
@@ -1465,8 +1465,10 @@ const actorName = (r: Row) =>
 const pageOf = (r: Row): string => {
   if (r.topic) return `/hub/requests?id=${r.topic}`;
   if (!ABOUT_REQUEST.has(r.kind)) return r.work_id && r.title ? `/hub/w/${r.work_id}` : "";
-  if (r.times === 1 && r.title) return `/hub/requests?id=${r.note}`;
-  return r.product ? `/hub/requests?product=${r.actor_id}` : "/hub/requests";
+  // A decision is made in Requests. A reply, a question, or several of anything is the inbox's.
+  if (r.times === 1 && r.title)
+    return `/hub/${r.kind === "request_reply" || r.ask === "question" ? "inbox" : "requests"}?id=${r.note}`;
+  return `/hub/inbox?state=all${r.product ? `&product=${r.actor_id}` : ""}`;
 };
 
 export const summary = (r: Row) => ({

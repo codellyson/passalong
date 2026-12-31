@@ -1,5 +1,5 @@
 <!--
-  A place on the rail with places under it: Requests and its types, Chat and its settings. Its name
+  A place on the rail with places under it: Requests and its types, Channels and each of them. Its name
   opens the page and the arrow opens the list, which is also open while you are in it until you say
   otherwise; that choice is kept in a cookie, as a group's is. Folded to icons, only the place shows.
 -->
@@ -9,7 +9,7 @@ import type { RouteLocationRaw } from "vue-router";
 const props = defineProps<{
   id: string;
   label: string;
-  icon: "asking" | "chat";
+  icon: "asking" | "plug";
   to: RouteLocationRaw;
   count?: number;
   /** This page is showing, or one of those under it. */

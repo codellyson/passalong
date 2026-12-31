@@ -772,6 +772,58 @@ test("junk waits in its own list, and a person's label wins", async () => {
   assert.equal((await label("bug")).status, 404);
 });
 
+test("a question waits in the inbox for an answer, and anything else to be decided", async () => {
+  const w = world();
+  const send = (id, type, name) =>
+    w.app("POST", "/v1/requests", ask(id, { type, from: { id: name, name } }));
+  await send("1", "question", "Maya");
+  await send("2", "feature", "Sam");
+  await send("3", "bug", "Lee");
+  const inbox = async (q = "") => (await w.hub("GET", `/v1/inbox${q}`)).body;
+  const names = (got) => got.conversations.map((x) => x.name);
+  const decide = async () => (await w.hub("GET", "/v1/topics?state=decide")).body;
+
+  let got = await inbox();
+  assert.deepEqual([names(got), got.waiting], [["Maya"], 1], "an app's feature wants a decision");
+  assert.deepEqual([got.conversations[0].chat, got.conversations[0].kind], [false, "question"]);
+  assert.deepEqual(names(await inbox("?state=all")).sort(), ["Lee", "Maya", "Sam"]);
+  const list = await decide();
+  assert.deepEqual(list.topics.map((t) => t.kind).sort(), ["bug", "feature"]);
+  assert.deepEqual([list.counts.decide, list.counts.received], [2, 3]);
+
+  // Somebody wrote on a feature: it wants an answer too, and has waited least.
+  await new Promise((done) => setTimeout(done, 3));
+  await w.app("POST", "/v1/requests/2/messages", { text: "Any news?" });
+  got = await inbox();
+  assert.deepEqual(names(got), ["Maya", "Sam"]);
+  assert.equal(got.conversations[1].said, "Any news?");
+
+  const { topic, id } = got.conversations[0];
+  const whole = (await w.hub("GET", `/v1/topics/${topic}`)).body;
+  assert.equal(whole.requests[0].needs_reply, true);
+  await w.hub("POST", `/v1/topics/${topic}/requests/${id}/messages`, {
+    text: "Yes, it does.",
+    state: "waiting",
+  });
+  assert.deepEqual(names(await inbox()), ["Sam"], "answered");
+  const answered = (await inbox("?state=all")).conversations.find((x) => x.name === "Maya");
+  assert.deepEqual(
+    [answered.author, answered.said, answered.waiting],
+    ["team", "Yes, it does.", false],
+  );
+
+  // Really a feature: a person says so, and it is there to decide.
+  await w.hub("PATCH", `/v1/topics/${topic}`, { type: "feature" });
+  assert.equal((await decide()).counts.decide, 3);
+
+  assert.equal((await w.hub("GET", "/v1/inbox?state=old")).status, 400);
+  assert.deepEqual(names(await inbox("?state=all&project=book")), []);
+  w.as("eve");
+  assert.deepEqual((await inbox("?state=all")).conversations, [], "another team's");
+  w.as("ada", "token");
+  assert.equal((await w.hub("GET", "/v1/inbox")).status, 403, "a person's, not an agent's");
+});
+
 test("a new request is told to the product's team, once for a burst, and junk to nobody", async () => {
   const sorted = { kind: "feature", title: "", like: "", why: "" };
   const w = world({ reader: async () => sorted });
@@ -802,7 +854,7 @@ test("a new request is told to the product's team, once for a burst, and junk to
   await send("2", "Totals are wrong <!channel>", "Sam", { type: "bug" });
   const [both] = await news("ben");
   assert.equal(both.said, "2 new requests in Invoices");
-  assert.equal(both.page, "/hub/requests?product=inv");
+  assert.equal(both.page, "/hub/inbox?state=all&product=inv");
   assert.equal(both.actor_name, "");
 
   sorted.kind = "junk";
@@ -828,8 +880,8 @@ test("a new request is told to the product's team, once for a burst, and junk to
     globalThis.fetch = real;
   }
   assert.deepEqual(pushed.sort(), [
-    ["ada", "2 new requests in Invoices", "/hub/requests?product=inv"],
-    ["ben", "2 new requests in Invoices", "/hub/requests?product=inv"],
+    ["ada", "2 new requests in Invoices", "/hub/inbox?state=all&product=inv"],
+    ["ben", "2 new requests in Invoices", "/hub/inbox?state=all&product=inv"],
   ]);
   assert.equal(posted.length, 1);
   assert.match(
@@ -843,6 +895,7 @@ test("a new request is told to the product's team, once for a burst, and junk to
   await send("4", "Export to CSV", "Lee", { type: "question" });
   const [again] = await news("ben");
   assert.equal(again.said, 'Lee asked about "Export to CSV" in Invoices');
+  assert.match(again.page, /^\/hub\/inbox\?id=/, "a question is answered in the inbox");
   assert.equal(again.read, false);
   await send("1", "Two rooms at once", "Jo", {}, "book");
   assert.equal((await news("ben")).length, 2);
@@ -851,7 +904,7 @@ test("a new request is told to the product's team, once for a burst, and junk to
   await w.hub("DELETE", "/v1/requests/4", undefined, { authorization: "Bearer pr_inv" });
   const left = (await news("ben")).find((n) => n.said.endsWith("in Invoices"));
   assert.equal(left.said, "A customer asked for something in Invoices");
-  assert.equal(left.page, "/hub/requests?product=inv");
+  assert.equal(left.page, "/hub/inbox?state=all&product=inv");
 
   await setNotifyOff(w.db, "ben", "requests:feed");
   await markRead(env, "ben");
@@ -1061,9 +1114,7 @@ test("a customer's reply is told to whoever decided, and the app hears team repl
   await w.app("POST", "/v1/requests/81/messages", { text: "Any news?" });
   const ben = (await feed({ DB: w.db }, "ben")).map(summary);
   const ada = (await feed({ DB: w.db }, "ada")).map(summary);
-  assert.ok(
-    ben.some((n) => n.kind === "request_reply" && n.page === `/hub/requests?id=${topic.id}`),
-  );
+  assert.ok(ben.some((n) => n.kind === "request_reply" && n.page === `/hub/inbox?id=${topic.id}`));
   assert.ok(!ada.some((n) => n.kind === "request_reply"), "only whoever decided");
 
   const r = (await w.hub("GET", `/v1/topics/${topic.id}`)).body.requests[0];

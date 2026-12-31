@@ -147,7 +147,7 @@ const statuses = [
       <label class="field">
         <span>Product key</span>
         <input v-model="key" required placeholder="pr_…" autocomplete="off" autocapitalize="off" spellcheck="false" />
-        <small>It stays on this page. <a href="/hub/requests" target="_blank">Make one in Requests</a></small>
+        <small>It stays on this page. <a href="/hub/channels?connect=1" target="_blank">Make one in Connected apps</a></small>
       </label>
 
       <template v-if="call.id === 'sendRequest'">

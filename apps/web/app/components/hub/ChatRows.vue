@@ -129,7 +129,7 @@ function over(i: number) {
           </fieldset>
           <template v-if="row.does === 'chat'">
             <label class="m-0 flex flex-col gap-2 font-medium">Message box hint<input v-model="row.hint" maxlength="80" placeholder="What's your order number?" class="font-normal"></label>
-            <div class="flex flex-col gap-2 font-medium">Label in Requests<AppSelect v-model="row.type" class="w-full font-normal" label="Label in Requests" :options="TYPES" /><span class="font-normal text-muted">Only your team sees this.</span></div>
+            <div class="flex flex-col gap-2 font-medium">Label<AppSelect v-model="row.type" class="w-full font-normal" label="Label" :options="TYPES" /><span class="font-normal text-muted">Only your team sees this.</span></div>
           </template>
           <label v-else class="m-0 flex flex-col gap-2 font-medium">Web address<input v-model="row.url" inputmode="url" maxlength="1000" placeholder="https://example.com/help" autocomplete="off" autocapitalize="off" spellcheck="false" class="font-normal"><span class="font-normal text-muted">Opens in a new tab.</span></label>
           <button type="button" class="btn sm self-start" :disabled="rows.length === 1 || (row.does === 'chat' && talks === 1)" @click="remove(i)">Remove</button>

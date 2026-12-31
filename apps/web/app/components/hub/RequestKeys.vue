@@ -1,5 +1,5 @@
 <!--
-  Connecting a team's own app, so what its customers ask for arrives in Requests: choose the
+  Connecting a team's own app, so what its customers write arrives in the hub: choose the
   product, make its key, and hand the key and the call below to whoever builds the app. The key is
   shown once, as a token is, and opens that product's requests and nothing else.
 -->

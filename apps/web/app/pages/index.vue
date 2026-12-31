@@ -314,7 +314,7 @@ const FAQ = [
   },
   {
     q: "Can it replace our tracker and our support desk?",
-    a: "For a small team shipping a product, that's what it's for. Customers write from your website or your app, and you answer beside the work. It has no shared inbox, phone line or SLA timers. If you need those, keep your desk and send its requests in through the API.",
+    a: "For a small team shipping a product, that's what it's for. Customers write from your website or your app, and you answer beside the work. It has no shared email inbox, phone line or SLA timers. If you need those, keep your desk and send its requests in through the API.",
   },
   { q: "Am I locked in?", a: "No. Work is plain markdown and you can export all of it any time." },
 ];

@@ -62,7 +62,8 @@ onBeforeUnmount(() => clearInterval(tick));
 
 const nameOf = useColumnNames();
 const boardTeam = useBoardTeam();
-const topicsQ = useQuery({ ...reads.topics("received"), enabled: ready });
+const topicsQ = useQuery({ ...reads.topics("decide"), enabled: ready });
+const inboxQ = useQuery({ ...reads.inbox(), enabled: ready });
 /** Each count opens the page that holds what it counts; a zero stays, greyed, so the line never moves. */
 const counts = computed(() => [
   { n: rows.value.length, label: "Need you", to: "/hub/needs" },
@@ -71,7 +72,8 @@ const counts = computed(() => [
     label: `${nameOf(boardTeam.value, "working")}, yours`,
     to: "/hub/work?mine=1",
   },
-  { n: topicsQ.data.value?.counts.received ?? 0, label: "Requests to decide", to: "/hub/requests" },
+  { n: inboxQ.data.value?.waiting ?? 0, label: "Waiting for a reply", to: "/hub/inbox" },
+  { n: topicsQ.data.value?.counts.decide ?? 0, label: "Requests to decide", to: "/hub/requests" },
 ]);
 const changed = computed(() =>
   projectsFrom(projectsQ.data.value?.projects ?? [])
@@ -219,7 +221,7 @@ const heading =
           </section>
       </section>
 
-      <nav aria-label="Counts" class="grid grid-cols-3 gap-3">
+      <nav aria-label="Counts" class="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <NuxtLink
           v-for="c in counts"
           :key="c.to"

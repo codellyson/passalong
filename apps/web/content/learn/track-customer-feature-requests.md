@@ -99,7 +99,7 @@ be asked "is this done yet?" more than once a week.
   customer who asked.
 
 Customers without your app can write in a chat on your website, and each conversation arrives as a
-request too. It is not a full support desk: there is no shared inbox, phone line or public voting
+request too. It is not a full support desk: there is no shared email inbox, phone line or public voting
 page. A request made by phone can go on the board as ordinary work, but it is not counted with the
 others. [Working with customer requests](/docs/requests) shows each step.
 

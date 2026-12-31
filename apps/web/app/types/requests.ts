@@ -1,10 +1,10 @@
 /** What a team's customers ask for, as `/v1/topics` gives it (apps/api/src/requests.ts). */
 export type TopicStatus = "received" | "planned" | "started" | "shipped" | "declined";
-/** The tabs: what is being built is one of them, taken or not, and junk waits in its own. */
-export type TopicTab = Exclude<TopicStatus, "started"> | "junk" | "reply";
+/** The lists: `received` with its questions, `decide` without. What is being built is one, taken or not. */
+export type TopicTab = Exclude<TopicStatus, "started"> | "decide" | "junk" | "reply";
 export type TopicKind = "feature" | "bug" | "question";
 /** What the list is narrowed to, as the address and `/v1/topics` both say it. */
-export type TopicOnly = { kind?: TopicKind; from?: "chat" };
+export type TopicOnly = { kind?: TopicKind };
 /** One customer's conversation, apart from the work's status. "" until anyone writes. */
 export type RequestState = "" | "open" | "waiting" | "resolved";
 export type RequestPriority = "low" | "normal" | "urgent";
@@ -126,11 +126,35 @@ export interface TopicRow extends Topic {
 }
 export interface TopicList {
   counts: Record<TopicTab, number>;
-  /** What waits to be decided, by type and from the website chat. Neither follows the list's filter. */
+  /** What waits, by type, whichever of them the list is narrowed to. */
   kinds: Record<TopicKind, number>;
-  chats: number;
   products: { id: string; title: string; color: string }[];
   topics: TopicRow[];
+}
+export type InboxTab = "waiting" | "all";
+/** Every customer's conversation, as `/v1/inbox` gives it. */
+export interface Inbox {
+  /** How many wait for a reply, whichever list this is. */
+  waiting: number;
+  products: { id: string; title: string; color: string }[];
+  conversations: {
+    id: string;
+    topic: string;
+    name: string;
+    title: string;
+    kind: string;
+    /** Who wrote last, what, and when. */
+    author: "team" | "requester";
+    said: string;
+    at: string;
+    project: { id: string; title: string; color: string };
+    /** Came from a website chat, and what customers see that chat called. */
+    chat: boolean;
+    chat_name: string;
+    state: RequestState;
+    priority: RequestPriority;
+    waiting: boolean;
+  }[];
 }
 export interface TopicWhole extends Topic {
   requests: {
