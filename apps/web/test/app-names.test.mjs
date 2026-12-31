@@ -37,5 +37,8 @@ test("a link sent before the change still opens its app", () => {
   assert.equal(appInQuery({ app: ["a", "b"] }), "");
   assert.equal(appInQuery({}), "");
   const config = readFileSync(new URL("../nuxt.config.ts", import.meta.url), "utf8");
-  assert.match(config, /"\/hub\/projects\/\*\*": \{ redirect: \{ to: "\/hub\/apps\/\*\*", statusCode: 302/);
+  assert.match(
+    config,
+    /"\/hub\/projects\/\*\*": \{ redirect: \{ to: "\/hub\/apps\/\*\*", statusCode: 302/,
+  );
 });
