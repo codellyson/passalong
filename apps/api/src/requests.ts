@@ -121,6 +121,13 @@ export type Deps = {
   writable(c: C, project: Project): Promise<boolean>;
   /** Put a piece of work in Ready as the person signed in: null, or why it was refused. */
   makeWork(c: C, work: NewWork): Promise<{ status: number; message: string } | null>;
+  /** What people call a project (jobs.ts): one this person can see, or null. */
+  findJob(
+    db: Db,
+    account: string,
+    id: string,
+  ): Promise<{ id: string; team_id: string; finished: string } | null>;
+  addToJob(db: Db, job: string, work: string, by: string, at: string): Promise<void>;
   hub(c: C): string;
   /** Keeps the photo or PDF sent as the body until it goes with a reply: `{ id }`, or why not (chat.ts). */
   keepFile(c: C, project: string, by: string): Promise<Response>;
@@ -1455,6 +1462,12 @@ export function requestRoutes(deps: Deps) {
     const from = await deps.findVisible(c.env.DB, c.get("account"), t.project_id);
     if (!project || project.team_id !== from?.team_id)
       return err(c, 404, "That app isn't available in this space.");
+    // The project it is for, when somebody chose one. Checked before anything is made.
+    const wanted = words(b.job, 40);
+    const job = wanted ? await deps.findJob(c.env.DB, c.get("account"), wanted) : null;
+    if (wanted && (!job || job.team_id !== project.team_id))
+      return err(c, 404, "That project isn't available in this space.");
+    if (job?.finished) return err(c, 409, "That project is finished. Reopen it to add work.");
     // The topic is claimed first, so two people pressing Build this at once make one piece of work.
     const work = deps.rand(8);
     const at = now();
@@ -1494,6 +1507,7 @@ export function requestRoutes(deps: Deps) {
         .run();
       return err(c, refused.status, refused.message);
     }
+    if (job) await deps.addToJob(c.env.DB, job.id, work, c.get("account"), at);
     await touch(c.env.DB, t.id, at).run();
     return c.json(await whole(c, t.id));
   });

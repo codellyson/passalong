@@ -370,7 +370,7 @@ export async function needs(
  * is a top-level project for now (docs/LOOP.md §0: today's projects become projects). Only projects
  * this account can see count, so a link into somebody's private project names nothing.
  */
-async function projectsOf(
+export async function projectsOf(
   db: D1Database,
   account: string,
   ids: string[],
@@ -414,6 +414,35 @@ async function projectsOf(
   return out;
 }
 
+/** What people call the project a piece of work is for (jobs.ts, docs/APPS.md). */
+export interface Job {
+  id: string;
+  title: string;
+  /** When it was finished, '' while it is open. */
+  finished: string;
+}
+
+/** The project each piece of work is for, when this account can see it and the work is still in its space. */
+async function jobsOf(db: D1Database, account: string, ids: string[]): Promise<Map<string, Job>> {
+  const found = await Promise.all(
+    slices(ids).map((slice) =>
+      db
+        .prepare(
+          `SELECT l.work_id, j.id, j.title, j.finished FROM job_work l
+             JOIN job j ON j.id = l.job_id JOIN work w ON w.id = l.work_id AND w.team_id = j.team_id
+            WHERE ((j.team_id = '' AND j.created_by = ? AND w.account_id = j.created_by)
+                OR (j.team_id <> '' AND j.team_id IN (SELECT team_id FROM membership WHERE account_id = ?)))
+              AND l.work_id IN (${slice.map(() => "?").join(",")})`,
+        )
+        .bind(account, account, ...slice)
+        .all<Job & { work_id: string }>(),
+    ),
+  );
+  return new Map(
+    found.flatMap((r) => r.results).map(({ work_id, ...job }) => [work_id, job] as const),
+  );
+}
+
 /** D1 refuses a statement with more than 100 bound values. */
 const slices = (ids: string[], size = 90) =>
   Array.from({ length: Math.ceil(ids.length / size) }, (_, i) =>
@@ -428,9 +457,10 @@ export async function marksOf(
   db: D1Database,
   account: string,
   ids: string[],
-): Promise<Map<string, { project: Project | null; changed: string }>> {
-  const [projects, unread] = await Promise.all([
+): Promise<Map<string, { project: Project | null; job: Job | null; changed: string }>> {
+  const [projects, jobs, unread] = await Promise.all([
     projectsOf(db, account, ids),
+    jobsOf(db, account, ids),
     Promise.all(
       slices(ids).map((slice) =>
         db
@@ -450,7 +480,11 @@ export async function marksOf(
   return new Map(
     ids.map((id) => [
       id,
-      { project: projects.get(id) ?? null, changed: changeWords(latest.get(id) ?? "") },
+      {
+        project: projects.get(id) ?? null,
+        job: jobs.get(id) ?? null,
+        changed: changeWords(latest.get(id) ?? ""),
+      },
     ]),
   );
 }

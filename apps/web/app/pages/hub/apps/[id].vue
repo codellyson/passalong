@@ -773,7 +773,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
           <p v-else class="m-0 font-ui text-sm text-muted">{{ open.length || done.length ? "Say what needs doing and the agent files it here, for the right people." : "" }}</p>
           <div class="flex flex-wrap gap-2">
             <button class="btn sm" type="button" :aria-expanded="linking" @click="linking = !linking">Add existing work</button>
-            <NuxtLink :to="{ path: '/hub/new', query: { project: id } }" class="btn primary sm">New work</NuxtLink>
+            <NuxtLink :to="{ path: '/hub/new', query: { app: id } }" class="btn primary sm">New work</NuxtLink>
           </div>
         </div>
         <form v-if="linking" class="-mt-4 flex flex-wrap gap-2" @submit.prevent="link">

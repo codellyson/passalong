@@ -65,6 +65,7 @@ function build(queryClient: QueryClient) {
         hubKeys.tasks,
         hubKeys.needs,
         hubKeys.projects,
+        hubKeys.jobs,
       ])
         void queryClient.invalidateQueries({ queryKey: key });
     }, 400);

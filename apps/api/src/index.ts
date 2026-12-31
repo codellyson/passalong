@@ -248,12 +248,13 @@ import {
   titleOf,
   withPictures,
 } from "./inbound.js";
+import { addToJob, findJob, jobRoutes } from "./jobs.js";
 import { logFeed, summary as logSummary, SINCE_RE } from "./log.js";
 import { BRAND, button } from "./mail-html.js";
 import { allowMail, fromLine, mailState, pauseMail } from "./mail-send.js";
 import { handleMcp } from "./mcp-http.js";
 import { type MetaEnv, type MetaEvent, metaEvent } from "./meta.js";
-import { marksOf, needs } from "./needs.js";
+import { marksOf, needs, projectsOf } from "./needs.js";
 import { newsFor } from "./news.js";
 import {
   announce,
@@ -7770,6 +7771,8 @@ app.post("/v1/compose", async (c) => {
     team?: unknown;
     pictures?: unknown;
     project?: unknown;
+    /** What people call a project (jobs.ts). */
+    job?: unknown;
   };
   const raw = typeof body.text === "string" ? body.text : "";
   // Pictures pasted into the editor travel inline; they are lifted out of the quoted words and
@@ -7787,6 +7790,11 @@ app.post("/v1/compose", async (c) => {
   const slug = typeof body.team === "string" ? body.team.trim() : "";
   const { team, groups, projects } = await composeTeam(c, me, slug);
   if (slug && !team) return err(c, 404, "You aren't in that team.");
+  const wanted = typeof body.job === "string" ? body.job : "";
+  const job = wanted ? await findJob(c.env.DB, me, wanted) : null;
+  if (wanted && (!job || job.team_id !== (team?.id ?? "")))
+    return err(c, 404, "That project isn't available to you here.");
+  if (job?.finished) return err(c, 409, "That project is finished. Reopen it to add work.");
   const read = readerReady(c.env)
     ? await askReader(c.env, {
         subject: "",
@@ -7855,6 +7863,7 @@ app.post("/v1/compose", async (c) => {
     })(),
   );
   if (!res.ok) return err(c, res.status, (await res.text()).slice(0, 300));
+  if (job) await addToJob(c.env.DB, job.id, id, me, now());
   const routed = proof.route ? groups.find((g) => g.slug === proof.route) : undefined;
   // Where it went: the project chosen, or, with none, wherever it was filed when it was written
   // (claims.fileWork), its team's General or its repo's project.
@@ -9909,6 +9918,30 @@ async function makeWork(
 }
 
 app.route("/v1/projects", projectRoutes);
+app.route(
+  "/v1/jobs",
+  jobRoutes({
+    rand: rid,
+    apps: (c, ids) => projectsOf(c.env.DB, c.get("account"), ids),
+    cards: async (c, ids) => {
+      const found = await inSlices(
+        ids,
+        0,
+        async (slice, marks) =>
+          (
+            await c.env.DB.prepare(`SELECT * FROM work WHERE id IN (${marks})`)
+              .bind(...slice)
+              .all<WorkRow>()
+          ).results,
+      );
+      const byId = new Map(found.map((r) => [r.id, r]));
+      return summaries(c as never, ids.map((id) => byId.get(id)).filter(Boolean) as WorkRow[]);
+    },
+    writable: (c, job) => writableProject(c as never, job as never),
+    manages: (c, job) => manages(c as never, job as never),
+    isApp: async (c, id) => Boolean(await findVisible(c.env.DB, c.get("account"), id)),
+  }),
+);
 const requestDeps: RequestDeps = {
   rand: rid,
   sha256,
@@ -9916,6 +9949,8 @@ const requestDeps: RequestDeps = {
   manages,
   writable: writableProject,
   makeWork: (c, w) => makeWork(c as never, w),
+  findJob,
+  addToJob,
   hub: (c) => `${origin(c as never)}/hub`,
   keepFile: (c, project, by) => teamFile(c as never, rid, project, by),
   fileUrl: (c, file) => fileUrl(origin(c as never), file),

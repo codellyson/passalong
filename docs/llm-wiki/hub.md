@@ -305,9 +305,23 @@ and sets the address the app is told at, with **Send a test** and the last failu
   The hub-wide lists (`/v1/work`, `/v1/board`, `/v1/tasks`, `/v1/tokens`) are not read here: each
   loads only once a page that shows it asks (`need` in useHub), and stays loaded for the visit.
 
+## Projects — `/hub/projects`
+
+A project is a job the team is doing, that somebody finishes ([docs/APPS.md](../APPS.md)). It is a `job` in the
+code (`/v1/jobs`, `apps/api/src/jobs.ts`, migration 0121), because `project` there is an app. It holds work and what
+done means. How much is done, who is on it, what waits on a person and which apps it changes are read from
+its work every time and stored nowhere. General is left out of its apps.
+- The list has one row each and folds finished ones under it. `/hub/projects/:id` has what done means, the work,
+  Add existing work, New work and **Finish**, which asks first while work is open and never changes that work.
+- One piece of work is for one project at most (`job_work`), in its own space. It is chosen on Build this ("No
+  project" to begin with), from More on the work's page (`HubJobPicker`), or by opening New work from a project.
+- Work filters by app (`?app=`) and by project (`?project=`). Until 2026-12-31 `?project=` and `/hub/projects/:id`
+  were an app's: the board changes the first to `?app=`, and `GET /v1/jobs/:id` answers `{ app }` for the second, so the
+  page goes to the app.
+
 ## Apps — `/hub/apps`
 
-An app is a `project` in the code (docs/LOOP.md §0); the hub never says "project" to a person, and
+An app is a `project` in the code (docs/LOOP.md §0); the hub never calls one a project to a person, and
 `HubAppNote` says what an app is on the list, in the form, when there are none and in setup. The
 page shows
 each top-level project as a folder (`HubProjectFolder`, 2026-12-31): its back in the project's colour,
@@ -329,7 +343,7 @@ recently is closed by default (a reveal with its count); opened, it is a log by 
 Yesterday, This week, Last week): each row the hand-in's own words, who finished it and what was
 shown (screenshots, checks), or "Closed without a hand-in" for archived work (2026-11-27, option A of
 three mocked; the summary of what was asked swamped the old rows). "New work"
-opens the box with `?project=`, which files into that project's team and links it here.
+opens the box with `?app=`, which files into that app's team and links it here.
 The page draws whatever was read for it before (an earlier visit, or a hover) at once and refreshes
 behind it; `GET /v1/projects/:id` carries the README's body, so it opens in one request, not two.
 
@@ -392,6 +406,6 @@ register; every destructive act asks in place and names what breaks. An old
 (work.md).
 
 ## Sources
-- `apps/web/app/pages/hub/index.vue` (Home), `pages/hub/needs.vue` (Needs you), `utils/needs.ts`, `components/hub/Sidebar.vue`, `utils/projects.ts`, `apps/api/src/needs.ts`, `pages/hub/work.vue`, `composables/useWorkLists.ts`, `pages/hub/w/[id].vue`, `pages/hub/apps/`, `components/hub/ProjectDocument.vue`, `apps/api/src/project.ts`, `pages/hub/settings/[[tab]].vue`
+- `apps/web/app/pages/hub/index.vue` (Home), `pages/hub/needs.vue` (Needs you), `utils/needs.ts`, `components/hub/Sidebar.vue`, `utils/projects.ts`, `apps/api/src/needs.ts`, `pages/hub/work.vue`, `composables/useWorkLists.ts`, `pages/hub/w/[id].vue`, `pages/hub/apps/`, `pages/hub/projects/`, `apps/api/src/jobs.ts`, `components/hub/ProjectDocument.vue`, `apps/api/src/project.ts`, `pages/hub/settings/[[tab]].vue`
 - `apps/web/app/components/hub/Board.vue`, `BoardCard.vue`, `BulkBar.vue`, `CardMenu.vue`, `app/composables/useWorkLists.ts`, `app/utils/progress.ts`, `app/composables/useHub.ts`, `useLive.ts`
 - [AGENTS.md](../../AGENTS.md): "A team's board is one board", "The hub shows a piece of work by framing it…", "The hub is live…"

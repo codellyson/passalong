@@ -10,6 +10,7 @@
 <script setup lang="ts">
 import { useQueryClient } from "@tanstack/vue-query";
 import type { Work } from "~/types/hub";
+import type { JobWhole } from "~/types/job";
 import { age, byLine, toneOf } from "~/utils/projects";
 import { shorten } from "~/utils/shorten";
 
@@ -21,7 +22,10 @@ usePage({
 const { api, json, data } = useHub();
 const queryClient = useQueryClient();
 /** The rail counts each project's open work: what this page files, moves or undoes changes it. */
-const recount = () => queryClient.invalidateQueries({ queryKey: hubKeys.projects });
+const recount = () =>
+  Promise.all(
+    [hubKeys.projects, hubKeys.jobs].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+  );
 
 const teams = computed(() => data.value.me?.teams ?? []);
 const team = ref("");
@@ -32,12 +36,25 @@ const teamName = computed(
 type Project = { id: string; title: string; color?: string };
 
 /**
- * Opened from a project (`?project=<id>`): the work goes into that project, for its team, and the
- * reader is not asked to choose one. The server checks the writer can see it.
+ * Opened from an app (`?app=<id>`): the work goes into that app, for its team, and the reader is not
+ * asked to choose one. The server checks the writer can see it.
  */
 const preset = ref<(Project & { team: string }) | null>(null);
-const projectId = String(useRoute().query.project || "");
+/** Opened from a project (`?project=<id>`): the work is for it, and the reader still picks the app. */
+const job = ref<{ id: string; title: string } | null>(null);
+const opened = useRoute().query;
+let projectId = String(opened.app || "");
+const jobId = String(opened.project || "");
 onMounted(async () => {
+  if (jobId) {
+    const got = await api<JobWhole | { app: string }>(
+      `/v1/jobs/${encodeURIComponent(jobId)}`,
+    ).catch(() => null);
+    if (got && "project" in got && !got.project.finished) {
+      job.value = { id: got.project.id, title: got.project.title };
+      team.value = got.project.team;
+    } else if (got && "app" in got) projectId = got.app; // An address from before 2026-12-31.
+  }
   if (!projectId) return;
   const got = await api<{
     project: { id: string; title: string; color?: string; team_slug?: string };
@@ -47,7 +64,8 @@ onMounted(async () => {
   team.value = preset.value.team;
 });
 watchEffect(() => {
-  if (!team.value && !projectId) team.value = data.value.team?.slug || teams.value[0]?.slug || "";
+  if (!team.value && !projectId && !jobId)
+    team.value = data.value.team?.slug || teams.value[0]?.slug || "";
 });
 
 /** What is written, as markdown from the editor; pictures travel inline in it. */
@@ -317,7 +335,12 @@ async function file() {
   try {
     const got = await api<Filed>(
       "/v1/compose",
-      json("POST", { text: text.value, team: team.value, project: preset.value?.id }),
+      json("POST", {
+        text: text.value,
+        team: team.value,
+        project: preset.value?.id,
+        job: job.value?.id,
+      }),
     );
     if (got) {
       filed.value = got;
@@ -452,6 +475,10 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
             <dt :class="label">For</dt>
             <dd class="m-0 break-words">{{ whoFor }}</dd>
           </div>
+          <div v-if="job" class="flex flex-col gap-1">
+            <dt :class="label">Project</dt>
+            <dd class="m-0 break-words"><NuxtLink :to="`/hub/projects/${job.id}`" class="text-fg">{{ job.title }}</NuxtLink></dd>
+          </div>
           <div v-if="filed.reason" class="flex flex-col gap-1">
             <dt :class="label">Why</dt>
             <dd class="m-0 max-w-[28rem] break-words text-muted"><AppLinked :text="filed.reason" /></dd>
@@ -508,6 +535,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
       <section v-show="!filed" class="flex flex-col gap-5" aria-labelledby="box-h">
         <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div class="min-w-0">
+            <p v-if="job" class="m-0 mb-1 flex items-center gap-2 font-ui text-sm text-muted"><AppIcon name="flag" />For {{ job.title }}</p>
             <h1 id="box-h" class="m-0 text-h2 font-medium tracking-tight">What do you need?</h1>
             <p class="m-0 mt-1 max-w-[40rem] font-ui text-sm text-muted">
               <template v-if="offline">
@@ -520,7 +548,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
               </template>
             </p>
           </div>
-          <div v-if="teams.length > 1 && !preset" class="flex items-center gap-2 font-ui text-sm max-md:w-full">
+          <div v-if="teams.length > 1 && !preset && !job" class="flex items-center gap-2 font-ui text-sm max-md:w-full">
             <span class="text-muted">For</span>
             <AppSelect v-model="team" class="w-48 max-md:flex-1" label="For" :options="teams.map((t) => ({ value: t.slug, label: t.name || t.slug }))" :disabled="busy" />
           </div>

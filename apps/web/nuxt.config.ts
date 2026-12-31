@@ -158,11 +158,6 @@ export default defineNuxtConfig({
     "/docs/**": { headers: { vary: "Cookie" } },
     // The format page's old address: Google indexed it before the rename and now finds a 404.
     "/docs/guide-format": { redirect: { to: "/docs/work-format", statusCode: 301 } },
-    // An app was called a project until 2026-12-31, and links to one are in emails and chats. Never
-    // 301: a browser keeps that for good, and /hub/projects is the address the new Projects page takes
-    // (docs/APPS.md, step 2).
-    "/hub/projects": { redirect: { to: "/hub/apps", statusCode: 302 } },
-    "/hub/projects/**": { redirect: { to: "/hub/apps/**", statusCode: 302 } },
     // The FAQ is prose with nothing to copy: no script, and the strict policy.
     "/faq": { noScripts: true, headers: PUBLIC_HEADERS },
     // The privacy policy and terms are prose we wrote, like the FAQ.

@@ -1,6 +1,6 @@
 # Apps and projects: two things, not one
 
-**Status:** 2026-12-31. The author agreed the split. Step 1 is built; 2 and 3 are not. It replaces the "Projects" idea in [LOOP.md §0](LOOP.md).
+**Status:** 2026-12-31. The author agreed the split. Steps 1 and 2 are built; 3 is not. It replaces the "Projects" idea in [LOOP.md §0](LOOP.md).
 
 ## The problem
 
@@ -43,7 +43,8 @@ person moves them to an app. General is neither: its work becomes work with no a
 
 ## Pages
 
-- **Menu.** Customers: Inbox, Requests, Channels, Apps. Projects: the open ones, by name.
+- **Menu.** Customers: Inbox, Requests, Channels. Projects: the open ones, by name. Apps stays a group of its own,
+  because it has a team filter and lists the open app's pages.
 - **Projects.** One row each: name, how much is done, who is on it, which apps it touches, what is waiting
   on a person. Finished ones fold away under the list.
 - **A project.** Its page saying what done means, its work, and **Finish**, which asks first when work is open.
@@ -80,8 +81,18 @@ kind of team channel, a flag on a chat and the assistants people connect. The li
 its tables for about ten seconds during the change, and rolling the code back would not undo it. So the new
 thing is a `job` in the code and a project to everybody else.
 
+## What step 2 settled
+
+- One piece of work is for one project at most. Adding it to another moves it.
+- A project holds work from its own space only. Work sent to another team stops showing in it.
+- Finishing asks first while work is open, and never changes that work. A finished project takes no new work
+  until somebody reopens it.
+- Anyone in the team can change a project. Only its maker or a team owner can delete it, and its work stays.
+- Archived work counts towards neither side of the progress.
+- The agents' tools do not know about projects yet: there `project` still means an app until installed
+  versions have moved.
+
 ## Not decided
 
-- Whether a finished project can be reopened, or only copied. Suggested: reopened, as work can.
 - Whether an app inside an app is still wanted. Suggested: keep it, and look at how many teams use it.
 - A due date on a project. Suggested: not in the first version.
