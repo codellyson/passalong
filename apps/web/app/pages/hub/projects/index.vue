@@ -1,6 +1,6 @@
 <!--
   Projects: one per product or repo (docs/LOOP.md §0), each with its line colour, what it is in a
-  line, its open work, its documents and when it last changed, as a register like Needs you. A
+  line, its open work, its documents and when it last changed, as folders (HubProjectFolder). A
   project is a top-level project; projects inside it count towards it and are reached from its page.
 
   Coral is the one meaning it has in the hub: something in the project changed since you last
@@ -9,7 +9,7 @@
 <script setup lang="ts">
 import type { Project } from "~/types/project";
 import { newProjectAsk } from "~/utils/asks";
-import { type ApiProject, age, projectsFrom } from "~/utils/projects";
+import { type ApiProject, projectsFrom } from "~/utils/projects";
 
 usePage({
   title: "Projects · Passalong",
@@ -129,9 +129,6 @@ const day = (at?: string) =>
         year: "numeric",
       })
     : "";
-
-const label = "font-ui text-[0.6875rem] font-medium tracking-wider text-muted uppercase";
-const cols = "@2xl:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_minmax(0,15rem)]";
 </script>
 
 <template>
@@ -189,7 +186,10 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_minmax(0,15rem)]";
         </div>
       </form>
 
-      <HubSkeleton v-if="projectsQ.isPending.value" :rows="4" label="Loading projects" />
+      <div v-if="projectsQ.isPending.value" role="status" class="folders">
+        <span class="sr-only">Loading projects</span>
+        <div v-for="n in 3" :key="n" class="folder" aria-hidden="true"><span class="folder-back" /><span class="folder-front" /></div>
+      </div>
 
       <div
         v-else-if="projectsQ.isError.value && !projects.length"
@@ -218,41 +218,9 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_minmax(0,15rem)]";
       </div>
 
       <template v-else>
-        <!-- Labels once, quiet: a hairline under them, so the list belongs to the page. -->
-        <div aria-hidden="true" class="hidden gap-x-3 border-b border-line px-4 pb-2 @2xl:grid" :class="[cols, label]">
-          <span>Project</span><span class="text-right">Open work</span><span class="text-right">Documents</span><span class="text-right">Last change</span>
-        </div>
-        <ol class="m-0 list-none border-t border-line p-0 @2xl:border-t-0">
-          <!-- The whole row opens the project: the title's link is stretched over it. The project's
-               colour bar already marks each row, so a change is said in words, not a second bar. -->
-          <li
-            v-for="p in projects"
-            :key="p.id"
-            class="relative flex flex-wrap items-start gap-x-3 gap-y-1 border-b border-line px-4 py-3 hover:bg-raised @2xl:grid @2xl:items-baseline"
-            :class="cols"
-          >
-            <div class="min-w-0 basis-full @2xl:basis-auto">
-              <p class="m-0 flex flex-wrap items-baseline gap-x-2 font-ui text-sm">
-                <span class="project-mark h-3.5 w-[3px] shrink-0 self-center rounded-[1px]" :data-tone="p.tone" aria-hidden="true" />
-                <NuxtLink :to="`/hub/projects/${p.id}`" class="font-medium text-fg no-underline after:absolute after:inset-0">{{ p.title }}</NuxtLink>
-              </p>
-              <p v-if="p.changed || p.description" class="m-0 mt-0.5 pl-[11px] font-ui text-xs text-muted">
-                <span v-if="p.changed" class="font-medium text-changed">Changed · {{ p.changed }}</span><span v-if="p.changed && p.description" aria-hidden="true"> · </span>{{ p.description }}
-              </p>
-            </div>
-            <span class="order-2 pl-[11px] font-ui text-xs text-muted tabular-nums @2xl:order-none @2xl:col-start-2 @2xl:row-start-1 @2xl:pl-0 @2xl:text-right @2xl:text-sm @2xl:text-fg">
-              {{ p.open }}<span class="@2xl:hidden"> open</span>
-            </span>
-            <span class="order-2 font-ui text-xs text-muted tabular-nums @max-2xl:-ml-2 @2xl:order-none @2xl:col-start-3 @2xl:row-start-1 @2xl:text-right @2xl:text-sm @2xl:text-fg">
-              <span class="mr-1 @2xl:hidden" aria-hidden="true">·</span>{{ p.documents }}<span class="@2xl:hidden">&nbsp;{{ p.documents === 1 ? "document" : "documents" }}</span>
-            </span>
-            <!-- On a phone the last change is a line of its own, under the counts, on the title's edge. -->
-            <span class="order-2 min-w-0 basis-full pl-[11px] font-ui text-xs break-words text-muted @2xl:order-none @2xl:col-start-4 @2xl:row-start-1 @2xl:basis-auto @2xl:pl-0 @2xl:text-right @2xl:text-sm @2xl:text-fg">
-              <template v-if="p.last">{{ p.last.name }}, by {{ p.last.by }} · <span class="tabular-nums">{{ age(p.last.at, now) }}</span></template><template v-else-if="p.updated"><span class="tabular-nums">{{ age(p.updated, now) }}</span></template><template v-else>Not yet</template>
-            </span>
-          </li>
+        <ol class="folders">
+          <HubProjectFolder v-for="p in projects" :key="p.id" :project="p" :now="now" />
         </ol>
-
       </template>
 
       <!-- With nothing in use, the form above moves to the end (order-last); this follows it, so

@@ -302,6 +302,8 @@
      pale grey in light, the raised brown on a lane just below it in dark. */
   --lane: light-dark(var(--surface), #1e1d1a);
   --card: light-dark(var(--bg), var(--surface-raised));
+  /* A paper in a project's folder, told apart from the front it stands behind in both themes. */
+  --paper: light-dark(#f7f7f5, #403c36);
 
   --rail: #141414; /* matte black, both themes (2026-11-12, the author's call) */
   --on-rail: #f4efe9;
@@ -380,26 +382,145 @@
   background: color-mix(in oklab, var(--tone) 14%, var(--bg));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 24%, transparent);
 }
-.tint[data-tone="amber"] {
+.tint[data-tone="amber"],
+.folder[data-tone="amber"] {
   --tone: var(--project-amber);
 }
-.tint[data-tone="green"] {
+.tint[data-tone="green"],
+.folder[data-tone="green"] {
   --tone: var(--project-green);
 }
-.tint[data-tone="blue"] {
+.tint[data-tone="blue"],
+.folder[data-tone="blue"] {
   --tone: var(--project-blue);
 }
-.tint[data-tone="violet"] {
+.tint[data-tone="violet"],
+.folder[data-tone="violet"] {
   --tone: var(--project-violet);
 }
-.tint[data-tone="teal"] {
+.tint[data-tone="teal"],
+.folder[data-tone="teal"] {
   --tone: var(--project-teal);
 }
-.tint[data-tone="stone"] {
+.tint[data-tone="stone"],
+.folder[data-tone="stone"] {
   --tone: var(--project-stone);
 }
 .tint[data-tone="coral"] {
   --tone: var(--accent);
+}
+
+/* ---- projects as folders (HubProjectFolder) --------------------------------------------------
+   Four layers behind the words: the back with its tab, up to three papers, and the front. Only the
+   front tips and only the papers rise; the words sit still over the front, so they stay sharp and
+   easy to read while the folder opens. */
+.folders {
+  display: grid;
+  /* Three across at most, two on a tablet, one on a phone. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(15rem, 30%)), 1fr));
+  gap: var(--s-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.folder {
+  --tone: var(--muted);
+  /* How far down the front begins: the strip above it is where the papers show. */
+  --lip: 2.5rem;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 12.5rem;
+  padding-top: var(--lip);
+}
+.folder-back,
+.folder-back::before {
+  position: absolute;
+  background: color-mix(in oklab, var(--tone) 36%, var(--bg));
+}
+.folder-back {
+  z-index: -1;
+  inset: 1rem 0 0;
+  border-radius: var(--r-2);
+}
+.folder-back::before {
+  content: "";
+  inset: -1rem auto auto 0;
+  width: 32%;
+  height: 2rem;
+  border-radius: var(--r-2) var(--r-2) 0 0;
+}
+.folder-paper {
+  position: absolute;
+  z-index: -1;
+  top: 0.875rem;
+  left: 14%;
+  width: 72%;
+  height: 6rem;
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-1);
+  background: var(--paper);
+  box-shadow: var(--edge-shadow);
+  transition: transform 0.24s var(--ease-out);
+}
+.folder-paper[data-at="1"] {
+  transform: translate(-0.5rem, -0.25rem) rotate(-1.5deg);
+}
+.folder-paper[data-at="2"] {
+  transform: translate(0.5rem, -0.375rem) rotate(1.5deg);
+}
+.folder-front {
+  position: absolute;
+  z-index: -1;
+  inset: var(--lip) 0 0;
+  border-radius: var(--r-2);
+  background: var(--card);
+  box-shadow: var(--edge-shadow);
+  transform: perspective(56rem) rotateX(0deg);
+  transform-origin: bottom;
+  transition: transform 0.24s var(--ease-out);
+}
+/* One to a row on a phone, so each is shorter and more of them fit. */
+@media (max-width: 40rem) {
+  .folder {
+    min-height: 10rem;
+  }
+}
+/* Open: under the pointer, or with the keyboard on it. A tap opens the project itself. */
+@media (hover: hover) {
+  .folder:hover .folder-front {
+    transform: perspective(56rem) rotateX(-12deg);
+  }
+  .folder:hover .folder-paper {
+    transform: translateY(-1.125rem);
+  }
+  .folder:hover .folder-paper[data-at="1"] {
+    transform: translate(-0.75rem, -1.25rem) rotate(-4deg);
+  }
+  .folder:hover .folder-paper[data-at="2"] {
+    transform: translate(0.75rem, -1.375rem) rotate(4deg);
+  }
+}
+/* The keyboard's ring is on the front itself, so it tips with it and never cuts across the papers. */
+.folder:has(:focus-visible) .folder-front {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  transform: perspective(56rem) rotateX(-12deg);
+}
+.folder:has(:focus-visible) .folder-paper {
+  transform: translateY(-1.125rem);
+}
+.folder:has(:focus-visible) .folder-paper[data-at="1"] {
+  transform: translate(-0.75rem, -1.25rem) rotate(-4deg);
+}
+.folder:has(:focus-visible) .folder-paper[data-at="2"] {
+  transform: translate(0.75rem, -1.375rem) rotate(4deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .folder-front,
+  .folder-paper {
+    transition: none;
+  }
 }
 
 *,
