@@ -12,7 +12,7 @@
 /** A project's work, named by id as well as title, and addressed to its team when it has one. */
 export const projectAsk = (project: { id: string; title: string; team?: string }) => {
   const team = project.team ? ` for the team ${project.team}` : "";
-  return `Add this to Passalong${team}: <what needs doing>. It belongs in the Passalong project "${project.title}" (${project.id}).`;
+  return `Add this to Passalong${team}: <what needs doing>. It belongs in the Passalong app "${project.title}" (${project.id}).`;
 };
 
 /**
@@ -20,15 +20,15 @@ export const projectAsk = (project: { id: string; title: string; team?: string }
  * next untaken piece filed in it (claims.next), over MCP or the CLI.
  */
 export const projectWorkAsk = (project: { id: string; title: string }) =>
-  `Work through the ready work in the Passalong project "${project.title}" (${project.id}): take the next piece with take project=${project.id} (or \`passalong take --project ${project.id}\`), do it and hand it in, then take the next, until nothing is left. Each piece says which repo it is for, so work there, and ask me when what done means is unclear.`;
+  `Work through the ready work in the Passalong app "${project.title}" (${project.id}): take the next piece with take app=${project.id} (or \`passalong take --app ${project.id}\`; an older Passalong says project instead of app), do it and hand it in, then take the next, until nothing is left. Each piece says which repo it is for, so work there, and ask me when what done means is unclear.`;
 
 /** A new project, made and written up by the agent that knows the product. */
 export const newProjectAsk = (team?: string) =>
-  `Make a Passalong project for <the product or repo>${team ? ` for the team ${team}` : ""}, and write its README: what it is, who uses it, the words we use for things and how it is built.`;
+  `Add <the app or repo> to Passalong as an app${team ? ` for the team ${team}` : ""}, and write its README: what it is, who uses it, the words we use for things and how it is built.`;
 
 /**
  * A project's first documents, written by an agent that can read the product: from its repo when it
  * has one (`project.repo`), which the agent is told to read first.
  */
 export const readmeAsk = (project: { id: string; title: string; repo?: string }) =>
-  `${project.repo ? `Read the repo ${project.repo} and write` : "Write"} the README for the Passalong project "${project.title}" (${project.id}): what the product is, who uses it, the words we use for things and how it is built. Then add a page for each area someone working on it needs to know, and a Log page of what changed.`;
+  `${project.repo ? `Read the repo ${project.repo} and write` : "Write"} the README for the Passalong app "${project.title}" (${project.id}): what the app is, who uses it, the words we use for things and how it is built. Then add a page for each area someone working on it needs to know, and a Log page of what changed.`;

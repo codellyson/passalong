@@ -30,7 +30,7 @@ const listed = computed(() => chats.value.find((x) => x.id === current.value));
 const isNew = computed(() => current.value === "new");
 const show = (chat: string, project = "", replace = false, tab?: Part) =>
   router[replace ? "replace" : "push"]({
-    query: { setup: "chat", chat, product: project || undefined, part: tab },
+    query: { setup: "chat", chat, app: project || undefined, part: tab },
   });
 const PARTS = [
   { key: "content", label: "Content" },
@@ -53,7 +53,7 @@ const forNew = computed({
     chosen.value = to;
   },
 });
-const places = computed(() => [...options.value, { value: START, label: "Start a new project…" }]);
+const places = computed(() => [...options.value, { value: START, label: "Add a new app…" }]);
 const spaces = computed(() => [
   ...(data.value.me?.teams ?? []).map((t) => ({ value: t.slug, label: t.name || t.slug })),
   { value: "", label: "Only me" },
@@ -278,7 +278,7 @@ const turnOff = () =>
   });
 /** One of the project's documents, open where it is read. A new guide is read there before it is shown. */
 const guideAt = (doc: string, show = false) => ({
-  path: `/hub/projects/${product.value}`,
+  path: `/hub/apps/${product.value}`,
   query: { tab: "documents", doc, ...(show ? { show: "1" } : {}) },
 });
 const couldShow = computed(() =>
@@ -444,12 +444,12 @@ watch(
     <p v-if="gone" role="status" class="m-0">{{ gone }} is off. Its conversations are still in your Inbox.</p>
 
     <template v-if="isNew && projectsQ.isSuccess.value">
-      <div v-if="options.length" class="flex max-w-xl flex-col gap-2 font-medium xl:max-w-[min(36rem,calc(100%-30rem))]">Project<AppSelect v-model="forNew" class="w-full" label="Project" placeholder="Choose a project" :options="places" /><span class="font-normal text-muted">Conversations are filed in this project. It can have several chats.</span></div>
+      <div v-if="options.length" class="flex max-w-xl flex-col gap-2 font-medium xl:max-w-[min(36rem,calc(100%-30rem))]">App<AppSelect v-model="forNew" class="w-full" label="App" placeholder="Choose an app" :options="places" /><span class="font-normal text-muted">Conversations are filed in this app. It can have several chats.</span></div>
       <form v-if="forNew === START" class="flex max-w-xl flex-col gap-4 rounded-3 bg-raised px-5 py-4 shadow-edge" @submit.prevent="startProject">
-        <label class="m-0 flex flex-col gap-2 font-medium">New project's name<input v-model="projectName" required maxlength="100" placeholder="Billing app" class="font-normal"></label>
+        <label class="m-0 flex flex-col gap-2 font-medium">New app's name<input v-model="projectName" required maxlength="100" placeholder="Billing app" class="font-normal"></label>
         <div v-if="spaces.length > 1" class="flex flex-col gap-2 font-medium">Who sees it<AppSelect v-model="space" class="w-full" label="Who sees it" :options="spaces" :disabled="starting" /></div>
         <p v-if="startTrouble" role="alert" class="m-0 text-danger">{{ startTrouble }}</p>
-        <button type="submit" class="btn primary self-start" :disabled="starting">{{ starting ? "Starting…" : "Start project" }}</button>
+        <button type="submit" class="btn primary self-start" :disabled="starting">{{ starting ? "Starting…" : "Add app" }}</button>
       </form>
     </template>
     <p v-else-if="listed && !isNew" class="m-0 flex"><HubProjectChip :project="listed.project" /></p>
@@ -470,7 +470,7 @@ watch(
           <div v-show="part === 'content'" data-part="content" class="flex flex-col gap-6">
             <section :class="section" aria-labelledby="chat-first">
               <h2 id="chat-first" :class="heading">First screen</h2>
-              <HubChatSetting v-slot="{ id }" label="Name" :note="isNew && another ? 'This project has another chat. Use a name that tells them apart.' : 'What customers see your business called.'"><input :id="id" v-model="form.name" required maxlength="60" :placeholder="another ? `${title} support` : undefined"></HubChatSetting>
+              <HubChatSetting v-slot="{ id }" label="Name" :note="isNew && another ? 'This app has another chat. Use a name that tells them apart.' : 'What customers see your business called.'"><input :id="id" v-model="form.name" required maxlength="60" :placeholder="another ? `${title} support` : undefined"></HubChatSetting>
               <HubChatSetting v-slot="{ id }" label="Greeting"><input :id="id" v-model="form.greeting" required maxlength="80"></HubChatSetting>
               <HubChatSetting v-slot="{ id }" label="When you reply" note="Leave it empty to show no days or hours."><input :id="id" v-model="form.hours" maxlength="60" placeholder="Monday to Friday"></HubChatSetting>
             </section>
@@ -484,7 +484,7 @@ watch(
             <section v-if="chat" :class="section" aria-labelledby="chat-guides">
               <div class="flex flex-col gap-1">
                 <h2 id="chat-guides" :class="heading">Guides</h2>
-                <p class="m-0 text-muted">Documents from {{ title }} that customers can search and read in {{ another ? "this project's chats" : "the chat" }}.</p>
+                <p class="m-0 text-muted">Documents from {{ title }} that customers can search and read in {{ another ? "this app's chats" : "the chat" }}.</p>
               </div>
             <ul v-if="chatQ.data.value?.guides.length" class="m-0 list-none overflow-hidden rounded-3 bg-raised p-0 shadow-edge">
               <li v-for="g in chatQ.data.value.guides" :key="g.id" class="border-b border-line last:border-b-0">
@@ -492,7 +492,7 @@ watch(
               </li>
             </ul>
             <AppSelect v-if="couldShow.length" model-value="" class="w-full" label="Add a guide" placeholder="Add a guide…" :options="couldShow" @update:model-value="router.push(guideAt($event, true))" />
-            <NuxtLink v-else-if="!chatQ.data.value?.guides.length" :to="{ path: `/hub/projects/${product}`, query: { tab: 'documents' } }" class="btn sm self-start">Write a document</NuxtLink>
+            <NuxtLink v-else-if="!chatQ.data.value?.guides.length" :to="{ path: `/hub/apps/${product}`, query: { tab: 'documents' } }" class="btn sm self-start">Write a document</NuxtLink>
             </section>
           </div>
 
@@ -553,7 +553,7 @@ watch(
         <section v-if="chat" v-show="part === 'replies'" data-part="replies" class="flex flex-col gap-5 border-t border-line pt-6" aria-labelledby="chat-alerts">
           <div class="flex flex-col gap-1">
             <h2 id="chat-alerts" :class="heading">When a customer is waiting</h2>
-            <p class="m-0 text-muted">An email goes out when a message has waited 5 minutes and nobody has read it. This covers all of {{ title }}: its chats and its connected app.</p>
+            <p class="m-0 text-muted">An email goes out when a message has waited 5 minutes and nobody has read it. This covers all of {{ title }}: its chats and what comes through the API.</p>
           </div>
           <HubChatSetting label="Email alerts to" group><HubAlertAddresses :project="product" /></HubChatSetting>
         </section>

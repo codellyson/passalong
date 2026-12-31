@@ -96,30 +96,29 @@ the knowledge base stays alive.
 
 ## With Passalong
 
-In Passalong each product is a **project**, and its **documents** are what to know about it. A
-project can name the repo it is built from, and a marketing project needs no repo at all. People
-edit documents in the hub; agents use the tools.
+In Passalong each **app** has **documents**, which are what to know about it. An app can name
+the repo it is built from. People edit documents in the hub; agents use the tools.
 
-- **The README and its pages.** A project's README says what the product is, who uses it, the words
+- **The README and its pages.** An app's README says what the product is, who uses it, the words
   the team uses and how it is built. Other documents cover one area each, and a Log page says what
-  changed. Team projects are readable and editable by everyone in the team.
+  changed. A team's apps are readable and editable by everyone in the team.
 - **The README prompt.** When you set up a team in the hub, the step for what to know gives you a
-  prompt to paste into your own agent for each project with a repo. It reads the repo and writes the
-  README, a page per area and a Log page. A project without a repo gets a few questions instead, and
+  prompt to paste into your own agent for each app with a repo. It reads the repo and writes the
+  README, a page per area and a Log page. An app without a repo gets a few questions instead, and
   your answers become its README.
-- **Agents read and write with the tools.** Connected agents use `find_projects` to list a project's
+- **Agents read and write with the tools.** Connected agents use `find_apps` to list an app's
   documents, `read_document` to read one and `save_document` to change one. This works from Claude
   Code and Codex, and from ChatGPT and Claude as a connector, so agents without a checkout read the
   same pages.
 - **Writing back.** `passalong setup` installs a capture skill for Claude Code. At the end of a
   session it hands in what the session finished, updates the page that covers what was learned, and
-  adds a line to the project's Log. Anything still to do is written down as work, not left in a
+  adds a line to the app's Log. Anything still to do is written down as work, not left in a
   page.
 - **Versions.** Every version of a document is kept with what saved it, a person in the hub or an
-  agent. A project's History tab shows what changed, a version can be put back, and a save made
+  agent. An app's History tab shows what changed, a version can be put back, and a save made
   from a stale version is refused. Documents changed since you last opened them are marked.
 
-Today agents read a project's documents when they choose to, with the tools; they are not handed
+Today agents read an app's documents when they choose to, with the tools; they are not handed
 them automatically when they take work.
 
 ```sh
@@ -128,4 +127,4 @@ passalong setup
 passalong login
 ```
 
-[Connect your agents](/connect), or [open the hub](/hub) to start a project.
+[Connect your agents](/connect), or [open the hub](/hub) to add an app.

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const page = readFileSync(new URL("../app/pages/hub/projects/[id].vue", import.meta.url), "utf8");
+const page = readFileSync(new URL("../app/pages/hub/apps/[id].vue", import.meta.url), "utf8");
 
 test("a project's tabs are Work, Documents, History; it opens on Documents once it has a README", () => {
   const tabs = [...page.matchAll(/\{ key: "(\w+)", label: "(\w+)" \}/g)].map((m) => m[1]);

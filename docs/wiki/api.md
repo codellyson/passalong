@@ -149,7 +149,7 @@ which reaches this endpoint and nothing else (see [auth](auth.md)).
 The tools reimplement nothing — each is a name, a description and a schema mapped onto a route
 above, dispatched back through the app with the caller's account. They are the seventeen of
 `docs/WORK.md` but `accounts` (here the token is the account): `take`, `progress`, `hand_in`,
-`pass`, `ask`, `create_work`, `find_work`, `update_work`, `find_projects`, `save_project`,
+`pass`, `ask`, `create_work`, `find_work`, `update_work`, `find_apps`, `save_app`,
 `read_document`, `save_document`, `delete_document`, `add_file`, `read_file`, `delete_file`. Every
 tool declares annotations and an output schema, and returns `structuredContent` beside its text.
 `find_work` with nothing is drawn as a board by hosts that support MCP Apps (`ui://passalong/work`).

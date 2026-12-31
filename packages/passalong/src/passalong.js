@@ -826,7 +826,7 @@ export async function reply(ref, text, { files = [] } = {}) {
  */
 export const AFTER =
   "<!-- passalong: what you learn doing this (how something works, a decision and why) goes " +
-  "into the project's documents (find_projects, read_document, save_document), not into a new " +
+  "into the app's documents (find_apps, read_document, save_document), not into a new " +
   "piece of work. Work somebody else should now do is create_work with `parent` set to this id. " +
   "What you did and how you checked it goes on hand_in. -->";
 
@@ -853,22 +853,22 @@ export function projectsNote(projects) {
     // A README cut short says so before it starts, and ends with an instruction rather than a
     // pointer: agents took "it goes on" as optional and worked from the part they had (2026-11-07).
     const lead = p.readme
-      ? `WHAT TO KNOW FIRST: this work is filed in the project ${where}.${about} Its README is ` +
+      ? `WHAT TO KNOW FIRST: this work is filed in the app ${where}.${about} Its README is ` +
         (p.readme.cut
           ? "below, cut short: read all of it before you start."
           : "below: read it before you start.")
-      : `WHAT TO KNOW FIRST: this work is filed in the project ${where}.${about} It has no README yet.`;
+      : `WHAT TO KNOW FIRST: this work is filed in the app ${where}.${about} It has no README yet.`;
     const readme = p.readme
       ? `\n\n--- README of ${name}: document ${p.readme.id} ---\n${p.readme.body.trimEnd()}\n` +
         (p.readme.cut
           ? `--- The README goes on past this point. Before you start, read the rest: read_document ` +
-            `project ${p.id}, document ${p.readme.id}. ---\n`
+            `app ${p.id}, document ${p.readme.id}. ---\n`
           : "")
       : "\n";
     const docs = p.documents?.length
       ? "Its other documents: open the ones that bear on this with read_document: " +
         `${p.documents.map((d) => `"${d.name}" (${d.id})`).join(", ")}` +
-        `${p.more ? `, and ${p.more} more (find_projects id ${p.id})` : ""}.\n`
+        `${p.more ? `, and ${p.more} more (find_apps id ${p.id})` : ""}.\n`
       : "";
     return `${lead}${readme}${docs}`;
   });
@@ -931,7 +931,7 @@ export function workPrompt(t) {
     "`note`: one plain sentence saying what you did, and `evidence`: what you ran and what came",
     "back, with the commands and the lines that decided it, the test summary, the commit. Keep that",
     "as you go; at the end you would be writing it from memory. What you learned about the",
-    "project goes into its documents (save_document). If a call says you no longer hold it, stop.",
+    "app goes into its documents (save_document). If a call says you no longer hold it, stop.",
     "",
     "Nobody reads what you print: this session runs unattended. If something only a person can",
     "do stands between you and done (a permission, a secret, a decision), call",

@@ -91,13 +91,13 @@ const call = computed(
 <template>
   <section class="flex flex-col gap-4 rounded-3 bg-raised px-5 py-4 font-ui text-sm shadow-edge" aria-labelledby="connect-h">
     <div class="flex flex-col gap-1">
-      <h2 id="connect-h" class="m-0 font-ui text-base font-semibold break-words">{{ title ? `Connect your app to ${title}` : "Connect your app" }}</h2>
-      <p class="m-0 max-w-[65ch] text-muted">Send customer requests from your app with a project API key.</p>
+      <h2 id="connect-h" class="m-0 font-ui text-base font-semibold break-words">{{ title ? `API for ${title}` : "New API key" }}</h2>
+      <p class="m-0 max-w-[65ch] text-muted">Your own code sends what customers write in one of your apps, with that app's key.</p>
     </div>
 
-    <p v-if="projectsQ.isSuccess.value && !options.length" class="m-0">Create a project first. <NuxtLink to="/hub/projects">Projects</NuxtLink></p>
+    <p v-if="projectsQ.isSuccess.value && !options.length" class="m-0">Add an app first. <NuxtLink to="/hub/apps">Apps</NuxtLink></p>
     <div v-else class="flex flex-wrap items-end gap-3">
-      <div class="flex w-72 flex-col gap-2 font-medium max-md:w-full">Project<AppSelect v-model="product" class="w-full" label="Project" placeholder="Choose a project" :options="options" /></div>
+      <div class="flex w-72 flex-col gap-2 font-medium max-md:w-full">App<AppSelect v-model="product" class="w-full" label="App" placeholder="Choose an app" :options="options" /></div>
       <button type="button" class="btn" :class="fresh || keys.length ? '' : 'primary'" :disabled="!product || busy || keysQ.isPending.value || keysQ.isError.value" @click="make">{{ busy && !removing ? "Creating…" : "Create API key" }}</button>
     </div>
 
@@ -136,13 +136,13 @@ const call = computed(
           <button class="btn sm" type="button" @click="copy(call, $event.currentTarget)"><AppIcon name="copy" /><span data-label>Copy</span></button>
         </div>
         <pre class="m-0 overflow-x-auto rounded-2 border border-line bg-field px-4 py-3 font-code text-xs leading-relaxed"><code>{{ call }}</code></pre>
-        <p class="m-0 max-w-[65ch] text-muted"><code class="font-code text-xs">id</code> is your own id for the request, so sending the same one twice is safe. Two apps or servers that number requests separately need a project each. <code class="font-code text-xs">from</code> is who asked. To read the status, call <code class="font-code text-xs">GET /v1/requests/81</code> with the same key. <a href="/docs/api" target="_blank">Read the API docs</a></p>
+        <p class="m-0 max-w-[65ch] text-muted"><code class="font-code text-xs">id</code> is your own id for the request, so sending the same one twice is safe. Two apps or servers that number requests separately need an app each. <code class="font-code text-xs">from</code> is who asked. To read the status, call <code class="font-code text-xs">GET /v1/requests/81</code> with the same key. <a href="/docs/api" target="_blank">Read the API docs</a></p>
       </div>
       <HubRequestApp v-if="keysQ.isSuccess.value" :project="product" :title="title" @changed="emit('changed')" />
       <div v-if="keysQ.isSuccess.value" class="flex flex-col gap-3 border-t border-line pt-4">
         <div class="flex flex-col gap-1">
           <h3 class="m-0 font-ui text-sm font-semibold">Email alerts</h3>
-          <p class="m-0 max-w-[65ch] text-muted">An email goes out when a request has waited 5 minutes and nobody has read it. This covers all of {{ title }}: its connected app and its website chats.</p>
+          <p class="m-0 max-w-[65ch] text-muted">An email goes out when a request has waited 5 minutes and nobody has read it. This covers all of {{ title }}: what comes through the API and its website chats.</p>
         </div>
         <HubAlertAddresses :project="product" class="max-w-xl" />
       </div>

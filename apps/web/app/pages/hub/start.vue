@@ -35,7 +35,7 @@ import {
 
 usePage({
   title: "Set up · Passalong",
-  description: "Set up your team: its people, groups, projects and where work comes in.",
+  description: "Set up your team: its people, groups, apps and where work comes in.",
   noindex: true,
 });
 
@@ -632,9 +632,7 @@ const label = "font-ui text-sm font-medium text-fg";
 
           <!-- 4 -->
           <template v-else-if="step === 'projects'">
-            <p class="m-0 mt-1 font-ui text-sm text-muted">
-              One project per product or repo. Every piece of work and every document lives in one; a marketing project needs no repo.
-            </p>
+            <HubAppNote choosing class="mt-1" />
             <div class="mt-6 flex flex-col">
               <ul v-if="projects.length" class="m-0 flex list-none flex-col border-b border-line p-0">
                 <li v-for="p in projects" :key="p.id" class="flex min-w-0 items-baseline gap-2 border-t border-line py-3 font-ui text-sm first:border-t-0">
@@ -645,7 +643,7 @@ const label = "font-ui text-sm font-medium text-fg";
               </ul>
               <div v-if="room" class="flex flex-col">
                 <fieldset v-for="(r, i) in rows.slice(0, room)" :key="i" class="m-0 grid gap-3 border-0 border-b border-line px-0 py-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-                  <legend class="sr-only">Project {{ projects.length + i + 1 }}</legend>
+                  <legend class="sr-only">App {{ projects.length + i + 1 }}</legend>
                   <label class="flex flex-col gap-2 font-ui text-sm">
                     <span class="flex items-center gap-2 font-medium text-fg">
                       <!-- Its line colour from the moment it has a name, kept when it is made. -->
@@ -665,23 +663,23 @@ const label = "font-ui text-sm font-medium text-fg";
                 </fieldset>
                 <div class="mt-3">
                   <button v-if="rows.length < room" class="btn sm" type="button" @click="rows.push({ title: '', line: '', repo: '' })">
-                    <AppIcon name="plus" />Add another project
+                    <AppIcon name="plus" />Add another app
                   </button>
                 </div>
               </div>
-              <p v-else class="m-0 py-3 font-ui text-sm text-muted">That's five. Add more from Projects whenever you like.</p>
+              <p v-else class="m-0 py-3 font-ui text-sm text-muted">That's five. Add more from Apps whenever you like.</p>
             </div>
           </template>
 
           <!-- 5 -->
           <template v-else-if="step === 'know'">
             <p class="m-0 mt-1 font-ui text-sm text-muted">
-              Each project's README says what it is, who uses it and the words you use. Every person and agent who picks up its work reads it first.
+              Each app's README says what it is, who uses it and the words you use. Every person and agent who picks up its work reads it first.
             </p>
             <div class="mt-6 flex flex-col">
               <HubSetupKnow v-for="p in projects" :key="p.id" :project="p" :draft="draftOf(p.id)" />
               <p v-if="!projects.length" class="m-0 border-t border-line py-3 font-ui text-sm text-muted">
-                No projects yet. <NuxtLink :to="{ query: { step: 'projects' } }">Add one</NuxtLink> first, then come back.
+                No apps yet. <NuxtLink :to="{ query: { step: 'projects' } }">Add one</NuxtLink> first, then come back.
               </p>
             </div>
           </template>
@@ -726,7 +724,7 @@ const label = "font-ui text-sm font-medium text-fg";
           <!-- 7 -->
           <template v-else>
             <p class="m-0 mt-1 font-ui text-sm text-muted">
-              Your agents take work and read each project's documents through Passalong. They run where you already use them; each teammate connects their own.
+              Your agents take work and read each app's documents through Passalong. They run where you already use them; each teammate connects their own.
             </p>
             <div class="mt-6">
               <HubConnectors />

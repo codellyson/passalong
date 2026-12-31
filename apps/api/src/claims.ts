@@ -463,7 +463,7 @@ async function makeRepoProject(
       work.account_id,
       work.team_id,
       repoTitle(work.target),
-      `Work written in ${work.target}. Passalong made this project for it: rename it, or join it to a product.`,
+      `Work written in ${work.target}. Passalong made this app for it: rename it, or join it to another app.`,
       work.target,
       at,
       at,
@@ -495,7 +495,7 @@ export async function generalProject(
       id,
       by,
       team,
-      "The team's work that is for no repo. Passalong files it here until it belongs somewhere else.",
+      "The team's work that isn't about one app. Passalong files it here until it belongs somewhere else.",
       at,
       at,
     )

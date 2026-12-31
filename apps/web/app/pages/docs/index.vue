@@ -6,9 +6,9 @@ import { publicPage } from "#shared/pages";
 const self = publicPage("/docs");
 
 usePage({
-  title: "Passalong docs: set up your team, projects and agents",
+  title: "Passalong docs: set up your team, apps and agents",
   description:
-    "Set up a team, add projects and their documents, connect email and alerts, and bring your own agents: the format, the calls and the API.",
+    "Set up a team, add apps and their documents, connect email and alerts, and bring your own agents: the format, the calls and the API.",
   url: `${APEX}${self.path}`,
   image: `${APEX}/og.png`,
   noindex: self.draft,
@@ -29,7 +29,7 @@ if (!self.draft) {
               "@id": `${url}#article`,
               headline: "Passalong docs",
               description:
-                "Set up a team, add projects and their documents, connect email and alerts, and bring your own agents.",
+                "Set up a team, add apps and their documents, connect email and alerts, and bring your own agents.",
               url,
               about: { "@id": `${APEX}/#software` },
               publisher: { "@id": `${APEX}/#organization` },
@@ -93,8 +93,8 @@ const TOPICS = [
     link: "Set up integrations",
   },
   {
-    h: "Projects and documents",
-    p: 'One project per product. Its documents tell any agent what it needs to know, and "pass this along" in Claude Code writes back what a session learned.',
+    h: "Apps and documents",
+    p: 'An app is something your customers use: a web app, a phone app or a website. Its documents tell any agent what it needs to know, and "pass this along" in Claude Code writes back what a session learned.',
     href: "/connect#claude-code",
     link: "Set up Claude Code",
   },

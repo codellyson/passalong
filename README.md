@@ -5,7 +5,7 @@
 **Your agents handle every request your team sends.** Bugs, emails and alerts land in one place. Your agent takes each one and comes back with proof.
 
 Passalong keeps a team's work and what it knows, for people and their agents. **Work** is what someone must
-still do; **projects** hold the **documents** (what to know) and **files** that work needs. Work
+still do; **apps** hold the **documents** (what to know) and **files** that work needs. Work
 comes in from the hub's box, email, a phone's share sheet or a customer, and is taken by whoever
 does it, person or agent: one holder at a time, a progress note as it goes, and a hand-in with
 proof a person can look at. Works with Claude Code, Codex, ChatGPT, Claude, or anything that speaks
@@ -31,7 +31,7 @@ codex mcp add passalong -- passalong mcp   # Codex: the same MCP server
    showed. `passalong pass <id> <why>` hands it back. Finished work that is not right comes back
    with `passalong reopen <id> <why>`.
 
-What was learned goes into the project's documents, where everyone finds it.
+What was learned goes into the app's documents, where everyone finds it.
 
 ## Commands
 
@@ -71,7 +71,7 @@ team.
 claude mcp add passalong -- passalong mcp     # or the equivalent stdio config
 ```
 
-Tools: `take`, `progress`, `hand_in`, `pass` and `ask` for working any piece of work, each answering with what to call next; `create_work`, `find_work` and `update_work` for writing and finding it; `find_projects`, `save_project`, `read_document`, `save_document` and `delete_document` for projects; `add_file`, `read_file` and `delete_file`; and `accounts`.
+Tools: `take`, `progress`, `hand_in`, `pass` and `ask` for working any piece of work, each answering with what to call next; `create_work`, `find_work` and `update_work` for writing and finding it; `find_apps`, `save_app`, `read_document`, `save_document` and `delete_document` for apps; `add_file`, `read_file` and `delete_file`; and `accounts`.
 
 The same server is hosted at `https://passalong.dev/v1/mcp` for assistants that add remote MCP servers. A screenshot reaches it differently by assistant — ChatGPT passes the file, Claude sends it from its code sandbox to a one-time upload link (`add_file` mints it, with `passalong.dev` allowed in its network settings), and a local server reads a path. [passalong.dev/connect](https://passalong.dev/connect#screenshots) has the steps.
 

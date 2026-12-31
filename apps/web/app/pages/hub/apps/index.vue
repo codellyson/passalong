@@ -1,5 +1,5 @@
 <!--
-  Projects: one per product or repo (docs/LOOP.md §0), each with its line colour, what it is in a
+  Apps (a `project` in the code, the API and the agents' tools: docs/LOOP.md §0), each with its line colour, what it is in a
   line, its open work, its documents and when it last changed, as folders (HubProjectFolder). A
   project is a top-level project; projects inside it count towards it and are reached from its page.
 
@@ -12,8 +12,8 @@ import { newProjectAsk } from "~/utils/asks";
 import { type ApiProject, projectsFrom } from "~/utils/projects";
 
 usePage({
-  title: "Projects · Passalong",
-  description: "Each product or repo, with what to know about it and the work in it.",
+  title: "Apps · Passalong",
+  description: "What your customers use, with what they ask for, the work on it and its documents.",
   noindex: true,
 });
 
@@ -26,7 +26,7 @@ const changedCount = computed(() => projects.value.filter((p) => p.changed).leng
 const openCount = computed(() => projects.value.reduce((n, p) => n + p.open, 0));
 const summary = computed(() => {
   const n = projects.value.length;
-  const parts = [`${n} project${n === 1 ? "" : "s"}`];
+  const parts = [`${n} app${n === 1 ? "" : "s"}`];
   if (openCount.value) parts.push(`${openCount.value} open work`);
   if (changedCount.value) parts.push(`${changedCount.value} changed since you last looked`);
   return parts.join(" · ");
@@ -76,7 +76,7 @@ async function create(form: HTMLFormElement) {
       }),
     );
     await projectsQ.refetch();
-    if (got?.project.id) await navigateTo(`/hub/projects/${got.project.id}`);
+    if (got?.project.id) await navigateTo(`/hub/apps/${got.project.id}`);
   } catch (err) {
     problem.value = (err as Error).message;
   } finally {
@@ -114,7 +114,7 @@ async function unarchive(p: ApiProject) {
   try {
     await api(`/v1/projects/${p.id}/archive`, { method: "DELETE" });
     await Promise.all([projectsQ.refetch(), loadArchived()]);
-    notice.value = `${p.title} is back in your projects.`;
+    notice.value = `${p.title} is back in your apps.`;
   } catch (err) {
     archivedProblem.value = (err as Error).message;
   } finally {
@@ -137,7 +137,7 @@ const day = (at?: string) =>
       <!-- The title and its one act share a line; the summary sits under them, and the list starts a
            clear step lower, so the head reads as the page's and not as the table's. -->
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 id="projects-h" class="m-0 text-h2 font-medium tracking-tight">Projects</h1>
+        <h1 id="projects-h" class="m-0 text-h2 font-medium tracking-tight">Apps</h1>
         <button
           v-if="projects.length"
           type="button"
@@ -146,10 +146,11 @@ const day = (at?: string) =>
           aria-controls="new-project"
           @click="creating = !creating"
         >
-          New project
+          New app
         </button>
       </div>
       <p v-if="projects.length" class="m-0 mt-1 font-ui text-sm text-muted">{{ summary }}</p>
+      <HubAppNote v-if="projects.length && !creating" class="mt-3" />
       <div class="h-8" aria-hidden="true" />
 
       <p v-if="notice" role="status" class="m-0 mb-4 border-t border-line pt-3 font-ui text-sm">{{ notice }}</p>
@@ -163,8 +164,9 @@ const day = (at?: string) =>
         @submit.prevent="create($event.target as HTMLFormElement)"
       >
         <h2 class="m-0 border-b border-line-strong pb-2 font-ui text-sm font-semibold tracking-normal">
-          {{ projects.length ? "New project" : "Or start one yourself" }}
+          {{ projects.length ? "New app" : "Or add one yourself" }}
         </h2>
+        <HubAppNote v-if="projects.length" choosing />
         <div class="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_12rem]">
           <label class="flex flex-col gap-2 font-ui text-sm">
             <span class="text-muted">Name</span>
@@ -180,14 +182,14 @@ const day = (at?: string) =>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-          <button class="btn primary sm" type="submit" :disabled="busy">{{ busy ? "Starting…" : "Start project" }}</button>
+          <button class="btn primary sm" type="submit" :disabled="busy">{{ busy ? "Adding…" : "Add app" }}</button>
           <button v-if="projects.length" class="btn sm" type="button" @click="creating = false">Cancel</button>
           <p v-if="problem" role="alert" class="m-0 font-ui text-sm text-danger">{{ problem }}</p>
         </div>
       </form>
 
       <div v-if="projectsQ.isPending.value" role="status" class="folders">
-        <span class="sr-only">Loading projects</span>
+        <span class="sr-only">Loading apps</span>
         <div v-for="n in 3" :key="n" class="folder" aria-hidden="true"><span class="folder-back" /><span class="folder-front" /></div>
       </div>
 
@@ -197,18 +199,17 @@ const day = (at?: string) =>
         class="flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3"
       >
         <div class="min-w-0 grow basis-64">
-          <p class="m-0 font-ui text-sm font-semibold text-danger">Your projects didn't load</p>
+          <p class="m-0 font-ui text-sm font-semibold text-danger">Your apps didn't load</p>
           <p class="mt-1 mb-0 font-ui text-sm text-muted">{{ projectsQ.error.value?.message }}</p>
         </div>
         <button class="btn outline danger sm" type="button" @click="projectsQ.refetch()">Try again</button>
       </div>
 
       <div v-else-if="!projects.length" class="flex flex-col gap-4 border-t border-line-strong py-10">
-        <p class="m-0 text-h3 font-medium">Start with one product.</p>
+        <p class="m-0 text-h3 font-medium">Start with one app.</p>
+        <HubAppNote choosing />
         <p class="m-0 max-w-[40rem] font-ui text-sm text-muted">
-          A project holds what to know about a product (its README, a page per area, the files that
-          go with it) and the work on it. The quickest start is your agent: it knows the product and
-          writes the first pages.
+          The quickest start is your agent: it knows the app and writes the first pages.
         </p>
         <div class="flex max-w-[44rem] flex-wrap items-center gap-3 rounded-2 border border-line bg-field px-4 py-3">
           <p class="m-0 min-w-0 flex-1 font-ui text-sm">“{{ prompt }}”</p>
@@ -233,15 +234,15 @@ const day = (at?: string) =>
       >
         <h2 id="archived-h" class="m-0">
           <button class="btn sm" type="button" :aria-expanded="showArchived" aria-controls="archived-list" @click="toggleArchived">
-            {{ showArchived ? "Hide archived projects" : "Show archived projects" }}
+            {{ showArchived ? "Hide archived apps" : "Show archived apps" }}
           </button>
         </h2>
         <div v-if="showArchived" id="archived-list" class="flex flex-col gap-2">
           <p v-if="archivedProblem" role="alert" class="m-0 font-ui text-sm text-danger">{{ archivedProblem }}</p>
-          <p v-if="archived && !archived.length" class="m-0 font-ui text-sm text-muted">No archived projects.</p>
+          <p v-if="archived && !archived.length" class="m-0 font-ui text-sm text-muted">No archived apps.</p>
           <ul v-else-if="archived" class="m-0 list-none border-t border-line p-0">
             <li v-for="p in archived" :key="p.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3">
-              <NuxtLink :to="`/hub/projects/${p.id}`" class="min-w-0 grow font-ui text-sm font-medium text-fg no-underline">{{ p.title }}</NuxtLink>
+              <NuxtLink :to="`/hub/apps/${p.id}`" class="min-w-0 grow font-ui text-sm font-medium text-fg no-underline">{{ p.title }}</NuxtLink>
               <span class="font-ui text-xs text-muted">Archived {{ day(p.archived) }}</span>
               <button class="btn sm" type="button" :disabled="unarchiving === p.id" @click="unarchive(p)">
                 {{ unarchiving === p.id ? "Unarchiving…" : "Unarchive" }}
@@ -252,7 +253,7 @@ const day = (at?: string) =>
       </section>
 
       <section v-if="projects.length" class="mt-10 flex max-w-[44rem] flex-col gap-2" aria-labelledby="agent-h">
-        <h2 id="agent-h" class="m-0 font-ui text-sm font-semibold tracking-normal">Start one with your agent</h2>
+        <h2 id="agent-h" class="m-0 font-ui text-sm font-semibold tracking-normal">Add one with your agent</h2>
         <div class="flex flex-wrap items-center gap-3 rounded-2 border border-line bg-field px-4 py-3">
           <p class="m-0 min-w-0 flex-1 font-ui text-sm">“{{ prompt }}”</p>
           <button class="btn sm" type="button" @click="copy(prompt, $event.currentTarget)"><span data-label>Copy</span></button>

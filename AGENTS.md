@@ -1,16 +1,17 @@
 # Passalong — agent notes
 
 Passalong keeps a team's work and what it knows, for people and their agents, as four things:
-**work** (what someone must still do), **projects** (one per product),
+**work** (what someone must still do), **apps** (what the team's customers use),
 their **documents** (what to know) and **files**. Things come in — the hub's box, email, a phone's
 share sheet, webhooks — and are worked by whoever takes them; what is learned goes into
-the project's documents. `docs/LOOP.md` is the direction: **read §0 before building anything new.**
+the app's documents. `docs/LOOP.md` is the direction: **read §0 before building anything new**, and
+`docs/APPS.md` with it: a project became an app on 2026-12-31, and a project that is a job comes next.
 Step 1 of its build order, one thing called work (`docs/WORK.md`), is built (2026-10-29); the next
 steps (the agent tidying the board, onboarding, projects as the home of work) are not. `docs/PRD.md`
 is the intent, the principles and the numbers they are measured by.
 
-People, agents and the code say the same four words — **work**, **project**, **document** and
-**file** — and **proof** for what finished work was shown with. The names inside match: the `work`,
+People and agents say the same four words — **work**, **app**, **document** and
+**file** — and **proof** for what finished work was shown with. The code, the database and the routes still say `project` for an app: the `work`,
 `project`, `document`, `project_file`, `project_work` and `proof` tables (migration 0068), the
 `/v1/work/...` and `/v1/projects/...` routes, `fixtures/work/`, share links `/w/:id/:key` and
 `/p/:id/:key`. A status is `draft`, `ready` or `done`, and nothing else parses.
@@ -82,7 +83,7 @@ change. Its README says how.
   - `src/mcp.js` — MCP tools. `buildServer()` builds the surface and `serve()` connects it over
     stdio, so `test/mcp-surface.test.js` can read what every tool tells a client. **Seventeen tools
     over four nouns** (`docs/WORK.md`): work — `take`, `progress`, `hand_in`, `pass`, `ask`,
-    `create_work`, `find_work`, `update_work`; projects — `find_projects`, `save_project`,
+    `create_work`, `find_work`, `update_work`; apps — `find_apps`, `save_app`,
     `read_document`, `save_document`, `delete_document`; files — `add_file`, `read_file`,
     `delete_file`; and `accounts`. About forty-five went: ten tools for four jobs, each pair
     described almost the same way, is a list a model misreads — which is how a session created
@@ -220,12 +221,12 @@ change. Its README says how.
     silently replace each other. Linked work comes back with its `tags`, so the hub shows its label.
     Sharing a project is the hub's: agents have no tool for it. Moving work to another project in
     its space is everyone's (2026-11-08): `POST /v1/projects/:id/work` with `move: true` takes it out
-    of every other project, from the work page's **Move to project…** and `update_work`'s `project`. `read_file` returns only bounded image or text content.
-    **A project is a place, its documents are what to know, work is what to do**: anything someone
+    of every other project, from the work page's **Move to app…** and `update_work`'s `app`. `read_file` returns only bounded image or text content.
+    **An app is what customers use, its documents are what to know, work is what to do**: anything someone
     must still act on is work, never only a document, which has no owner or state and tells nobody.
     Both servers lead with that rule and say a project's `space`; `test/project-rule.test.js` keeps
-    them and llms.txt in step. In the hub a project is `/hub/projects/:id`
-    (listed at `/hub/projects`) with Work, Documents and History tabs (Work first, and where it opens), and its Work and History are
+    them and llms.txt in step. In the hub a project is `/hub/apps/:id`
+    (listed at `/hub/apps`) with Work, Documents and History tabs (Work first, and where it opens), and its Work and History are
     one read, `GET /v1/projects/:id/project` (`src/project.ts`, imports no sibling, tested against
     SQLite). Each document version records what saved it (`client`, migration 0063): `hub` is a
     person, `mcp`/`cli@…` an agent, `api` and '' unknown. A document's change mark is
@@ -849,7 +850,7 @@ change. Its README says how.
   away, and someone only invited is never offered it: setup is for a team's starter. Invite by email
   says "Not emailed" when the server has no mailer, with that person's own link to copy, rather than
   pretending. A project's repo is `project.repo` (migration 0067, `repoOf()` in project-tree.ts), set
-  by POST and PATCH `/v1/projects` and carried by both MCP servers' `save_project`/`find_projects`
+  by POST and PATCH `/v1/projects` and carried by both MCP servers' `save_app`/`find_apps`
   through those routes; the README prompt names it for the person's own agent, which Passalong never
   runs. `/hub` sends a teamless, never-started account to setup from its route middleware — on the
   server, with the session cookie, on a first load — so Needs you never renders on the way.

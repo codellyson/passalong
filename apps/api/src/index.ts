@@ -3908,14 +3908,14 @@ app.post("/v1/uploads", async (c) => {
   // What the link will take: a picture (the default, and what every link was before) or a file.
   let kind = body.kind === "file" ? "file" : "image";
   if (body.project !== undefined) {
-    if (typeof body.project !== "string") return err(c, 400, "Send a project id.");
+    if (typeof body.project !== "string") return err(c, 400, "Send an app id.");
     const project = await visibleProject(c, body.project);
-    if (!project) return err(c, 404, "That project isn't available to you.");
+    if (!project) return err(c, 404, "That app isn't available to you.");
     if (!(await writableProject(c, project)))
       return err(
         c,
         402,
-        "This team's plan has lapsed. Its projects can still be read, but not changed.",
+        "This team's plan has lapsed. Its apps can still be read, but not changed.",
       );
     kind = `project:${project.id}`;
   }
@@ -3973,13 +3973,12 @@ app.on(["PUT", "POST"], "/v1/uploads/:token", async (c) => {
   const projectId = open.kind.startsWith("project:") ? open.kind.slice("project:".length) : "";
   if (projectId) {
     const project = await visibleProject({ env: c.env, get: () => open.account_id }, projectId);
-    if (!project)
-      return err(c, 410, "This project is no longer available. Ask for a new upload link.");
+    if (!project) return err(c, 410, "This app is no longer available. Ask for a new upload link.");
     if (!(await writableProject(c, project)))
       return err(
         c,
         402,
-        "This team's plan has lapsed. Its projects can still be read, but not changed.",
+        "This team's plan has lapsed. Its apps can still be read, but not changed.",
       );
   }
 
@@ -4011,7 +4010,7 @@ app.on(["PUT", "POST"], "/v1/uploads/:token", async (c) => {
       .bind(projectId)
       .first<{ n: number }>();
     if ((count?.n || 0) >= 100)
-      return err(c, 409, "This project has 100 files already. Delete one to add another.");
+      return err(c, 409, "This app has 100 files already. Delete one to add another.");
   } else if (file) {
     // The name the link was minted with is the name it is kept under, since the sandbox's curl has
     // no good way to send one; its extension is a hint for text, and the bytes decide the rest.
@@ -5342,7 +5341,7 @@ app.put("/v1/work/:id", async (c) => {
       ),
       c.env,
     );
-    if (!filed.ok) console.error("new work not filed in its project", filed.status);
+    if (!filed.ok) console.error("new work not filed in its app", filed.status);
   }
   if (status !== "draft")
     await claims.fileWork(

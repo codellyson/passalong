@@ -535,13 +535,9 @@ export function customerEmailRoutes(deps: Deps) {
       c.get("account"),
       c.req.param("project") || "",
     );
-    if (!project) return err(c, 404, "That project isn't available to you.");
+    if (!project) return err(c, 404, "That app isn't available to you.");
     if (!(await deps.manages(c, project)))
-      return err(
-        c,
-        403,
-        "Only the person who made this project or a team owner can change its email.",
-      );
+      return err(c, 403, "Only the person who made this app or a team owner can change its email.");
     return project;
   }
 
@@ -596,7 +592,7 @@ export function customerEmailRoutes(deps: Deps) {
       .prepare("SELECT 1 FROM customer_email WHERE domain = ? AND project_id <> ?")
       .bind(domain, project.id)
       .first();
-    if (taken) return err(c, 409, `${domain} is already used by another project.`);
+    if (taken) return err(c, 409, `${domain} is already used by another app.`);
     const tenant = tenantOf(project.id);
     let records: DnsRecord[];
     try {

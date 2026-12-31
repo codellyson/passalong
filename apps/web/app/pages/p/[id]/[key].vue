@@ -19,7 +19,7 @@ const { data } = await useFetch(
   () => `/api/project/${encodeURIComponent(id.value)}/${encodeURIComponent(key.value)}`,
   { query: { in: inside, doc } },
 );
-if (!data.value) throw createError({ statusCode: 404, statusMessage: "no such project" });
+if (!data.value) throw createError({ statusCode: 404, statusMessage: "no such app" });
 
 const base = computed(() => `/p/${id.value}/${key.value}`);
 /** A link to a project within the share, the root itself without the `in`. */
@@ -37,16 +37,16 @@ const page = computed(() => (data.value?.document ? outline(data.value.document.
 
 usePage({
   title: data.value.project.title,
-  description: data.value.project.description || "A shared Passalong project.",
+  description: data.value.project.description || "A shared Passalong app.",
   noindex: true,
 });
 </script>
 
 <template>
   <main v-if="data" class="max-w-[64rem] md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:gap-10">
-    <nav class="mb-8 flex flex-col gap-6 font-ui text-sm md:sticky md:top-6 md:self-start" aria-label="In this project">
+    <nav class="mb-8 flex flex-col gap-6 font-ui text-sm md:sticky md:top-6 md:self-start" aria-label="In this app">
       <div v-if="data.children.length" class="flex flex-col gap-1">
-        <p :class="rail" class="m-0 mb-1">Projects</p>
+        <p :class="rail" class="m-0 mb-1">Apps</p>
         <a v-for="child in data.children" :key="child.id" :href="projectLink(child.id)" class="no-underline hover:underline">{{ child.title }}</a>
       </div>
       <div v-if="data.documents.length" class="flex flex-col gap-1">
@@ -79,8 +79,8 @@ usePage({
     </nav>
 
     <div class="min-w-0">
-      <p class="m-0 mb-2 font-ui text-xs text-muted">Shared project</p>
-      <nav v-if="data.crumbs.length > 1" class="mb-2 flex flex-wrap items-center gap-2 font-ui text-sm" aria-label="Project path">
+      <p class="m-0 mb-2 font-ui text-xs text-muted">Shared app</p>
+      <nav v-if="data.crumbs.length > 1" class="mb-2 flex flex-wrap items-center gap-2 font-ui text-sm" aria-label="App path">
         <template v-for="(crumb, index) in data.crumbs" :key="crumb.id">
           <span v-if="index" class="text-muted" aria-hidden="true">/</span>
           <span v-if="index === data.crumbs.length - 1" class="font-medium">{{ crumb.title }}</span>

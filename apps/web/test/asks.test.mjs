@@ -8,8 +8,8 @@ const project = { id: "fld123", title: "Feature Work" };
 
 test("a project's ask names the project by title and id", () => {
   assert.match(projectAsk(project), /^Add this to Passalong: /);
-  assert.match(projectAsk(project), /the Passalong project "Feature Work" \(fld123\)\.$/);
-  assert.match(readmeAsk(project), /project "Feature Work" \(fld123\)/);
+  assert.match(projectAsk(project), /the Passalong app "Feature Work" \(fld123\)\.$/);
+  assert.match(readmeAsk(project), /app "Feature Work" \(fld123\)/);
 });
 
 test("a team project's work goes to that team, so the project's members can see it", () => {

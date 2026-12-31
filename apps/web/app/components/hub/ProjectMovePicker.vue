@@ -43,10 +43,10 @@ async function pick(to: string) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-0.5" role="group" aria-label="Move to project">
+  <div class="flex flex-col gap-0.5" role="group" aria-label="Move to app">
     <p class="menu-note mt-0 mb-1">Move it to:</p>
-    <p v-if="projectsQ.isPending.value" class="menu-note">Loading projects…</p>
-    <p v-else-if="!choices.length" class="menu-note">There are no projects here to move it to.</p>
+    <p v-if="projectsQ.isPending.value" class="menu-note">Loading apps…</p>
+    <p v-else-if="!choices.length" class="menu-note">There are no apps here to move it to.</p>
     <button
       v-for="p in choices"
       :key="p.id"

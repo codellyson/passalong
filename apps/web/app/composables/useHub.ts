@@ -336,7 +336,7 @@ function build(queryClient: QueryClient) {
     if (!enabled.value) return;
     const path = href.replace(/^https?:\/\/[^/]+/, "");
     const work = path.match(/^\/hub\/w\/([^/?#]+)/)?.[1];
-    const project = path.match(/^\/hub\/projects\/([^/?#]+)/)?.[1];
+    const project = path.match(/^\/hub\/apps\/([^/?#]+)/)?.[1];
     const ask = (q: { queryKey: QueryKey; queryFn: () => Promise<unknown> }) =>
       void queryClient.prefetchQuery({ ...q, staleTime: PREFETCH_FRESH_MS });
     if (work) {

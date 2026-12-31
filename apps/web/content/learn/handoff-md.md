@@ -146,13 +146,13 @@ twice, says how it is going, and hands it in with evidence: the command it ran a
 or a screenshot. If it is not right, anyone on the team reopens it with the reason.
 
 The part of HANDOFF.md worth keeping still has a home. Decisions and dead ends go into the
-**project's documents**, and the next agent to take work in that project is shown them first. In
+**app's documents**, and the next agent to take work on that app is shown them first. In
 Claude Code, saying "pass this along" at the end of a session writes them for you, updating the
 page that already covers it rather than adding a new note each time.
 
 With Passalong connected to your tools, an agent can run the whole loop itself: write down the bugs
 it finds, take work that is waiting, report progress, hand it in with evidence, and write what it
-learned into the project's documents. Nothing gets copied between tools by hand.
+learned into the app's documents. Nothing gets copied between tools by hand.
 
 It works from Claude Code and Codex, and from ChatGPT and Claude as a connector.
 

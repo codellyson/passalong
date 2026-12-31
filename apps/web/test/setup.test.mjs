@@ -82,7 +82,7 @@ test("a project's tone follows its name, is never coral, and the ask names the r
   assert.notEqual(toneForName("Billing app"), "coral");
   assert.match(
     readmeAsk({ id: "f1", title: "Site", repo: "github.com/acme/site" }),
-    /^Read the repo github\.com\/acme\/site and write the README for the Passalong project "Site" \(f1\)/,
+    /^Read the repo github\.com\/acme\/site and write the README for the Passalong app "Site" \(f1\)/,
   );
   assert.match(readmeAsk({ id: "f1", title: "Site" }), /^Write the README/);
 });

@@ -275,7 +275,7 @@ test("a document moves between projects with its history, and only within its sp
   await api.createProjectDocument(to.id, "Script, rough", "");
   await assert.rejects(
     api.patchProjectDocument(from.id, document.id, { project: to.id }),
-    /already in the project/,
+    /already in the app/,
   );
   // A project this account cannot see is refused the same way as one that does not exist.
   await assert.rejects(
@@ -327,7 +327,7 @@ test("an agent finds projects by words, renames, recovers and removes", {
   );
 
   await api.deleteProjectDocument(project.id, document.id);
-  await assert.rejects(api.projectDocument(project.id, document.id), /isn't in this project/);
+  await assert.rejects(api.projectDocument(project.id, document.id), /isn't in this app/);
 });
 
 test("work goes round: taken, taken back, done, reopened", { skip }, async () => {

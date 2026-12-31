@@ -300,14 +300,16 @@ and sets the address the app is told at, with **Send a test** and the last failu
 - **Loading.** The page asks for its context and its thread together, as soon as the hub starts
   loading rather than after `/v1/me` answers, through `reads` in `useHub` so the page, `HubThread`
   and a prefetch share one cache entry. Pointing at or focusing any link to `/hub/w/:id` or
-  `/hub/projects/:id` starts reading that page (`prefetch`, one listener in `HubShell`). On the
+  `/hub/apps/:id` starts reading that page (`prefetch`, one listener in `HubShell`). On the
   server, `/context` and `summaries()` ask their lookups at once instead of one after another.
   The hub-wide lists (`/v1/work`, `/v1/board`, `/v1/tasks`, `/v1/tokens`) are not read here: each
   loads only once a page that shows it asks (`need` in useHub), and stays loaded for the visit.
 
-## Projects — `/hub/projects`
+## Apps — `/hub/apps`
 
-A project is a project (docs/LOOP.md §0); the hub never says "project". `/hub/projects` shows
+An app is a `project` in the code (docs/LOOP.md §0); the hub never says "project" to a person, and
+`HubAppNote` says what an app is on the list, in the form, when there are none and in setup. The
+page shows
 each top-level project as a folder (`HubProjectFolder`, 2026-12-31): its back in the project's colour,
 its documents as the papers in it (three at most, none when there are none, the last one saved in front
 by name), and on its front the description, open work, documents and last change, rolled up over the
@@ -315,7 +317,7 @@ projects inside it (`projectsFrom()`). "Changed · …" leads the front when som
 you last looked. Pointing at a folder, or reaching it by keyboard, tips it open and lifts the papers to
 show who saved the last one; on a phone a tap opens the project. The whole folder is the link. The title
 and New project share a line with the summary under them, over a plain create form and the agent's ask.
-`/hub/projects/:id` has three tabs at their own addresses (`?tab=documents|work|history`):
+`/hub/apps/:id` has three tabs at their own addresses (`?tab=documents|work|history`):
 **Documents** leads with the README rendered in full, then the other documents (last editor, person
 or agent, and when), projects inside it listed quietly, and files; a document opens in place
 (`?doc=`, `HubProjectDocument`), is edited as rich text (`HubDocEditor`, Markdown on the server), saves a new version with the version it opened and refuses a stale
@@ -356,7 +358,7 @@ The change mark on a project, a document or a History line is the server's answe
 <what>": unread news on its work, or a document version someone else saved after you last opened
 that document (`document_seen`, migration 0064, `docChange()` in project.ts). Opening the
 document clears it (`PUT /v1/projects/:id/documents/:doc/seen`). Nothing is kept in the browser. Deleting a project or a file asks in place at the foot
-of Edit or on the file's row, naming what goes. There is no `/hub/projects`:
+of Edit or on the file's row, naming what goes. There is no `/hub/apps`:
 nothing outside the hub linked to it. See [projects.md](projects.md).
 
 ## Live
@@ -390,6 +392,6 @@ register; every destructive act asks in place and names what breaks. An old
 (work.md).
 
 ## Sources
-- `apps/web/app/pages/hub/index.vue` (Home), `pages/hub/needs.vue` (Needs you), `utils/needs.ts`, `components/hub/Sidebar.vue`, `utils/projects.ts`, `apps/api/src/needs.ts`, `pages/hub/work.vue`, `composables/useWorkLists.ts`, `pages/hub/w/[id].vue`, `pages/hub/projects/`, `components/hub/ProjectDocument.vue`, `apps/api/src/project.ts`, `pages/hub/settings/[[tab]].vue`
+- `apps/web/app/pages/hub/index.vue` (Home), `pages/hub/needs.vue` (Needs you), `utils/needs.ts`, `components/hub/Sidebar.vue`, `utils/projects.ts`, `apps/api/src/needs.ts`, `pages/hub/work.vue`, `composables/useWorkLists.ts`, `pages/hub/w/[id].vue`, `pages/hub/apps/`, `components/hub/ProjectDocument.vue`, `apps/api/src/project.ts`, `pages/hub/settings/[[tab]].vue`
 - `apps/web/app/components/hub/Board.vue`, `BoardCard.vue`, `BulkBar.vue`, `CardMenu.vue`, `app/composables/useWorkLists.ts`, `app/utils/progress.ts`, `app/composables/useHub.ts`, `useLive.ts`
 - [AGENTS.md](../../AGENTS.md): "A team's board is one board", "The hub shows a piece of work by framing it…", "The hub is live…"

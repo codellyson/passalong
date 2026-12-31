@@ -1,9 +1,9 @@
 // The Passalong MCP server (stdio). Any MCP-capable agent can take work, hand it in, write work
-// down, and read and write a project's documents without leaving its session.
+// down, and read and write an app's documents without leaving its session.
 //
 //   claude mcp add passalong -- passalong mcp
 //
-// Seventeen tools, four nouns: work, project, document, file (docs/WORK.md). The same tools are
+// Seventeen tools, four nouns: work, app, document, file (docs/WORK.md). The same tools are
 // served over HTTP by apps/api/src/mcp-http.ts; the two say the same things in the same words.
 import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -40,8 +40,8 @@ const WHERE_THE_LINE_GOES =
   "the hand-in asks for. A picture that is part of the work itself (the screenshot of a bug, a " +
   "diagram it explains) goes in its text (create_work, or update_work), because work travels as " +
   "its text and a file beside it does not travel at all. DO NOT WRITE NEW WORK TO CARRY " +
-  "SCREENSHOTS: six images and a caption each is a hand-in. With `project`, the file is kept in " +
-  "that project instead. Pictures (png, jpg, webp, gif) are drawn where they are named; anything " +
+  "SCREENSHOTS: six images and a caption each is a hand-in. With `app`, the file is kept in " +
+  "that app instead. Pictures (png, jpg, webp, gif) are drawn where they are named; anything " +
   "else is a file to download.";
 
 /**
@@ -85,7 +85,7 @@ const SEARCH_WIDE =
  */
 const READ_FIRST =
   "READ BEFORE YOU CHANGE ANYTHING. Before you write code, read what you were given to know (the " +
-  "project's README, when the work arrives with one) and find the thing itself: reproduce the " +
+  "app's README, when the work arrives with one) and find the thing itself: reproduce the " +
   "problem, or find where the change goes. If you still cannot say what done means, ask the person " +
   "with `ask` and wait for the answer: a question now costs less than the wrong work.\n\n";
 
@@ -132,6 +132,15 @@ export async function pickTodo(server, todo = []) {
  * An answer a client can read as data as well as prose. The spec asks for both: structured content
  * "SHOULD also return the serialized JSON in a TextContent block" for clients that only read text.
  */
+/** What the routes still call a project, called an app in what a tool answers. Mirrors mcp-http.ts. */
+export const appKeys = (value) => {
+  if (Array.isArray(value)) return value.map(appKeys);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k.replace(/^project(?=s?$|_)/, "app"), appKeys(v)]),
+  );
+};
+
 const json = (data) => ({
   ...text(JSON.stringify(data, null, 2)),
   ...(data && typeof data === "object" && !Array.isArray(data) ? { structuredContent: data } : {}),
@@ -201,7 +210,7 @@ const failWith = (err) => {
 /** One call, its answer as JSON, its refusal as an error. */
 const run = (fn) => async (args) => {
   try {
-    return json(await fn(args));
+    return json(appKeys(await fn(args)));
   } catch (err) {
     return fail(err);
   }
@@ -212,10 +221,10 @@ const CWD = z
   .optional()
   .describe("the worktree you are working in; default is the server's cwd");
 
-const PROJECT = z
+const APP = z
   .string()
   .optional()
-  .describe("a project id: with no id, take the next ready work filed in that project");
+  .describe("an app id: with no id, take the next ready work filed in that app");
 
 const STATUS = { ready: "ready", draft: "draft", archived: "done" };
 
@@ -242,9 +251,10 @@ export function buildServer() {
         "someone must still do (one thing, with no kinds, sections or templates): a title, a " +
         "summary for a person, and whatever text, pictures and files the next reader needs, in " +
         "whatever shape fits. Read it and work out what done means; nothing tells you in advance. " +
-        "A PROJECT is a place for one product or body of work; its DOCUMENTS are what to know " +
+        "AN APP is something the team's customers use: a web app, a phone app, a website (it was called " +
+        "a project before, and people may still say so). Its DOCUMENTS are what to know " +
         "about it: a README saying what it is, who uses it and how it is built, a page per area, " +
-        "a Log of what changed. FILES are pictures and other files, on work or in a project.\n" +
+        "a Log of what changed. FILES are pictures and other files, on work or in an app.\n" +
         "DOING WORK. take (with an id, or none for the next thing waiting here) says you are doing " +
         "it and returns it; nobody else can take it while you hold it, and whoever sent it sees " +
         "you are on it. progress, with a one-line note at each milestone; 30 minutes of silence " +
@@ -274,30 +284,30 @@ export function buildServer() {
         "and put the line it returns in the text: a screenshot described instead of attached is " +
         "the most useful thing in the report, thrown away. update_work changes work that exists: " +
         "Ready, Draft or archived, who it is for, or its text.\n" +
-        "WHAT YOU LEARN GOES INTO THE PROJECT'S DOCUMENTS. When the user asks you to pass this " +
+        "WHAT YOU LEARN GOES INTO THE APP'S DOCUMENTS. When the user asks you to pass this " +
         "along, hand it off, capture it, or share what was just done, write what the next person " +
-        "needs to know into the project's documents: find_projects, read_document its README and " +
+        "needs to know into the app's documents: find_apps, read_document its README and " +
         "the page for that area, and save_document to update the page that already covers it " +
         "rather than adding a new one each time, with a line on its Log. Never hand knowledge to " +
         'one person as a piece of work. "Update the passalong", "add this to passalong" and the ' +
         "like are ambiguous: hand in what you hold, update the documents, or write new work? Ask " +
         "which, in one line, rather than writing and leaving the user to undo it.\n" +
-        "A PROJECT IS A PLACE; ITS DOCUMENTS ARE WHAT TO KNOW; WORK IS WHAT TO DO. Sort " +
+        "AN APP IS WHAT CUSTOMERS USE; ITS DOCUMENTS ARE WHAT TO KNOW; WORK IS WHAT TO DO. Sort " +
         "everything before writing it. If someone still has to act on it (a defect still open, " +
         "work not yet done, a check nobody has run), it is work: it has an owner, a state and an " +
         "answer. A document has none of those and tells nobody, so open work recorded only as a " +
         "document is lost. If it is what someone needs to know (an overview, a decision, a " +
-        "finding, something already fixed with its commit), it is a document. WHERE A PROJECT " +
-        "LIVES is in the `space` field find_projects and save_project return: private, or a named " +
-        "team. Tell the person that, never what you meant to do; a project made without `team` " +
-        "is private, and one made inside another takes its space. Call find_projects before " +
-        "save_project, so you do not make a duplicate; a short request is enough to name one and " +
+        "finding, something already fixed with its commit), it is a document. WHERE AN APP " +
+        "LIVES is in the `space` field find_apps and save_app return: private, or a named " +
+        "team. Tell the person that, never what you meant to do; an app made without `team` " +
+        "is private, and one made inside another takes its space. Call find_apps before " +
+        "save_app, so you do not make a duplicate; a short request is enough to name one and " +
         "write its first document. read_document gives a document's text and version; " +
         "save_document with that version, and on a stale-version refusal read it again before " +
         "retrying, so nobody's writing is lost. Every version is kept, and read_document with " +
         "`history` lists them, so a bad edit can be put back. delete_document and delete_file " +
         "only when the person asked for that one to go: neither can be undone, and no tool " +
-        "deletes a whole project.\n" +
+        "deletes a whole app.\n" +
         "SEVERAL ACCOUNTS. When this machine has more than one signed in and none is chosen, " +
         "every call is refused until accounts with `use` says which. Ask the person; never choose.",
     },
@@ -340,7 +350,7 @@ export function buildServer() {
         "other agent can take it, and whoever sent it sees you are on it. You may hold several; " +
         "the person watches them on the board. If somebody else has it, the answer says who: " +
         "tell the user rather than doing the work twice. Every answer ends with what to call next. " +
-        "With `project` and no id, the next ready work filed in that project, whatever its repo.",
+        "With `app` and no id, the next ready work filed in that app, whatever its repo.",
       inputSchema: {
         id: z
           .string()
@@ -351,16 +361,17 @@ export function buildServer() {
           .boolean()
           .optional()
           .describe("work for another repo, or none: only when the user asks"),
-        project: PROJECT,
+        app: APP,
+        project: z.string().optional().describe("the older name for `app`"),
       },
       _meta: { ui: { resourceUri: WORK_UI }, "ui/resourceUri": WORK_UI },
     },
-    async ({ id, cwd, any, project }) => {
+    async ({ id, cwd, any, app, project }) => {
       try {
         const r = await passalong.take(id, {
           cwd: cwd || process.cwd(),
           any: Boolean(any),
-          project: project || "",
+          project: app || project || "",
         });
         if (!r.work) return text(nextNote(r) || "Nothing is waiting for this agent here.");
         const from = await passalong.parentWork(parse(r.work.markdown).meta);
@@ -434,7 +445,7 @@ export function buildServer() {
         "your account of it, decides the check. Use `ran` for a check no command can settle: " +
         "add_file the screenshot and put the line it returns there. `evidence` as one block works " +
         "too. DO NOT write new work to carry your evidence: it belongs on this call. What you had " +
-        "to adapt goes in `writeup`; what you learned about the project goes into its documents " +
+        "to adapt goes in `writeup`; what you learned about the app goes into its documents " +
         "(save_document). Pushed a branch or opened a pull request? Send its link as `pr`: it is " +
         "how a person sees what changed.",
       inputSchema: {
@@ -648,7 +659,7 @@ export function buildServer() {
         "something you hold, hand_in that instead. Each item is Ready at once and reaches whoever " +
         "it is for; `draft: true` holds them all for a person to read first. A picture belongs " +
         "in the text: add_file it and put the line it returns in `body`. Knowledge is not work: " +
-        "what someone needs to know goes into a project's documents (save_document).",
+        "what someone needs to know goes into an app's documents (save_document).",
       inputSchema: {
         items: z
           .array(
@@ -837,8 +848,8 @@ export function buildServer() {
         "board; it comes back to Draft). `to`: who it is for: @handle, several as @mark,@brian, " +
         '#group, or "" for the whole team; whoever held it and is left out has it taken back and ' +
         "is told. `markdown`: its whole text, frontmatter first, as find_work gave it: say " +
-        "what changed, keep what did not. `project`: a project id (find_projects) in the work's " +
-        "own space to move it into; it leaves the project it was in, and keeps its id and thread.",
+        "what changed, keep what did not. `app`: an app id (find_apps) in the work's " +
+        "own space to move it into; it leaves the app it was in, and keeps its id and thread.",
       inputSchema: {
         id: z.string().describe("passalong id"),
         status: z.enum(["ready", "draft", "archived"]).optional(),
@@ -850,14 +861,16 @@ export function buildServer() {
           .string()
           .optional()
           .describe("the whole document, frontmatter first, to replace its text"),
-        project: z.string().optional().describe("a project id to move it into"),
+        app: z.string().optional().describe("an app id to move it into"),
+        project: z.string().optional().describe("the older name for `app`"),
         cwd: z.string().optional().describe("the repo you are working in"),
       },
     },
-    async ({ id, status, to, markdown, project, cwd }) => {
+    async ({ id, status, to, markdown, app: into, project, cwd }) => {
+      const app = into || project;
       try {
-        if (!markdown && !status && to === undefined && !project)
-          throw new Error("say what to change: status, to, markdown, or project");
+        if (!markdown && !status && to === undefined && !app)
+          throw new Error("say what to change: status, to, markdown, or app");
         const done = { id };
         if (markdown)
           done.url = (await passalong.updateText(id, markdown, { cwd: cwd || process.cwd() })).url;
@@ -866,9 +879,9 @@ export function buildServer() {
           await passalong.setStatus(id, STATUS[status]);
           done.status = status;
         }
-        if (project) {
-          await passalong.moveToProject(id, project);
-          done.project = project;
+        if (app) {
+          await passalong.moveToProject(id, app);
+          done.app = app;
         }
         return json(done);
       } catch (err) {
@@ -877,23 +890,23 @@ export function buildServer() {
     },
   );
 
-  // ---- projects and documents -----------------------------------------------------------------
+  // ---- apps and documents -----------------------------------------------------------------
 
   server.registerTool(
-    "find_projects",
+    "find_apps",
     {
-      title: "Find projects",
+      title: "Find apps",
       annotations: READS,
       description:
-        "With `id`, one project: its documents, files and the projects inside it. With `query`, " +
-        "the projects whose name, description or any document mentions those words, each naming " +
-        "its matching documents. With neither, every project you can see, briefly: id, title, " +
+        "With `id`, one app: its documents, files and the apps inside it. With `query`, " +
+        "the apps whose name, description or any document mentions those words, each naming " +
+        "its matching documents. With neither, every app you can see, briefly: id, title, " +
         "repos and how much is in it; ask for one by `id` for the rest. Each answer's `space` " +
         'says where it lives: private, or a named team; `repo` is the repo it is built from, "" ' +
         "when it has none. Read that repo when you write or check its documents.",
       inputSchema: {
-        id: z.string().optional().describe("project id"),
-        query: z.string().optional().describe("words to look for in projects and their documents"),
+        id: z.string().optional().describe("app id"),
+        query: z.string().optional().describe("words to look for in apps and their documents"),
         scope: z.string().optional().describe('"all" (default), "mine", or a team slug'),
       },
     },
@@ -904,14 +917,14 @@ export function buildServer() {
   );
 
   server.registerTool(
-    "save_project",
+    "save_app",
     {
-      title: "Save a project",
+      title: "Save an app",
       annotations: ADDS,
       description:
-        "With no `id`, make a project, after find_projects shows none fits: a `title` and a short " +
+        "With no `id`, make an app, after find_apps shows none fits: a `title` and a short " +
         "`description`, and its `repo` when it has one, or `repos` when it is built from several " +
-        "(a web app, its API, its mobile app: one product, one project). Leave out `team` for a " +
+        "(a web app and its API: one app). Leave out `team` for a " +
         "private one, and " +
         "pass a team slug only when the person wants it shared; `parent` puts it inside another, " +
         'in that one\'s space. With `id`, change its title, description, repo ("" for none), ' +
@@ -919,11 +932,11 @@ export function buildServer() {
         'colour or place (`parent` "" for the top level); ' +
         "its space never changes. The answer's `space` says where it is: tell the person.",
       inputSchema: {
-        id: z.string().optional().describe("the project to change; leave out to make one"),
-        title: z.string().optional().describe("name of the product or body of work"),
-        description: z.string().optional().describe("what it is for, in a line"),
-        team: z.string().optional().describe("new project only: team slug; omit for private"),
-        parent: z.string().optional().describe('project to put it inside; "" for the top level'),
+        id: z.string().optional().describe("the app to change; leave out to make one"),
+        title: z.string().optional().describe("the app's name"),
+        description: z.string().optional().describe("what it is, in a line"),
+        team: z.string().optional().describe("new app only: team slug; omit for private"),
+        parent: z.string().optional().describe('app to put it inside; "" for the top level'),
         color: z.enum(["", "coral", "amber", "green", "blue", "violet"]).optional(),
         repo: z
           .string()
@@ -934,13 +947,13 @@ export function buildServer() {
           .optional()
           .describe(
             "every repo it is built from, the main one first; replaces the list. Work written in " +
-              "any of them is filed in this project and its agents read this project's README",
+              "any of them is filed in this app and its agents read this app's README",
           ),
       },
     },
     run(({ id, title, description, team, parent, color, repo, repos }) => {
       if (!id) {
-        if (!title) throw new Error("a new project needs a `title`");
+        if (!title) throw new Error("a new app needs a `title`");
         return api.createProject(
           title,
           description || "",
@@ -951,7 +964,7 @@ export function buildServer() {
           repos,
         );
       }
-      if (team) throw new Error("a project's space does not change; leave out `team`");
+      if (team) throw new Error("an app's space does not change; leave out `team`");
       const changes = Object.fromEntries(
         Object.entries({ title, description, parent, color, repo, repos }).filter(
           ([, v]) => v !== undefined,
@@ -971,16 +984,16 @@ export function buildServer() {
         "lists its earlier versions, newest first; `version` returns that version's text. To " +
         "bring one back, save it over the current version.",
       inputSchema: {
-        project: z.string().describe("project id"),
+        app: z.string().describe("app id"),
         document: z.string().describe("document id"),
         history: z.boolean().optional().describe("list its earlier versions"),
         version: z.number().int().positive().optional().describe("read this earlier version"),
       },
     },
-    run(({ project, document, history, version }) =>
+    run(({ app, document, history, version }) =>
       history || version
-        ? api.projectDocumentHistory(project, document, version || 0)
-        : api.projectDocument(project, document),
+        ? api.projectDocumentHistory(app, document, version || 0)
+        : api.projectDocument(app, document),
     ),
   );
 
@@ -990,18 +1003,18 @@ export function buildServer() {
       title: "Save a document",
       annotations: ADDS,
       description:
-        "Write what someone needs to know into a project. With no `document`, a new one: `name` " +
+        "Write what someone needs to know into an app. With no `document`, a new one: `name` " +
         "and `body`. With `document`, change it: `body` with the `version` read_document gave you " +
         "(a newer edit is refused, so nobody\'s writing is lost) and/or `name` to rename it, " +
-        "and/or `move_to` another project in the same space. Its id and history stay. Update the " +
+        "and/or `move_to` another app in the same space. Its id and history stay. Update the " +
         "page that already covers something rather than adding another. A document has no owner " +
         "and no state and tells nobody: anything someone must still act on is work (create_work). " +
-        "The README is special: an agent taking work in the project is shown its first 4,000 " +
+        "The README is special: an agent taking work in the app is shown its first 4,000 " +
         "characters. Put there what it must know before changing anything (what this is, the " +
         "rules not to break, the words used, where things are) and the detail on other pages, " +
         "named in it. Refer to other pages by their names, not file names.",
       inputSchema: {
-        project: z.string().describe("project id"),
+        app: z.string().describe("app id"),
         document: z.string().optional().describe("the document to change; leave out for a new one"),
         name: z
           .string()
@@ -1014,21 +1027,21 @@ export function buildServer() {
           .positive()
           .optional()
           .describe("with `body` on an existing document: the version you read"),
-        move_to: z.string().optional().describe("a project id in the same space to move it into"),
+        move_to: z.string().optional().describe("an app id in the same space to move it into"),
       },
     },
-    run(async ({ project, document, name, body, version, move_to }) => {
+    run(async ({ app, document, name, body, version, move_to }) => {
       if (!document) {
         if (!name || body === undefined) throw new Error("a new document needs `name` and `body`");
-        return api.createProjectDocument(project, name, body);
+        return api.createProjectDocument(app, name, body);
       }
       let saved;
       if (body !== undefined) {
         if (!version) throw new Error("send the `version` read_document gave you with `body`");
-        saved = await api.saveProjectDocument(project, document, version, body);
+        saved = await api.saveProjectDocument(app, document, version, body);
       }
       if (name || move_to)
-        saved = await api.patchProjectDocument(project, document, {
+        saved = await api.patchProjectDocument(app, document, {
           ...(name ? { name } : {}),
           ...(move_to ? { project: move_to } : {}),
         });
@@ -1046,9 +1059,9 @@ export function buildServer() {
       description:
         "Delete one document, with its earlier versions. It cannot be brought back, so do it only " +
         "when the person asked for that document to go; to change what it says, use save_document.",
-      inputSchema: { project: z.string(), document: z.string() },
+      inputSchema: { app: z.string(), document: z.string() },
     },
-    run(({ project, document }) => api.deleteProjectDocument(project, document)),
+    run(({ app, document }) => api.deleteProjectDocument(app, document)),
   );
 
   // ---- files ----------------------------------------------------------------------------------
@@ -1077,14 +1090,16 @@ export function buildServer() {
           .optional()
           .describe("media type of `data`: image/png, image/jpeg, image/webp or image/gif"),
         name: z.string().optional().describe("label for it; defaults to its filename"),
-        project: z.string().optional().describe("keep it in this project instead"),
+        app: z.string().optional().describe("keep it in this app instead"),
+        project: z.string().optional().describe("the older name for `app`"),
       },
     },
-    async ({ file, data, type, name, project }) => {
+    async ({ file, data, type, name, app: into, project }) => {
+      const app = into || project;
       try {
-        if (project) {
-          if (!file) throw new Error("a file for a project needs `file`, a path on this machine");
-          return json(await api.addProjectFile(project, file, name || ""));
+        if (app) {
+          if (!file) throw new Error("a file for an app needs `file`, a path on this machine");
+          return json(appKeys(await api.addProjectFile(app, file, name || "")));
         }
         if (!file && !data)
           throw new Error(
@@ -1111,13 +1126,13 @@ export function buildServer() {
       title: "Read a file",
       annotations: READS,
       description:
-        "Read a picture or a small text file kept in a project into this conversation. Other " +
+        "Read a picture or a small text file kept in an app into this conversation. Other " +
         "files stay downloads in the hub.",
-      inputSchema: { project: z.string(), file: z.string().describe("file id") },
+      inputSchema: { app: z.string(), file: z.string().describe("file id") },
     },
-    async ({ project, file }) => {
+    async ({ app, file }) => {
       try {
-        const got = await api.projectFile(project, file);
+        const got = await api.projectFile(app, file);
         const { data, text: body, ...meta } = got;
         return {
           content: data
@@ -1140,11 +1155,11 @@ export function buildServer() {
       title: "Delete a file",
       annotations: REMOVES,
       description:
-        "Delete one file from a project. It cannot be brought back, so do it only when the person " +
+        "Delete one file from an app. It cannot be brought back, so do it only when the person " +
         "asked for that file to go.",
-      inputSchema: { project: z.string(), file: z.string().describe("file id") },
+      inputSchema: { app: z.string(), file: z.string().describe("file id") },
     },
-    run(({ project, file }) => api.deleteProjectFile(project, file)),
+    run(({ app, file }) => api.deleteProjectFile(app, file)),
   );
 
   // ---- account ----------------------------------------------------------------------------------

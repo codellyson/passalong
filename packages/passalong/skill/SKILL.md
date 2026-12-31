@@ -1,17 +1,17 @@
 ---
 name: passalong-capture
-description: Write what this session learned into the team's Passalong project documents — updating the pages that already cover it and adding a line to the project's Log — so the next person or agent who picks up work on this product starts knowing it. Use when the user says "pass this along", "passalong this", "hand this off", "capture this", "write this up for the team", "remember this for next time", or runs /passalong-capture.
+description: Write what this session learned into the team's Passalong app documents — updating the pages that already cover it and adding a line to the app's Log — so the next person or agent who picks up work on this product starts knowing it. Use when the user says "pass this along", "passalong this", "hand this off", "capture this", "write this up for the team", "remember this for next time", or runs /passalong-capture.
 ---
 
 # Passalong capture
 
-Passalong has four things: **work** (what someone must still do), **projects** (one per product or
-body of work), **documents** (what to know about a project) and **files**. Capturing a session means
-writing what it learned into the project's **documents**, where everyone who takes work on that
+Passalong has four things: **work** (what someone must still do), **apps** (what the team's
+customers use), **documents** (what to know about an app) and **files**. Capturing a session means
+writing what it learned into the app's **documents**, where everyone who takes work on that
 product reads it — not handing a one-off write-up to one person. Every version of a document is
 kept, so editing a page is safe: a bad edit can be put back.
 
-You need the Passalong MCP server (`find_projects`, `read_document`, `save_document`). If those tools
+You need the Passalong MCP server (`find_apps`, `read_document`, `save_document`). If those tools
 are missing, tell the user to run `npm i -g passalong && passalong setup` and stop.
 
 ## Before you write anything
@@ -36,10 +36,10 @@ worktree holds.
    learn from the code alone: how something works, a decision and why, a constraint, what failed and
    why, the command that checks it, a gotcha. Leave out the story of how you got there — "first I
    looked at…" is noise. If the user named the scope (`/passalong-capture <what>`), keep to it.
-2. **Find the project.** `find_projects` with the repo's or product's name (`query`). Pick the one
-   it belongs to. If none fits, make one with `save_project`, named for the product, with a one-line
+2. **Find the app.** `find_apps` with the repo's or product's name (`query`). Pick the one
+   it belongs to. If none fits, make one with `save_app`, named as people know it, with a one-line
    description — private unless the user named a team — and tell them where it lives (its `space`).
-3. **Read before you write.** `find_projects` with that project's `id` lists its documents.
+3. **Read before you write.** `find_apps` with that app's `id` lists its documents.
    `read_document` the README and the page that covers the area you are writing about. Note each
    one's `version`.
 4. **Update the page that already covers it.** `save_document` with the `document` id, the
@@ -49,10 +49,10 @@ worktree holds.
    ("Billing", "Deploys"), not for this session. If the change alters what the product is or how it
    is built, update the README too. On a stale-version refusal, read it again and redo your edit on
    top of what is there.
-5. **Add a line to the Log.** `read_document` the project's Log page (make it with `save_document`,
+5. **Add a line to the Log.** `read_document` the app's Log page (make it with `save_document`,
    `name: "Log"`, if there is none) and save it with one line added at the top:
    `- <today, YYYY-MM-DD> — <what changed, in one plain sentence> (<commit, PR or work id>)`.
-6. **Report** which project, which documents you changed or added, the Log line, and the ids of any
+6. **Report** which app, which documents you changed or added, the Log line, and the ids of any
    work you wrote down.
 
 ## Writing for the next reader
@@ -64,5 +64,5 @@ worktree holds.
   result to expect.
 - **One area per page.** Put a lesson where someone working on that area would look for it.
 - **No secrets.** Redact tokens, keys and internal hostnames.
-- **Pictures are files.** `add_file` a screenshot or diagram with `project` set to keep it with the
-  project's files, and say in the page what it shows.
+- **Pictures are files.** `add_file` a screenshot or diagram with `app` set to keep it with the
+  app's files, and say in the page what it shows.

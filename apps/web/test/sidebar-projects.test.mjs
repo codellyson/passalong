@@ -47,7 +47,7 @@ test("what was hidden has its name on the rail", () => {
     "Requests",
     "Channels",
     "Website chat",
-    "Connected apps",
+    "API",
     "Documents",
     "History",
     "Members",

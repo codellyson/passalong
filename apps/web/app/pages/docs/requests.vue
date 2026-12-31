@@ -84,7 +84,7 @@ const TOC = [
           it a title and a label, and points out one that looks the same. It does not decide anything.
         </p>
         <p>
-          A developer connects the app once, with a key from <b>Channels → Connected apps</b> and
+          A developer connects the app once, with a key from <b>Channels → API</b> and
           <a href="/docs/api">the API</a>.
         </p>
         <p>
@@ -98,7 +98,7 @@ const TOC = [
         </p>
         <p>
           Customers can also read guides in the chat, and search them under <b>Help</b>. A guide is one of
-          the project's documents. Open it and choose <b>Show to customers</b> from its menu, or add it under
+          the app's documents. Open it and choose <b>Show to customers</b> from its menu, or add it under
           <b>Content</b> in the chat's settings. Everything else stays private. When you edit a guide, customers keep
           seeing the version you showed them until you press <b>Show them this version</b>.
         </p>
@@ -140,7 +140,7 @@ const TOC = [
           conversation.
         </p>
         <p>
-          Press <b>Draft a reply</b> to start from an answer written from the project's documents. It tells you which
+          Press <b>Draft a reply</b> to start from an answer written from the app's documents. It tells you which
           documents it used and what they don't cover. Change what you like, then press <b>Reply</b>. A draft is never
           sent on its own. The more your documents say, the better the drafts are.
         </p>
@@ -160,7 +160,7 @@ const TOC = [
         <p>
           <b>Details</b>, beside the conversation, shows the customer's approximate location, their local time and
           their device, as they were when the conversation started. Location comes from their internet connection, so a
-          mobile network or a VPN can show another place. Requests from a connected app don't have these.
+          mobile network or a VPN can show another place. Requests sent through the API don't have these.
         </p>
         <p>
           To send a photo or a PDF, press <b>Add attachment</b> under your reply. You can also paste a photo into it. A

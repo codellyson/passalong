@@ -95,7 +95,7 @@ format](/docs/work-format)).
 
 With Passalong connected to your tools, an agent can run the whole loop itself: write down the bugs
 it finds, take work that is waiting, report progress, hand it in with evidence, and write what it
-learned into the project's documents. Nothing gets copied between tools by hand.
+learned into the app's documents. Nothing gets copied between tools by hand.
 
 ```sh
 npm i -g passalong

@@ -85,14 +85,14 @@ const project = computed({
 });
 const projects = computed(() => projectsFrom(projectsQ.data.value?.projects ?? []));
 const projectOptions = computed(() => [
-  { value: "", label: "All projects" },
+  { value: "", label: "All apps" },
   ...projects.value.map((p) => ({ value: p.id, label: p.title })),
-  { value: "none", label: "Not in a project" },
+  { value: "none", label: "Not in an app" },
 ]);
 const projectName = computed(() =>
   project.value === "none"
-    ? "no project"
-    : projects.value.find((p) => p.id === project.value)?.title || "this project",
+    ? "no app"
+    : projects.value.find((p) => p.id === project.value)?.title || "this app",
 );
 
 // The board groups Ready by teammate, so it is one team's: the only one, or the one picked.
@@ -192,7 +192,7 @@ const activeFilters = computed(
       },
       project.value && {
         key: "project",
-        label: project.value === "none" ? "Not in a project" : projectName.value,
+        label: project.value === "none" ? "Not in an app" : projectName.value,
       },
       mineOnly.value && { key: "mine", label: "Only mine" },
     ].filter(Boolean) as { key: string; label: string }[],
@@ -232,8 +232,8 @@ const emptyFor = computed<{
       title: `Nothing in ${projectName.value}${mineOnly.value ? " of yours" : ""}`,
       hint:
         project.value === "none"
-          ? "Every piece of work on this board is filed in a project."
-          : "Work filed in this project shows here. File a piece of work in it from its page.",
+          ? "Every piece of work on this board is filed in an app."
+          : "Work filed in this app shows here. File a piece of work in it from its page.",
     };
   if (mineOnly.value)
     return {
@@ -311,7 +311,7 @@ function clearFilters() {
             <span v-if="filtersOn" class="grid h-5 min-w-5 place-items-center rounded-full bg-coral px-1 text-xs font-semibold tabular-nums text-accent-fg">{{ filtersOn }}</span>
           </button>
           <div id="board-filters" class="contents" :class="filtersOpen ? '' : 'max-md:hidden'">
-            <AppSelect v-model="project" class="w-56 max-md:w-full" label="Project" :options="projectOptions" :short-at="28" />
+            <AppSelect v-model="project" class="w-56 max-md:w-full" label="App" :options="projectOptions" :short-at="28" />
             <label class="flex items-center gap-2 font-ui text-sm">
               <input v-model="mineOnly" type="checkbox" />
               Only mine

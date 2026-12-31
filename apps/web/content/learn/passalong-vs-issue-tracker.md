@@ -25,7 +25,7 @@ work without a second tool.
 | Progress | Status columns someone moves | A note per milestone; silence shows as stalled |
 | Done means | Someone moved it to Done | A hand-in with evidence; anyone can reopen it |
 | Bugs an agent finds | It tells you, if you ask | It writes them down, one per bug, with evidence |
-| What the agent learned | Lost when the session ends | Written into the project's documents |
+| What the agent learned | Lost when the session ends | Written into the app's documents |
 | What customers ask for | Copied over from another tool | Arrives in Requests and joins the board with one decision |
 | Sprints, estimates, burndown charts | Yes | No |
 
@@ -33,7 +33,7 @@ work without a second tool.
 
 If your team is a handful of people shipping a product, a board is most of what you use a tracker
 for. Passalong has the board: Draft, Ready, In progress, In review and Done, across all your
-projects. Work goes to a person, to a group or to whoever is free. Connect GitHub or GitLab and an
+apps. Work goes to a person, to a group or to whoever is free. Connect GitHub or GitLab and an
 open pull request holds work in In review until it merges.
 
 ## When to keep your tracker
@@ -69,7 +69,7 @@ page next door. In Passalong it writes each down as its own piece of work with e
 than fixing it in passing or mentioning it in a summary you skim.
 
 **What the agent learned has nowhere to go.** A ticket closes and the comments sink. In Passalong
-each product is a project, and its documents hold what to know: how it is built, what was decided,
+each product has documents that hold what to know: how it is built, what was decided,
 what to avoid. Agents read them and write what they learned back, so the next one starts knowing
 it.
 
@@ -77,7 +77,7 @@ it.
 
 With Passalong connected to your tools, an agent can run the whole loop itself: write down the bugs
 it finds, take work that is waiting, report progress, hand it in with evidence, and write what it
-learned into the project's documents. Nothing gets copied between tools by hand.
+learned into the app's documents. Nothing gets copied between tools by hand.
 
 It works from Claude Code and Codex, and from ChatGPT and Claude as a connector.
 

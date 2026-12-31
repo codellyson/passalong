@@ -29,8 +29,8 @@ import { projectWorkAsk, readmeAsk } from "~/utils/asks";
 import { age, byLine, TONES, toneOf } from "~/utils/projects";
 
 usePage({
-  title: "Project · Passalong",
-  description: "What to know about a product, the work on it, and what happened to it.",
+  title: "App · Passalong",
+  description: "What to know about an app, the work on it, and what happened to it.",
   noindex: true,
 });
 
@@ -257,7 +257,7 @@ async function upload(e: Event) {
       const failed = (await res.json().catch(() => ({}))) as { message?: string };
       throw new Error(failed.message || "That file couldn't be added.");
     }
-    notice.value = `${file.name} is in the project.`;
+    notice.value = `${file.name} is in the app.`;
     await load();
   } catch (err) {
     problem.value = (err as Error).message;
@@ -360,7 +360,7 @@ async function setArchived(on: boolean) {
     if (project.value) project.value = { ...project.value, archived: got?.project.archived ?? "" };
     await projectsQ.refetch();
     // Archived, the banner says so; brought back, nothing would.
-    notice.value = on ? "" : "Back in the project lists.";
+    notice.value = on ? "" : "Back in the app lists.";
   } catch (err) {
     problem.value = (err as Error).message;
   } finally {
@@ -385,7 +385,7 @@ async function stopSharing() {
   try {
     await api(`/v1/projects/${id.value}/share`, { method: "DELETE" });
     if (project.value) project.value = { ...project.value, share_url: "" };
-    notice.value = "This project is no longer shared. The old link stopped working.";
+    notice.value = "This app is no longer shared. The old link stopped working.";
   } catch (err) {
     problem.value = (err as Error).message;
   } finally {
@@ -399,8 +399,7 @@ const deleteWhat = computed(() => {
   const parts = [
     documents.value.length && plural(documents.value.length, "document", "documents"),
     files.value.length && plural(files.value.length, "file", "files"),
-    children.value.length &&
-      plural(children.value.length, "project inside it", "projects inside it"),
+    children.value.length && plural(children.value.length, "app inside it", "apps inside it"),
   ].filter(Boolean) as string[];
   const what = parts.length ? ` and its ${parts.join(", ").replace(/, ([^,]*)$/, " and $1")}` : "";
   return `Delete ${project.value?.title}${what}? Work in it is kept. This cannot be undone.`;
@@ -413,7 +412,7 @@ async function remove() {
     await api(`/v1/projects/${id.value}`, { method: "DELETE" });
     await projectsQ.refetch();
     await navigateTo({
-      path: parent.value ? `/hub/projects/${parent.value.id}` : "/hub/projects",
+      path: parent.value ? `/hub/apps/${parent.value.id}` : "/hub/apps",
       query: parent.value ? {} : { deleted: f.title },
     });
   } catch (err) {
@@ -514,7 +513,7 @@ function historyLine(h: ProjectHistoryItem): string {
 const historyHref = (h: ProjectHistoryItem) =>
   h.kind === "finished"
     ? `/hub/w/${h.id}`
-    : { path: `/hub/projects/${h.project}`, query: { tab: "documents", doc: h.id, v: h.version } };
+    : { path: `/hub/apps/${h.project}`, query: { tab: "documents", doc: h.id, v: h.version } };
 
 const label = "font-ui text-[0.6875rem] font-medium tracking-wider text-muted uppercase";
 const cols = "@2xl:grid-cols-[minmax(0,1fr)_8rem_7rem_3.5rem_4.75rem]";
@@ -523,11 +522,11 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
 
 <template>
   <HubShell>
-    <HubSkeleton v-if="loading && !project" variant="lines" :rows="8" label="Loading the project" />
+    <HubSkeleton v-if="loading && !project" variant="lines" :rows="8" label="Loading the app" />
 
     <div v-else-if="!project" role="alert" class="flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3">
       <div class="min-w-0 grow basis-64">
-        <p class="m-0 font-ui text-sm font-semibold text-danger">This project didn't load</p>
+        <p class="m-0 font-ui text-sm font-semibold text-danger">This app didn't load</p>
         <p class="mt-1 mb-0 font-ui text-sm text-muted">{{ loadError }}</p>
       </div>
       <button class="btn outline danger sm" type="button" @click="refresh">Try again</button>
@@ -536,7 +535,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
     <div v-else class="flex min-w-0 flex-col gap-6">
       <!-- The project: its line, its name, what it is, and what may be done to it. -->
       <div class="flex flex-col gap-3">
-        <NuxtLink v-if="parent" :to="`/hub/projects/${parent.id}`" class="self-start font-ui text-sm text-muted no-underline hover:text-fg">Inside {{ parent.title }}</NuxtLink>
+        <NuxtLink v-if="parent" :to="`/hub/apps/${parent.id}`" class="self-start font-ui text-sm text-muted no-underline hover:text-fg">Inside {{ parent.title }}</NuxtLink>
         <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div class="min-w-0">
             <h1 class="m-0 flex items-center gap-3 text-h2 font-medium tracking-tight">
@@ -557,7 +556,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
               <div class="flex flex-col gap-2 p-1">
                 <label class="sr-only" for="share-url">Share link</label>
                 <input id="share-url" class="min-w-0 font-code text-xs" :value="project.share_url" readonly @focus="($event.target as HTMLInputElement).select()" />
-                <p class="m-0 font-ui text-xs text-muted">Anyone with this link can read this project's documents and download its files, without an account. Its work is not included.</p>
+                <p class="m-0 font-ui text-xs text-muted">Anyone with this link can read this app's documents and download its files, without an account. Its work is not included.</p>
                 <div v-if="confirmingStop" class="flex flex-col gap-2" role="alert">
                   <p class="m-0 font-ui text-sm">Everyone with the link loses access, and a new link will be different.</p>
                   <div class="flex gap-2">
@@ -573,7 +572,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
             </HubPopMenu>
             <button v-else class="btn sm" type="button" :disabled="sharing" @click="share">{{ sharing ? "Sharing…" : "Share" }}</button>
             <button class="btn sm" type="button" @click="editing = true; confirmingDelete = false">Edit</button>
-            <HubPopMenu v-if="project.manage" v-slot="{ close }" label="More for this project" menu-class="w-56">
+            <HubPopMenu v-if="project.manage" v-slot="{ close }" label="More for this app" menu-class="w-56">
               <button v-if="!project.archived" class="menu-item" type="button" role="menuitem" :disabled="archiving" @click="close(); setArchived(true)"><AppIcon name="archive" />Archive</button>
               <button class="menu-item destructive" type="button" role="menuitem" @click="close(); confirmingDelete = true">Delete…</button>
             </HubPopMenu>
@@ -584,7 +583,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
         <div v-if="project.archived" class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2 border border-line bg-raised px-4 py-3">
           <p class="m-0 min-w-0 grow font-ui text-sm">
             <b class="font-medium">Archived on {{ archivedOn }}.</b>
-            <span class="text-muted"> It's out of the project lists, and everything in it is kept.</span>
+            <span class="text-muted"> It's out of the app lists, and everything in it is kept.</span>
           </p>
           <button v-if="project.manage" class="btn sm" type="button" :disabled="archiving" @click="setArchived(false)">{{ archiving ? "Unarchiving…" : "Unarchive" }}</button>
         </div>
@@ -634,7 +633,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
       <p v-if="notice" role="status" class="m-0 font-ui text-sm">{{ notice }}</p>
       <p v-if="problem" role="alert" class="m-0 rounded-2 border border-danger bg-danger-soft px-4 py-3 font-ui text-sm text-danger">{{ problem }}</p>
 
-      <nav class="flex gap-6 border-b border-line" aria-label="Project">
+      <nav class="flex gap-6 border-b border-line" aria-label="App">
         <NuxtLink
           v-for="t in TABS"
           :key="t.key"
@@ -655,7 +654,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
       <div v-if="tab === 'documents'" class="@container">
         <div class="flex flex-col gap-6 @3xl:grid @3xl:grid-cols-[13rem_minmax(0,1fr)] @3xl:gap-8">
           <!-- On a phone it follows what is open, as an index, so a document is what the tab opens on. -->
-          <nav class="order-last flex flex-col gap-4 border-t border-line pt-4 font-ui text-sm @3xl:sticky @3xl:top-6 @3xl:order-none @3xl:self-start @3xl:border-t-0 @3xl:pt-0" aria-label="In this project">
+          <nav class="order-last flex flex-col gap-4 border-t border-line pt-4 font-ui text-sm @3xl:sticky @3xl:top-6 @3xl:order-none @3xl:self-start @3xl:border-t-0 @3xl:pt-0" aria-label="In this app">
             <div class="flex flex-col gap-0.5">
               <p class="m-0 mb-1 px-2" :class="label">Documents</p>
               <NuxtLink
@@ -683,7 +682,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
 
             <div v-if="children.length" class="flex flex-col gap-0.5">
               <p class="m-0 mb-1 px-2" :class="label">Inside it</p>
-              <NuxtLink v-for="c in children" :key="c.id" :to="`/hub/projects/${c.id}`" class="flex items-baseline gap-2 rounded-1 px-2 py-2 text-muted no-underline hover:bg-surface hover:text-fg">
+              <NuxtLink v-for="c in children" :key="c.id" :to="`/hub/apps/${c.id}`" class="flex items-baseline gap-2 rounded-1 px-2 py-2 text-muted no-underline hover:bg-surface hover:text-fg">
                 <span class="min-w-0 grow break-words">{{ c.title }}</span>
                 <span class="shrink-0 text-xs tabular-nums">{{ c.documents || 0 }}</span>
               </NuxtLink>
@@ -721,13 +720,13 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
                 </div>
               </div>
               <div v-if="confirmingFile === openFile.id" class="flex flex-wrap items-center gap-x-3 gap-y-2" role="alert">
-                <p class="m-0 min-w-0 grow font-ui text-sm">Delete {{ openFile.name }} from this project? It cannot be brought back.</p>
+                <p class="m-0 min-w-0 grow font-ui text-sm">Delete {{ openFile.name }} from this app? It cannot be brought back.</p>
                 <button class="btn sm outline danger" type="button" @click="removeFile(openFile)">Delete</button>
                 <button class="btn sm" type="button" @click="confirmingFile = ''">Keep it</button>
               </div>
               <HubProjectFilePreview :key="openFile.id" :project="id" :file="openFile.id" :type="openFile.type" :name="openFile.name" large />
             </section>
-            <p v-else-if="fileId" class="m-0 font-ui text-sm text-muted">That file is no longer in this project.</p>
+            <p v-else-if="fileId" class="m-0 font-ui text-sm text-muted">That file is no longer in this app.</p>
 
             <HubProjectDocument
               v-else-if="shownDoc"
@@ -751,7 +750,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
             <section v-else class="flex flex-col gap-4 pt-2 pb-8" aria-labelledby="nodocs-h">
               <p id="nodocs-h" class="m-0 text-h3 font-medium">{{ documents.length ? "No README yet." : "Nothing written down yet." }}</p>
               <p class="m-0 max-w-[40rem] font-ui text-sm text-muted">
-                Start with the README: what this product is, who uses it, the words the team uses and how
+                Start with the README: what this app is, who uses it, the words the team uses and how
                 it is built. Agents read it before they take work here and keep it up to date.
               </p>
               <div class="flex max-w-[44rem] flex-wrap items-center gap-3 rounded-2 border border-line bg-field px-4 py-3">
@@ -792,8 +791,8 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
         </div>
         <!-- Nothing in it at all: one statement, not an empty Open over an empty Done. -->
         <div v-else-if="!open.length && !done.length" class="flex flex-col gap-2 pt-2 pb-6">
-          <p class="m-0 text-h3 font-medium">No work in this project yet.</p>
-          <p class="m-0 max-w-[40rem] font-ui text-sm text-muted">New work made here is filed in this project, for the right people. You can also add work you already wrote somewhere else.</p>
+          <p class="m-0 text-h3 font-medium">No work in this app yet.</p>
+          <p class="m-0 max-w-[40rem] font-ui text-sm text-muted">New work made here is filed in this app, for the right people. You can also add work you already wrote somewhere else.</p>
         </div>
         <template v-else>
           <section v-for="group in [{ key: 'open', title: 'Open', rows: open }]" :key="group.key" :aria-labelledby="`${group.key}-h`" data-work-list>
@@ -825,7 +824,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
             </template>
             <div v-else class="flex flex-col gap-2 border-t border-line-strong py-6">
               <p class="m-0 text-h3 font-medium">No open work here.</p>
-              <p class="m-0 max-w-[40rem] font-ui text-sm text-muted">New work made here is filed in this project. You can also add work you already wrote somewhere else.</p>
+              <p class="m-0 max-w-[40rem] font-ui text-sm text-muted">New work made here is filed in this app. You can also add work you already wrote somewhere else.</p>
             </div>
           </section>
 
@@ -909,7 +908,7 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
         </div>
         <div v-else-if="!history.length" class="flex flex-col gap-2 pt-2 pb-6">
           <p class="m-0 text-h3 font-medium">Nothing has happened here yet.</p>
-          <p class="m-0 max-w-[40rem] font-ui text-sm text-muted">Work finished in this project and every version of its documents land here, newest first, with who did it.</p>
+          <p class="m-0 max-w-[40rem] font-ui text-sm text-muted">Work finished in this app and every version of its documents land here, newest first, with who did it.</p>
         </div>
         <div v-else class="@container">
           <div aria-hidden="true" class="hidden gap-x-3 border-b border-line-strong pb-2 pl-4 @2xl:grid" :class="[hcols, label]">

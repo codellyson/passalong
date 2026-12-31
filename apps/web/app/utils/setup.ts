@@ -43,7 +43,7 @@ export const CHECKLIST: { id: SetupStep; name: string; gain: string; time: strin
   {
     id: "agents",
     name: "Connect your agent",
-    gain: "Your agent takes work and reads your projects.",
+    gain: "Your agent takes work and reads your apps.",
     time: "2 min",
   },
   {
@@ -55,7 +55,7 @@ export const CHECKLIST: { id: SetupStep; name: string; gain: string; time: strin
   {
     id: "projects",
     name: "Add what you work on",
-    gain: "Work lands in the right project.",
+    gain: "Work lands in the right app.",
     time: "1 min",
   },
 ];

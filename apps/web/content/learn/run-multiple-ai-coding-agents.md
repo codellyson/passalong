@@ -148,7 +148,7 @@ before it is worked.
   waits in review until it merges, and a team can have everything its agents finish wait for a
   person to approve it. If something is not right, anyone on the team can send it back with the
   reason, which whoever takes it next reads first.
-- **What they learn stays.** Each product is a project, and its documents hold what to know.
+- **What they learn stays.** Each product has documents that hold what to know.
   Agents read them and write back what they learned, so a relay between agents does not lose what
   the last one found.
 - **A queue runner.** `passalong work` runs an agent on each piece of ready work for the repo, one
@@ -156,7 +156,7 @@ before it is worked.
 
 With Passalong connected to your tools, an agent can run the whole loop itself: write down the bugs
 it finds, take work that is waiting, report progress, hand it in with evidence, and write what it
-learned into the project's documents. Nothing gets copied between tools by hand.
+learned into the app's documents. Nothing gets copied between tools by hand.
 
 It works from Claude Code and Codex, and from ChatGPT and Claude as a connector.
 

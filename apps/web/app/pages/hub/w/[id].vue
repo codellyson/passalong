@@ -624,7 +624,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
           <NuxtLink
             v-for="f in ctx.projects?.slice(0, 1)"
             :key="f.id"
-            :to="`/hub/projects/${f.id}`"
+            :to="`/hub/apps/${f.id}`"
             class="no-underline hover:underline"
           ><HubProjectChip :project="f" /></NuxtLink>
           <HubWorkTag :tags="g.tags" />
@@ -788,7 +788,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
               </button>
               <button v-if="g.team && g.status !== 'draft'" role="menuitem" class="menu-item" type="button" @click="open('ask')">Ask someone to check…</button>
               <button role="menuitem" class="menu-item" type="button" @click="closeMore(); renaming = true">Rename</button>
-              <button role="menuitem" class="menu-item" type="button" @click="open('move')">Move to project…</button>
+              <button role="menuitem" class="menu-item" type="button" @click="open('move')">Move to app…</button>
               <!-- Hidden when nothing above it was offered. -->
               <div class="menu-rule first:hidden" role="separator" />
               <button role="menuitem" class="menu-item" type="button" @click="copyFromMenu(g.url, $event)">
@@ -1069,8 +1069,8 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
               <HubWorkLink v-for="c in ctx.children" :key="c.id" :g="c" />
             </div>
             <div v-if="ctx.projects.length" class="flex flex-col gap-2">
-              <p class="m-0 text-muted">In {{ ctx.projects.length === 1 ? "project" : "projects" }}</p>
-              <NuxtLink v-for="f in ctx.projects" :key="f.id" :to="`/hub/projects/${f.id}`" class="flex items-center gap-2 rounded-2 bg-field px-3 py-2 text-fg no-underline hover:shadow-edge">
+              <p class="m-0 text-muted">{{ ctx.projects.length === 1 ? "App" : "Apps" }}</p>
+              <NuxtLink v-for="f in ctx.projects" :key="f.id" :to="`/hub/apps/${f.id}`" class="flex items-center gap-2 rounded-2 bg-field px-3 py-2 text-fg no-underline hover:shadow-edge">
                 <span class="project-mark h-3.5 w-[3px] shrink-0 rounded-[1px]" :data-tone="toneOf(f)" aria-hidden="true" />
                 <span class="min-w-0 flex-1">{{ f.title }}</span>
               </NuxtLink>

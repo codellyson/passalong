@@ -169,7 +169,7 @@ const GUIDES: Guide[] = [
         code: {
           kind: "file",
           label: "AGENTS.md",
-          code: "At the start of a session, check Passalong for work you\nare holding. Before ending, hand it in or pass it back,\nand write what you learned into the project's documents.",
+          code: "At the start of a session, check Passalong for work you\nare holding. Before ending, hand it in or pass it back,\nand write what you learned into the app's documents.",
         },
       },
     ],

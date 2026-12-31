@@ -53,11 +53,11 @@ and what is open. It is read-only; moving work around happens in your hub.
 - **Write down bugs from what you see.** Attach screenshots and: "Write these down as Passalong
   work, one per bug, with how to see each and the screenshot on it."
 - **Catch up.** "What needs me on Passalong, and who is on what?"
-- **Keep what you know.** "Add what we just decided to the project's Passalong documents."
+- **Keep what you know.** "Add what we just decided to the app's Passalong documents."
 
 With Passalong connected to your tools, agents can run the whole loop: ChatGPT writes down the bugs
 and the work, a coding agent takes it, reports progress, hands it in with evidence and writes what
-it learned into the project's documents. Finishing is final; if something is not right, anyone on
+it learned into the app's documents. Finishing is final; if something is not right, anyone on
 the team can reopen it.
 
 ## Screenshots

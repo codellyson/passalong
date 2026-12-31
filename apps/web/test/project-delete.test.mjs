@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const page = readFileSync(new URL("../app/pages/hub/projects/[id].vue", import.meta.url), "utf8");
+const page = readFileSync(new URL("../app/pages/hub/apps/[id].vue", import.meta.url), "utf8");
 
 test("Delete is beside the project's other actions, only for whoever can manage it", () => {
   const more = page.slice(page.indexOf('<HubPopMenu v-if="project.manage"'));

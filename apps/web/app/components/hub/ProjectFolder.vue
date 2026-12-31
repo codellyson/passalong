@@ -46,7 +46,7 @@ const at = computed(() => props.project.last?.at || props.project.updated);
           <!-- The whole folder opens the project: the link is stretched over it. Its focus ring is drawn
                on the front (.folder in styles.css), which tips. -->
           <NuxtLink
-            :to="`/hub/projects/${project.id}`"
+            :to="`/hub/apps/${project.id}`"
             class="min-w-0 truncate text-sm font-medium text-fg no-underline outline-none after:absolute after:inset-0"
           >{{ project.title }}</NuxtLink>
           <span v-if="at" class="shrink-0 text-xs text-muted tabular-nums">
