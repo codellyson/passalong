@@ -2,7 +2,7 @@
   /hub/work: the team board. Four columns — Draft, Ready, In progress, Done — with Ready's work
   grouped under who it is for (HubBoard). Everyone in the team sees the same board: where a card
   sits is the server's (`stage`, `lanes`), so it moves when the work moves and never because of who
-  is looking. A project filter (`?project=`) and Only mine (`?mine=1`) narrow the cards without
+  is looking. An app (`?app=`), a project (`?project=`) and Only mine (`?mine=1`) narrow the cards without
   moving any of them. By person, the default, draws Ready's groups as columns of their own;
   `?by=status` keeps them inside Ready.
 
@@ -26,7 +26,7 @@ usePage({
   noindex: true,
 });
 
-const { data, updating, scopeChanging, projectsQ, api, signedIn, onColumns } = useHub();
+const { data, updating, scopeChanging, projectsQ, jobsQ, api, signedIn, onColumns } = useHub();
 
 const route = useRoute();
 const text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -80,10 +80,30 @@ const byPerson = computed({
   set: (on: boolean) => flip({ by: on ? undefined : "status" }),
 });
 const project = computed({
+  get: () => text(route.query.app),
+  set: (id: string) => setQuery({ app: id || undefined }),
+});
+/** The project the work is for (`Job`); `project` above is its app. */
+const job = computed({
   get: () => text(route.query.project),
   set: (id: string) => setQuery({ project: id || undefined }),
 });
+const jobs = computed(() => jobsQ.data.value?.projects ?? []);
+const jobOptions = computed(() => [
+  { value: "", label: "All projects" },
+  // A finished one only while it is the one showing, so its name is still said.
+  ...jobs.value
+    .filter((j) => !j.finished || j.id === job.value)
+    .map((j) => ({ value: j.id, label: j.title })),
+  { value: "none", label: "Not in a project" },
+]);
+const jobName = computed(() => jobs.value.find((j) => j.id === job.value)?.title || "this project");
 const projects = computed(() => projectsFrom(projectsQ.data.value?.projects ?? []));
+// Until 2026-12-31 `?project=` was an app. A saved link to one still shows that app's work.
+watchEffect(() => {
+  if (job.value && projects.value.some((p) => p.id === job.value))
+    setQuery({ app: job.value, project: undefined });
+});
 const projectOptions = computed(() => [
   { value: "", label: "All apps" },
   ...projects.value.map((p) => ({ value: p.id, label: p.title })),
@@ -150,11 +170,17 @@ const me = computed(() => {
   return m ? { id: m.account, to: `@${m.handle || m.account}` } : null;
 });
 
-const { unavailable, waiting, hasTeams, columns } = useWorkLists(q, follows, mineOnly, project);
+const { unavailable, waiting, hasTeams, columns } = useWorkLists(
+  q,
+  follows,
+  mineOnly,
+  project,
+  job,
+);
 const count = (id: string) => columns.value.find((c) => c.id === id)?.cards.length ?? 0;
 const total = computed(() => columns.value.reduce((n, c) => n + c.cards.length, 0));
 const filtering = computed(() =>
-  Boolean(q.value.trim() || follows.value || mineOnly.value || project.value),
+  Boolean(q.value.trim() || follows.value || mineOnly.value || project.value || job.value),
 );
 const changed = computed(
   () => columns.value.flatMap((c) => c.cards).filter((g) => g.changed).length,
@@ -191,8 +217,12 @@ const activeFilters = computed(
         label: `From ${followed.value?.title || "one piece of work"}`,
       },
       project.value && {
-        key: "project",
+        key: "app",
         label: project.value === "none" ? "Not in an app" : projectName.value,
+      },
+      job.value && {
+        key: "project",
+        label: job.value === "none" ? "Not in a project" : jobName.value,
       },
       mineOnly.value && { key: "mine", label: "Only mine" },
     ].filter(Boolean) as { key: string; label: string }[],
@@ -208,7 +238,7 @@ function dropFilter(key: string) {
  * but not why, which filter did it, or what to do about it (2026-11-06).
  */
 const emptyFor = computed<{
-  icon: "search" | "project" | "filter";
+  icon: "search" | "project" | "flag" | "filter";
   title: string;
   hint: string;
 }>(() => {
@@ -235,6 +265,15 @@ const emptyFor = computed<{
           ? "Every piece of work on this board is filed in an app."
           : "Work filed in this app shows here. File a piece of work in it from its page.",
     };
+  if (job.value)
+    return {
+      icon: "flag",
+      title: job.value === "none" ? "Nothing outside a project" : `Nothing in ${jobName.value}`,
+      hint:
+        job.value === "none"
+          ? "Every piece of work on this board is in a project."
+          : "Work added to this project shows here. Add some from the project's page.",
+    };
   if (mineOnly.value)
     return {
       icon: "filter",
@@ -255,7 +294,9 @@ const emptyFor = computed<{
  */
 const filtersOpen = ref(false);
 const filtersOn = computed(
-  () => [project.value, mineOnly.value, people.value && !byPerson.value].filter(Boolean).length,
+  () =>
+    [project.value, job.value, mineOnly.value, people.value && !byPerson.value].filter(Boolean)
+      .length,
 );
 function clearFilters() {
   q.value = "";
@@ -263,6 +304,7 @@ function clearFilters() {
     q: undefined,
     follows: undefined,
     mine: undefined,
+    app: undefined,
     project: undefined,
   });
 }
@@ -312,6 +354,7 @@ function clearFilters() {
           </button>
           <div id="board-filters" class="contents" :class="filtersOpen ? '' : 'max-md:hidden'">
             <AppSelect v-model="project" class="w-56 max-md:w-full" label="App" :options="projectOptions" :short-at="28" />
+            <AppSelect v-if="jobs.length" v-model="job" class="w-56 max-md:w-full" label="Project" :options="jobOptions" :short-at="28" />
             <label class="flex items-center gap-2 font-ui text-sm">
               <input v-model="mineOnly" type="checkbox" />
               Only mine

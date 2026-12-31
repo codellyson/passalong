@@ -8,6 +8,7 @@
 // Now each endpoint is its own query, built once per app in a detached scope and shared by every
 // component that calls `useHub()`. The names components already use — `data`, `load`, `onArchive` and
 // the rest — keep their meaning, and `loading` / `updating` say what is still on its way.
+
 import type { QueryClient, QueryKey } from "@tanstack/vue-query";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import type {
@@ -27,6 +28,7 @@ import type {
   WorkContext,
   Working,
 } from "~/types/hub";
+import type { Job } from "~/types/job";
 import type { ProjectPage, ProjectViewData } from "~/types/project";
 import type { Inbox, InboxTab, TopicList, TopicOnly, TopicTab, TopicWhole } from "~/types/requests";
 import { HttpError, SignedOut } from "~/utils/http";
@@ -84,6 +86,9 @@ export const hubKeys = {
   projectView: (id: string) => ["project-view", id] as const,
   needs: ["needs"] as const,
   projects: ["projects"] as const,
+  /** What the hub calls projects: jobs the team is doing (docs/APPS.md). */
+  jobs: ["jobs"] as const,
+  job: (id: string) => ["jobs", id] as const,
   topics: ["topics"] as const,
   topic: (id: string) => ["topic", id] as const,
 };
@@ -211,6 +216,10 @@ function build(queryClient: QueryClient) {
       queryFn: get<{ projects: ApiProject[] }>("/v1/projects"),
       enabled,
     },
+    queryClient,
+  );
+  const jobsQ = useQuery(
+    { queryKey: hubKeys.jobs, queryFn: get<{ projects: Job[] }>("/v1/jobs"), enabled },
     queryClient,
   );
   // What happened, newest first, kept after its toast has gone. Read on every hub page: the rail
@@ -838,6 +847,7 @@ function build(queryClient: QueryClient) {
     prefetch,
     needsQ,
     projectsQ,
+    jobsQ,
     notificationsQ,
     markSeen,
     markRead,

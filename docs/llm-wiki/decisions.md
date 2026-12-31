@@ -34,6 +34,7 @@ in `AGENTS.md` and the PRs; this is the map.
 | 2026-09-04 | Named **Passalong** (was Relay); teams (M2). | Relay was unownable; the team is what pays. |
 | 2026-11-09 | **Customer support removed whole**: `key+support@`, `/hub/support`, the customer routes, drafts and reminders are gone; customer columns and team switches dropped (migration 0084); what was said stays on each thread as notes and the requests stay as ordinary work. | The author's call: it did not fit. |
 | 2026-12-16 | **What customers ask for waits for a person** before it is work, and a person, not Done, says it shipped. | Work marked Done may not have reached customers, and an agent can mark it. |
+| 2026-12-31 | **An app and a project are two things.** Work can have either, both or neither. A project is `job` in the code, and an app stays `project` there. | One item stood for what customers use and for what the team is finishing. Renaming live tables would break the site for seconds and gain nobody anything. |
 
 ## Sources
 - `git log --merges origin/master` (PRs #1–#65); branch `claude/projects-direction` for one thing, work

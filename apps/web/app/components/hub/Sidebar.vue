@@ -22,7 +22,7 @@ import { projectPlaces, projectsFrom, toneOf } from "~/utils/projects";
 const props = defineProps<{ small?: boolean }>();
 const emit = defineEmits<{ toggle: [] }>();
 
-const { data, scope, needsQ, projectsQ, notificationsQ, signedIn, ready, reads } = useHub();
+const { data, scope, needsQ, projectsQ, jobsQ, notificationsQ, signedIn, ready, reads } = useHub();
 const route = useRoute();
 
 const waiting = computed(() => needsQ.data.value?.rows.length ?? 0);
@@ -52,6 +52,10 @@ const listed = computed(() =>
     (p) => place.value === "all" || (p.team || "mine") === place.value || isProject(p.id),
   ),
 );
+
+/** Open projects, by name: jobs with an end (types/job.ts). `projects` above are apps. */
+const jobs = computed(() => (jobsQ.data.value?.projects ?? []).filter((j) => !j.finished));
+const jobOpen = computed(() => route.path.match(/^\/hub\/projects\/([^/]+)/)?.[1] || "");
 
 const openWork = computed(() => listed.value.reduce((n, p) => n + p.open, 0));
 
@@ -88,6 +92,7 @@ const at = {
   chat: computed(() => channel.value === "chat"),
   apps: computed(() => channel.value === "apps"),
   projects: computed(() => route.path === "/hub/apps"),
+  jobs: computed(() => route.path === "/hub/projects"),
   members: computed(() => route.path === "/hub/settings/teams"),
   settings: computed(
     () => route.path.startsWith("/hub/settings") && route.path !== "/hub/settings/teams",
@@ -264,6 +269,27 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
             <NuxtLink :to="{ path: '/hub/channels', query: { connect: '1' } }" :class="[item, tone(at.apps.value), 'ps-5']" :aria-current="at.apps.value ? 'page' : undefined">API</NuxtLink>
           </li>
         </HubRailRow>
+      </HubRailSection>
+
+      <HubRailSection id="rail-jobs" label="Projects" :count="jobs.length" :small="small">
+        <li v-for="j in jobs" :key="j.id" class="m-0">
+          <NuxtLink
+            :to="`/hub/projects/${j.id}`"
+            :class="[item, tone(jobOpen === j.id), fold]"
+            :title="j.title"
+            :aria-current="jobOpen === j.id ? 'page' : undefined"
+          >
+            <AppIcon name="flag" />
+            <span class="min-w-0 grow truncate" :class="hide">{{ j.title }}</span>
+            <span v-if="j.work" class="shrink-0 text-xs font-normal text-on-rail-muted tabular-nums" :class="small ? 'md:hidden' : ''">{{ j.done }}/{{ j.work }}<span class="sr-only"> done</span></span>
+          </NuxtLink>
+        </li>
+        <li class="m-0">
+          <NuxtLink to="/hub/projects" :class="[item, tone(at.jobs.value), fold]" :title="tip('All projects')" :aria-current="at.jobs.value ? 'page' : undefined">
+            <AppIcon :name="jobs.length ? 'flag' : 'plus'" />
+            <span class="grow" :class="hide">{{ jobsQ.isSuccess.value && !jobsQ.data.value?.projects.length ? "Start a project" : "All projects" }}</span>
+          </NuxtLink>
+        </li>
       </HubRailSection>
 
       <HubRailSection id="rail-projects" label="Apps" :count="openWork" :small="small">

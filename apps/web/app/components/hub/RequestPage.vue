@@ -15,7 +15,7 @@ const props = defineProps<{
   /** Opened from the Inbox: Previous and Next go from one conversation to the next. */
   inbox?: boolean;
 }>();
-const { api, json, ready, reads, projectsQ } = useHub();
+const { api, json, ready, reads, projectsQ, jobsQ } = useHub();
 const queryClient = useQueryClient();
 const router = useRouter();
 const route = useRoute();
@@ -90,7 +90,7 @@ const go = (x: { id: string; who: string }) =>
 const pick = ref("");
 
 const panel = ref<"" | "build" | "same" | "no">("");
-const form = ref({ title: "", project: "", to: "", note: "" });
+const form = ref({ title: "", project: "", job: "", to: "", note: "" });
 const why = ref("");
 const find = ref("");
 const everyone = ref(false);
@@ -114,7 +114,7 @@ function show(p: typeof panel.value) {
   panel.value = panel.value === p ? "" : p;
   trouble.value = "";
   if (panel.value === "build" && t.value)
-    form.value = { title: t.value.title, project: t.value.project.id, to: "", note: "" };
+    form.value = { title: t.value.title, project: t.value.project.id, job: "", to: "", note: "" };
 }
 
 const picking = computed(() => ready.value && panel.value === "build" && Boolean(t.value?.team));
@@ -138,6 +138,14 @@ const projects = computed(() =>
     .filter((p) => !p.archived && (p.team_slug ?? "") === (t.value?.team ?? ""))
     .map((p) => ({ value: p.id, label: p.title })),
 );
+
+/** Open projects in the same space, with none chosen: a request belongs to its app whatever it is for. */
+const jobs = computed(() => [
+  { value: "", label: "No project" },
+  ...(jobsQ.data.value?.projects ?? [])
+    .filter((j) => !j.finished && j.team === (t.value?.team ?? ""))
+    .map((j) => ({ value: j.id, label: j.title })),
+]);
 
 const open = useQuery({
   queryKey: computed(() => reads.topics("received", t.value?.project.id).queryKey),
@@ -196,6 +204,7 @@ const build = () =>
     void queryClient.invalidateQueries({ queryKey: hubKeys.tasks });
     void queryClient.invalidateQueries({ queryKey: hubKeys.board });
     void projectsQ.refetch();
+    void jobsQ.refetch();
     return `It's in ${readyName.value}${x.work?.to ? ` for ${x.work.to}` : ""}. ${hear(x, "that it's planned")}`;
   });
 const turnDown = () => decide("decline", { reason: why.value }, (x) => hear(x, "your reason"));
@@ -405,6 +414,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
       <label class="m-0 flex flex-col gap-2 font-medium">What to build<input v-model="form.title" required maxlength="120" class="font-normal" /></label>
       <div class="grid gap-4 sm:grid-cols-2">
         <div class="flex flex-col gap-2 font-medium">App<AppSelect v-model="form.project" class="w-full" label="App" :options="projects" /></div>
+        <div v-if="jobs.length > 1" class="flex flex-col gap-2 font-medium">Project<AppSelect v-model="form.job" class="w-full" label="Project" :options="jobs" /></div>
         <div v-if="t.team" class="flex flex-col gap-2 font-medium">Who<AppSelect v-model="form.to" class="w-full" label="Who" :options="teammates" :disabled="team.isPending.value" /></div>
       </div>
       <div class="flex flex-col gap-2 font-medium">Anything they should know<LazyHubWriter v-model="form.note" class="compact font-normal" :maxlength="4000" label="Anything they should know" placeholder="What customers said goes with it already" @problem="trouble = $event" @submit="form.title.trim() && build()" /></div>

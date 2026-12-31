@@ -394,7 +394,7 @@ const beside = computed<"give" | "finish" | "">(() => {
 });
 
 /** The form opened in place under the acts: one at a time. */
-type Panel = "" | "reopen" | "finish" | "pass" | "give" | "ask" | "move";
+type Panel = "" | "reopen" | "finish" | "pass" | "give" | "ask" | "move" | "job";
 const panel = ref<Panel>("");
 const panelEl = ref<HTMLElement | null>(null);
 /** Finish starts from a draft the reader writes from the work, so nobody retypes what it asked for. */
@@ -517,7 +517,10 @@ function onMoreKey(e: KeyboardEvent) {
 }
 /** Give to… and Move to project… open as floating pickers, closed by a click outside or Escape. */
 const floating = computed(
-  () => (panel.value === "give" && Boolean(g.value?.team)) || panel.value === "move",
+  () =>
+    (panel.value === "give" && Boolean(g.value?.team)) ||
+    panel.value === "move" ||
+    panel.value === "job",
 );
 const floatEl = ref<HTMLElement | null>(null);
 function outside(e: PointerEvent) {
@@ -789,6 +792,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
               <button v-if="g.team && g.status !== 'draft'" role="menuitem" class="menu-item" type="button" @click="open('ask')">Ask someone to check…</button>
               <button role="menuitem" class="menu-item" type="button" @click="closeMore(); renaming = true">Rename</button>
               <button role="menuitem" class="menu-item" type="button" @click="open('move')">Move to app…</button>
+              <button role="menuitem" class="menu-item" type="button" @click="open('job')">{{ g.job ? "Change project…" : "Add to project…" }}</button>
               <!-- Hidden when nothing above it was offered. -->
               <div class="menu-rule first:hidden" role="separator" />
               <button role="menuitem" class="menu-item" type="button" @click="copyFromMenu(g.url, $event)">
@@ -879,6 +883,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
           <div v-if="floating" class="relative -mt-2 h-0" @keydown.esc="panel = ''">
             <div ref="floatEl" class="menu !left-0 !right-auto !w-[min(24rem,100%)]">
               <HubAssignPicker v-if="panel === 'give' && g.team" :id="id" :team="g.team" :to="givenTo" @done="gave" />
+              <HubJobPicker v-else-if="panel === 'job'" :id="id" :team="g.team || ''" :current="g.job?.id || ''" @done="gave()" />
               <HubProjectMovePicker v-else :id="id" :team="g.team || ''" :current="ctx.projects.map((p) => p.id)" @done="gave()" />
             </div>
           </div>
@@ -1047,7 +1052,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
 
           <!-- The work it is tied to. Each opens here, so the chain is walked without leaving. -->
           <section
-            v-if="ctx.parent || ctx.children.length || ctx.blocked_by.length || ctx.blocks.length || ctx.projects.length"
+            v-if="ctx.parent || ctx.children.length || ctx.blocked_by.length || ctx.blocks.length || ctx.projects.length || g.job"
             :class="card"
             class="flex flex-col gap-4 font-ui text-sm"
           >
@@ -1067,6 +1072,14 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
             <div v-if="ctx.children.length" class="flex flex-col gap-2">
               <p class="m-0 text-muted">Work from this · {{ ctx.children.length }}</p>
               <HubWorkLink v-for="c in ctx.children" :key="c.id" :g="c" />
+            </div>
+            <div v-if="g.job" class="flex flex-col gap-2">
+              <p class="m-0 text-muted">Project</p>
+              <NuxtLink :to="`/hub/projects/${g.job.id}`" class="flex items-center gap-2 rounded-2 bg-field px-3 py-2 text-fg no-underline hover:shadow-edge">
+                <AppIcon name="flag" class="shrink-0 text-muted" />
+                <span class="min-w-0 flex-1">{{ g.job.title }}</span>
+                <span v-if="g.job.finished" class="shrink-0 text-xs text-muted">finished</span>
+              </NuxtLink>
             </div>
             <div v-if="ctx.projects.length" class="flex flex-col gap-2">
               <p class="m-0 text-muted">{{ ctx.projects.length === 1 ? "App" : "Apps" }}</p>

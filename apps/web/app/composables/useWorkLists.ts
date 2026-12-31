@@ -8,7 +8,8 @@ import type { Work } from "~/types/hub";
  *
  * `q` and `follows` narrow it, as the Work page's search does. `mineOnly` keeps only the cards
  * that are about you — yours, sent to you or a group you are in, or held by you — and `project`
- * only one project's ("none": work in no project), without moving any card to a different column.
+ * only one app's ("none": work in no app) and `job` only one project's, without moving any card to a
+ * different column.
  */
 export const STAGES = [
   { id: "draft", label: "Draft", hint: "Nothing waiting to be read first." },
@@ -50,6 +51,7 @@ export function useWorkLists(
   follows: Ref<string>,
   mineOnly?: Ref<boolean>,
   project?: Ref<string>,
+  job?: Ref<string>,
 ) {
   const { data, scope, loading, failed, need } = useHub();
   need("work", "board", "tasks");
@@ -97,6 +99,7 @@ export function useWorkLists(
     if (follows.value && g.parent !== follows.value) return false;
     if (mineOnly?.value && !aboutMe(g)) return false;
     if (project?.value && (g.project?.id ?? "none") !== project.value) return false;
+    if (job?.value && (g.job?.id ?? "none") !== job.value) return false;
     return hit([
       g.title,
       g.summary,
@@ -107,6 +110,7 @@ export function useWorkLists(
       g.to_name,
       g.to_group,
       g.team_name,
+      g.job?.title,
       g.id,
       ...(g.held_by ?? []).flatMap((h) => [h.name, h.agent]),
       ...(g.tags || []),

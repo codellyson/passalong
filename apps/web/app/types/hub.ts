@@ -114,8 +114,10 @@ export interface Work {
   stage?: "draft" | "todo" | "working" | "review" | "done";
   /** Who it is for, as Ready groups it: holders, else who it was sent to (account ids, `#group`). Empty is Anyone. */
   lanes?: string[];
-  /** The project it is linked into, or null. */
+  /** The app it changes, or null. */
   project?: NeedProject | null;
+  /** The project it is for, or null (types/job.ts). `finished` is when that ended, '' while open. */
+  job?: { id: string; title: string; finished: string } | null;
   /** What changed on it since you last looked; '' when nothing did. */
   changed?: string;
   /** Who holds it. `agent` is empty for a person working it in the browser. */

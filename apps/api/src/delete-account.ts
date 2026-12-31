@@ -173,6 +173,7 @@ export async function deleteAccount(
     // Other people's unread notices about work that is going, as deleting one piece of work does.
     run(`DELETE FROM notification WHERE read_at = '' AND work_id IN (${LONE_WORK})`),
     run(`DELETE FROM "project" WHERE id IN (${LONE_PROJECTS})`),
+    run(`DELETE FROM job WHERE (created_by = ?1 AND team_id = '') OR team_id IN (${LONE_TEAMS})`),
     run(`DELETE FROM "work" WHERE id IN (${LONE_WORK})`),
     // A lone team's GitHub or GitLab, with the token that opens it.
     run(

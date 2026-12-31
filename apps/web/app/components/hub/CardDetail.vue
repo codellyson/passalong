@@ -209,6 +209,7 @@ const word = computed(() => {
       <p class="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         <span class="inline-flex items-center gap-1">From <HubFace :name="w.mine ? 'You' : fromName(w) || 'someone'" /><b class="font-medium text-fg">{{ w.mine ? "you" : fromName(w) || "someone" }}</b></span>
         <span v-if="sentTo">For <b class="font-medium text-fg">{{ sentTo }}</b></span>
+        <span v-if="w.job">Project <b class="font-medium text-fg">{{ w.job.title }}</b></span>
         <span v-for="h in w.held_by ?? []" :key="h.name + h.agent" class="inline-flex items-center gap-1">Held by <HubFace :name="h.you ? 'You' : h.name" /><b class="font-medium text-fg">{{ holderName(h, "you") }}</b><span v-if="STATE[h.health]" class="font-medium text-warn"> · {{ STATE[h.health] }}</span></span>
       </p>
       <p v-if="word" class="m-0 rounded-1 bg-surface px-3 py-2 leading-normal break-words">
