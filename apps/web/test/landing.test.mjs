@@ -63,7 +63,7 @@ test("the public pages agree that customers can write in a chat, and that it is 
   const learn = read("content/learn/track-customer-feature-requests.md");
   for (const text of [page, read("app/pages/faq.vue"), learn]) {
     assert.doesNotMatch(text, /no live chat/i);
-    assert.match(text, /no shared inbox/);
+    assert.match(text, /no shared email inbox/);
   }
   assert.match(page, /id="support"/);
 });

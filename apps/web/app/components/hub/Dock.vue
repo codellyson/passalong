@@ -1,8 +1,8 @@
 <!--
   The hub's places on a phone, docked along the bottom as in a phone app: Home, Projects, the
-  box, Work and Requests, each a thumb's reach away. Solid ink like the rail it stands in for; the
+  box, Work and Inbox, each a thumb's reach away. Solid ink like the rail it stands in for; the
   current place is coral, with a 2px coral bar along its top edge. Everything else the rail holds
-  (Go to id, each project, Settings, you) stays in the drawer behind the top bar's menu.
+  (Go to id, Requests, each project, Settings, you) stays in the drawer behind the top bar's menu.
 -->
 <script setup lang="ts">
 import { useQuery } from "@tanstack/vue-query";
@@ -11,12 +11,11 @@ const { needsQ, ready, reads } = useHub();
 const route = useRoute();
 
 const waiting = computed(() => needsQ.data.value?.rows.length ?? 0);
-const topicsQ = useQuery({ ...reads.topics("received"), enabled: ready });
-const asked = computed(() => topicsQ.data.value?.counts.received ?? 0);
+const inboxQ = useQuery({ ...reads.inbox(), enabled: ready });
 type Tab = {
   to: string;
   label: string;
-  icon: "home" | "project" | "plus" | "board" | "asking";
+  icon: "home" | "project" | "plus" | "board" | "chat";
   on: boolean;
   count?: number;
   box?: boolean;
@@ -34,11 +33,11 @@ const tabs = computed<Tab[]>(() => {
       on: p === "/hub/work" || p.startsWith("/hub/w/"),
     },
     {
-      to: "/hub/requests",
-      label: "Requests",
-      icon: "asking",
-      on: p === "/hub/requests",
-      count: asked.value,
+      to: "/hub/inbox",
+      label: "Inbox",
+      icon: "chat",
+      on: p === "/hub/inbox",
+      count: inboxQ.data.value?.waiting,
     },
   ];
 });

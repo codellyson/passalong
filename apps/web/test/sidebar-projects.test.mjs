@@ -42,7 +42,16 @@ test("top to bottom: the box, your places, then customers, projects and teams, s
 });
 
 test("what was hidden has its name on the rail", () => {
-  for (const name of ["Requests", "Chat", "Connected apps", "Documents", "History", "Members"])
+  for (const name of [
+    "Inbox",
+    "Requests",
+    "Channels",
+    "Website chat",
+    "Connected apps",
+    "Documents",
+    "History",
+    "Members",
+  ])
     assert.ok(rail.includes(name), name);
   // Only the open project lists its pages, so the rail stays short however many there are.
   assert.match(rail, /<ul v-if="isProject\(p\.id\)"/);

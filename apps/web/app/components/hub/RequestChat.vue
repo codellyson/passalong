@@ -434,14 +434,14 @@ watch(
 <template>
   <section class="flex min-w-0 flex-col gap-6 font-ui text-sm" aria-labelledby="chat-h">
     <div class="flex flex-col gap-1">
-      <NuxtLink :to="{ query: current && chats.length ? { setup: 'chat' } : { from: 'chat' } }" class="mb-3 inline-flex items-center gap-1 self-start text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />{{ current && chats.length ? "All chats" : "Chat" }}</NuxtLink>
+      <NuxtLink :to="{ query: current && chats.length ? { setup: 'chat' } : {} }" class="mb-3 inline-flex items-center gap-1 self-start text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />{{ current && chats.length ? "All chats" : "Channels" }}</NuxtLink>
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 id="chat-h" class="m-0 text-h2 font-medium tracking-tight">{{ isNew ? "New chat" : (listed?.name ?? "Chat settings") }}</h1>
+        <h1 id="chat-h" class="m-0 text-h2 font-medium tracking-tight">{{ isNew ? "New chat" : (listed?.name ?? "Website chat") }}</h1>
         <button v-if="!current && chats.length" type="button" class="btn primary sm" @click="show('new')"><AppIcon name="plus" />New chat</button>
       </div>
-      <p class="m-0 text-muted">Customers write from a link or your website. You answer in Chat.</p>
+      <p class="m-0 text-muted">Customers write from a link or your website. You answer in your Inbox.</p>
     </div>
-    <p v-if="gone" role="status" class="m-0">{{ gone }} is off. Its conversations are still in Chat.</p>
+    <p v-if="gone" role="status" class="m-0">{{ gone }} is off. Its conversations are still in your Inbox.</p>
 
     <template v-if="isNew && projectsQ.isSuccess.value">
       <div v-if="options.length" class="flex max-w-xl flex-col gap-2 font-medium xl:max-w-[min(36rem,calc(100%-30rem))]">Project<AppSelect v-model="forNew" class="w-full" label="Project" placeholder="Choose a project" :options="places" /><span class="font-normal text-muted">Conversations are filed in this project. It can have several chats.</span></div>

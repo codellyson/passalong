@@ -313,6 +313,12 @@ const FIRST = `LEFT JOIN request f ON f.id =
   (SELECT q.id FROM request q WHERE q.topic_id = t.id ORDER BY q.created, q.id LIMIT 1)`;
 const KIND = "COALESCE(NULLIF(t.kind, ''), NULLIF(f.type, ''), f.kind, '')";
 
+/**
+ * A conversation the team owes an answer: the customer wrote last, or an app sent a question nobody
+ * has answered. What else an app sends waits for a decision, not a reply. Needs `q`, `t` and FIRST.
+ */
+const WAITS = `((${NEEDS_REPLY}) OR (q.chat = '' AND q.state = '' AND t.status = 'received' AND ${KIND} = 'question'))`;
+
 /** A team's projects and a person's own, as findVisible reads one. */
 const VISIBLE = `((p.team_id = '' AND p.created_by = ?1)
   OR (p.team_id <> '' AND p.team_id IN (SELECT team_id FROM membership WHERE account_id = ?1)))`;
@@ -793,7 +799,7 @@ export function requestRoutes(deps: Deps) {
       return err(
         c,
         401,
-        "That product key isn't recognized, or it was removed. Make one on the Requests page.",
+        "That product key isn't recognized, or it was removed. Make one in Connected apps.",
       );
     if (c.env.REQUESTS_LIMIT) {
       const { success } = await c.env.REQUESTS_LIMIT.limit({ key: row.project });
@@ -1099,9 +1105,10 @@ export function requestRoutes(deps: Deps) {
 
   // ---- the hub's door ---------------------------------------------------------------------------
 
-  app.use("/v1/topics/*", async (c, next) =>
-    person(c) ? next() : err(c, 403, `Deciding on a request is a person's. ${PERSON}`),
-  );
+  for (const path of ["/v1/topics/*", "/v1/inbox"])
+    app.use(path, async (c, next) =>
+      person(c) ? next() : err(c, 403, `Deciding on a request is a person's. ${PERSON}`),
+    );
 
   type Row = Topic & {
     project_title: string;
@@ -1183,16 +1190,95 @@ export function requestRoutes(deps: Deps) {
       : null,
   });
 
+  /** The products an app or a chat is connected to, or was: what a list can be narrowed to. */
+  const productsOf = async (c: C) =>
+    (
+      await c.env.DB.prepare(
+        `SELECT p.id, p.title, p.color FROM project p WHERE ${VISIBLE}
+            AND (EXISTS (SELECT 1 FROM topic t WHERE t.project_id = p.id)
+              OR EXISTS (SELECT 1 FROM product_key k WHERE k.project_id = p.id AND k.revoked = '')
+              OR EXISTS (SELECT 1 FROM website_chat w WHERE w.project_id = p.id))
+          ORDER BY p.title COLLATE NOCASE`,
+      )
+        .bind(c.get("account"))
+        .all<{ id: string; title: string; color: string }>()
+    ).results;
+
+  /**
+   * Every customer's conversation, from a chat or an app: `waiting` for an answer, longest first, or
+   * `all` of them, newest first. One row to a customer, where a topic is one row to a thing asked.
+   */
+  // shortcut: 200 of either; page them when a team has more than that waiting.
+  app.get("/v1/inbox", async (c) => {
+    const me = c.get("account");
+    const { project = "", state = "waiting" } = c.req.query();
+    if (state !== "waiting" && state !== "all") return err(c, 400, "There's no list by that name.");
+    const from = `FROM request q JOIN topic t ON t.id = q.topic_id JOIN project p ON p.id = t.project_id ${FIRST}`;
+    const where = `${VISIBLE} AND (?2 = '' OR t.project_id = ?2) AND ${KIND} <> 'junk'`;
+    const [count, rows, products] = await Promise.all([
+      c.env.DB.prepare(`SELECT COUNT(*) AS n ${from} WHERE ${where} AND ${WAITS}`)
+        .bind(me, project)
+        .first<{ n: number }>(),
+      c.env.DB.prepare(
+        `SELECT q.id, q.topic_id, q.from_name, q.from_email, q.chat, q.state, q.priority, t.title,
+            ${KIND} AS label, p.id AS project_id, p.title AS project_title, p.color, ${WAITS} AS waits,
+            COALESCE(l.author, 'requester') AS author, substr(COALESCE(l.text, q.text), 1, 300) AS said,
+            COALESCE(l.created, q.created) AS at,
+            (SELECT w.name FROM conversation_chat v JOIN website_chat w ON w.public_id = v.chat_id
+              WHERE v.request_id = q.id) AS chat_name
+          ${from}
+          LEFT JOIN request_message l ON l.rowid = (SELECT m.rowid FROM request_message m
+            WHERE m.request_id = q.id ORDER BY m.created DESC, m.rowid DESC LIMIT 1)
+          WHERE ${where} ${state === "waiting" ? `AND ${WAITS}` : ""}
+          ORDER BY ${state === "waiting" ? "q.priority = 'urgent' DESC, at" : "at DESC"} LIMIT 200`,
+      )
+        .bind(me, project)
+        .all<
+          Request_ & {
+            label: string;
+            project_title: string;
+            color: string;
+            waits: number;
+            author: Message["author"];
+            said: string;
+            at: string;
+            chat_name: string | null;
+          }
+        >(),
+      productsOf(c),
+    ]);
+    return c.json({
+      waiting: count?.n ?? 0,
+      products,
+      conversations: rows.results.map((r) => ({
+        id: r.id,
+        topic: r.topic_id,
+        name: r.from_name || (r.chat ? r.from_email : ""),
+        title: r.title,
+        kind: r.label,
+        author: r.author,
+        said: r.said,
+        at: r.at,
+        project: { id: r.project_id, title: r.project_title, color: r.color },
+        chat: Boolean(r.chat),
+        chat_name: r.chat_name ?? "",
+        state: r.state,
+        priority: r.priority,
+        waiting: Boolean(r.waits),
+      })),
+    });
+  });
+
   // shortcut: the 200 asked for most in each tab; page it when a team has more than that waiting.
   app.get("/v1/topics", async (c) => {
     const me = c.get("account");
-    const { project = "", state = "received", kind = "", from = "" } = c.req.query();
+    const { project = "", state = "received", kind = "" } = c.req.query();
     if (kind && !TYPES.includes(kind)) return err(c, 400, "There's no type by that name.");
-    const CHAT = "EXISTS (SELECT 1 FROM request h WHERE h.topic_id = t.id AND h.chat <> '')";
     const mine = `${VISIBLE} AND (?2 = '' OR t.project_id = ?2)`;
-    const where = `${mine} AND (?3 = '' OR ${KIND} = ?3) AND (?4 = '' OR ${CHAT})`;
-    const only = from === "chat" ? from : "";
+    const where = `${mine} AND (?3 = '' OR ${KIND} = ?3)`;
     const IN: Record<string, string> = {
+      // What a person decides on. A question wants an answer instead, so it waits in the inbox.
+      decide: `t.status = 'received' AND ${KIND} NOT IN ('junk', 'question')`,
       received: `t.status = 'received' AND ${KIND} <> 'junk'`,
       junk: `t.status = 'received' AND ${KIND} = 'junk'`,
       planned: "t.status IN ('planned', 'started')",
@@ -1200,53 +1286,37 @@ export function requestRoutes(deps: Deps) {
       declined: "t.status = 'declined'",
       // Across the others: any customer here waiting on the team.
       reply: `EXISTS (SELECT 1 FROM request q WHERE q.topic_id = t.id AND ${NEEDS_REPLY})`,
-      // For the menu: the last few written in, wherever they stand.
-      recent: `${KIND} <> 'junk'`,
     };
     if (!Object.hasOwn(IN, state)) return err(c, 400, "There's no list by that name.");
     const [counts, waiting, rows, products, sorts] = await Promise.all([
       c.env.DB.prepare(
-        `SELECT CASE WHEN ${IN.junk} THEN 'junk' ELSE t.status END AS list, COUNT(*) AS n
+        `SELECT CASE WHEN ${IN.junk} THEN 'junk' WHEN ${IN.decide} THEN 'decide' ELSE t.status END AS list, COUNT(*) AS n
            FROM topic t JOIN project p ON p.id = t.project_id ${FIRST}
           WHERE ${where} GROUP BY list`,
       )
-        .bind(me, project, kind, only)
+        .bind(me, project, kind)
         .all<{ list: string; n: number }>(),
       c.env.DB.prepare(
         `SELECT COUNT(*) AS n FROM topic t JOIN project p ON p.id = t.project_id ${FIRST}
           WHERE ${where} AND ${IN.reply}`,
       )
-        .bind(me, project, kind, only)
+        .bind(me, project, kind)
         .first<{ n: number }>(),
       c.env.DB.prepare(
         `${ROWS} WHERE ${where} AND ${IN[state]}
-          GROUP BY t.id ORDER BY ${
-            state === "recent"
-              ? `MAX(latest, COALESCE((SELECT MAX(g.created) FROM request_message g JOIN request h
-                   ON h.id = g.request_id WHERE h.topic_id = t.id), '')) DESC LIMIT 5`
-              : "urgency DESC, people DESC, latest DESC LIMIT 200"
-          }`,
+          GROUP BY t.id ORDER BY urgency DESC, people DESC, latest DESC LIMIT 200`,
       )
-        .bind(me, project, kind, only)
+        .bind(me, project, kind)
         .all<Row>(),
-      // The products an app is connected to, or was: what the list can be narrowed to.
+      productsOf(c),
+      // What waits, by type, whichever of them the list is narrowed to.
       c.env.DB.prepare(
-        `SELECT p.id, p.title, p.color FROM project p WHERE ${VISIBLE}
-            AND (EXISTS (SELECT 1 FROM topic t WHERE t.project_id = p.id)
-              OR EXISTS (SELECT 1 FROM product_key k WHERE k.project_id = p.id AND k.revoked = '')
-              OR EXISTS (SELECT 1 FROM website_chat w WHERE w.project_id = p.id))
-          ORDER BY p.title COLLATE NOCASE`,
-      )
-        .bind(me)
-        .all<{ id: string; title: string; color: string }>(),
-      // What waits to be decided, by type and by chat, whichever of them the list is narrowed to.
-      c.env.DB.prepare(
-        `SELECT ${KIND} AS kind, COUNT(*) AS n, SUM(${CHAT}) AS chats
+        `SELECT ${KIND} AS kind, COUNT(*) AS n
            FROM topic t JOIN project p ON p.id = t.project_id ${FIRST}
           WHERE ${mine} AND ${IN.received} GROUP BY 1`,
       )
         .bind(me, project)
-        .all<{ kind: string; n: number; chats: number }>(),
+        .all<{ kind: string; n: number }>(),
     ]);
     // The newest three who asked for each, for the row's faces and its line of their words.
     const said = rows.results.length
@@ -1265,7 +1335,9 @@ export function requestRoutes(deps: Deps) {
     const n = Object.fromEntries(counts.results.map((x) => [x.list, x.n]));
     return c.json({
       counts: {
-        received: n.received ?? 0,
+        decide: n.decide ?? 0,
+        // Left under its own status are the questions.
+        received: (n.decide ?? 0) + (n.received ?? 0),
         junk: n.junk ?? 0,
         planned: (n.planned ?? 0) + (n.started ?? 0),
         shipped: n.shipped ?? 0,
@@ -1275,8 +1347,7 @@ export function requestRoutes(deps: Deps) {
       kinds: Object.fromEntries(
         TYPES.map((k) => [k, sorts.results.find((x) => x.kind === k)?.n ?? 0]),
       ),
-      chats: sorts.results.reduce((sum, x) => sum + x.chats, 0),
-      products: products.results,
+      products,
       topics: rows.results.map((t) => {
         const of = said.filter((s) => s.topic_id === t.id);
         return { ...view(c, t), said: of[0]?.text ?? "", names: of.map((s) => s.from_name) };
@@ -1318,7 +1389,10 @@ export function requestRoutes(deps: Deps) {
         priority: r.priority,
         files: filesOf(r.files),
         messages: r.messages,
-        needs_reply: Boolean(r.needs_reply),
+        // As WAITS reads it.
+        needs_reply:
+          Boolean(r.needs_reply) ||
+          (!r.chat && !r.state && t.status === "received" && t.label === "question"),
         created: r.created,
       })),
     };

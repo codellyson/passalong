@@ -210,7 +210,7 @@ const open = ref(false);
           <div class="words">
             <h2>Get a key</h2>
             <ol>
-              <li>In the hub, open <a href="/hub/requests?connect=1"><b>Connected apps</b></a>, under Customers in the menu.</li>
+              <li>In the hub, open <a href="/hub/channels?connect=1"><b>Connected apps</b></a>, under Channels in the menu.</li>
               <li>Choose the project for your product and press <b>Make a key</b>. It is shown once.</li>
               <li>Keep it on your server and send it with every call.</li>
             </ol>

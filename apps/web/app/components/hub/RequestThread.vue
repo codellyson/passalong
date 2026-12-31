@@ -74,9 +74,11 @@ const LABEL: Record<RequestState, string> = {
 /** The customer wrote last and is waiting on the team. */
 const waitingOnUs = computed(() =>
   thread.value
-    ? state.value === "open" &&
-      (thread.value.messages.at(-1)?.author ?? (props.request.chat ? "requester" : "")) ===
-        "requester"
+    ? // A question an app sent, that nobody has written on yet.
+      (state.value === "" && props.request.needs_reply) ||
+      (state.value === "open" &&
+        (thread.value.messages.at(-1)?.author ?? (props.request.chat ? "requester" : "")) ===
+          "requester")
     : props.request.needs_reply,
 );
 const label = computed(() => (waitingOnUs.value ? "Needs reply" : LABEL[state.value]));

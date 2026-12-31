@@ -1,7 +1,7 @@
 <!--
   The hub's places, on a solid ink rail, top to bottom: Go to and the box; your own places (Home,
-  what needs you, all the work); then three named groups that fold: what customers
-  send in and the ways they reach you, each project with its line colour, and each team's board; and
+  what needs you, all the work); then three named groups that fold: customers to answer (Inbox), what
+  they want built (Requests) and the ways they reach you (Channels), each project with its line colour, and each team's board; and
   what happened, Settings and you at the foot. Everything between the box and the foot scrolls as one.
 
   Every place has its name here (2026-12-23). The website chat and connected apps were two small
@@ -27,15 +27,10 @@ const route = useRoute();
 
 const waiting = computed(() => needsQ.data.value?.rows.length ?? 0);
 const unread = computed(() => notificationsQ.data.value?.unread ?? 0);
-const topicsQ = useQuery({ ...reads.topics("received"), enabled: ready });
-const chatsQ = useQuery({ ...reads.topics("recent", "", { from: "chat" }), enabled: ready });
-/** With chats on one project there is no telling apart to do; with more, each conversation carries its project's line. */
-const setupsQ = useQuery({ ...reads.chats(), enabled: ready });
-const several = computed(
-  () => new Set((setupsQ.data.value?.chats ?? []).map((x) => x.project.id)).size > 1,
-);
-const chats = computed(() => chatsQ.data.value?.topics ?? []);
-const asked = computed(() => topicsQ.data.value?.counts.received ?? 0);
+const inboxQ = useQuery({ ...reads.inbox(), enabled: ready });
+const topicsQ = useQuery({ ...reads.topics("decide"), enabled: ready });
+const replies = computed(() => inboxQ.data.value?.waiting ?? 0);
+const asked = computed(() => topicsQ.data.value?.counts.decide ?? 0);
 const teams = computed(() => data.value.me?.teams ?? []);
 const projects = computed(() => projectsFrom(projectsQ.data.value?.projects ?? []));
 /** Which team's projects the rail lists. A team since left lists them all. */
@@ -67,12 +62,18 @@ const tone = (on: boolean) =>
     ? "bg-rail-current font-medium text-on-rail"
     : "text-on-rail/80 hover:bg-rail-hover hover:text-on-rail [&>svg]:text-on-rail-muted";
 
-/** Requests or one of them, narrowed or not: not the chat's settings, and not connected apps. */
-const listing = computed(
-  () => route.path === "/hub/requests" && !route.query.setup && !route.query.connect,
-);
 const only = useTopicOnly();
-const kind = computed(() => (listing.value && !only.value.from ? only.value.kind : undefined));
+const kind = computed(() => (route.path === "/hub/requests" ? only.value.kind : undefined));
+/** The channel whose settings are open, if one is. */
+const channel = computed(() =>
+  route.path !== "/hub/channels"
+    ? ""
+    : route.query.setup === "chat"
+      ? "chat"
+      : route.query.connect
+        ? "apps"
+        : "",
+);
 
 const at = {
   home: computed(() => route.path === "/hub"),
@@ -81,20 +82,17 @@ const at = {
   work: computed(
     () => route.path.startsWith("/hub/w/") || (route.path === "/hub/work" && !boardOf.value),
   ),
-  requests: computed(() => listing.value && !only.value.from && !only.value.kind),
-  chat: computed(() => listing.value && only.value.from === "chat"),
-  setup: computed(() => route.path === "/hub/requests" && route.query.setup === "chat"),
-  apps: computed(() => route.path === "/hub/requests" && Boolean(route.query.connect)),
+  inbox: computed(() => route.path === "/hub/inbox"),
+  requests: computed(() => route.path === "/hub/requests" && !only.value.kind),
+  channels: computed(() => route.path === "/hub/channels"),
+  chat: computed(() => channel.value === "chat"),
+  apps: computed(() => channel.value === "apps"),
   projects: computed(() => route.path === "/hub/projects"),
   members: computed(() => route.path === "/hub/settings/teams"),
   settings: computed(
     () => route.path.startsWith("/hub/settings") && route.path !== "/hub/settings/teams",
   ),
 };
-/** The conversation listed under Chat that is open, so its row is lit and not Chat's. */
-const talk = computed(() =>
-  at.chat.value ? chats.value.find((x) => x.id === route.query.id)?.id : undefined,
-);
 /** The team whose board is open: the board follows `scope`, which its own picker also sets. */
 const boardOf = computed(() =>
   route.path === "/hub/work" && teams.value.some((t) => t.slug === scope.value) ? scope.value : "",
@@ -219,7 +217,18 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
         </li>
       </ul>
 
-      <HubRailSection id="rail-customers" label="Customers" :count="asked" :small="small">
+      <HubRailSection id="rail-customers" label="Customers" :count="replies + asked" :small="small">
+        <li class="m-0">
+          <NuxtLink to="/hub/inbox" :class="[item, tone(at.inbox.value), fold, small ? 'relative' : '']" :title="tip('Inbox')" :aria-current="at.inbox.value ? 'page' : undefined">
+            <AppIcon name="chat" />
+            <span class="grow" :class="hide">Inbox</span>
+            <span
+              v-if="replies"
+              class="text-xs font-normal text-on-rail-muted tabular-nums"
+              :class="small ? 'md:absolute md:top-0 md:right-1 md:rounded-full md:bg-rail-current md:px-1 md:text-[10px] md:leading-4 md:text-on-rail' : ''"
+            >{{ replies }}</span>
+          </NuxtLink>
+        </li>
         <HubRailRow
           id="rail-requests"
           label="Requests"
@@ -239,38 +248,22 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
           </li>
         </HubRailRow>
         <HubRailRow
-          id="rail-chat"
-          label="Chat"
-          icon="chat"
-          :to="{ path: '/hub/requests', query: { from: 'chat' } }"
-          :count="topicsQ.data.value?.chats"
-          :current="at.chat.value && !talk"
-          :within="at.chat.value || at.setup.value"
-          :look="[item, tone((at.chat.value && (small || !talk)) || (small && at.setup.value)), fold]"
+          id="rail-channels"
+          label="Channels"
+          icon="plug"
+          to="/hub/channels"
+          :current="at.channels.value && !channel"
+          :within="at.channels.value"
+          :look="[item, tone(at.channels.value && (small || !channel)), fold]"
           :small="small"
         >
-          <li v-for="x in chats" :key="x.id" class="m-0">
-            <NuxtLink
-              :to="{ path: '/hub/requests', query: { from: 'chat', id: x.id } }"
-              :class="[item, tone(talk === x.id), 'ps-5']"
-              :title="`${x.names[0] ? `${x.names[0]}: ` : ''}${x.title}${several ? ` (${x.project.title})` : ''}`"
-              :aria-current="talk === x.id ? 'page' : undefined"
-            >
-              <span v-if="several" class="project-mark -me-1.5 h-3.5 w-[3px] shrink-0 rounded-[1px]" :data-tone="toneOf(x.project)" role="img" :aria-label="x.project.title" />
-              <span class="min-w-0 grow truncate">{{ x.title }}</span>
-              <span v-if="x.waiting" class="size-1.5 shrink-0 rounded-full bg-changed" role="img" aria-label="Waiting for your reply" />
-            </NuxtLink>
+          <li class="m-0">
+            <NuxtLink :to="{ path: '/hub/channels', query: { setup: 'chat' } }" :class="[item, tone(at.chat.value), 'ps-5']" :aria-current="at.chat.value ? 'page' : undefined">Website chat</NuxtLink>
           </li>
           <li class="m-0">
-            <NuxtLink :to="{ path: '/hub/requests', query: { setup: 'chat' } }" :class="[item, tone(at.setup.value), 'ps-5']" :aria-current="at.setup.value ? 'page' : undefined">Settings</NuxtLink>
+            <NuxtLink :to="{ path: '/hub/channels', query: { connect: '1' } }" :class="[item, tone(at.apps.value), 'ps-5']" :aria-current="at.apps.value ? 'page' : undefined">Connected apps</NuxtLink>
           </li>
         </HubRailRow>
-        <li class="m-0">
-          <NuxtLink :to="{ path: '/hub/requests', query: { connect: '1' } }" :class="[item, tone(at.apps.value), fold]" :title="tip('Connected apps')" :aria-current="at.apps.value ? 'page' : undefined">
-            <AppIcon name="plug" />
-            <span class="grow" :class="hide">Connected apps</span>
-          </NuxtLink>
-        </li>
       </HubRailSection>
 
       <HubRailSection id="rail-projects" label="Projects" :count="openWork" :small="small">
