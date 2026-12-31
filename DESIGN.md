@@ -34,7 +34,8 @@ Kept as it is: white sheets, ink words, coral for what is active, a matte black 
   a chosen chip, a checked control, the current tab's 2px bar. Nothing else is coral.
 - **Ink means changed**: a 6px ink dot before the "Changed · what" line (12px/500, `--fg`).
   No left bar on cards or rows any more (2026-11-18). Focus is a 2px ink ring.
-- **Project colours** (a 3px line, never a fill): amber `#b07a12`, green `#3f7d52`, blue
+- **Project colours** (a 3px line, never a fill, but for the back of a project's folder: 36% on
+  the ground): amber `#b07a12`, green `#3f7d52`, blue
   `#3e6fa6`, violet `#7a5bb0`, teal `#2f8582`, stone `#7b6e5f` (dark halves in `styles.css`).
   Nothing near coral or blue-as-link.
 - **Status colours** — ok `#3a7a2a`, warn `#86750f`, danger `#b8322a` (dark `#7fcf6a`,
@@ -127,7 +128,7 @@ Comfortable: one step roomier than the hub as built, so 12px corners have room a
   the card gap or more).
 - **Controls**: full height 40px (`--control-h`), small 36px (`--control-h-sm`, was 32px); side
   padding 20px full, 16px small. A button beside a field is full height.
-- **Register lists** (Needs you, Settings, project lists): rows flush, a 1px `--line` rule
+- **Register lists** (Needs you, Settings, a project's work): rows flush, a 1px `--line` rule
   between them, 12px vertical / 12px horizontal row padding, hover and selected fills stop at the
   rule and round only the list's own outer corners.
 - **Menus**: 8px menu padding, 2px between items, items 8px corners — tighter than content.
@@ -183,7 +184,11 @@ Alive: things move only when something arrives or happens; everything else fades
   colour, a menu fading in; 180ms (`--enter`) for a small thing arriving; 240ms for a card or a
   toast arriving.
 - **Arrival**: a new card fades in and slides 8px down into place; a toast fades in and rises
-  8px from the bottom; a line on the thread fades in and slides 6px. Nothing slides on hover.
+  8px from the bottom; a line on the thread fades in and slides 6px. Nothing slides on hover, but for
+  the one below.
+- **A project's folder** (Projects, 2026-12-31, the author's call): under the pointer or the
+  keyboard its front tips open 12deg and its papers rise 18px, in 240ms on the one curve. The words
+  on it stay still. The only thing in the hub that moves because it is pointed at.
 - **Changed**: when a change arrives live, the ink dot and the "Changed · what" line fade in
   (180ms). On page load they are simply there.
 - **Working**: while an agent holds work and is working, three 4px coral (`--coral`) dots pulse

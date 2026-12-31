@@ -7,6 +7,11 @@
 // Strings stay ASCII (\u2026): a page that names no charset would garble anything else.
 (() => {
   const script = document.currentScript;
+  // The same tag twice, pasted twice or repeated by the page's own framework, is still one chat. One
+  // whose window the page has since thrown away starts again.
+  const tag = script.dataset.id && `${script.dataset.id} ${script.dataset.customer || ""}`;
+  const before = window.WebsiteChat?.running;
+  if (tag && before?.tag === tag && before.host?.isConnected !== false) return;
   const ORIGIN = new URL(script.src).origin;
   const SVG = "http://www.w3.org/2000/svg";
 
@@ -795,6 +800,8 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
 
   const id = script.dataset.id;
   if (!id) return;
+  const running = { tag, host: null };
+  window.WebsiteChat.running = running;
   const alone = script.dataset.page !== undefined;
 
   // ---- what this browser remembers, and calling the server --------------------------------------
@@ -2279,6 +2286,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     try {
       cfg = await call("");
     } catch (e) {
+      running.tag = "";
       if (alone) document.querySelector("p").textContent = `${e.message} Then reload this page.`;
       return console.warn(`Website chat: ${e.message}`);
     }
@@ -2289,6 +2297,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     }
     const host = h("div", {});
     document.body.append(host);
+    running.host = host;
     if (alone) document.querySelector("p").remove();
     root = stage(host, alone ? "dock page" : "dock");
     paint(root, cfg);
