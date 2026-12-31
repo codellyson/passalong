@@ -236,6 +236,10 @@ test("the chat opens only on the business's website, and a refusal says where it
   assert.match(away.body.message, /only works on halden\.example/);
   await w.hub("PUT", "/v1/projects/lamps/chat/link", { slug: null });
   assert.equal((await w.web("GET", "", undefined, "", { origin: "" })).status, 403);
+  // Passalong's own website is on the API's host, where a browser reads without naming an Origin.
+  w.db.raw.prepare("UPDATE website_chat SET site = 'passalong.dev'").run();
+  assert.equal((await w.web("GET", "", undefined, "", { origin: "" })).status, 200);
+  w.db.raw.prepare("UPDATE website_chat SET site = ?").run(new URL(SITE).host);
   assert.equal((await w.web("OPTIONS", "/conversations")).status, 204);
   await w.hub("DELETE", "/v1/projects/lamps/chat");
   assert.equal((await w.web("GET", "")).status, 404);

@@ -11,6 +11,8 @@ usePage({
   image: `${APEX}/og.png`,
 });
 
+useSiteChat();
+
 const MCP_URL = "https://passalong.dev/v1/mcp";
 const tile = (key: string) => [...AGENT_TILES, ...EDITOR_TILES].find((t) => t.key === key);
 

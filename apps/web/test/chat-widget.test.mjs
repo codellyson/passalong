@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 test("the website chat's strings survive a page that names no charset", () => {
@@ -85,4 +85,17 @@ test("the button code we give keeps a press made before the chat arrives, and th
   }
   const widget = read("../public/chat.js");
   assert.ok(widget.indexOf("window.WebsiteChat?.asked") < widget.indexOf("window.WebsiteChat = {"));
+});
+
+test("Passalong's own chat is on no page that runs no script, whose policy a script would loosen", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const pages = readdirSync(new URL("../app/pages/", import.meta.url), { recursive: true })
+    .filter((f) => f.endsWith(".vue"))
+    .filter((f) => /useSiteChat\(\)|<DocsNav/.test(read(`../app/pages/${f}`)));
+  assert.ok(pages.includes("index.vue") && pages.includes("connect.vue"));
+  const rules = read("../nuxt.config.ts");
+  for (const f of pages) {
+    const path = `/${f.replace(/\.vue$/, "").replace(/(^|\/)index$/, "")}`;
+    assert.doesNotMatch(rules, new RegExp(`"${path}(/\\*\\*)?": \\{\\s*noScripts`), path);
+  }
 });

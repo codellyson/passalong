@@ -200,6 +200,10 @@ export function siteHost(input: string): string {
   }
 }
 
+/** Where a call comes from. A browser leaves Origin out of a read only when the page is on this same host. */
+const cameFrom = (c: { req: { header(name: string): string | undefined } }, here: string) =>
+  c.req.header("origin") || here;
+
 /** Whether a browser on `origin` is on the business's website or one of its subdomains. */
 export function onSite(origin: string, site: string): boolean {
   try {
@@ -1859,9 +1863,10 @@ export function chatRoutes(deps: ChatDeps) {
       .bind(id)
       .first<Chat & { suspended_at: string | null }>();
     if (!chat || chat.suspended_at) return err(c, 404, "This website chat was turned off.");
-    // A browser leaves Origin out only when the page is on this same host, so without one it is the link.
+    // A browser leaves Origin out only when the page is on this same host, so without one it is the
+    // link, or Passalong's own website, which is on this host too.
     const page = !from || from === deps.origin(c) ? chat.slug : onPage(from, chat, deps.origin(c));
-    if (!page && !onSite(from, chat.site))
+    if (!page && !onSite(cameFrom(c, deps.origin(c)), chat.site))
       return err(c, 403, `This website chat only works on ${chat.site || "its own link"}.`);
     if (c.req.method === "POST" && !/\/typing$/.test(c.req.path))
       if (!(await allowed(c.env.CHAT_SEND_LIMIT, who))) return slow(c);
@@ -2046,7 +2051,7 @@ export function chatRoutes(deps: ChatDeps) {
             }>()
         : { results: [] },
     ]);
-    if (!chat.visited && onSite(c.req.header("origin") || "", chat.site))
+    if (!chat.visited && onSite(cameFrom(c, deps.origin(c)), chat.site))
       await c.env.DB.prepare("UPDATE website_chat SET visited = ? WHERE public_id = ?")
         .bind(now(), chat.public_id)
         .run();
