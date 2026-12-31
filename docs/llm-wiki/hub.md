@@ -307,13 +307,14 @@ and sets the address the app is told at, with **Send a test** and the last failu
 
 ## Projects — `/hub/projects`
 
-A project is a project (docs/LOOP.md §0); the hub never says "project". `/hub/projects` is a register
-like Needs you: each top-level project with its line colour, its line of description, open work,
-documents and last change rolled up over the projects inside it (`projectsFrom()`), "Changed · …" leading
-the second line when something in it changed since you last looked (no left bar: the line colour already
-marks the row), a plain create form and the agent's ask. The title and New project share a line with
-the summary under them; the labels sit over a hairline; the whole row opens the project, with no Open
-button.
+A project is a project (docs/LOOP.md §0); the hub never says "project". `/hub/projects` shows
+each top-level project as a folder (`HubProjectFolder`, 2026-12-31): its back in the project's colour,
+its documents as the papers in it (three at most, none when there are none, the last one saved in front
+by name), and on its front the description, open work, documents and last change, rolled up over the
+projects inside it (`projectsFrom()`). "Changed · …" leads the front when something in it changed since
+you last looked. Pointing at a folder, or reaching it by keyboard, tips it open and lifts the papers to
+show who saved the last one; on a phone a tap opens the project. The whole folder is the link. The title
+and New project share a line with the summary under them, over a plain create form and the agent's ask.
 `/hub/projects/:id` has three tabs at their own addresses (`?tab=documents|work|history`):
 **Documents** leads with the README rendered in full, then the other documents (last editor, person
 or agent, and when), projects inside it listed quietly, and files; a document opens in place

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import vm from "node:vm";
 
 test("the website chat's strings survive a page that names no charset", () => {
   const code = readFileSync(new URL("../public/chat.js", import.meta.url), "utf8")
@@ -98,4 +99,41 @@ test("Passalong's own chat is on no page that runs no script, whose policy a scr
     const path = `/${f.replace(/\.vue$/, "").replace(/(^|\/)index$/, "")}`;
     assert.doesNotMatch(rules, new RegExp(`"${path}(/\\*\\*)?": \\{\\s*noScripts`), path);
   }
+});
+
+test("the same tag twice on a page is one chat, until the page throws its window away", () => {
+  const code = readFileSync(new URL("../public/chat.js", import.meta.url), "utf8");
+  let starts = 0;
+  const document = {
+    body: null, // still loading, so a chat that starts waits for the page
+    addEventListener: (on) => {
+      if (on === "DOMContentLoaded") starts++;
+    },
+  };
+  const window = {};
+  const page = vm.createContext({
+    window,
+    document,
+    URL,
+    location: { hash: "", pathname: "/", search: "" },
+    localStorage: { getItem: () => null },
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    CSSStyleSheet: class {
+      replaceSync() {}
+    },
+  });
+  const load = (dataset) => {
+    document.currentScript = { src: "https://passalong.dev/chat.js", dataset };
+    vm.runInContext(code, page);
+    return starts;
+  };
+  assert.equal(load({ id: "one" }), 1);
+  const { open } = window.WebsiteChat;
+  assert.equal(load({ id: "one" }), 1, "the first is still loading");
+  window.WebsiteChat.running.host = { isConnected: true };
+  assert.equal(load({ id: "one" }), 1, "the first is on the page");
+  assert.equal(window.WebsiteChat.open, open, "and the page's own buttons still reach it");
+  assert.equal(load({ id: "two" }), 2, "another chat is another chat");
+  window.WebsiteChat.running.host = { isConnected: false };
+  assert.equal(load({ id: "two" }), 3, "its window is gone from the page");
 });
