@@ -469,7 +469,7 @@ export const teamFile = (c: C, rand: (n: number) => string, project: string, by:
     project,
     by,
     PHOTOS_A_DAY,
-    "This project has used today's attachments. Send your reply without one.",
+    "This app has used today's attachments. Send your reply without one.",
     true,
   );
 
@@ -2296,12 +2296,12 @@ export function chatRoutes(deps: ChatDeps) {
       c.get("account"),
       c.req.param("project") || "",
     );
-    if (!project) return err(c, 404, "That project isn't available to you.");
+    if (!project) return err(c, 404, "That app isn't available to you.");
     if (!(await deps.manages(c, project)))
       return err(
         c,
         403,
-        `Only the person who made this project or a team owner can set up its ${what}.`,
+        `Only the person who made this app or a team owner can set up its ${what}.`,
       );
     if (writing && !(await deps.writable(c, project)))
       return err(c, 402, `This team's plan has lapsed. Its ${what} can't be changed.`);
@@ -2322,7 +2322,7 @@ export function chatRoutes(deps: ChatDeps) {
     )
       .bind(project.id, id, Number.isInteger(version) ? Number(version) : 0)
       .first<{ name: string; body: string }>();
-    if (!d) return err(c, 404, "That document isn't in this project.");
+    if (!d) return err(c, 404, "That document isn't in this app.");
     const { longest, max } = deps.guides;
     if (d.body.length > longest)
       return err(
@@ -2598,7 +2598,7 @@ export function chatRoutes(deps: ChatDeps) {
       .first<Alert>();
     const listed = await alertsOf(c, project.id);
     if ((!had || had.removed) && listed.length >= ALERTS_MAX)
-      return err(c, 409, `A project can have up to ${ALERTS_MAX} addresses. Remove one first.`);
+      return err(c, 409, `An app can have up to ${ALERTS_MAX} addresses. Remove one first.`);
     if (had?.stopped)
       return err(
         c,

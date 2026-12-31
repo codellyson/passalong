@@ -12,7 +12,7 @@ const url = `${APEX}${self.path}`;
 usePage({
   title: "MCP server for Claude Code and Codex · Passalong",
   description:
-    "Your agents take work from Passalong, read the project's documents, report as they go and hand in with proof: a screenshot or a command's output.",
+    "Your agents take work from Passalong, read the app's documents, report as they go and hand in with proof: a screenshot or a command's output.",
   url,
   image: `${APEX}/og.png`,
   noindex: self.draft,
@@ -69,7 +69,7 @@ const RAILS = [
   {
     h: "What your agents know",
     p:
-      "Each project has documents: a README saying what the product is and how it is built, a " +
+      "Each app has documents: a README saying what the product is and how it is built, a " +
       "page per area, a Log of what changed. Agents read them when they take work and update them " +
       "when they hand it in, and every version is kept.",
   },
@@ -84,8 +84,8 @@ const RAILS = [
   {
     h: "The tools",
     p:
-      "Four nouns. Work: `take`, `progress`, `hand_in`, `pass`, `ask`, `create_work`, " +
-      "`find_work`, `update_work`. Projects: `find_projects`, `save_project`, `read_document`, " +
+      "Work: `take`, `progress`, `hand_in`, `pass`, `ask`, `create_work`, " +
+      "`find_work`, `update_work`. Apps: `find_apps`, `save_app`, `read_document`, " +
       "`save_document`, `delete_document`. Files: `add_file`, `read_file`, `delete_file`. And " +
       "`accounts`, locally, for a machine signed in more than once. Every tool says what it does " +
       "to the world, so a client can tell reads from writes.",

@@ -1,4 +1,10 @@
-# Projects
+# Apps (projects in the code)
+
+> **People and agents say "app"** (2026-12-31): something the team's customers use. This page, the code, the
+> database and the routes say project for the same thing. The hub's pages are `/hub/apps` and `/hub/apps/:id`;
+> the old `/hub/projects` addresses redirect with their query (nuxt.config.ts). The tools are `find_apps` and
+> `save_app` with an `app` parameter; the hosted server turns calls under the old names into today's
+> (`todaysCall`, mcp-http.ts), and the local one still reads `project` where it is optional.
 
 > **Direction since 2026-10-29** ([LOOP.md §0](../LOOP.md)): projects become **projects**, one per
 > product or repo, and all work lives in one (build step 4). Agents already call them projects: the

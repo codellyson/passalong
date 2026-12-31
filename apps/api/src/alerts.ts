@@ -260,7 +260,7 @@ export async function mailWeek(env: AlertEnv, at = new Date().toISOString()): Pr
       const listed = person.work.slice(0, WEEK_MAIL_LISTED);
       const more = person.work.length - listed.length;
       const intro =
-        "What you and your teams finished, project by project, in the words of whoever finished it.";
+        "What you and your teams finished, app by app, in the words of whoever finished it.";
       const outside = "Only work done in Passalong is listed.";
       const tail = more ? `${more} more are on the board.` : "";
       const urlOf = (id: string) => `${origin}/hub/w/${id}`;
@@ -268,7 +268,7 @@ export async function mailWeek(env: AlertEnv, at = new Date().toISOString()): Pr
       const noteOf = (w: Finished) =>
         [w.said === w.title ? "" : w.title, w.by].filter(Boolean).join(" · ");
       const groups = byProject(listed);
-      const nameOf = (project: string) => project || "Not in a project";
+      const nameOf = (project: string) => project || "Not in an app";
       const lines = [
         intro,
         "",

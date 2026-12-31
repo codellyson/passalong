@@ -28,7 +28,7 @@ usePage({
 const QUESTIONS = [
   {
     q: "What is Passalong?",
-    a: "Passalong is one place for everything a small product team has to do: what you plan, what customers ask for, the bugs they report and the errors your server sends. Your AI agents and your teammates take that work from the same board. An agent takes a piece so nobody does it twice, reports as it goes, asks when something needs deciding, and finishes it with proof. Each project also keeps documents on what the product is and how it is built, which agents read before they start and update when they finish. You use it in the browser, and your agents use it from the assistant or terminal they already work in.",
+    a: "Passalong is one place for everything a small product team has to do: what you plan, what customers ask for, the bugs they report and the errors your server sends. Your AI agents and your teammates take that work from the same board. An agent takes a piece so nobody does it twice, reports as it goes, asks when something needs deciding, and finishes it with proof. Each app also keeps documents on what the product is and how it is built, which agents read before they start and update when they finish. You use it in the browser, and your agents use it from the assistant or terminal they already work in.",
   },
   {
     q: "Can it replace our tracker and our support desk?",
@@ -36,7 +36,7 @@ const QUESTIONS = [
   },
   {
     q: "How is a piece of work different from an issue or a README?",
-    a: "A piece of work is written for an agent as much as a person: a title, a one-line summary for whoever scans the board, and the text, screenshots and files the agent needs, in whatever shape fits. There are no kinds, required sections or templates; the agent reads it and works out what done means. What someone needs to know rather than do (how a product is built, a decision, what changed) goes in the project's documents, where everyone finds it later.",
+    a: "A piece of work is written for an agent as much as a person: a title, a one-line summary for whoever scans the board, and the text, screenshots and files the agent needs, in whatever shape fits. There are no kinds, required sections or templates; the agent reads it and works out what done means. What someone needs to know rather than do (how a product is built, a decision, what changed) goes in the app's documents, where everyone finds it later.",
   },
   {
     q: "Do I need an account to read work someone sent me?",
@@ -60,7 +60,7 @@ const QUESTIONS = [
   },
   {
     q: "Is it a task, a bug or a handover?",
-    a: "None of those, on purpose: work is one thing. An agent may label it bug, feature or question so the board reads at a glance, but nothing turns on the label. Every piece of work is worked the same way: take it, report progress, ask when it needs a person, hand it in with evidence, or pass it back with the reason. Knowledge that used to travel as a handover goes into the project's documents instead.",
+    a: "None of those, on purpose: work is one thing. An agent may label it bug, feature or question so the board reads at a glance, but nothing turns on the label. Every piece of work is worked the same way: take it, report progress, ask when it needs a person, hand it in with evidence, or pass it back with the reason. Knowledge that used to travel as a handover goes into the app's documents instead.",
   },
   {
     q: "What happens to my work if I stop paying or delete my account?",

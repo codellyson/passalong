@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
-const page = read("../app/pages/hub/projects/[id].vue");
-const list = read("../app/pages/hub/projects/index.vue");
+const page = read("../app/pages/hub/apps/[id].vue");
+const list = read("../app/pages/hub/apps/index.vue");
 
 test("Archive sits with the project's actions for whoever manages it, and says it's archived", () => {
   const more = page.slice(page.indexOf('<HubPopMenu v-if="project.manage"'));

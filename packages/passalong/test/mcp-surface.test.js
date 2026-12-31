@@ -32,8 +32,8 @@ const TOOLS = [
   "create_work",
   "find_work",
   "update_work",
-  "find_projects",
-  "save_project",
+  "find_apps",
+  "save_app",
   "read_document",
   "save_document",
   "delete_document",
@@ -44,20 +44,20 @@ const TOOLS = [
 ];
 // `accounts` reads, and `use` is this process remembering a name: nothing on disk or on the server
 // changes, so the machine's default stays where it was.
-const READ_ONLY = ["find_work", "find_projects", "read_document", "read_file", "accounts"];
+const READ_ONLY = ["find_work", "find_apps", "read_document", "read_file", "accounts"];
 
 test("the surface is the seventeen tools, and nothing else", async () => {
   assert.deepEqual([...(await tools()).keys()].sort(), [...TOOLS].sort());
 });
 
-test("no tool name, description or instruction uses an old word: four nouns, work, project, document, file", async () => {
+test("no tool name, description or instruction uses an old word: four nouns, work, app, document, file", async () => {
   const [left, right] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0" });
   await Promise.all([buildServer().connect(right), client.connect(left)]);
   const { tools: listed } = await client.listTools();
   const said = JSON.stringify({ instructions: client.getInstructions(), listed });
   await client.close();
-  assert.doesNotMatch(said, /guide|folder|handoff|transfer|verdict/i);
+  assert.doesNotMatch(said, /guide|folder|handoff|transfer|verdict|find_projects|save_project/i);
 });
 
 test("every tool says what it does to the world", async () => {
@@ -191,8 +191,8 @@ test("both servers say the same thing in front of the work", async () => {
     // offered the shots as evidence that the real screen rendered.
     "SHOOT THE RUNNING THING, NOT SOMETHING YOU BUILT TO SHOOT",
     "NEVER DELETE WHAT YOUR EVIDENCE POINTS AT",
-    "A PROJECT IS A PLACE; ITS DOCUMENTS ARE WHAT TO KNOW; WORK IS WHAT TO DO",
-    "WHAT YOU LEARN GOES INTO THE PROJECT'S DOCUMENTS",
+    "AN APP IS WHAT CUSTOMERS USE; ITS DOCUMENTS ARE WHAT TO KNOW; WORK IS WHAT TO DO",
+    "WHAT YOU LEARN GOES INTO THE APP'S DOCUMENTS",
     // Added with the project's README on take: read what you were given, and see the thing, first.
     "READ BEFORE YOU CHANGE ANYTHING",
     "ask the person with `ask` and wait for the answer",
@@ -236,10 +236,10 @@ test("both servers hand over a project's README the same way, between the parent
   ];
   for (const f of fixtures) assert.equal(projectsNote(f), http.projectsNote(f), JSON.stringify(f));
   const out = projectsNote(fixtures[2]);
-  assert.match(out, /^WHAT TO KNOW FIRST: this work is filed in the project Billing \(p1\)/);
+  assert.match(out, /^WHAT TO KNOW FIRST: this work is filed in the app Billing \(p1\)/);
   assert.match(
     out,
-    /WHAT TO KNOW FIRST: this work is filed in the project p2 \(p2\)\. It has no README yet\./,
+    /WHAT TO KNOW FIRST: this work is filed in the app p2 \(p2\)\. It has no README yet\./,
   );
   assert.ok(out.endsWith("\n"), "it sits in front of what follows");
   assert.equal(projectsNote(undefined), "", "work in no project says nothing about one");

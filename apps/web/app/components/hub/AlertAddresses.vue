@@ -1,7 +1,7 @@
 <!--
   Who is emailed when a customer waits and nobody has read it (docs/REQUESTS.md §4c): everyone on the
   team, or the addresses added here, once whoever reads them confirms. One list for a project, in the
-  settings of its chats and of its connected app. Each change is saved as it is made.
+  settings of its chats and of its API. Each change is saved as it is made.
 -->
 <script setup lang="ts">
 import { useQuery, useQueryClient } from "@tanstack/vue-query";

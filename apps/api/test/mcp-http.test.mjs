@@ -6,7 +6,7 @@
 // JSON-RPC, lists the tools it claims to, and hands each call to the route it maps onto.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handleMcp } from "../src/mcp-http.ts";
+import { handleMcp, todaysCall } from "../src/mcp-http.ts";
 
 const PROTOCOL = "2025-06-18";
 const VOCAB = { shotTypes: "Accepts image/png, image/jpeg" };
@@ -18,15 +18,15 @@ const TOOLS = [
   "create_work",
   "delete_document",
   "delete_file",
-  "find_projects",
+  "find_apps",
   "find_work",
   "hand_in",
   "pass",
   "progress",
   "read_document",
   "read_file",
+  "save_app",
   "save_document",
-  "save_project",
   "take",
   "update_work",
 ];
@@ -122,8 +122,11 @@ test("it introduces itself around four nouns, and never says guide", async () =>
   );
   assert.ok(body.result.capabilities.tools, "it must advertise tools");
   const said = body.result.instructions;
-  assert.match(said, /A PROJECT IS A PLACE; ITS DOCUMENTS ARE WHAT TO KNOW; WORK IS WHAT TO DO/);
-  assert.match(said, /WHAT YOU LEARN GOES INTO THE PROJECT'S DOCUMENTS/);
+  assert.match(
+    said,
+    /AN APP IS WHAT CUSTOMERS USE; ITS DOCUMENTS ARE WHAT TO KNOW; WORK IS WHAT TO DO/,
+  );
+  assert.match(said, /WHAT YOU LEARN GOES INTO THE APP'S DOCUMENTS/);
   assert.match(said, /BEFORE WRITING ANYTHING DOWN, CHECK WHAT IS ALREADY OPEN/);
   assert.match(said, /Ask which, in one line/, "a vague ask is answered with a question");
   assert.doesNotMatch(said, /guide/i);
@@ -146,12 +149,7 @@ test("every tool says what it does to the world, so a client does not assume the
       .filter(([, t]) => t.annotations[hint] === true)
       .map(([n]) => n)
       .sort();
-  assert.deepEqual(where("readOnlyHint"), [
-    "find_projects",
-    "find_work",
-    "read_document",
-    "read_file",
-  ]);
+  assert.deepEqual(where("readOnlyHint"), ["find_apps", "find_work", "read_document", "read_file"]);
   assert.deepEqual(where("destructiveHint"), ["delete_document", "delete_file", "update_work"]);
   assert.deepEqual(where("openWorldHint"), ["add_file", "create_work"], "only these fetch a URL");
   for (const [name, t] of tools) {
@@ -204,7 +202,7 @@ test("take hands over the project's README in front of the work, and says to rea
   const out = textOf(await tool(call, "take", { agent: "chat-7f3k2m9q", id: "abc12345" }));
   assert.match(
     out,
-    /WHAT TO KNOW FIRST: this work is filed in the project Passalong \(pnhyursa\), built from github\.com\/codellyson\/passalong\. The product itself\. Its README is below, cut short: read all of it before you start\./,
+    /WHAT TO KNOW FIRST: this work is filed in the app Passalong \(pnhyursa\), built from github\.com\/codellyson\/passalong\. The product itself\. Its README is below, cut short: read all of it before you start\./,
   );
   assert.match(
     out,
@@ -212,10 +210,10 @@ test("take hands over the project's README in front of the work, and says to rea
   );
   assert.match(
     out,
-    /Before you start, read the rest: read_document project \S+, document q6uytcrj/,
+    /Before you start, read the rest: read_document app \S+, document q6uytcrj/,
     "and ends with what to do",
   );
-  assert.match(out, /"Log" \(lg1\), and 3 more \(find_projects id pnhyursa\)/);
+  assert.match(out, /"Log" \(lg1\), and 3 more \(find_apps id pnhyursa\)/);
   assert.match(out, /READ BEFORE YOU CHANGE ANYTHING/);
   assert.ok(
     out.indexOf("WHAT TO KNOW FIRST") < out.indexOf("READ BEFORE YOU CHANGE ANYTHING") &&
@@ -259,7 +257,7 @@ test("take hands over the work with the lead, its parent in front, and where lea
   assert.ok(out.indexOf("THIS CAME OUT OF par12345") < out.indexOf("Fix it."), "parent first");
   assert.match(out, /SEARCH THE WHOLE TREE BEFORE YOU CONCLUDE/);
   assert.match(out, /progress abc12345: when at each milestone/);
-  assert.match(out, /project's documents \(find_projects, read_document, save_document\)/);
+  assert.match(out, /app's documents \(find_apps, read_document, save_document\)/);
   assert.doesNotMatch(out, /THIS IS A (BUG|TASK)/, "no kind decides what is said");
 });
 
@@ -596,10 +594,10 @@ test("update_work moves, gives and rewrites, each through its own route", async 
   const moving = recorder({
     "POST /v1/projects/prj1/work": { status: 201, text: '{"work":"abc12345"}' },
   });
-  const moved = await tool(moving.call, "update_work", { id: "abc12345", project: "prj1" });
+  const moved = await tool(moving.call, "update_work", { id: "abc12345", app: "prj1" });
   assert.equal(moving.seen[0].path, "/v1/projects/prj1/work");
   assert.deepEqual(moving.seen[0].body, { work: "abc12345", move: true });
-  assert.deepEqual(moved.structuredContent, { id: "abc12345", project: "prj1" });
+  assert.deepEqual(moved.structuredContent, { id: "abc12345", app: "prj1" });
 });
 
 test("a route's refusal is the tool's error, and a non-object answer is one too", async () => {
@@ -610,7 +608,7 @@ test("a route's refusal is the tool's error, and a non-object answer is one too"
   assert.equal(r.isError, true);
   assert.match(textOf(r), /only its author/);
   const odd = recorder({ "GET /v1/projects": { status: 200, text: "[]" } });
-  assert.equal((await tool(odd.call, "find_projects")).isError, true);
+  assert.equal((await tool(odd.call, "find_apps")).isError, true);
 });
 
 // ---- projects, documents and files --------------------------------------------------------------
@@ -620,10 +618,10 @@ test("projects are found, made and changed through the project routes", async ()
     "POST /v1/projects": { status: 201, text: '{"project":{"id":"f1"},"space":"private"}' },
     "PATCH /v1/projects/f1": { status: 200, text: '{"project":{"id":"f1"}}' },
   });
-  await tool(call, "find_projects", { query: "billing" });
-  await tool(call, "find_projects", { id: "f1" });
-  await tool(call, "save_project", { title: "Billing", description: "Payments", color: "blue" });
-  await tool(call, "save_project", { id: "f1", parent: "" });
+  await tool(call, "find_apps", { query: "billing" });
+  await tool(call, "find_apps", { id: "f1" });
+  await tool(call, "save_app", { title: "Billing", description: "Payments", color: "blue" });
+  await tool(call, "save_app", { id: "f1", parent: "" });
   assert.deepEqual(
     seen.map((s) => `${s.method} ${s.path}`),
     [
@@ -634,21 +632,21 @@ test("projects are found, made and changed through the project routes", async ()
     ],
   );
   assert.deepEqual(seen[3].body, { parent: "" }, "only what was said changes");
-  const moved = await tool(call, "save_project", { id: "f1", team: "khaime" });
+  const moved = await tool(call, "save_app", { id: "f1", team: "khaime" });
   assert.equal(moved.isError, true, "a project's space does not change");
-  assert.equal((await tool(call, "save_project", {})).isError, true, "a new one needs a title");
+  assert.equal((await tool(call, "save_app", {})).isError, true, "a new one needs a title");
 });
 
 test("documents are read with their history, and saved, renamed and moved with their version", async () => {
   const { call, seen } = recorder();
-  const project = "f1";
-  await tool(call, "read_document", { project, document: "d1" });
-  await tool(call, "read_document", { project, document: "d1", history: true });
-  await tool(call, "read_document", { project, document: "d1", version: 3 });
-  await tool(call, "save_document", { project, name: "Log", body: "- today" });
-  await tool(call, "save_document", { project, document: "d1", body: "new", version: 4 });
-  await tool(call, "save_document", { project, document: "d1", name: "Billing", move_to: "f2" });
-  await tool(call, "delete_document", { project, document: "d1" });
+  const app = "f1";
+  await tool(call, "read_document", { app, document: "d1" });
+  await tool(call, "read_document", { app, document: "d1", history: true });
+  await tool(call, "read_document", { app, document: "d1", version: 3 });
+  await tool(call, "save_document", { app, name: "Log", body: "- today" });
+  await tool(call, "save_document", { app, document: "d1", body: "new", version: 4 });
+  await tool(call, "save_document", { app, document: "d1", name: "Billing", move_to: "f2" });
+  await tool(call, "delete_document", { app, document: "d1" });
   const doc = "/v1/projects/f1/documents/d1";
   assert.deepEqual(
     seen.map((s) => `${s.method} ${s.path}`),
@@ -664,7 +662,7 @@ test("documents are read with their history, and saved, renamed and moved with t
   );
   assert.deepEqual(seen[4].body, { version: 4, body: "new" });
   assert.deepEqual(seen[5].body, { name: "Billing", project: "f2" });
-  const blind = await tool(call, "save_document", { project, document: "d1", body: "x" });
+  const blind = await tool(call, "save_document", { app, document: "d1", body: "x" });
   assert.equal(blind.isError, true, "an edit without the version read is refused here");
   assert.match(textOf(blind), /version/);
 });
@@ -676,10 +674,10 @@ test("a project's picture reaches the agent as an image, and files are removed b
       text: JSON.stringify({ id: "a1", name: "screen.png", type: "image/png", data: "iVBORw==" }),
     },
   });
-  const r = await tool(call, "read_file", { project: "f1", file: "a1" });
+  const r = await tool(call, "read_file", { app: "f1", file: "a1" });
   assert.deepEqual(r.content[1], { type: "image", data: "iVBORw==", mimeType: "image/png" });
   assert.equal(r.structuredContent.data, undefined, "the bytes are not also in the metadata");
-  await tool(call, "delete_file", { project: "f1", file: "a1" });
+  await tool(call, "delete_file", { app: "f1", file: "a1" });
   assert.equal(seen[1].method, "DELETE");
   assert.equal(seen[1].path, "/v1/projects/f1/files/a1");
 });
@@ -692,7 +690,7 @@ test("a project's text file reaches the agent in the structured result too", asy
       text: JSON.stringify({ id: "t1", name: "notes.txt", type: "text/plain", text: "hello" }),
     },
   });
-  const r = await tool(call, "read_file", { project: "f1", file: "t1" });
+  const r = await tool(call, "read_file", { app: "f1", file: "t1" });
   assert.equal(r.structuredContent.text, "hello");
   assert.match(textOf(r), /hello/);
 });
@@ -716,7 +714,7 @@ test("add_file with no file mints a one-time link, for work or for a project", a
     /curl/,
     "the answer is an address, never a command to run",
   );
-  await tool(call, "add_file", { project: "f1", name: "brief.pdf" });
+  await tool(call, "add_file", { app: "f1", name: "brief.pdf" });
   assert.deepEqual(seen[1].body, { project: "f1", name: "brief.pdf" });
   const refusing = recorder({ "POST /v1/uploads": { status: 429, text: "Too many upload links" } });
   const no = await tool(refusing.call, "add_file", {});
@@ -737,7 +735,7 @@ test("add_file stores a picture as one, anything else as a download, and a proje
     assert.equal(seen[0].raw.headers["x-shot-name"], "shot.png");
     assert.equal(seen[0].body.byteLength, 4, "the bytes go up, not a description of them");
     assert.equal(r.structuredContent.markdown, "![shot.png](https://passalong.dev/v1/shots/s1)");
-    await tool(call, "add_file", { file: FILE, project: "f1" });
+    await tool(call, "add_file", { file: FILE, app: "f1" });
     assert.equal(seen[1].path, "/v1/projects/f1/files");
     assert.equal(seen[1].raw.headers["x-file-name"], "shot.png");
   });
@@ -782,4 +780,70 @@ test("the route refuses a file, not this server", async () => {
     assert.equal(r.isError, true);
     assert.match(textOf(r), /not an image/);
   });
+});
+
+// ---- the old names (docs/APPS.md: a project became an app, 2026-12-31) ---------------------------
+
+const calls = (name, args) => ({
+  jsonrpc: "2.0",
+  id: 1,
+  method: "tools/call",
+  params: { name, arguments: args },
+});
+
+test("a call under an old name becomes today's, and nothing else is touched", () => {
+  assert.deepEqual(todaysCall(calls("find_projects", { query: "x" })), {
+    message: calls("find_apps", { query: "x" }),
+    old: true,
+  });
+  // `project` is optional on take, so dropping it would hand over any work at all.
+  assert.deepEqual(
+    todaysCall(calls("take", { agent: "a", project: "p1" })).message,
+    calls("take", { agent: "a", app: "p1" }),
+  );
+  assert.deepEqual(
+    todaysCall(calls("take", { app: "a1", project: "p1" })).message,
+    calls("take", { app: "a1" }),
+  );
+  assert.deepEqual(todaysCall([calls("save_project", {})]).message, [calls("save_app", {})]);
+  for (const same of [calls("take", { app: "a1" }), { method: "tools/list" }, null, undefined, "x"])
+    assert.deepEqual(todaysCall(same), { message: same, old: false });
+});
+
+test("over HTTP, a client holding the old list still works, and the list shows only today's names", async () => {
+  const seen = [];
+  const call = async (method, path, body) => {
+    seen.push({ method, path, body });
+    return { status: 200, text: '{"project":{"id":"f1","project_id":"f0"},"space":"private"}' };
+  };
+  const post = async (message) => {
+    const res = await handleMcp(
+      new Request("https://passalong.dev/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: typeof message === "string" ? message : JSON.stringify(message),
+      }),
+      call,
+      { shotTypes: "" },
+    );
+    return { status: res.status, body: await res.json() };
+  };
+  const old = await post(calls("save_project", { title: "Billing" }));
+  assert.equal(seen[0].path, "/v1/projects");
+  // Its schema required `project`, and a client checks what comes back against the one it read.
+  assert.equal(old.body.result.structuredContent.project.id, "f1");
+  const now = await post(calls("save_app", { title: "Billing" }));
+  assert.deepEqual(now.body.result.structuredContent, {
+    app: { id: "f1", app_id: "f0" },
+    space: "private",
+  });
+  await post(calls("save_document", { project: "f1", name: "Log", body: "x" }));
+  assert.equal(seen[2].path, "/v1/projects/f1/documents");
+  const list = await post({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+  const names = list.body.result.tools.map((t) => t.name);
+  assert.ok(names.includes("find_apps") && !names.includes("find_projects"));
+  assert.equal((await post("{not json")).status, 400);
 });

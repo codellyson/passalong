@@ -105,7 +105,7 @@ hub and the full message behind it. You set it up in the hub, under **Settings**
 - **An email address for anything.** Each account gets one address, `key+new@`, and anything sent
   there becomes work. Forward a thread, point a monitor at it, or send it a screenshot. Passalong's
   agent writes the title and summary, tags it if it fits, sends it to the team group that should act,
-  and picks one of your team's projects when one clearly fits. It sees up to three pictures, so a
+  and picks one of your team's apps when one clearly fits. It sees up to three pictures, so a
   screenshot of an error is read, not just stored. Its reason goes on the work's thread. When it is
   unsure it files its best reading anyway, and the author and the team's owners get its question by
   push and email.
@@ -115,15 +115,15 @@ hub and the full message behind it. You set it up in the hub, under **Settings**
 - **Webhooks.** Sentry, PostHog or your own code can `POST` JSON to `/v1/in/<key>`, with `?team=` to
   put it on a team's board and `&to=` for a person or `#group`. A repeat of the same alert is counted
   on the open work, with at most one note an hour on its thread. Webhook work is titled from what
-  the tool sent; the agent does not sort it, and it does not go into a project by itself.
+  the tool sent; the agent does not sort it, and it does not go into an app by itself.
 - **The box and the phone.** In the hub, **New** opens a box where you write or paste anything and
-  the agent files it, into a project when one fits. On Android, the Share menu sends a screenshot
+  the agent files it, into an app when one fits. On Android, the Share menu sends a screenshot
   straight to the box. On an iPhone, share it by Mail to your `key+new@` address.
 
 New work is Ready at once and reaches whoever it is for. Work for a person or group that nobody
 takes for three days reminds its author and the team's owners every day until someone acts.
 
-Today the agent picks a project only for the box and `key+new@` mail. Webhooks land on the board without one, and you move them.
+Today the agent picks an app only for the box and `key+new@` mail. Webhooks land on the board without one, and you move them.
 
 [Open the hub](/hub) to get your address, or [connect your agents](/connect) so they can take the
 work that comes in.

@@ -128,7 +128,7 @@ const TOC = [
           Free markdown, in whatever shape fits: a sentence and a screenshot for a bug, a paragraph and a "done when"
           line for a feature. Tables, task lists and alerts (<code>&gt; [!WARNING]</code>) all render.
         </p>
-        <p>What someone needs to <b>know</b> about a product belongs in its project's documents, not in a piece of work.</p>
+        <p>What someone needs to <b>know</b> about an app belongs in that app's documents, not in a piece of work.</p>
       </section>
 
       <section id="worked">

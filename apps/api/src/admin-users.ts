@@ -180,7 +180,7 @@ export const MANIFEST = {
       level: "danger",
       // What delete-account.ts does, in the words the hub shows before it asks for the email.
       consequences: [
-        "Delete their private work, personal projects and a team only they are in, with every upload",
+        "Delete their private work, personal apps and a team only they are in, with every upload",
         "Keep what they wrote into other people's teams, shown as from a deleted account",
         "Revoke and remove API tokens, connectors and sessions",
         "Email them that the account is gone",

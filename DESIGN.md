@@ -186,7 +186,7 @@ Alive: things move only when something arrives or happens; everything else fades
 - **Arrival**: a new card fades in and slides 8px down into place; a toast fades in and rises
   8px from the bottom; a line on the thread fades in and slides 6px. Nothing slides on hover, but for
   the one below.
-- **A project's folder** (Projects, 2026-12-31, the author's call): under the pointer or the
+- **An app's folder** (Apps, 2026-12-31, the author's call): under the pointer or the
   keyboard its front tips open 12deg and its papers rise 18px, in 240ms on the one curve. The words
   on it stay still. The only thing in the hub that moves because it is pointed at.
 - **Changed**: when a change arrives live, the ink dot and the "Changed · what" line fade in

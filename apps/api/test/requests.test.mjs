@@ -854,7 +854,7 @@ test("a new request is told to the product's team, once for a burst, and junk to
   await send("2", "Totals are wrong <!channel>", "Sam", { type: "bug" });
   const [both] = await news("ben");
   assert.equal(both.said, "2 new requests in Invoices");
-  assert.equal(both.page, "/hub/inbox?state=all&product=inv");
+  assert.equal(both.page, "/hub/inbox?state=all&app=inv");
   assert.equal(both.actor_name, "");
 
   sorted.kind = "junk";
@@ -880,8 +880,8 @@ test("a new request is told to the product's team, once for a burst, and junk to
     globalThis.fetch = real;
   }
   assert.deepEqual(pushed.sort(), [
-    ["ada", "2 new requests in Invoices", "/hub/inbox?state=all&product=inv"],
-    ["ben", "2 new requests in Invoices", "/hub/inbox?state=all&product=inv"],
+    ["ada", "2 new requests in Invoices", "/hub/inbox?state=all&app=inv"],
+    ["ben", "2 new requests in Invoices", "/hub/inbox?state=all&app=inv"],
   ]);
   assert.equal(posted.length, 1);
   assert.match(
@@ -904,7 +904,7 @@ test("a new request is told to the product's team, once for a burst, and junk to
   await w.hub("DELETE", "/v1/requests/4", undefined, { authorization: "Bearer pr_inv" });
   const left = (await news("ben")).find((n) => n.said.endsWith("in Invoices"));
   assert.equal(left.said, "A customer asked for something in Invoices");
-  assert.equal(left.page, "/hub/inbox?state=all&product=inv");
+  assert.equal(left.page, "/hub/inbox?state=all&app=inv");
 
   await setNotifyOff(w.db, "ben", "requests:feed");
   await markRead(env, "ben");

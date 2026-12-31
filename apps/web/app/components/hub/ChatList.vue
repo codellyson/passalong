@@ -18,7 +18,7 @@ defineProps<{
     <li v-for="x in chats" :key="x.id" class="group/chat relative m-0 flex items-center gap-x-4 border-line px-5 py-4 not-first:border-t hover:bg-surface">
       <div class="flex min-w-0 grow flex-wrap items-center gap-x-6 gap-y-3">
         <div class="flex min-w-0 grow basis-56 flex-col gap-1">
-          <p class="m-0 flex flex-wrap items-center gap-x-3 gap-y-1"><NuxtLink class="text-base font-semibold text-fg no-underline group-hover/chat:underline after:absolute after:inset-0" :to="{ query: { setup: 'chat', product: x.project.id, chat: x.id } }" :aria-label="`Settings for ${x.name}`">{{ x.name }}</NuxtLink><HubProjectChip :project="x.project" /></p>
+          <p class="m-0 flex flex-wrap items-center gap-x-3 gap-y-1"><NuxtLink class="text-base font-semibold text-fg no-underline group-hover/chat:underline after:absolute after:inset-0" :to="{ query: { setup: 'chat', app: x.project.id, chat: x.id } }" :aria-label="`Settings for ${x.name}`">{{ x.name }}</NuxtLink><HubProjectChip :project="x.project" /></p>
           <a v-if="x.url" :href="x.url" target="_blank" rel="noopener" class="relative z-1 self-start break-all text-muted">{{ x.url.replace(/^https?:\/\//, "") }}</a>
           <p v-else class="m-0 text-muted">Its link is off. Customers write from your website.</p>
         </div>

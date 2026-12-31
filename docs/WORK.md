@@ -88,12 +88,12 @@ The same tools on both MCP servers (`packages/passalong/src/mcp.js` over stdio,
 | `create_work` | One or many pieces of work (`draft: true` for a plan a person should read first) |
 | `find_work` | An id → that work (read only); words → search; nothing → the board |
 | `update_work` | Status (Ready, Draft, archive), who it is for, its text |
-| `find_projects` | List, search or open a project |
-| `save_project` | Create a project or change its name, description, place or colour |
+| `find_apps` | List, search or open an app (`find_projects` until 2026-12-31) |
+| `save_app` | Create an app or change its name, description, place or colour |
 | `read_document` | One document, optionally its history |
 | `save_document` | Write or update a document, including rename and move |
 | `delete_document` | — |
-| `add_file` | A picture or file onto work or a project: a path (stdio), a file input or a one-time upload link (HTTP) |
+| `add_file` | A picture or file onto work or an app: a path (stdio), a file input or a one-time upload link (HTTP) |
 | `read_file` | Bounded image or text content of a file |
 | `delete_file` | — |
 | `accounts` | List logins here, and switch with `use` |

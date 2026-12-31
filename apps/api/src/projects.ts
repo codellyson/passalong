@@ -360,24 +360,24 @@ routes.post("/", async (c) => {
     }>()
     .catch(() => null);
   const title = titleOf(input?.title);
-  if (!title) return message(c, 400, "Give the project a name.");
+  if (!title) return message(c, 400, "Give the app a name.");
   if (input && Object.hasOwn(input, "parent") && typeof input.parent !== "string")
-    return message(c, 400, "Choose the project it goes inside by id.");
+    return message(c, 400, "Choose the app it goes inside by id.");
   const description = titleOf(input?.description, 400);
   const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM project WHERE created_by = ?")
     .bind(c.get("account"))
     .first<{ n: number }>();
   if ((count?.n || 0) >= 100)
-    return message(c, 409, "You have 100 projects already. Use one of those for this.");
+    return message(c, 409, "You have 100 apps already. Use one of those for this.");
   const parentId = titleOf(input?.parent, 32);
   const teamSlug = titleOf(input?.team, 40);
   let teamId = "";
   let parent: Project | null = null;
   if (parentId) {
     parent = await visible(c, parentId);
-    if (!parent) return message(c, 404, "The project it goes inside isn't available to you.");
+    if (!parent) return message(c, 404, "The app it goes inside isn't available to you.");
     if (!(await writable(c, parent)))
-      return message(c, 402, "This project can't be changed right now.");
+      return message(c, 402, "This app can't be changed right now.");
     teamId = parent.team_id;
   }
   if (teamSlug) {
@@ -391,14 +391,14 @@ routes.post("/", async (c) => {
       return message(
         c,
         402,
-        "This team's plan has lapsed. Its projects can still be read, but not changed.",
+        "This team's plan has lapsed. Its apps can still be read, but not changed.",
       );
     if (parent && team.id !== parent.team_id)
-      return message(c, 409, "A project inside another must stay in its team.");
+      return message(c, 409, "An app inside another must stay in its team.");
     teamId = team.id;
   }
   const color = input && Object.hasOwn(input, "color") ? colorOf(input.color) : "";
-  if (color === null) return message(c, 400, "Choose a supported project colour.");
+  if (color === null) return message(c, 400, "Choose a supported app colour.");
   // `repos`, the main one first, or the one `repo`.
   const repos =
     input && Object.hasOwn(input, "repos") ? reposList(input.repos) : [repoOf(input?.repo)];
@@ -447,9 +447,8 @@ routes.post("/", async (c) => {
 
 routes.patch("/:project", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
-  if (!(await writable(c, project)))
-    return message(c, 402, "This project can't be changed right now.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
+  if (!(await writable(c, project))) return message(c, 402, "This app can't be changed right now.");
   const input = await c.req.json<Record<string, unknown>>().catch(() => null);
   if (
     !input ||
@@ -457,16 +456,16 @@ routes.patch("/:project", async (c) => {
       ["title", "description", "parent", "color", "repo", "repos"].includes(key),
     )
   )
-    return message(c, 400, "Choose a project change.");
+    return message(c, 400, "Choose an app change.");
   if (Object.hasOwn(input, "parent") && typeof input.parent !== "string")
-    return message(c, 400, "Choose the project it goes inside by id.");
+    return message(c, 400, "Choose the app it goes inside by id.");
   const title = Object.hasOwn(input, "title") ? titleOf(input.title) : project.title;
-  if (!title) return message(c, 400, "Give the project a name.");
+  if (!title) return message(c, 400, "Give the app a name.");
   const description = Object.hasOwn(input, "description")
     ? titleOf(input.description, 400)
     : project.description;
   const color = Object.hasOwn(input, "color") ? colorOf(input.color) : project.color;
-  if (color === null) return message(c, 400, "Choose a supported project colour.");
+  if (color === null) return message(c, 400, "Choose a supported app colour.");
   // `repos` replaces them all, the main one first; `repo` alone changes only the main one.
   const repos = Object.hasOwn(input, "repos") ? reposList(input.repos) : undefined;
   if (repos === null) return message(c, 400, REPOS_PROBLEM);
@@ -510,7 +509,7 @@ routes.patch("/:project", async (c) => {
  */
 async function setArchived(c: HonoContext<Context>, on: boolean) {
   const project = await visible(c, c.req.param("project") ?? "");
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (project.created_by !== c.get("account")) {
     const owner = await c.env.DB.prepare(
       "SELECT 1 FROM membership WHERE team_id = ? AND account_id = ? AND role = 'owner'",
@@ -521,7 +520,7 @@ async function setArchived(c: HonoContext<Context>, on: boolean) {
       return message(
         c,
         403,
-        `Only the person who made this project or a team owner can ${on ? "archive" : "unarchive"} it.`,
+        `Only the person who made this app or a team owner can ${on ? "archive" : "unarchive"} it.`,
       );
   }
   const at = on ? now() : "";
@@ -566,12 +565,12 @@ const shareUrl = (
 
 routes.post("/:project/share", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (!(await writable(c, project)))
     return message(
       c,
       402,
-      "This team's plan has lapsed. Its projects can still be read, but not changed.",
+      "This team's plan has lapsed. Its apps can still be read, but not changed.",
     );
   const share_key = project.share_key || `${id()}${id()}`.slice(0, 22);
   if (!project.share_key)
@@ -583,12 +582,12 @@ routes.post("/:project/share", async (c) => {
 
 routes.delete("/:project/share", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (!(await writable(c, project)))
     return message(
       c,
       402,
-      "This team's plan has lapsed. Its projects can still be read, but not changed.",
+      "This team's plan has lapsed. Its apps can still be read, but not changed.",
     );
   await c.env.DB.prepare("UPDATE project SET share_key = '' WHERE id = ?").bind(project.id).run();
   return c.json({ url: "" });
@@ -596,7 +595,7 @@ routes.delete("/:project/share", async (c) => {
 
 routes.get("/:project", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   // Asked at once: one after another they were a dozen round trips before the page could draw.
   const [ownership, team, repos, space, readme, documents, files, work, children, ancestors] =
     await Promise.all([
@@ -685,7 +684,7 @@ routes.get("/:project", async (c) => {
 // A project's work as register rows and its history, in one read (project.ts).
 routes.get("/:project/project", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   const view = await projectView(c.env.DB, c.get("account"), project.id, now());
   const words = <T extends { changed: string }>(r: T) => ({
     ...r,
@@ -703,23 +702,23 @@ routes.get("/:project/project", async (c) => {
 
 routes.post("/:project/documents", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (!(await writable(c, project)))
     return message(
       c,
       402,
-      "This team's plan has lapsed. Its projects can still be read, but not changed.",
+      "This team's plan has lapsed. Its apps can still be read, but not changed.",
     );
   const input = await c.req.json<{ name?: unknown; body?: unknown }>().catch(() => null);
   const name = titleOf(input?.name, 120);
   if (!name || name.includes("/") || name.includes("\\"))
     return message(c, 400, "Give the document a name without a path.");
   const body = typeof input?.body === "string" ? input.body : "";
-  if (body.length > 256 * 1024) return message(c, 413, "That document is too large for a project.");
+  if (body.length > 256 * 1024) return message(c, 413, "That document is too large for an app.");
   const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM document WHERE project_id = ?")
     .bind(project.id)
     .first<{ n: number }>();
-  if ((count?.n || 0) >= 100) return message(c, 409, "This project has 100 documents already.");
+  if ((count?.n || 0) >= 100) return message(c, 409, "This app has 100 documents already.");
   const doc: Document = {
     id: id(),
     project_id: project.id,
@@ -741,37 +740,37 @@ routes.post("/:project/documents", async (c) => {
       c.env.DB.prepare("UPDATE project SET updated = ? WHERE id = ?").bind(doc.updated, project.id),
     ]);
   } catch {
-    return message(c, 409, "A document with that name is already in this project.");
+    return message(c, 409, "A document with that name is already in this app.");
   }
   return c.json({ document: doc }, 201);
 });
 
 routes.get("/:project/documents/:document", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   const document = await documentIn(c, project.id, c.req.param("document"));
-  return document ? c.json({ document }) : message(c, 404, "That document isn't in this project.");
+  return document ? c.json({ document }) : message(c, 404, "That document isn't in this app.");
 });
 
 // The hub opening a document: its change mark clears for this account. A route of its own rather
 // than a side effect of reading, because an agent reading the page is not the person looking at it.
 routes.put("/:project/documents/:document/seen", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   const document = await documentIn(c, project.id, c.req.param("document"));
-  if (!document) return message(c, 404, "That document isn't in this project.");
+  if (!document) return message(c, 404, "That document isn't in this app.");
   await seeDocument(c.env.DB, c.get("account"), document.id, now());
   return c.json({ seen: true });
 });
 
 routes.put("/:project/documents/:document", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (!(await writable(c, project)))
     return message(
       c,
       402,
-      "This team's plan has lapsed. Its projects can still be read, but not changed.",
+      "This team's plan has lapsed. Its apps can still be read, but not changed.",
     );
   const input = await c.req.json<{ body?: unknown; version?: unknown }>().catch(() => null);
   if (
@@ -781,7 +780,7 @@ routes.put("/:project/documents/:document", async (c) => {
   )
     return message(c, 400, "Send the document text and the version you opened.");
   if (input.body.length > 256 * 1024)
-    return message(c, 413, "That document is too large for a project.");
+    return message(c, 413, "That document is too large for an app.");
   const at = now();
   const documentId = c.req.param("document");
   // Both statements share one D1 transaction: a saved version never exists without its revision.
@@ -800,7 +799,7 @@ routes.put("/:project/documents/:document", async (c) => {
       exists ? 409 : 404,
       exists
         ? "Someone saved a newer version. Reopen the document before saving."
-        : "That document isn't in this project.",
+        : "That document isn't in this app.",
     );
   }
   const result = await documentIn(c, project.id, documentId);
@@ -816,33 +815,33 @@ routes.put("/:project/documents/:document", async (c) => {
 // would share it, and that is a decision for a person, not a side effect of tidying.
 routes.patch("/:project/documents/:document", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (!(await writable(c, project)))
     return message(
       c,
       402,
-      "This team's plan has lapsed. Its projects can still be read, but not changed.",
+      "This team's plan has lapsed. Its apps can still be read, but not changed.",
     );
   const input = await c.req.json<{ name?: unknown; project?: unknown }>().catch(() => null);
   const document = await documentIn(c, project.id, c.req.param("document"));
-  if (!document) return message(c, 404, "That document isn't in this project.");
+  if (!document) return message(c, 404, "That document isn't in this app.");
   if (!input || (input.name === undefined && input.project === undefined))
-    return message(c, 400, "Send a new name, a project to move it to, or both.");
+    return message(c, 400, "Send a new name, an app to move it to, or both.");
   const name = input.name === undefined ? document.name : titleOf(input.name, 120);
   if (!name || name.includes("/") || name.includes("\\"))
     return message(c, 400, "Give the document a name without a path.");
   let target = project;
   if (input.project !== undefined) {
     if (typeof input.project !== "string" || !input.project)
-      return message(c, 400, "Choose the project to move it to by id.");
+      return message(c, 400, "Choose the app to move it to by id.");
     const found = await visible(c, input.project);
     if (!found || found.team_id !== project.team_id)
-      return message(c, 404, "That project isn't available in this space.");
+      return message(c, 404, "That app isn't available in this space.");
     if (!(await writable(c, found)))
       return message(
         c,
         402,
-        "This team's plan has lapsed. Its projects can still be read, but not changed.",
+        "This team's plan has lapsed. Its apps can still be read, but not changed.",
       );
     target = found;
   }
@@ -850,7 +849,7 @@ routes.patch("/:project/documents/:document", async (c) => {
     const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM document WHERE project_id = ?")
       .bind(target.id)
       .first<{ n: number }>();
-    if ((count?.n || 0) >= 100) return message(c, 409, "That project has 100 documents already.");
+    if ((count?.n || 0) >= 100) return message(c, 409, "That app has 100 documents already.");
   }
   const at = now();
   try {
@@ -873,8 +872,8 @@ routes.patch("/:project/documents/:document", async (c) => {
       c,
       409,
       target.id === project.id
-        ? "A document with that name is already in this project."
-        : "A document with that name is already in the project you are moving it to.",
+        ? "A document with that name is already in this app."
+        : "A document with that name is already in the app you are moving it to.",
     );
   }
   return c.json({ document: await documentIn(c, target.id, document.id), project: target.id });
@@ -882,9 +881,9 @@ routes.patch("/:project/documents/:document", async (c) => {
 
 routes.get("/:project/documents/:document/revisions", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   const document = await documentIn(c, project.id, c.req.param("document"));
-  if (!document) return message(c, 404, "That document isn't in this project.");
+  if (!document) return message(c, 404, "That document isn't in this app.");
   const { results } = await c.env.DB.prepare(
     "SELECT version, saved_by, saved_at FROM document_revision WHERE document_id = ? ORDER BY version DESC LIMIT 50",
   )
@@ -895,9 +894,9 @@ routes.get("/:project/documents/:document/revisions", async (c) => {
 
 routes.get("/:project/documents/:document/revisions/:version", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   const document = await documentIn(c, project.id, c.req.param("document"));
-  if (!document) return message(c, 404, "That document isn't in this project.");
+  if (!document) return message(c, 404, "That document isn't in this app.");
   const revision = await c.env.DB.prepare(
     "SELECT version, body, saved_by, saved_at FROM document_revision WHERE document_id = ? AND version = ?",
   )
@@ -908,17 +907,17 @@ routes.get("/:project/documents/:document/revisions/:version", async (c) => {
 
 routes.delete("/:project/documents/:document", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (!(await writable(c, project)))
     return message(
       c,
       402,
-      "This team's plan has lapsed. Its projects can still be read, but not changed.",
+      "This team's plan has lapsed. Its apps can still be read, but not changed.",
     );
   const result = await c.env.DB.prepare("DELETE FROM document WHERE project_id = ? AND id = ?")
     .bind(project.id, c.req.param("document"))
     .run();
-  if (!result.meta.changes) return message(c, 404, "That document isn't in this project.");
+  if (!result.meta.changes) return message(c, 404, "That document isn't in this app.");
   await c.env.DB.prepare("UPDATE project SET updated = ? WHERE id = ?")
     .bind(now(), project.id)
     .run();
@@ -955,7 +954,7 @@ export async function storeProjectFile(
     .bind(project)
     .first<{ n: number }>();
   if ((count?.n || 0) >= 100)
-    return { error: "This project has 100 files already. Delete one to add another.", status: 409 };
+    return { error: "This app has 100 files already. Delete one to add another.", status: 409 };
   const file: StoredFile = {
     id: id(),
     project_id: project,
@@ -982,12 +981,12 @@ export async function storeProjectFile(
 
 routes.post("/:project/files", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (!(await writable(c, project)))
     return message(
       c,
       402,
-      "This team's plan has lapsed. Its projects can still be read, but not changed.",
+      "This team's plan has lapsed. Its apps can still be read, but not changed.",
     );
   const raw = await c.req.arrayBuffer();
   if (!raw.byteLength) return message(c, 400, "Choose a file that isn't empty.");
@@ -1003,11 +1002,11 @@ routes.post("/:project/files", async (c) => {
 
 routes.get("/:project/files/:file", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   const file = await c.env.DB.prepare("SELECT * FROM project_file WHERE project_id = ? AND id = ?")
     .bind(project.id, c.req.param("file"))
     .first<StoredFile>();
-  if (!file || !c.env.SHOTS) return message(c, 404, "That file isn't in this project.");
+  if (!file || !c.env.SHOTS) return message(c, 404, "That file isn't in this app.");
   const object = await c.env.SHOTS.get(fileKey(project.id, file.id));
   if (!object) return message(c, 404, "That file isn't available right now.");
   return new Response(object.body, {
@@ -1024,11 +1023,11 @@ routes.get("/:project/files/:file", async (c) => {
 /** A bounded representation an MCP tool can hand to an agent as an image or text block. */
 routes.get("/:project/files/:file/agent", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   const file = await c.env.DB.prepare("SELECT * FROM project_file WHERE project_id = ? AND id = ?")
     .bind(project.id, c.req.param("file"))
     .first<StoredFile>();
-  if (!file || !c.env.SHOTS) return message(c, 404, "That file isn't in this project.");
+  if (!file || !c.env.SHOTS) return message(c, 404, "That file isn't in this app.");
   const image = file.type.startsWith("image/");
   const readable = file.type.startsWith("text/") || file.type === "application/json";
   if (!image && !readable)
@@ -1056,17 +1055,17 @@ routes.get("/:project/files/:file/agent", async (c) => {
 
 routes.delete("/:project/files/:file", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (!(await writable(c, project)))
     return message(
       c,
       402,
-      "This team's plan has lapsed. Its projects can still be read, but not changed.",
+      "This team's plan has lapsed. Its apps can still be read, but not changed.",
     );
   const file = await c.env.DB.prepare("SELECT id FROM project_file WHERE project_id = ? AND id = ?")
     .bind(project.id, c.req.param("file"))
     .first<{ id: string }>();
-  if (!file) return message(c, 404, "That file isn't in this project.");
+  if (!file) return message(c, 404, "That file isn't in this app.");
   if (!c.env.SHOTS) return message(c, 501, "File storage isn't available right now.");
   await c.env.SHOTS.delete(fileKey(project.id, file.id));
   await c.env.DB.prepare("DELETE FROM project_file WHERE id = ?").bind(file.id).run();
@@ -1078,12 +1077,12 @@ routes.delete("/:project/files/:file", async (c) => {
 
 routes.post("/:project/work", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (!(await writable(c, project)))
     return message(
       c,
       402,
-      "This team's plan has lapsed. Its projects can still be read, but not changed.",
+      "This team's plan has lapsed. Its apps can still be read, but not changed.",
     );
   const input = await c.req.json<{ work?: unknown; move?: unknown }>().catch(() => null);
   const workId = titleOf(input?.work, 16);
@@ -1099,7 +1098,7 @@ routes.post("/:project/work", async (c) => {
     return message(
       c,
       404,
-      "That work can't be added to this project. Work goes only into a project in its own space: a team's work into that team's projects, your private work into your private ones.",
+      "That work can't be added to this app. Work goes only into an app in its own space: a team's work into that team's apps, your private work into your private ones.",
     );
   await c.env.DB.prepare(
     "INSERT OR IGNORE INTO project_work (project_id, work_id, added_by, added) VALUES (?, ?, ?, ?)",
@@ -1128,12 +1127,12 @@ routes.post("/:project/work", async (c) => {
 
 routes.delete("/:project/work/:work", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (!(await writable(c, project)))
     return message(
       c,
       402,
-      "This team's plan has lapsed. Its projects can still be read, but not changed.",
+      "This team's plan has lapsed. Its apps can still be read, but not changed.",
     );
   await c.env.DB.prepare("DELETE FROM project_work WHERE project_id = ? AND work_id = ?")
     .bind(project.id, c.req.param("work"))
@@ -1148,7 +1147,7 @@ routes.delete("/:project/work/:work", async (c) => {
  */
 routes.post("/:project/join", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (!(await manages(c, project)))
     return message(c, 403, "Only whoever made it, or the team's owner, can decide this.");
   const input = await c.req.json<{ into?: unknown }>().catch(() => null);
@@ -1162,21 +1161,20 @@ routes.post("/:project/join", async (c) => {
   }
   const target = await visible(c, into);
   if (!target || target.id === project.id || target.team_id !== project.team_id || target.archived)
-    return message(c, 404, "Choose a project in the same space to join it to.");
-  if (!(await writable(c, target)))
-    return message(c, 402, "This project can't be changed right now.");
+    return message(c, 404, "Choose an app in the same space to join it to.");
+  if (!(await writable(c, target))) return message(c, 402, "This app can't be changed right now.");
   const repos = await mergeInto(c, project, target, at);
   return c.json({ joined: target.id, repos });
 });
 
 routes.delete("/:project", async (c) => {
   const project = await visible(c, c.req.param("project"));
-  if (!project) return message(c, 404, "That project isn't available to you.");
+  if (!project) return message(c, 404, "That app isn't available to you.");
   if (!(await writable(c, project)))
     return message(
       c,
       402,
-      "This team's plan has lapsed. Its projects can still be read, but not changed.",
+      "This team's plan has lapsed. Its apps can still be read, but not changed.",
     );
   if (project.created_by !== c.get("account")) {
     const owner = await c.env.DB.prepare(
@@ -1185,11 +1183,7 @@ routes.delete("/:project", async (c) => {
       .bind(project.team_id, c.get("account"))
       .first();
     if (!owner)
-      return message(
-        c,
-        403,
-        "Only the person who made this project or a team owner can delete it.",
-      );
+      return message(c, 403, "Only the person who made this app or a team owner can delete it.");
   }
   if (project.team_id) {
     const otherOwner = await c.env.DB.prepare(
@@ -1208,11 +1202,7 @@ routes.delete("/:project", async (c) => {
         .bind(project.team_id, c.get("account"))
         .first();
       if (!owner)
-        return message(
-          c,
-          403,
-          "Only a team owner can delete a project holding teammates' projects.",
-        );
+        return message(c, 403, "Only a team owner can delete an app holding teammates' apps.");
     }
   }
   const { results } = await c.env.DB.prepare(

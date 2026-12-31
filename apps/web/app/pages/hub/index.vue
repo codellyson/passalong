@@ -238,7 +238,7 @@ const heading =
         <h2 id="changed-h" :class="heading">Changed since you looked</h2>
         <ul class="m-0 list-none p-0">
           <li v-for="p in changed" :key="p.id" class="m-0 border-b border-line">
-            <NuxtLink :to="`/hub/projects/${p.id}`" class="flex items-baseline gap-3 py-3 pl-4 font-ui text-sm text-fg no-underline hover:underline">
+            <NuxtLink :to="`/hub/apps/${p.id}`" class="flex items-baseline gap-3 py-3 pl-4 font-ui text-sm text-fg no-underline hover:underline">
               <span class="project-mark h-3.5 w-[3px] shrink-0 self-center rounded-[1px]" :data-tone="p.tone" aria-hidden="true" />
               <span class="shrink-0 font-medium">{{ p.title }}</span>
               <span class="min-w-0 truncate text-muted">{{ p.changed }}</span>

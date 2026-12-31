@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const folder = read("../app/components/hub/ProjectFolder.vue");
-const list = read("../app/pages/hub/projects/index.vue");
+const list = read("../app/pages/hub/apps/index.vue");
 const css = read("../app/assets/css/styles.css");
 
 test("the Projects page draws each project as a folder", () => {

@@ -1,12 +1,12 @@
 ---
 title: Set up Passalong in Claude Code
 date: 2026-10-03
-description: Connect Claude Code to Passalong in three commands: take work, report progress, hand in with evidence and write what it learned into project documents.
+description: Connect Claude Code to Passalong in three commands: take work, report progress, hand in with evidence and write what it learned into app documents.
 draft: false
 ---
 
 Claude Code gets the most complete Passalong setup of any client: the MCP server, a skill that
-writes what a session learned into your project's documents, two hooks that keep a session from
+writes what a session learned into your app's documents, two hooks that keep a session from
 forgetting the work it holds, and a status line. The server runs on your machine, so it knows which
 repo you are in.
 
@@ -23,8 +23,8 @@ passalong login
 - **Registers the MCP server** with Claude Code, the same as running
   `claude mcp add passalong -- passalong mcp`.
 - **Installs the capture skill**, so "pass this along" at the end of a session hands in what the
-  session finished and writes what it learned into the project's documents: the page that covers
-  it, and a line on the project's Log.
+  session finished and writes what it learned into the app's documents: the page that covers
+  it, and a line on the app's Log.
 - **Adds two hooks.** When a session starts, it is told what this worktree is holding. When it
   tries to end while still holding work nobody has handed in, it is stopped once and told what to
   call.
@@ -48,7 +48,7 @@ claude mcp list
 ## What to try first
 
 - **Capture what a session learned.** At the end of a session: "pass this along". The skill hands
-  in what you finished and updates the project's documents.
+  in what you finished and updates the app's documents.
 - **Write work down.** "Write this down as Passalong work: make sign-out work from the settings
   page, and say what done looks like."
 - **Do the work.** "Take the next Passalong work and do it." The agent claims it, reports as it
@@ -57,7 +57,7 @@ claude mcp list
 
 With Passalong connected, the agent can run the whole loop itself: write down the bugs it finds,
 take work that is waiting, report progress, hand it in with evidence, and write what it learned into
-the project's documents. Finishing is final; if something is not right, anyone on the team can
+the app's documents. Finishing is final; if something is not right, anyone on the team can
 reopen it with the reason.
 
 ## Working a queue unattended

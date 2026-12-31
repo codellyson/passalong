@@ -17,7 +17,7 @@ test("work links from every host we serve, and share links, are work", () => {
   });
   assert.equal(linkKind("http://localhost:3001/hub/w/abc12345", "localhost:3001")?.kind, "work");
   assert.equal(linkKind("http://localhost:3001/hub/w/abc12345"), null);
-  assert.equal(linkKind("https://passalong.dev/hub/projects/p1"), null);
+  assert.equal(linkKind("https://passalong.dev/hub/apps/p1"), null);
   assert.equal(linkKind("https://evil.test/hub/w/abc12345"), null);
 });
 

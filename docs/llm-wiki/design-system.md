@@ -22,7 +22,7 @@ near-white surface is the thing you act on. Hierarchy comes from fill, not outli
   [DESIGN.md](../../DESIGN.md) at the root.
 - **The rail** (`--rail`) is solid ink in both themes. **Project colours** are six line colours
   (`--project-*`; `toneOf()` in `app/utils/projects.ts`), drawn as 3px lines, never coral or near it. The one fill
-  is the back of a project's folder on `/hub/projects` (`.folder`, 36% on the ground).
+  is the back of a project's folder on `/hub/apps` (`.folder`, 36% on the ground).
 - Status colours (`--ok`, `--warn`, `--danger`) are separate from the brand and carry meaning.
 
 - **Tints** (`.tint[data-tone]`, hub only): a stage or a project as a chip, its colour at 14% on

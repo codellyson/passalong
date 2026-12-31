@@ -48,10 +48,7 @@ const beside = useQuery({
   enabled: computed(() => ready.value && Boolean(t.value) && !props.inbox),
 });
 const inboxOf = computed(() =>
-  reads.inbox(
-    route.query.state === "all" ? "all" : "waiting",
-    typeof route.query.product === "string" ? route.query.product : "",
-  ),
+  reads.inbox(route.query.state === "all" ? "all" : "waiting", appInQuery(route.query)),
 );
 const inboxQ = useQuery({
   queryKey: computed(() => inboxOf.value.queryKey),
@@ -407,7 +404,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
     <form v-if="panel === 'build'" :class="card" class="flex flex-col gap-4 font-ui text-sm" @submit.prevent="build">
       <label class="m-0 flex flex-col gap-2 font-medium">What to build<input v-model="form.title" required maxlength="120" class="font-normal" /></label>
       <div class="grid gap-4 sm:grid-cols-2">
-        <div class="flex flex-col gap-2 font-medium">Project<AppSelect v-model="form.project" class="w-full" label="Project" :options="projects" /></div>
+        <div class="flex flex-col gap-2 font-medium">App<AppSelect v-model="form.project" class="w-full" label="App" :options="projects" /></div>
         <div v-if="t.team" class="flex flex-col gap-2 font-medium">Who<AppSelect v-model="form.to" class="w-full" label="Who" :options="teammates" :disabled="team.isPending.value" /></div>
       </div>
       <div class="flex flex-col gap-2 font-medium">Anything they should know<LazyHubWriter v-model="form.note" class="compact font-normal" :maxlength="4000" label="Anything they should know" placeholder="What customers said goes with it already" @problem="trouble = $event" @submit="form.title.trim() && build()" /></div>

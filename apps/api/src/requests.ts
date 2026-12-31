@@ -799,13 +799,13 @@ export function requestRoutes(deps: Deps) {
       return err(
         c,
         401,
-        "That product key isn't recognized, or it was removed. Make one in Connected apps.",
+        "That app key isn't recognized, or it was removed. Make one in Channels, under API.",
       );
     if (c.env.REQUESTS_LIMIT) {
       const { success } = await c.env.REQUESTS_LIMIT.limit({ key: row.project });
       if (!success) {
         c.header("retry-after", "60");
-        return err(c, 429, "Too many calls for this product. Try again in a minute.");
+        return err(c, 429, "Too many calls for this app. Try again in a minute.");
       }
     }
     await after(
@@ -838,7 +838,7 @@ export function requestRoutes(deps: Deps) {
         : err(
             c,
             409,
-            "This `id` already belongs to a different request in this product, so this one was not saved. Send it with a new `id`. If two apps or servers use this product, give each a project and key of its own.",
+            "This `id` already belongs to a different request in this app, so this one was not saved. Send it with a new `id`. If two servers send requests for this app, make sure they never use the same `id`.",
           );
     const had = await one(c.env.DB, by.project, sent.id);
     if (had) return again(had);
@@ -894,14 +894,14 @@ export function requestRoutes(deps: Deps) {
     const by = await keyed(c);
     if (by instanceof Response) return by;
     const r = await one(c.env.DB, by.project, c.req.param("id"));
-    return r ? c.json(shown(r)) : err(c, 404, "No request with that id in this product.");
+    return r ? c.json(shown(r)) : err(c, 404, "No request with that id in this app.");
   });
 
   app.get("/v1/requests/:id/messages", async (c) => {
     const by = await keyed(c);
     if (by instanceof Response) return by;
     const r = await one(c.env.DB, by.project, c.req.param("id"));
-    if (!r) return err(c, 404, "No request with that id in this product.");
+    if (!r) return err(c, 404, "No request with that id in this app.");
     const { results } = await thread(c.env.DB, r.id);
     return c.json({ state: r.state, messages: results.map(said) });
   });
@@ -911,7 +911,7 @@ export function requestRoutes(deps: Deps) {
     const by = await keyed(c);
     if (by instanceof Response) return by;
     const r = await one(c.env.DB, by.project, c.req.param("id"));
-    if (!r) return err(c, 404, "No request with that id in this product.");
+    if (!r) return err(c, 404, "No request with that id in this app.");
     const b = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
     const text = typeof b?.text === "string" ? b.text.trim() : "";
     const given = typeof b?.id === "number" ? String(b.id) : b?.id;
@@ -958,13 +958,9 @@ export function requestRoutes(deps: Deps) {
       c.get("account"),
       c.req.param("project") || "",
     );
-    if (!project) return err(c, 404, "That project isn't available to you.");
+    if (!project) return err(c, 404, "That app isn't available to you.");
     if (!(await deps.manages(c, project)))
-      return err(
-        c,
-        403,
-        "Only the person who made this project or a team owner can manage its keys.",
-      );
+      return err(c, 403, "Only the person who made this app or a team owner can manage its keys.");
     return project;
   }
   /** Every connected app in the reader's projects: one with a key in use, or a webhook. */
@@ -1099,7 +1095,7 @@ export function requestRoutes(deps: Deps) {
     const project = await keyProject(c);
     if (project instanceof Response) return project;
     const to = await appOf(c.env.DB, project.id);
-    if (!to) return err(c, 404, "This product has no address yet. Add one first.");
+    if (!to) return err(c, 404, "This app has no address yet. Add one first.");
     return c.json(await sendEvent(deps.sign, to, { event: "test" }));
   });
 
@@ -1458,7 +1454,7 @@ export function requestRoutes(deps: Deps) {
     const project = await deps.findVisible(c.env.DB, c.get("account"), into);
     const from = await deps.findVisible(c.env.DB, c.get("account"), t.project_id);
     if (!project || project.team_id !== from?.team_id)
-      return err(c, 404, "That project isn't available in this space.");
+      return err(c, 404, "That app isn't available in this space.");
     // The topic is claimed first, so two people pressing Build this at once make one piece of work.
     const work = deps.rand(8);
     const at = now();
@@ -1573,7 +1569,7 @@ export function requestRoutes(deps: Deps) {
     if (t instanceof Response) return t;
     const into = await rowOf(c, words((await body(c)).into, 40));
     if (!into || into.id === t.id || into.project_id !== t.project_id)
-      return err(c, 404, "Choose another request in the same product.");
+      return err(c, 404, "Choose another request in the same app.");
     if (t.status !== "received") return already(c, t.id);
     if (into.status === "declined" || into.status === "shipped")
       return err(c, 409, "That one is closed. Choose one that is open or planned.");
@@ -1795,7 +1791,7 @@ export function requestRoutes(deps: Deps) {
     ]);
     if (!about) return err(c, 404, GONE);
     if (!(await mayRead(db, r.project_id)))
-      return err(c, 429, "This project has used today's drafts. Write this one yourself.");
+      return err(c, 429, "This app has used today's drafts. Write this one yourself.");
     const got = await draft({
       product: about.title,
       standing: STANDING[about.status] + (about.status === "declined" ? ` ${about.reason}` : ""),

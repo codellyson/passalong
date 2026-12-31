@@ -307,7 +307,7 @@ async function send(what: "reply" | "resolve") {
         </li>
       </ul>
       <div v-if="draft" role="status" class="flex flex-col gap-1 text-muted">
-        <p class="m-0">{{ draft.from.length ? `Drafted from ${named(draft.from)}.` : "Not based on any of the project's documents." }} Check it before you send it.</p>
+        <p class="m-0">{{ draft.from.length ? `Drafted from ${named(draft.from)}.` : "Not based on any of the app's documents." }} Check it before you send it.</p>
         <p v-if="draft.missing" class="m-0 text-fg">Your documents don't say {{ draft.missing }}.</p>
       </div>
       <p v-if="trouble" role="alert" class="m-0 text-danger">{{ trouble }}</p>

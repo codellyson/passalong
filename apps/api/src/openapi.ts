@@ -265,8 +265,7 @@ const REQUEST_ID = {
 const KEY_REFUSED = {
   401: { description: "The key is missing, wrong or removed." },
   429: {
-    description:
-      "Over 120 calls in a minute for this product. `Retry-After` says when to try again.",
+    description: "Over 120 calls in a minute for this app. `Retry-After` says when to try again.",
   },
 };
 
@@ -296,7 +295,7 @@ export function openapi(origin: string) {
           type: "http",
           scheme: "bearer",
           description:
-            "A product key (`pr_…`), made in the hub's Connected apps. It opens one product's " +
+            "An app key (`pr_…`), made in the hub, in Channels under API. It opens one app's " +
             "requests and nothing else.",
         },
       },
@@ -394,7 +393,7 @@ export function openapi(origin: string) {
         },
         get: {
           operationId: "listRequests",
-          summary: "Your product's requests, oldest change first, 100 at a time.",
+          summary: "Your app's requests, oldest change first, 100 at a time.",
           description: "When there are more, `next` is not empty. Send it back as `cursor`.",
           security: productKey,
           parameters: [
@@ -444,7 +443,7 @@ export function openapi(origin: string) {
           parameters: [REQUEST_ID],
           responses: {
             200: json200("The request.", ONE_REQUEST),
-            404: { description: "No request with that id in this product." },
+            404: { description: "No request with that id in this app." },
             ...KEY_REFUSED,
           },
         },
@@ -495,7 +494,7 @@ export function openapi(origin: string) {
             201: json200("Received.", MESSAGE),
             200: json200("You already sent this message. Nothing changed.", MESSAGE),
             400: { description: "`text` is missing or too long." },
-            404: { description: "No request with that id in this product." },
+            404: { description: "No request with that id in this app." },
             409: {
               description:
                 "This `id` belongs to a message with other text or files. Nothing was saved. Send " +
@@ -517,7 +516,7 @@ export function openapi(origin: string) {
                 messages: { type: "array", items: MESSAGE },
               },
             }),
-            404: { description: "No request with that id in this product." },
+            404: { description: "No request with that id in this app." },
             ...KEY_REFUSED,
           },
         },

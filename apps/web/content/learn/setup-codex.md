@@ -9,7 +9,7 @@ Codex adds MCP servers with `codex mcp add`, either as a local command or as a h
 URL. Passalong works both ways. The local server is the one to use on your own machine: it knows
 which repo you are in and can read files by path. Either way Codex gets every Passalong tool:
 taking work, reporting progress, handing in with evidence, writing work down, and reading and
-updating your projects' documents.
+updating your apps' documents.
 
 ## Install
 
@@ -70,7 +70,7 @@ session:
 ```markdown
 At the start of a session, check Passalong for work you
 are holding. Before ending, hand it in or pass it back,
-and write what you learned into the project's documents.
+and write what you learned into the app's documents.
 ```
 
 ## What to try first
@@ -80,12 +80,12 @@ and write what you learned into the project's documents.
 - **Write work down.** "Write this down as Passalong work: make sign-out work from the settings
   page, and say what done looks like."
 - **Write down what it found.** "Write down the bugs you noticed but did not fix, one each."
-- **Keep what you learned.** "Update this project's Passalong documents with what we learned this
+- **Keep what you learned.** "Update this app's Passalong documents with what we learned this
   session, and add a line to its Log."
 
 With Passalong connected, the agent can run the whole loop itself: write down the bugs it finds,
 take work that is waiting, report progress, hand it in with evidence, and write what it learned into
-the project's documents. Finishing is final; if something is not right, anyone on the team can
+the app's documents. Finishing is final; if something is not right, anyone on the team can
 reopen it with the reason.
 
 ## Screenshots

@@ -330,7 +330,7 @@ function cancel() {
               <button v-for="t in targets" :key="t.id" class="menu-item" type="button" role="menuitem" @click="move(t)">
                 <span class="min-w-0 break-words">{{ t.title }}</span>
               </button>
-              <p v-if="!targets.length" class="menu-note">No other project in this space yet.</p>
+              <p v-if="!targets.length" class="menu-note">No other app in this space yet.</p>
             </template>
             <template v-else>
               <button v-if="canShow && !shownVersion" class="menu-item" type="button" role="menuitem" @click="close(); askingShow = true">Show to customers…</button>
@@ -349,7 +349,7 @@ function cancel() {
 
       <div v-if="askingShow && !shownVersion && !editing && !earlier" class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3" role="alert">
         <p class="m-0 min-w-0 grow basis-64 font-ui text-sm">
-          Show this to customers? Anyone who opens this project's chat can read it. Later edits wait until you show them.
+          Show this to customers? Anyone who opens this app's chat can read it. Later edits wait until you show them.
           <template v-if="pictures">Pictures appear as links, and pictures kept in Passalong are left out.</template>
         </p>
         <button class="btn sm primary" type="button" :disabled="showing" @click="setShown(true)">{{ showing ? "Showing…" : "Show to customers" }}</button>

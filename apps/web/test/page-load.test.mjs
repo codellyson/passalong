@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const work = read("../app/pages/hub/w/[id].vue");
-const project = read("../app/pages/hub/projects/[id].vue");
+const project = read("../app/pages/hub/apps/[id].vue");
 const thread = read("../app/components/hub/Thread.vue");
 const shell = read("../app/components/hub/Shell.vue");
 const hub = read("../app/composables/useHub.ts");
@@ -39,7 +39,7 @@ test("pointing at a link to work or a project starts reading it", () => {
   assert.match(shell, /addEventListener\("pointerover", onPoint/);
   assert.match(shell, /addEventListener\("focusin", onPoint\)/);
   assert.match(hub, /\/\^\\\/hub\\\/w\\\/\(\[\^\/\?#\]\+\)\//);
-  assert.match(hub, /\/\^\\\/hub\\\/projects\\\/\(\[\^\/\?#\]\+\)\//);
+  assert.match(hub, /\/\^\\\/hub\\\/apps\\\/\(\[\^\/\?#\]\+\)\//);
 });
 
 test("the hub-wide lists load only on the pages that read them", () => {
