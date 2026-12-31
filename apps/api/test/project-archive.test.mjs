@@ -54,7 +54,7 @@ test("archived projects are out of every list unless asked for", () => {
   // New work is never sorted into one.
   assert.match(
     index,
-    /FROM project WHERE team_id = \? AND parent_id = '' AND archived = '' ORDER BY title/,
+    /FROM project p\s+WHERE p\.team_id = \? AND p\.parent_id = '' AND p\.archived = '' AND/,
   );
 });
 

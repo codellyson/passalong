@@ -17,6 +17,11 @@ function world({ lapsed = false } = {}) {
   sql.exec("PRAGMA foreign_keys = ON");
   const db = {
     raw: sql,
+    async batch(all) {
+      const out = [];
+      for (const s of all) out.push(await s.run());
+      return out;
+    },
     prepare(q) {
       const bound = (args) => ({
         first: async () => sql.prepare(q).get(...args) ?? null,
@@ -307,4 +312,191 @@ test("more projects and work than one statement may bind", async () => {
     250,
   );
   assert.equal((await findJob(w.db, "eve", "j1")) ?? null, null);
+});
+
+/** Older items: what is in each, and who may be asked about it. */
+function older(w) {
+  const add = (id, o = {}) =>
+    w.sql
+      .prepare(
+        `INSERT INTO project (id, created_by, team_id, title, repo, auto, parent_id, archived, kind_answered, created, updated)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '${AT}', '${AT}')`,
+      )
+      .run(
+        id,
+        o.by ?? "ada",
+        o.team ?? "t",
+        o.title ?? id,
+        o.repo ?? "",
+        o.auto ?? "",
+        o.parent ?? "",
+        o.archived ?? "",
+        o.answered ?? "",
+      );
+  const put = (app, ...work) => {
+    for (const id of work)
+      w.sql.exec(
+        `INSERT INTO project_work (project_id, work_id, added_by, added) VALUES ('${app}', '${id}', 'ada', '${AT}')`,
+      );
+  };
+  const page = (app) =>
+    w.sql.exec(`INSERT INTO document (id, project_id, name, body, updated_by, created, updated)
+      VALUES ('d-${app}', '${app}', 'README', 'Words', 'ada', '${AT}', '${AT}')`);
+  const asked = async () =>
+    (await w.call("GET", "/questions")).body.questions.map((q) => q.id).sort();
+  return { add, put, page, asked };
+}
+
+test("only an item with no repo and nothing customers use is asked about", async () => {
+  const w = world();
+  const { add, asked } = older(w);
+  w.sql.exec("UPDATE project SET repo = 'github.com/acme/web' WHERE id = 'web'");
+  add("campaign");
+  add("general", { auto: "default" });
+  add("away", { archived: AT });
+  add("new", { answered: AT });
+  add("holder");
+  add("inside", { parent: "holder" });
+  add("second-repo");
+  add("keyed");
+  add("chatty");
+  add("asked");
+  add("mailed");
+  w.sql.exec(`
+    INSERT INTO project_repo (project_id, repo, added_by, added) VALUES ('second-repo', 'acme/x', 'ada', '${AT}');
+    INSERT INTO product_key (id, project_id, hash, made_by, created) VALUES ('k', 'keyed', 'h', 'ada', '${AT}');
+    INSERT INTO website_chat (public_id, project_id, name, greeting, site, color, created) VALUES ('c', 'chatty', '', '', '', '', '${AT}');
+    INSERT INTO topic (id, project_id, title, created) VALUES ('q', 'asked', 'Q', '${AT}');
+    INSERT INTO customer_email (project_id, address, domain, created) VALUES ('mailed', 'hi@acme.test', 'acme.test', '${AT}');`);
+  assert.deepEqual(await asked(), ["campaign", "inside"]);
+});
+
+test("an owner or whoever made it is asked, and nobody else can answer", async () => {
+  const w = world();
+  const { add, asked } = older(w);
+  w.sql.exec("DELETE FROM project WHERE id = 'web'");
+  add("bens", { by: "ben" });
+  add("adas");
+  add("mine", { team: "" });
+  add("left", { by: "eve" });
+  assert.deepEqual(await asked(), ["adas", "bens", "left", "mine"]);
+  w.as("ben");
+  assert.deepEqual(await asked(), ["bens"]);
+  assert.equal(
+    (await w.call("POST", "/questions", { items: ["adas"], is: "project" })).status,
+    409,
+  );
+  w.as("eve");
+  assert.deepEqual(await asked(), [], "somebody who left the team is not asked about it");
+  assert.equal(w.sql.prepare("SELECT COUNT(*) AS n FROM job").get().n, 0);
+});
+
+test("an app stays as it is and is not asked about again", async () => {
+  const w = world();
+  const { add, asked } = older(w);
+  w.sql.exec("DELETE FROM project WHERE id = 'web'");
+  add("a");
+  add("b");
+  const said = await w.call("POST", "/questions", { items: ["a", "b"], is: "app" });
+  assert.deepEqual(said.body.apps.sort(), ["a", "b"]);
+  assert.deepEqual(await asked(), []);
+  assert.deepEqual(
+    w.sql
+      .prepare("SELECT archived, title FROM project ORDER BY id")
+      .all()
+      .map((r) => ({ ...r })),
+    [
+      { archived: "", title: "a" },
+      { archived: "", title: "b" },
+    ],
+  );
+  assert.equal((await w.call("POST", "/questions", { items: ["a"], is: "project" })).status, 409);
+});
+
+test("a project gets the item's name and work, and its documents stay where they were", async () => {
+  const w = world();
+  const { add, put, page, asked } = older(w);
+  add("camp", { title: "Spring campaign" });
+  page("camp");
+  const other = await w.make("Other");
+  w.work("a");
+  w.work("b", { status: "done", outcome: "finished" });
+  w.work("elsewhere", { team: "u" });
+  w.work("taken");
+  put("camp", "a", "b", "elsewhere", "taken");
+  put("web", "a");
+  await addToJob(w.db, other.id, "taken", "ada", AT);
+
+  const { status, body } = await w.call("POST", "/questions", { items: ["camp"], is: "project" });
+  assert.equal(status, 201);
+  const p = body.project;
+  assert.deepEqual([p.title, p.team, p.work, p.done], ["Spring campaign", "northwind", 2, 1]);
+  assert.deepEqual(
+    p.apps.map((x) => x.id),
+    ["web"],
+    "it is not one of its own apps",
+  );
+  assert.deepEqual({ ...p.kept }, { id: "camp", documents: 1, files: 0 });
+  assert.deepEqual(body.cards.map((x) => x.id).sort(), ["a", "b"]);
+  assert.equal((await findJob(w.db, "ada", other.id)).id, other.id);
+  assert.equal(
+    w.sql.prepare("SELECT job_id FROM job_work WHERE work_id = 'taken'").get().job_id,
+    other.id,
+  );
+
+  // Put away, never deleted: its document and its links to work are all still there.
+  assert.notEqual(
+    w.sql.prepare("SELECT archived FROM project WHERE id = 'camp'").get().archived,
+    "",
+  );
+  assert.equal(
+    w.sql.prepare("SELECT COUNT(*) AS n FROM project_work WHERE project_id = 'camp'").get().n,
+    4,
+  );
+  assert.equal(
+    w.sql.prepare("SELECT COUNT(*) AS n FROM document WHERE project_id = 'camp'").get().n,
+    1,
+  );
+  assert.deepEqual(await asked(), ["web"]);
+
+  // Work is in its real app, or in none; bringing the item back makes it an app again.
+  let marks = await marksOf(w.db, "ada", ["a", "b"]);
+  assert.equal(marks.get("a").project.id, "web");
+  assert.equal(marks.get("b").project, null);
+  assert.equal(marks.get("b").job.title, "Spring campaign");
+  w.sql.exec("UPDATE project SET archived = '' WHERE id = 'camp'");
+  marks = await marksOf(w.db, "ada", ["b"]);
+  assert.equal(marks.get("b").project.id, "camp");
+  assert.deepEqual(await asked(), ["web"], "and it is not asked about twice");
+});
+
+test("a second answer, a lapsed team and a vague one change nothing", async () => {
+  const w = world();
+  const { add } = older(w);
+  add("camp");
+  const say = (body) => w.call("POST", "/questions", body);
+  assert.equal((await say({ items: ["camp"], is: "maybe" })).status, 400);
+  assert.equal((await say({ items: [], is: "app" })).status, 400);
+  assert.equal((await say({ items: ["camp", "web"], is: "project" })).status, 400);
+  assert.equal((await say({ items: ["camp"], is: "project" })).status, 201);
+  assert.equal((await say({ items: ["camp"], is: "project" })).status, 409);
+  assert.equal(w.sql.prepare("SELECT COUNT(*) AS n FROM job").get().n, 1);
+  const l = world({ lapsed: true });
+  older(l).add("camp");
+  assert.equal(
+    (await l.call("POST", "/questions", { items: ["camp"], is: "project" })).status,
+    402,
+  );
+  assert.equal(l.sql.prepare("SELECT COUNT(*) AS n FROM job").get().n, 0);
+});
+
+test("General is no app while it holds only work, and is one once a team wrote in it", async () => {
+  const w = world();
+  const { add, put, page } = older(w);
+  add("gen", { title: "General", auto: "default" });
+  w.work("a");
+  put("gen", "a");
+  assert.equal((await projectsOf(w.db, "ada", ["a"])).size, 0);
+  page("gen");
+  assert.equal((await projectsOf(w.db, "ada", ["a"])).get("a").title, "General");
 });

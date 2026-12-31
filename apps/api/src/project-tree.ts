@@ -149,6 +149,8 @@ export async function contextFor(
           .bind(named.id)
           .first<{ body: string }>()
       : null;
+    // A team's General with nothing written in it is no app, and says nothing an agent could use.
+    if (project.auto === "default" && !docs.length) continue;
     const others = docs.filter((d) => d.id !== named?.id);
     // All its repos, the main one first (migration 0081), so an agent in any of them knows.
     const { results: more } = await db

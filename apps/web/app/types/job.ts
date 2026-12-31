@@ -23,6 +23,8 @@ export interface Job {
   people: { id: string; name: string }[];
   /** The apps its work changes. */
   apps: { id: string; title: string; color: string }[];
+  /** The archived app it was, while that has documents or files. Only on its own page. */
+  kept?: { id: string; documents: number; files: number } | null;
 }
 export interface JobWhole {
   project: Job;

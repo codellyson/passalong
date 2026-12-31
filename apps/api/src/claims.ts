@@ -432,10 +432,9 @@ export async function projectsForRepo(
 // Projects carry what agents must know (their README), and context only reaches work that is in one.
 // People were not making projects, so most work was in none. Now Passalong files every piece of
 // work: into the one project listing its repo; into a project it makes for a repo nobody's project
-// lists (asking once whether that repo is part of an existing product, projects.ts); and, for a
-// team's work with no repo, into the team's General project. A repo two projects list is a person's
-// call and is left alone, as is work someone already put in a project. A person's own work with no
-// repo stays where it is.
+// lists (asking once whether that repo is part of an existing product, projects.ts). A repo two
+// projects list is a person's call and is left alone, as is work someone already put in a project.
+// Work with no repo is in no app (docs/APPS.md), unless its team wrote documents in its General.
 
 const PROJECT_ID = "abcdefghjkmnpqrstuvwxyz23456789";
 const projectId = () =>
@@ -472,36 +471,13 @@ async function makeRepoProject(
   return id;
 }
 
-/** A team's General project, made the first time it is needed. Returns its id. */
-export async function generalProject(
-  db: D1Database,
-  team: string,
-  { by, at }: { by: string; at: string },
-): Promise<string> {
-  const found = await db
-    .prepare(
-      "SELECT id FROM project WHERE team_id = ? AND auto = 'default' AND archived = '' LIMIT 1",
-    )
-    .bind(team)
-    .first<{ id: string }>();
-  if (found) return found.id;
-  const id = projectId();
-  await db
-    .prepare(
-      `INSERT INTO project (id, created_by, team_id, title, description, parent_id, color, repo, created, updated, auto)
-       VALUES (?, ?, ?, 'General', ?, '', '', '', ?, ?, 'default')`,
-    )
-    .bind(
-      id,
-      by,
-      team,
-      "The team's work that isn't about one app. Passalong files it here until it belongs somewhere else.",
-      at,
-      at,
-    )
-    .run();
-  return id;
-}
+/**
+ * A team's General, when somebody wrote documents in it: work that is in no app still brings those to
+ * whoever takes it. Passalong made a General for every team until 2026-12-31 and makes none now.
+ */
+const WRITTEN_GENERAL = (team: string) =>
+  `SELECT p.id FROM project p WHERE p.team_id = ${team} AND p.auto = 'default' AND p.archived = ''
+      AND EXISTS (SELECT 1 FROM document d WHERE d.project_id = p.id)`;
 
 /**
  * File one piece of work by the rules above, unless it is in a project already. Returns the project
@@ -527,7 +503,11 @@ export async function fileWork(
     if (hits.length > 1) return "";
     project = hits[0] ?? (await makeRepoProject(db, work, at));
   } else if (work.team_id) {
-    project = await generalProject(db, work.team_id, { by, at });
+    const general = await db
+      .prepare(`${WRITTEN_GENERAL("?")} LIMIT 1`)
+      .bind(work.team_id)
+      .first<{ id: string }>();
+    project = general?.id ?? "";
   }
   if (!project) return "";
   await db
@@ -556,7 +536,7 @@ export async function fileUnfiled(db: D1Database, at: string, limit = 20): Promi
     db
       .prepare(
         `SELECT w.id, w.team_id, w.account_id, w.target FROM work w
-          WHERE ${where} AND w.status NOT IN ('done', 'draft') AND (w.target <> '' OR w.team_id <> '')
+          WHERE ${where} AND w.status NOT IN ('done', 'draft') AND (w.target <> '' OR (w.team_id <> '' AND EXISTS (${WRITTEN_GENERAL("w.team_id")})))
             AND NOT EXISTS (SELECT 1 FROM project_work pw WHERE pw.work_id = w.id)
           ORDER BY w.rowid LIMIT ?`,
       )

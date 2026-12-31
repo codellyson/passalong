@@ -12,6 +12,10 @@
 > tools are `find_projects`, `save_project`, `read_document`, `save_document`, `delete_document`,
 > `add_file`, `read_file`, `delete_file` (docs/WORK.md).
 
+> **General is not an app** since 2026-12-31 ([APPS.md](../APPS.md), step 3). Passalong makes none any more, and work with
+> no repo is in no app. An old one is out of every list (`NOT_GENERAL`, needs.ts) unless it holds something besides work;
+> one with documents still takes its team's work with no repo, so agents still get them (claims.fileWork).
+
 **A project is a place; its documents are what to know; work is what to do.** That is the one rule
 for sorting what goes in. Anything someone still has to act on — an open defect, work not yet done, a
 check nobody ran — is work, because work has an owner, a state and an answer. A document has none of

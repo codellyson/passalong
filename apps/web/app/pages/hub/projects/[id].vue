@@ -104,6 +104,16 @@ async function remove() {
   }
 }
 
+const keptWords = computed(() => {
+  const { documents = 0, files = 0 } = j.value?.kept ?? {};
+  return [
+    documents ? `${documents} document${documents === 1 ? "" : "s"}` : "",
+    files ? `${files} file${files === 1 ? "" : "s"}` : "",
+  ]
+    .filter(Boolean)
+    .join(" and ");
+});
+
 const nameOf = useColumnNames();
 const now = ref(Date.now());
 const open = computed(() => (whole.value?.cards ?? []).filter((g) => g.status !== "done"));
@@ -215,6 +225,10 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3rem_4.5rem]";
               <NuxtLink v-for="a in j.apps" :key="a.id" :to="`/hub/apps/${a.id}`" class="max-w-full no-underline"><HubProjectChip :project="a" /></NuxtLink>
               <span v-if="!j.apps.length" class="text-sm text-muted">None</span>
             </dd>
+          </div>
+          <div v-if="j.kept" class="flex flex-col gap-1">
+            <dt class="text-muted">From when it was an app</dt>
+            <dd class="m-0"><NuxtLink :to="`/hub/apps/${j.kept.id}`">{{ keptWords }}</NuxtLink></dd>
           </div>
         </dl>
       </div>

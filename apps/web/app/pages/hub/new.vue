@@ -584,7 +584,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
                     <span v-if="previewProject" class="flex shrink-0 items-baseline gap-1">
                       <span class="project-mark h-3 w-[3px] shrink-0 self-center rounded-[1px]" :data-tone="toneOf(previewProject)" />{{ previewProject.title }}
                     </span>
-                    <span v-else-if="teamName" class="shrink-0">General</span>
+                    <span v-else-if="teamName" class="shrink-0">No app</span>
                   </p>
                   <!-- One row with File it at every width: on a phone the three are marks alone, their
                        words kept for screen readers, so File it is never pushed onto a line of its own. -->
@@ -664,7 +664,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
                   <span class="project-mark h-3.5 w-[3px] shrink-0 self-center rounded-[1px]" :data-tone="toneOf(previewProject)" aria-hidden="true" />
                   <span class="min-w-0 break-words">{{ previewProject.title }}</span>
                 </p>
-                <p v-else-if="preview && teamName" class="m-0 font-ui text-sm text-muted" :class="reading ? 'opacity-60' : ''">General, until it belongs somewhere</p>
+                <p v-else-if="preview && teamName" class="m-0 font-ui text-sm text-muted" :class="reading ? 'opacity-60' : ''">Not in an app</p>
                 <p v-else class="m-0 font-ui text-sm text-muted">Picked from {{ teamName || "your" }} apps</p>
               </div>
               <div :class="fact">

@@ -581,7 +581,11 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
 
         <!-- Archived: said first, with the way back, so nobody takes it for a project in use. -->
         <div v-if="project.archived" class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2 border border-line bg-raised px-4 py-3">
-          <p class="m-0 min-w-0 grow font-ui text-sm">
+          <p v-if="project.job" class="m-0 min-w-0 grow font-ui text-sm">
+            This became a project, <NuxtLink :to="`/hub/projects/${project.job.id}`" class="font-medium">{{ project.job.title }}</NuxtLink>.
+            <span class="text-muted">Its work is there. What was written here is kept.</span>
+          </p>
+          <p v-else class="m-0 min-w-0 grow font-ui text-sm">
             <b class="font-medium">Archived on {{ archivedOn }}.</b>
             <span class="text-muted"> It's out of the app lists, and everything in it is kept.</span>
           </p>

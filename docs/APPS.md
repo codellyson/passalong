@@ -1,6 +1,6 @@
 # Apps and projects: two things, not one
 
-**Status:** 2026-12-31. The author agreed the split. Steps 1 and 2 are built; 3 is not. It replaces the "Projects" idea in [LOOP.md §0](LOOP.md).
+**Status:** 2026-12-31. The author agreed the split. All three steps are built. It replaces the "Projects" idea in [LOOP.md §0](LOOP.md).
 
 ## The problem
 
@@ -39,7 +39,7 @@ no work, document, chat, key, share link or address customers use.
 A few are really jobs, such as a marketing campaign. One with no repo, chat, key or request is a
 candidate, and its owner is asked once: "Is this an app or a project?" Passalong never decides it alone.
 Answering "project" makes a project with its work. Its documents stay readable where they are until a
-person moves them to an app. General is neither: its work becomes work with no app.
+person moves them to an app. General is neither: its work is work with no app.
 
 ## Pages
 
@@ -91,6 +91,19 @@ thing is a `job` in the code and a project to everybody else.
 - Archived work counts towards neither side of the progress.
 - The agents' tools do not know about projects yet: there `project` still means an app until installed
   versions have moved.
+
+## What step 3 settled
+
+- **Who is asked, and about what.** Whoever made an item, or an owner of its team, about each one that has no
+  repo, key, chat, customer email or request and was there before the two words were told apart. The list is on
+  Apps, with one line on Home that leads to it. Nothing waits on the answer: unanswered, it stays an app.
+- **"App"** changes nothing and is not asked again. One added in the hub or by an agent since is an app already.
+- **"Project"** makes a project of the same name with the item's work, and archives the item. Its documents stay
+  there, the project's page leads to them, and agents who take that work still get them. Work that was already
+  in another project stays in that one. Unarchive makes the item an app again.
+- An item with others inside it is not asked about until they have moved, because a project holds no apps.
+- **General** is in no list of apps and is never made again. Work with no repo is in no app. A General somebody
+  wrote documents in, or gave a chat or a key, is being used as an app, so it stays listed.
 
 ## Not decided
 
