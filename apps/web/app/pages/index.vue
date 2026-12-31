@@ -173,7 +173,7 @@ const SIDES = [
   {
     title: "If you talk to customers",
     shot: "inbox",
-    alt: "The Requests list: Dark mode, asked for by three customers, then a feature, two questions and a bug from the website chat. Two need a reply.",
+    alt: "The Inbox: four customers who wrote from the website chat, each with their last message and when it came. Two need a reply.",
     has: [
       {
         title: "Hear it once",
@@ -391,7 +391,7 @@ useReveal(page);
         <div data-reveal="right">
           <h3>Your team sees</h3>
           <p>The same conversation, beside the work that fixes it.</p>
-          <LandingShot name="support" :w="900" :h="680" :at="[900, 1800]" alt="The same conversation in Passalong, with a box to reply, the customer's details, and the work it became: Invoice PDF drops its last line, in progress." />
+          <LandingShot name="support" :w="900" :h="680" :at="[900, 1800, 2700]" alt="The same conversation in Passalong, with a box to reply, the customer's details, and the work it became: Invoice PDF drops its last line, in progress." />
         </div>
       </div>
       <dl class="facts" data-reveal="rows">
