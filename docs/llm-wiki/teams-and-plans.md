@@ -43,7 +43,9 @@ work, not the person who missed a payment.
   A cancelled plan stays paid to the end of its period, and the hub says when it ends (`plan_ends`). Test or live is read off the key itself.
   In Settings a plan is shown as facts in labelled rows — Plan (with a "Test mode" label when the
   key is a sandbox one), Seats or Work used, Ends on, Billing with the one primary action — and a
-  team's checkout is drawn for its owner only; everyone else reads who can change it (2026-10-30).
+  team's checkout is drawn for its owner only; everyone else reads who can change it (2026-10-30). A member of a team somebody else pays for
+  sees their own plan first, then the team's named as the team's, without its price or when it ends
+  (2027-01-01): "Premium" alone on that page read as the member's own.
 - **Gifts** end on their date, and never touch a subscription. The admin hub's "Give plan" gives one through the same `gift()`, so the same rules hold there. Deleting an account from the hub is refused while they own a team with anyone else in it, or still pay for Solo.
 
 ## Roles

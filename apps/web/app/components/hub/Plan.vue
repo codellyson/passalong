@@ -125,10 +125,10 @@ async function go(path: string, body: Record<string, unknown> = {}) {
 
 <template>
   <div v-if="team" class="flex flex-col">
-    <HubSettingRow label="Plan">
+    <HubSettingRow :label="owner ? 'Plan' : 'Team plan'">
       <p class="m-0 flex flex-wrap items-center gap-x-3 gap-y-2">
         <span class="font-medium text-fg">{{ plan.label }}</span>
-        <span class="text-muted">{{ plan.price }}</span>
+        <span v-if="owner" class="text-muted">{{ plan.price }}</span>
         <span v-if="testing" class="rounded-1 border border-warn px-1.5 font-ui text-xs font-medium text-warn">Test mode · no real money is charged</span>
       </p>
       <p class="m-0 max-w-[44rem] text-muted">{{ plan.says }}</p>
@@ -155,20 +155,24 @@ async function go(path: string, body: Record<string, unknown> = {}) {
       </div>
     </HubSettingRow>
 
-    <HubSettingRow v-if="team.plan === 'team' && until" label="Given until">
+    <HubSettingRow v-if="owner && team.plan === 'team' && until" label="Given until">
       <p class="m-0 text-fg tabular-nums">{{ until }}</p>
       <p class="m-0 max-w-[44rem] text-muted">A gifted plan doesn't renew. After this date the team becomes read-only until it subscribes.</p>
     </HubSettingRow>
-    <HubSettingRow v-else-if="team.plan === 'team' && ends" label="Ends on">
+    <HubSettingRow v-else-if="owner && team.plan === 'team' && ends" label="Ends on">
       <p class="m-0 text-fg tabular-nums">{{ ends }}</p>
       <p class="m-0 max-w-[44rem] text-muted">
-        Cancelled. After this date the team becomes read-only<template v-if="owner">. To keep it, open Manage billing</template>.
+        Cancelled. After this date the team becomes read-only. To keep it, open Manage billing.
       </p>
     </HubSettingRow>
 
-    <HubSettingRow :label="team.plan === 'team' && team.subscribed ? 'Billing' : 'Upgrade'">
+    <!-- A member can't change the plan, so they get who can, and none of what it costs or when it ends. -->
+    <HubSettingRow v-if="!owner" label="Managed by">
+      <p class="m-0 text-fg">{{ ownerName || `${team.name}'s owner` }}</p>
+    </HubSettingRow>
+    <HubSettingRow v-else :label="team.plan === 'team' && team.subscribed ? 'Billing' : 'Upgrade'">
       <p v-if="!available" class="m-0 text-muted">Billing isn't enabled on this server.</p>
-      <template v-else-if="owner">
+      <template v-else>
         <div v-if="team.plan === 'team' && team.subscribed" class="flex flex-wrap items-center gap-3">
           <button class="btn primary sm" type="button" :disabled="busy" @click="go('/v1/billing/portal', { team: props.slug })">Manage billing</button>
           <span class="text-muted">Payment method, invoices and cancellation.</span>
@@ -187,7 +191,6 @@ async function go(path: string, body: Record<string, unknown> = {}) {
           </button>
         </div>
       </template>
-      <p v-else class="m-0 text-muted">Managed by {{ ownerName || `${team.name}'s owner` }}.</p>
     </HubSettingRow>
   </div>
   <HubSkeleton v-else-if="loadingTeam" variant="lines" :rows="2" label="Loading the team's plan" />
