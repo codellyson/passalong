@@ -9,9 +9,11 @@ import {
   choice,
   command,
   esc,
+  faces,
   footLink,
   footnote,
   mono,
+  panel,
   quote,
   rows,
   shell,
@@ -113,6 +115,28 @@ test("a choice is an outlined link, and a quote is the message it was", () => {
   assert.match(choice("Share <it>", "https://x"), /border:1px solid #e4e0d8.*Share &lt;it&gt;/);
   assert.match(quote("hi"), /background:#f1ebe1/);
   assert.match(quote("<b>1\n2", { href: "https://x", by: "Maya" }), /&lt;b&gt;1<br>2<\/a>.*Maya/);
+});
+
+test("what a mail says stands in a panel: white to read, sand when it waits on the reader", () => {
+  const white = panel("<p>x</p>");
+  const sand = panel("<p>x</p>", true);
+  assert.match(white, /bgcolor="#ffffff"/);
+  assert.match(sand, /bgcolor="#f1ebe1"/);
+  assert.ok(page({ body: ["<p>x</p>"] }).includes(white));
+  assert.ok(page({ body: ["<p>x</p>"], panel: "needs" }).includes(sand));
+  const many = page({ body: [sand, white], panel: "many" });
+  assert.ok(many.includes(sand + white) && !many.includes(panel(sand + white)));
+  assert.match(quote("hi", { needs: true }), /background:#ffffff/, "sand on sand would vanish");
+});
+
+test("people are drawn by an initial that is a letter or a digit, or not at all", () => {
+  assert.deepEqual(faces(["@mark", "<Ola>", "élan"]).match(/>[^<>]<\/td>/g), [
+    ">M</td>",
+    ">O</td>",
+    ">É</td>",
+  ]);
+  assert.match(faces(["Maya"], 4), />\+4</);
+  assert.equal(faces([""]) + faces(["🙂"]) + faces([], 3), "");
 });
 
 test("a command is set to be copied, not admired", () => {

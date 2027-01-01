@@ -89,11 +89,15 @@ const lines = (text: string) => esc(text).replace(/\r?\n/g, "<br>");
  * Somebody's own words — a customer's message, a reply — as the message it was, never paraphrased.
  * `by` is the line under it, markup already: who wrote it, where, when.
  */
-export const quote = (text: string, o: { by?: string; href?: string } = {}) => {
+export const quote = (
+  text: string,
+  o: { by?: string; href?: string /** In a sand panel. */; needs?: boolean } = {},
+) => {
+  const fill = o.needs ? "#ffffff" : C.said;
   const words = `font:400 18px/1.5 ${SERIF};color:${C.fg};word-break:break-word;`;
   return (
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${o.by ? 6 : 20}px;">` +
-    `<tr><td bgcolor="${C.said}" style="border-radius:18px 18px 18px 4px;background:${C.said};padding:13px 18px;${words}">` +
+    `<tr><td bgcolor="${fill}" style="border-radius:18px 18px 18px 4px;background:${fill};padding:13px 18px;${words}">` +
     (o.href
       ? `<a href="${esc(o.href)}" style="${words}text-decoration:none;">${lines(text)}</a>`
       : lines(text)) +
@@ -105,7 +109,7 @@ export const quote = (text: string, o: { by?: string; href?: string } = {}) => {
 };
 
 /**
- * An agent's question as it asked it: the first paragraph is the question, set bold, and the rest
+ * An agent's question as it asked it: the first paragraph is the question, set large, and the rest
  * is what led to it, as the markdown the agent wrote (prose).
  */
 export function asked(md: string): string {
@@ -113,18 +117,13 @@ export function asked(md: string): string {
     .replace(/\r\n?/g, "\n")
     .trim()
     .split(/\n\s*\n/);
-  return (
-    `<div style="margin:0 0 16px;padding:14px 16px;border-radius:8px;background:${C.code};">` +
-    `<p style="margin:0 0 ${rest.length ? 12 : 0}px;font:600 16px/1.5 ${SANS};color:${C.fg};">${esc(head)}</p>` +
-    (rest.length ? prose(rest.join("\n\n")) : "") +
-    "</div>"
-  );
+  return big(head) + (rest.length ? prose(rest.join("\n\n")) : "");
 }
 
 /** One of several answers, each its own link: outlined, so none reads as the one to press. */
 export const choice = (label: string, href: string) =>
   `<a href="${esc(href)}" style="display:block;margin:0 0 8px;padding:11px 14px;border:1px solid ${C.line};` +
-  `border-radius:8px;font:500 15px/1.3 ${SANS};color:${C.fg};text-decoration:none;">${esc(label)}</a>`;
+  `border-radius:8px;background:#ffffff;font:500 15px/1.3 ${SANS};color:${C.fg};text-decoration:none;">${esc(label)}</a>`;
 
 /**
  * A list of work, one row each with a rule between: the title in ink as the link, and a grey line
@@ -132,11 +131,11 @@ export const choice = (label: string, href: string) =>
  */
 export const rows = (items: { title: string; href: string; note?: string }[]) =>
   `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" ` +
-  `style="margin:0 0 16px;border-top:1px solid ${C.line};">` +
+  `style="margin:0 0 16px;">` +
   items
     .map(
-      (r) =>
-        `<tr><td style="padding:12px 0;border-bottom:1px solid ${C.line};">` +
+      (r, i) =>
+        `<tr><td style="padding:${i ? 12 : 0}px 0 12px;${i ? `border-top:1px solid ${C.line};` : ""}">` +
         `<a href="${esc(r.href)}" style="font:500 15px/1.4 ${SANS};color:${C.fg};text-decoration:none;">${esc(r.title)}</a>` +
         (r.note
           ? `<div style="margin:2px 0 0;font:400 13px/1.4 ${SANS};color:${C.muted};">${esc(r.note)}</div>`
@@ -146,24 +145,74 @@ export const rows = (items: { title: string; href: string; note?: string }[]) =>
     .join("") +
   `</table>`;
 
-/** A section's name: an app in the week's mail, a part of the day in the recap. `first` under the top. */
-export const subhead = (text: string, first = false) =>
-  `<h2 style="margin:${first ? 0 : 36}px 0 14px;font:400 24px/1.3 ${SERIF};color:${C.fg};">${esc(text)}</h2>`;
+/** What a panel is about, in a few words: a question, who is waiting, a part of the day. */
+export const big = (text: string) =>
+  `<h2 style="margin:0 0 14px;font:400 24px/1.3 ${SERIF};color:${C.fg};word-break:break-word;">${esc(text)}</h2>`;
 
-/** The one sentence a mail is about, when it is not the heading: an agent's question in the recap. */
-export const bigger = (text: string) =>
-  `<p style="margin:0 0 8px;font:400 26px/1.3 ${SERIF};color:${C.fg};">${esc(text)}</p>`;
-
-/** One sentence read as writing: something finished, in its finisher's words, with a line under it. */
-export const told = (html: string, under = "") =>
-  `<p style="margin:0 0 ${under ? 4 : 20}px;font:400 19px/1.5 ${SERIF};color:${C.fg};">${html}</p>` +
-  (under
-    ? `<p style="margin:0 0 22px;font:400 14px/1.5 ${SANS};color:${C.muted};">${under}</p>`
-    : "");
+/**
+ * One panel of a mail, as wide as the coral above and below it. White for what there is to read, and
+ * sand for what is waiting on the reader: an agent's question, a customer without a reply.
+ */
+export const panel = (html: string, needs = false) => {
+  const fill = needs ? C.said : "#ffffff";
+  return (
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 16px;` +
+    `border:1px solid ${needs ? fill : C.line};border-radius:18px;border-collapse:separate;background:${fill};">` +
+    // Whatever comes last has its own space under it, so there is less here than at the top.
+    `<tr><td bgcolor="${fill}" style="border-radius:18px;padding:24px 24px 9px;">${html}</td></tr></table>`
+  );
+};
 
 /** A link that is the sentence itself, in ink. */
 export const inkLink = (label: string, href: string, underline = true) =>
   `<a href="${esc(href)}" style="color:${C.fg};text-decoration:${underline ? "underline" : "none"};">${esc(label)}</a>`;
+
+/** A letter or a mark in a filled circle. Hidden from a screen reader: the words beside it say the same. */
+const disc = (text: string, size: number, fill: string, ink = "#ffffff") =>
+  `<table role="presentation" aria-hidden="true" cellpadding="0" cellspacing="0" border="0"><tr>` +
+  `<td width="${size}" height="${size}" align="center" bgcolor="${fill}" style="width:${size}px;height:${size}px;border-radius:${size}px;` +
+  `background:${fill};font:600 ${Math.round(size * 0.4)}px/${size}px ${SANS};color:${ink};">${esc(text)}</td></tr></table>`;
+
+/** The people a mail is about, by their initials. A name with no letter or digit in it has none. */
+export const faces = (names: string[], more = 0) => {
+  const fills = [C.accent, C.ok, C.warn];
+  const letters = names
+    .map((n) => /[\p{L}\p{N}]/u.exec(n)?.[0].toUpperCase() ?? "")
+    .filter(Boolean);
+  const all = [
+    ...letters.map((x, i) => disc(x, 40, fills[i % fills.length] ?? C.accent)),
+    ...(letters.length && more ? [disc(`+${more}`, 40, C.bg, C.muted)] : []),
+  ];
+  return all.length
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;"><tr>${all
+        .map((x) => `<td style="padding-right:6px;">${x}</td>`)
+        .join("")}</tr></table>`
+    : "";
+};
+
+/** Things that are done, each ticked off. `under` and `foot` are markup. */
+export const ticked = (items: { text: string; href: string; under: string }[], foot = "") => {
+  const rule = `border-top:1px solid ${C.line};`;
+  return (
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:2px 0 0;">` +
+    items
+      .map(
+        (x) =>
+          `<tr><td width="24" valign="top" style="${rule}padding:17px 14px 16px 0;">${disc("✓", 24, C.ok)}</td>` +
+          `<td valign="top" style="${rule}padding:16px 0;">` +
+          `<a href="${esc(x.href)}" style="font:500 16px/1.45 ${SANS};color:${C.fg};text-decoration:none;">${esc(x.text)}</a>` +
+          (x.under
+            ? `<div style="margin:4px 0 0;font:400 14px/1.5 ${SANS};color:${C.muted};">${x.under}</div>`
+            : "") +
+          `</td></tr>`,
+      )
+      .join("") +
+    (foot
+      ? `<tr><td colspan="2" style="${rule}padding:15px 0 9px;font:500 15px/1.4 ${SANS};">${foot}</td></tr>`
+      : "") +
+    `</table>`
+  );
+};
 
 /** Who asked for something that is now done. */
 export const asker = (text: string) => `<b style="font-weight:600;color:${C.ok};">${esc(text)}</b>`;
@@ -358,6 +407,8 @@ export interface Layout {
   /** One line above the heading: who did it, and where. */
   eyebrow?: string;
   body: string[];
+  /** What the body's one panel is: see `panel`. `many` is a body already made of them. */
+  panel?: "needs" | "many";
   foot?: string[];
   /** The serving host, for the mark and the masthead link. Both have to be absolute in a mail. */
   origin?: string;
@@ -365,7 +416,7 @@ export interface Layout {
 
 /**
  * The one template for every mail Passalong sends as itself: a grainy coral top with who it is from
- * and what happened, the message on the plain page, and a coral bottom with why it arrived. What a
+ * and what happened, the message in panels, and a coral bottom with why it arrived. What a
  * customer is sent is the business's own letter instead (chat.ts `letter`).
  *
  * A client that draws no background image gets flat coral, and one without rounded corners
@@ -394,8 +445,8 @@ export function shell(o: Layout): string {
   <h1 style="margin:${o.eyebrow ? 8 : 30}px 0 0;font:400 ${headingSize(o.heading)}px/1.25 ${SERIF};color:#ffffff;word-break:break-word;">${esc(o.heading)}</h1>
 </td></tr>
 
-<tr><td style="padding:30px 12px 22px;">
-  ${o.body.join("")}
+<tr><td style="padding:16px 0 0;">
+  ${o.panel === "many" ? o.body.join("") : panel(o.body.join(""), o.panel === "needs")}
 </td></tr>
 
 <tr><td ${coral(home)}padding:24px;">

@@ -1,6 +1,6 @@
 // The nightly recap: one day, told to one person by email at 9 pm their time, for whoever turns it on.
 // What customers wrote, what was finished and who had asked for it, and what waits. recap-mail.ts
-// writes the email.
+// writes the email, in the sentences of sentences.ts.
 //
 // A day runs from 9 pm to 9 pm where the person is, not midnight to midnight: the email goes out at
 // the end of it, and an evening's last hours belong to the next one rather than to none.
@@ -76,70 +76,6 @@ export function dueDay(at: string, zone: string, sent: string): string {
   const day = evening(today, zone) <= now ? today : shift(today, -1);
   const end = evening(day, zone);
   return now - end < LATE_MS && (!sent || Date.parse(sent) < end) ? day : "";
-}
-
-/** The day's own name: "Thursday", and "Thursday 31 December". */
-export function dayName(day: string): { week: string; full: string } {
-  const at = new Date(day);
-  const say = (o: Intl.DateTimeFormatOptions) =>
-    at.toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
-  const week = say({ weekday: "long" });
-  return { week, full: `${week} ${say({ day: "numeric", month: "long" })}` };
-}
-
-// ---- the sentences -------------------------------------------------------------------------------
-
-const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-/** "two customers", "14 customers". */
-export const counted = (n: number, one: string, many: string) =>
-  `${WORDS[n] ?? n} ${n === 1 ? one : many}`;
-/** As a sentence starts. */
-export const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** Cut at a word, when it is longer than that. */
-export const clip = (s: string, max: number) =>
-  s.length > max ? `${s.slice(0, max).replace(/\s+\S*$/, "")}…` : s;
-
-const NAMED = 3;
-/** What to call someone in a sentence: their first name, or '' when what they gave isn't one. */
-function called(name: string): string {
-  const first = name.trim().split(/\s+/)[0] ?? "";
-  return first.length <= 20 && /^\p{L}[\p{L}\p{M}'’-]*\.?$/u.test(first) ? first : "";
-}
-
-/**
- * The day in one sentence, which is the email's subject and its heading: "Maya, Tunde and Ngozi wrote
- * in, and two things got finished." By name up to three customers, and by number when there are more,
- * one gave no name, or two share one.
- */
-export function headline(r: Pick<Recap, "said" | "finished" | "waiting">): string {
-  const people = new Map<string, string>();
-  for (const m of r.said) people.set(m.who, people.get(m.who) || called(m.name));
-  const names = [...people.values()];
-  const byName =
-    names.length <= NAMED && names.every(Boolean) && new Set(names).size === names.length;
-  const wrote = !names.length
-    ? ""
-    : byName
-      ? `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ` : ""}${names.at(-1)} wrote in`
-      : names.length === 1
-        ? "a customer wrote in"
-        : `${counted(names.length, "customer", "customers")} wrote in`;
-  const done = r.finished.length
-    ? `${counted(r.finished.length, "thing", "things")} got finished`
-    : "";
-  const day = [wrote, done].filter(Boolean).join(", and ");
-  const asks = r.waiting.rows.some((n) => n.reason === "asking");
-  return `${sentence(day || (asks ? "an agent has a question for you" : "something new is waiting for you"))}.`;
-}
-
-/** "Maya asked for this.", "Maya and 4 other customers asked for this." */
-export function askedFor(a: Askers): string {
-  const who = called(a.name);
-  const others = a.customers - 1;
-  if (!who) return `${sentence(counted(a.customers, "customer", "customers"))} asked for this.`;
-  return others
-    ? `${who} and ${counted(others, "other customer", "other customers")} asked for this.`
-    : `${who} asked for this.`;
 }
 
 // ---- one day -------------------------------------------------------------------------------------

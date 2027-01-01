@@ -25,7 +25,7 @@ the action that caused it — and drops anything addressed to whoever caused it.
   `line()` alone.
 - **Actorless events.** `stalled` (a lease ran out), `requeued` (a quiet hold went back in the queue), `stuck` (it went back a second time; mailed),
   `untaken` (sent and nobody took it in three days; the author and team owners hear each piece in the
-  feed and by push, and get one morning mail listing every piece not yet mailed — `mailUntaken`); on Mondays the same run also mails each person what was finished last week — their own work and their teams', project by project (only a project the reader can see), each piece in the first sentence of its finisher's write-up or else its summary, never a sentence a model wrote, with who finished it, no totals — `mailWeek`, week.ts; turned off in Settings → Notifications, `week_mail_off`, migration 0088),
+  feed and by push, and get one morning mail listing every piece not yet mailed — `mailUntaken`); on Mondays the same run also mails each person the week in review, below — `mailWeek`, turned off in Settings → Notifications, `week_mail_off`, migration 0088),
   `near_limit` and `at_limit` (the work the account has made just
   reached 80% of the free limit, or the limit, which on the one-piece free plan is its free try; pushed and mailed every time it is reached, and at the
   limit to the owners of its teams too, with the account as actor), `plan_ending` (a Solo or Premium
@@ -54,11 +54,22 @@ the action that caused it — and drops anything addressed to whoever caused it.
   - **One source each.** It keeps no record: `needs`, `saidBetween` and `teamWaits` (requests.ts) and
     `finishedBetween` (week.ts) use the rules Home, the Inbox, Requests and the Monday email use.
   `mailRecaps` (alerts.ts) sends it from the every-minute tick, 20 people a run.
+- **The week in review.** Monday's letter about last week, UTC (`weeksToMail`, week.ts; `weekMail`,
+  week-mail.ts). Three things, kept short
+  on purpose: how many customers wrote in; who is still waiting, with one button; and up to three finished
+  things, what customers had asked for first, each in the first sentence of its finisher's write-up.
+  On unless turned off, for anyone
+  a customer wrote to or whose team finished something. An address nobody has confirmed gets the finished
+  work and none of the customers' names or words. It shares its parts and sentences with the recap
+  (letters.ts, sentences.ts), so the two read alike and their plain-text halves cannot drift.
 - **One template.** Every mail Passalong sends as itself goes through `shell` (mail-html.ts): a coral top
-  with the mark and what happened, the message on the plain page, and a coral footer with links, social
+  with the mark and what happened, the message in panels, and a coral footer with links, social
   pages, why it came (`foot`), and where it is from. The place and the social pages are `ADDRESS` and
   `SOCIAL` there; a new social page also needs its white picture in `apps/web/public`. What a
   customer is sent is the business's own letter (`letter`, chat.ts) and has none of this.
+  A mail of Passalong's own stands in panels as wide as the coral (`panel`): white for what there is to read, sand for
+  what waits on the reader, which is an agent's question or a customer without a reply. `shell` puts a body
+  in one white panel unless told otherwise.
 - **Admin alerts.** Some kinds are for whoever runs Passalong, not the people using it: `alertAdmins()`
   in `alerts.ts` sends them to every super admin's feed and mails the first one. `ADMIN_ALERTS` lists
   them (today `signed_up`, `billed_twice`, and `half_set`: a group of settings half set, from the hourly sweep, names only; and `mail_limit`, below); adding one is a kind, its sentence, an entry there and a call.
@@ -182,7 +193,7 @@ Without `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`, Settings sa
 `node scripts/vapid-keys.mjs` makes them. iOS delivers web push only to the home-screen app.
 
 ## Sources
-- `apps/api/src/notify.ts` (`notify`, `line`, `PUSHED`, `onPush`), `alerts.ts`, `recap.ts`, `recap-mail.ts`, `inbound.ts`, `events.ts`, `webpush.ts`, `email.ts`, `mail-html.ts`
+- `apps/api/src/notify.ts` (`notify`, `line`, `PUSHED`, `onPush`), `alerts.ts`, `recap.ts`, `recap-mail.ts`, `week.ts`, `week-mail.ts`, `letters.ts`, `sentences.ts`, `inbound.ts`, `events.ts`, `webpush.ts`, `email.ts`, `mail-html.ts`
 - Migrations 0003 (notifications), 0033 (event indexes), 0034 (push), 0051 (inbound), 0061 (one thing), 0084 (no customer)
 - [docs/LOOP.md](../LOOP.md) §4 (the support experience)
 - `apps/web/app/composables/useLive.ts`, `components/hub/Toasts.vue`, `PushSettings.vue`, `PushNote.vue`, `composables/usePush.ts`, `public/sw.js`

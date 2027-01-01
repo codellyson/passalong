@@ -23,6 +23,7 @@ import {
   button,
   choice,
   FIRST_NAME,
+  faces,
   firstName,
   footLink,
   footnote,
@@ -60,12 +61,13 @@ export function sendSentToYou(
       eyebrow: copy.eyebrow,
       heading: o.title,
       body: [
-        button("Open it", o.url),
+        faces([o.fromName]),
         p(
           `Take it there when you start: nobody else can take it while you hold it, and ` +
             `${b(o.fromName)} sees you have it.`,
         ),
         p("Hand it in when it is done, with what you ran to show it.", MUTED),
+        button("Open it", o.url),
       ],
       // The CLI is for whoever lives in a terminal or hands this to an agent: the same verb as the
       // button, so every kind is taken the one way.
@@ -96,6 +98,7 @@ export function sendPulled(
       eyebrow: copy.eyebrow,
       heading: o.title,
       body: [
+        faces([o.byName]),
         p("They have it. What's still open is whether it worked for them."),
         button("Open it", o.url),
       ],
@@ -156,6 +159,7 @@ export function sendArchived(
       eyebrow: copy.eyebrow,
       heading: o.title,
       body: [
+        faces([o.byName]),
         p(`${b(o.byName)} is done with what you sent. Nothing is waiting on either of you.`),
         button("Open it", o.url),
       ],
@@ -189,6 +193,7 @@ export function sendAsked(
       preview: copy.preview,
       eyebrow: copy.eyebrow,
       heading: o.title,
+      panel: "needs",
       // With options, a button for each: one tap picks it, from wherever the mail is read.
       body: o.choices?.length
         ? [
@@ -219,6 +224,7 @@ export function sendReplied(
       eyebrow: copy.eyebrow,
       heading: o.title,
       body: [
+        faces([o.byName]),
         quote(o.body),
         p("Your agent reads it the next time it checks in.", MUTED),
         button("Open it", o.url),
@@ -283,6 +289,7 @@ export function sendInvite(env: MailEnv, o: { to: string; team: string; by: stri
       eyebrow: `${o.by} invited you`,
       heading: `Join ${o.team} on Passalong`,
       body: [
+        faces([o.by]),
         // The button first and alone, for the same reason the text version leads with the link:
         // whoever opens this may never have seen a terminal, and an install command above it
         // reads as "this is not for you".

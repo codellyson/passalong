@@ -1204,7 +1204,7 @@ export type TeamMail = { to: string; subject: string; lines: string[]; html: str
 /** Passalong's own template and its parts, handed in so the tests can run this file without siblings. */
 export type MailKit = Pick<
   typeof import("./mail-html.js"),
-  "shell" | "button" | "p" | "quote" | "footnote" | "footLink"
+  "shell" | "button" | "faces" | "p" | "quote" | "footnote" | "footLink"
 >;
 
 /** What the team gets: the customer's own words and when they wrote them, who they are, one button. */
@@ -1265,8 +1265,10 @@ export function waitingMail(o: {
       preview: opening,
       eyebrow: place,
       heading: waited,
+      panel: "needs",
       body: [
-        ...said.map((m) => kit.quote(m.text, { by: m.time })),
+        kit.faces([o.customer]),
+        ...said.map((m) => kit.quote(m.text, { by: m.time, needs: true })),
         ...(rest ? [kit.p(rest, GREY)] : []),
         kit.button(answer, o.open),
         ...(about ? [kit.p(esc(about), GREY)] : []),

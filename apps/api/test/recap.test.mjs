@@ -6,12 +6,8 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { needs } from "../src/needs.ts";
 import {
-  askedFor,
-  clip,
-  dayName,
   dayWindow,
   dueDay,
-  headline,
   localDay,
   RECAPS_A_RUN,
   recapOf,
@@ -21,6 +17,7 @@ import {
   zoneOk,
 } from "../src/recap.ts";
 import { askersOf, saidBetween, teamWaits } from "../src/requests.ts";
+import { dayName, headline } from "../src/sentences.ts";
 import { finishedBetween } from "../src/week.ts";
 
 const MIGRATIONS = new URL("../migrations/", import.meta.url);
@@ -121,7 +118,7 @@ test("a day runs from 9 pm to 9 pm on the person's own clock", () => {
   assert.equal(dayWindow(DAY, "Asia/Kolkata").to, "2026-12-10T15:30:00.000Z");
   assert.equal(dayWindow(DAY, "Pacific/Auckland").to, "2026-12-10T08:00:00.000Z");
   assert.equal(localDay("2026-12-10T23:30:00.000Z", LAGOS), "2026-12-11");
-  assert.deepEqual(dayName("2026-12-31"), { week: "Thursday", full: "Thursday 31 December" });
+  assert.deepEqual(dayName("2026-12-31"), "Thursday 31 December");
   assert.ok(zoneOk(LAGOS) && !zoneOk("") && !zoneOk("Mars/Base"));
 });
 
@@ -173,12 +170,12 @@ test("one day holds who wrote, in their words, and what was finished with who ha
 
   const r = await recapOf(db, "mark", DAY, LAGOS, NIGHT, PARTS);
   assert.deepEqual(
-    r.said.map((m) => [m.topic, m.name, m.text, m.project, m.waits]),
+    r.said.map((m) => [m.topic, m.name, m.text, m.project, m.waits, m.answered]),
     [
-      ["late", "Ola", "words", "Shop", false],
-      ["dark", "Maya Lind", "A dark mode, please", "Shop", false],
-      ["how", "Maya Lind", "How do I pay?", "Shop", true],
-      ["gift", "Tunde", "Thank you!", "Shop", true],
+      ["late", "Ola", "words", "Shop", false, false],
+      ["dark", "Maya Lind", "A dark mode, please", "Shop", false, false],
+      ["how", "Maya Lind", "How do I pay?", "Shop", true, false],
+      ["gift", "Tunde", "Thank you!", "Shop", true, true],
     ],
   );
   assert.equal(new Set(r.said.map((m) => m.who)).size, 3, "Maya is one customer");
@@ -197,39 +194,6 @@ test("one day holds who wrote, in their words, and what was finished with who ha
   const cy = await recapOf(db, "cy", DAY, LAGOS, NIGHT, PARTS);
   assert.deepEqual([cy.said, cy.finished.map((w) => w.id), cy.waiting.replies], [[], ["c"], 0]);
   assert.equal((await askersOf(db, "cy", ["a"])).size, 0);
-});
-
-test("the headline names up to three customers, and counts when it can't", () => {
-  const day = (names, finished = 0, rows = []) =>
-    headline({
-      said: names.map((name, i) => ({ who: `w${i}`, name })),
-      finished: Array(finished).fill({}),
-      waiting: { rows },
-    });
-  assert.equal(day(["Maya Lind"]), "Maya wrote in.");
-  assert.equal(day(["Maya", "Tunde"], 1), "Maya and Tunde wrote in, and one thing got finished.");
-  assert.equal(day(["A", "B", "C", "D"]), "Four customers wrote in.");
-  assert.equal(day(Array(14).fill("")), "14 customers wrote in.");
-  assert.equal(day([""]), "A customer wrote in.");
-  assert.equal(day(["Maya", ""]), "Two customers wrote in.", "no name to give for one");
-  assert.equal(day(["Maya A", "Maya B"]), "Two customers wrote in.", "two Mayas read as a slip");
-  assert.equal(day([], 12), "12 things got finished.");
-  assert.equal(day([], 0, [{ reason: "asking" }]), "An agent has a question for you.");
-  assert.equal(day([], 0, [{ reason: "review" }]), "Something new is waiting for you.");
-  // It is the subject line, and the name is whatever a stranger typed.
-  for (const typed of ["https://evil.test", "maya@x.test", "x".repeat(40), "\r\nBcc:", "<b>"])
-    assert.equal(day([typed]), "A customer wrote in.", typed);
-  for (const real of ["Ngọzi", "O'Brien", "Jean-Luc", "美咲"])
-    assert.equal(day([real]), `${real} wrote in.`);
-  assert.equal(day(["  Maya\n Lind "]), "Maya wrote in.");
-  assert.equal(askedFor({ customers: 1, name: "Maya" }), "Maya asked for this.");
-  assert.equal(
-    askedFor({ customers: 5, name: "Chidi O" }),
-    "Chidi and four other customers asked for this.",
-  );
-  assert.equal(askedFor({ customers: 1, name: "" }), "One customer asked for this.");
-  assert.equal(clip("one two three", 9), "one two…");
-  assert.equal(clip("short", 9), "short");
 });
 
 test("what has only been waiting since before is not news", async () => {

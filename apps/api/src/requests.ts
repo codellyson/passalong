@@ -333,7 +333,7 @@ const VISIBLE = `((p.team_id = '' AND p.created_by = ?1)
 /** What a person decides on. A question wants an answer instead, so it waits in the inbox. */
 const TO_DECIDE = `t.status = 'received' AND ${KIND} NOT IN ('junk', 'question')`;
 
-/** One conversation a customer wrote in during a stretch of time, for the nightly recap (recap.ts). */
+/** One conversation a customer wrote in during a stretch of time, for the recap and the week's mail. */
 export interface Said {
   /** The request, and the topic it is under. */
   id: string;
@@ -347,6 +347,8 @@ export interface Said {
   project: string;
   /** They are still waiting for a reply. */
   waits: boolean;
+  /** Since then, somebody replied or decided on what they asked for. */
+  answered: boolean;
 }
 
 /** What customers wrote, in the order they wrote it, without junk. */
@@ -366,15 +368,43 @@ export async function saidBetween(
               CASE WHEN ${fresh} THEN COALESCE(NULLIF(q.text, ''), q.title)
                    ELSE COALESCE((SELECT m.text ${theirs} AND m.text <> ''
                                    ORDER BY m.created DESC, m.rowid DESC LIMIT 1), '') END AS text,
-              ${WAITS} AS waits
+              ${WAITS} AS waits,
+              (t.status <> 'received' AND t.decided_at >= ?2)
+                OR EXISTS (SELECT 1 FROM request_message m WHERE m.request_id = q.id
+                            AND m.author = 'team' AND m.created >= ?2) AS answered
          FROM request q JOIN topic t ON t.id = q.topic_id JOIN project p ON p.id = t.project_id ${FIRST}
         WHERE ${VISIBLE} AND ${KIND} <> 'junk' AND q.created < ?3
           AND ((${fresh}) OR EXISTS (SELECT 1 ${theirs}))
         ORDER BY CASE WHEN ${fresh} THEN q.created ELSE (SELECT MAX(m.created) ${theirs}) END, q.id`,
     )
     .bind(account, from, to)
-    .all<Omit<Said, "waits"> & { waits: number }>();
-  return results.map((r) => ({ ...r, waits: Boolean(r.waits) }));
+    .all<Omit<Said, "waits" | "answered"> & { waits: number; answered: number }>();
+  return results.map((r) => ({ ...r, waits: Boolean(r.waits), answered: Boolean(r.answered) }));
+}
+
+/** Everyone a customer wrote to in a stretch of time who can be mailed about it on a Monday. */
+export async function heardBetween(
+  db: Db,
+  from: string,
+  to: string,
+): Promise<{ id: string; email: string }[]> {
+  const { results } = await db
+    .prepare(
+      `WITH busy AS (
+         SELECT DISTINCT p.id, p.team_id, p.created_by FROM project p JOIN request q ON q.project_id = p.id
+          WHERE (q.created >= ?1 AND q.created < ?2)
+             OR EXISTS (SELECT 1 FROM request_message m WHERE m.request_id = q.id
+                         AND m.author = 'requester' AND m.created >= ?1 AND m.created < ?2))
+       SELECT DISTINCT a.id, a.email FROM busy p JOIN account a
+           ON (p.team_id = '' AND p.created_by = a.id)
+           OR (p.team_id <> '' AND p.team_id IN (SELECT team_id FROM membership WHERE account_id = a.id))
+        WHERE a.email <> '' AND a.email_verified <> '' AND a.week_mail_off = ''
+          AND a.suspended_at = '' AND a.deleted_at = ''
+        ORDER BY a.id`,
+    )
+    .bind(from, to)
+    .all<{ id: string; email: string }>();
+  return results;
 }
 
 /** The customers who asked for a piece of work: how many, and the name of the first who gave one. */

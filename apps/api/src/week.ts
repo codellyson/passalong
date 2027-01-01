@@ -1,15 +1,17 @@
-// The week in review: what got finished last week, mailed to each person on Monday morning.
+// The week in review: last week, mailed to each person on Monday morning. Which customers wrote in,
+// who is still waiting, and what got finished. week-mail.ts writes it.
 //
-// It tells the week project by project, each piece in its finisher's own words (the first sentence
-// of their hand-in write-up, else the work's summary), never a sentence somebody else wrote for
-// them: a summary written afterwards by something that was not there can say what nobody claimed.
-// Nothing else: no totals or streaks, for the same
-// reason the log renders none (log.ts). It owns no table — a piece of work is in it when it is
-// Done with `outcome = 'finished'` and its standing proof is dated inside the week — so it cannot
-// disagree with the board. A person sees what they could see on the board: their own work, and
-// the work of every team they are in now.
+// Finished work is told in its finisher's own words (the first sentence of their hand-in write-up, else
+// the work's summary), never a sentence somebody else wrote for them: a summary written afterwards by
+// something that was not there can say what nobody claimed. It owns no table, so it cannot disagree with
+// the board: a piece of work is in it when it is Done with `outcome = 'finished'` and its standing proof
+// is dated inside the week. A person sees what they could see in the hub: their own, and every team's
+// they are in now. What customers wrote goes to confirmed addresses only.
 //
-// Imports no sibling, so test/week.test.mjs can run it against real SQLite with every migration.
+// Imports no sibling: requests.ts is handed in as `WeekParts`, so test/week.test.mjs can run it against
+// real SQLite with every migration.
+
+import type { Askers, Said } from "./requests.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -46,12 +48,15 @@ export function firstSentence(text: string): string {
 export interface WeekMail {
   account_id: string;
   email: string;
+  /** They confirmed it, so it may carry customers' names and words. */
+  confirmed: boolean;
   work: Finished[];
 }
 
 type Row = {
   account_id: string;
   email: string;
+  confirmed: number;
   id: string;
   title: string;
   summary: string;
@@ -63,7 +68,7 @@ type Row = {
 
 /** What was finished from ?1 up to ?2 that each of `who` can see, oldest first. */
 const finishedFor = (who: string) =>
-  `SELECT a.id AS account_id, a.email, w.id, w.title, w.summary, pr.at, pr.writeup,
+  `SELECT a.id AS account_id, a.email, a.email_verified <> '' AS confirmed, w.id, w.title, w.summary, pr.at, pr.writeup,
           COALESCE(NULLIF(f.name, ''), NULLIF(f.handle, ''), '') AS by,
           -- Only a project this reader can see: the work's team's, or their own private one. Not
           -- General, which is no app (docs/APPS.md).
@@ -126,24 +131,72 @@ export async function weekToMail(db: D1Database, at: string): Promise<WeekMail[]
     .all<Row>();
   const out = new Map<string, WeekMail>();
   for (const r of results) {
-    const m = out.get(r.account_id) ?? { account_id: r.account_id, email: r.email, work: [] };
+    const m = out.get(r.account_id) ?? {
+      account_id: r.account_id,
+      email: r.email,
+      confirmed: Boolean(r.confirmed),
+      work: [],
+    };
     addTo(m.work, r);
     out.set(r.account_id, m);
   }
   return [...out.values()];
 }
 
-/**
- * The week told project by project: each project in the order its first piece was finished, work
- * filed in none last under ''.
- */
-export function byProject(work: Finished[]): { project: string; work: Finished[] }[] {
-  const groups = new Map<string, Finished[]>();
-  for (const w of work) groups.set(w.project, [...(groups.get(w.project) ?? []), w]);
-  const none = groups.get("");
-  groups.delete("");
-  const out = [...groups].map(([project, work]) => ({ project, work }));
-  return none ? [...out, { project: "", work: none }] : out;
+/** Where the customers' half comes from (requests.ts). */
+export interface WeekParts {
+  heard(db: D1Database, from: string, to: string): Promise<{ id: string; email: string }[]>;
+  said(db: D1Database, account: string, from: string, to: string): Promise<Said[]>;
+  askers(db: D1Database, account: string, work: string[]): Promise<Map<string, Askers>>;
+}
+
+export interface Week {
+  email: string;
+  from: string;
+  to: string;
+  said: Said[];
+  /** What customers had asked for first, then in the order it was finished. */
+  finished: (Finished & { askers: Askers })[];
+}
+
+const NOBODY: Askers = { customers: 0, name: "" };
+
+/** Last week for everyone who has one: a customer wrote to them, or something they can see got finished. */
+// shortcut: a few reads for each person, in one run; batch them when there are more than a hundred or so.
+export async function* weeksToMail(
+  db: D1Database,
+  at: string,
+  parts: WeekParts,
+): AsyncGenerator<Week> {
+  const { from, to } = lastWeek(at);
+  const people = new Map((await weekToMail(db, at)).map((m) => [m.account_id, m]));
+  for (const { id, email } of await parts.heard(db, from, to))
+    if (!people.has(id)) people.set(id, { account_id: id, email, confirmed: true, work: [] });
+  for (const { account_id: id, email, confirmed, work } of people.values()) {
+    const [said, askers] = confirmed
+      ? await Promise.all([
+          parts.said(db, id, from, to),
+          parts.askers(
+            db,
+            id,
+            work.map((w) => w.id),
+          ),
+        ])
+      : [[], new Map<string, Askers>()];
+    // Somebody may have been written to by spam alone.
+    if (!said.length && !work.length) continue;
+    const finished = work.map((w) => ({ ...w, askers: askers.get(w.id) ?? NOBODY }));
+    yield {
+      email,
+      from,
+      to,
+      said,
+      finished: [
+        ...finished.filter((w) => w.askers.customers),
+        ...finished.filter((w) => !w.askers.customers),
+      ],
+    };
+  }
 }
 
 /** On or off from Settings. Off records when. */
