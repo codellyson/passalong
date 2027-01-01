@@ -100,7 +100,7 @@ controls load exactly as without it.
   every method but GET (`viewRefuses`, a list of what may be read), the session gate refuses again, and
   the database it is handed drops every write (`readOnly`), so opening something does not even mark it
   read. Exports, tokens' values and sign-in routes are not served. It ends on Leave, on signing out of
-  superadmin, and when the admin loses the role. The customer is not told; `/privacy` says it can happen.
+  superadmin, and when the admin loses the role. The customer is not told.
 - **What admins do** is in `admin_event`: who, what, to whom, when and the reason, at
   superadmin's Activity and on the account's page. There is no route that changes or deletes a row.
 - **The owner's admin hub** reads accounts under `/v1/admin-hub` (admin-hub CONTRACT.md v1): the
