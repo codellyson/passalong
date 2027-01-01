@@ -326,6 +326,22 @@ function build(queryClient: QueryClient) {
           }[];
         }>("/v1/chats")) ?? { chats: [] },
     }),
+    /** Every app with an API key or a webhook, and when its code last called. */
+    productApps: () => ({
+      queryKey: ["product-apps"] as const,
+      queryFn: async () =>
+        (
+          await api<{
+            apps: {
+              project: { id: string; title: string; color: string; team: string };
+              keys: number;
+              last_used: string;
+              host: string;
+              manages: boolean;
+            }[];
+          }>("/v1/product-apps")
+        )?.apps ?? [],
+    }),
     topic: (id: string) => ({
       queryKey: hubKeys.topic(id),
       queryFn: async () => (await api<TopicWhole>(`/v1/topics/${id}`)) as TopicWhole,

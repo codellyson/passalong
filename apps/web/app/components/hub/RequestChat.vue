@@ -54,39 +54,6 @@ const forNew = computed({
   },
 });
 const places = computed(() => [...options.value, { value: START, label: "Add a new app…" }]);
-const spaces = computed(() => [
-  ...(data.value.me?.teams ?? []).map((t) => ({ value: t.slug, label: t.name || t.slug })),
-  { value: "", label: "Only me" },
-]);
-const chosenSpace = ref<string>();
-const space = computed({
-  get: () => chosenSpace.value ?? spaces.value[0]!.value,
-  set: (to) => {
-    chosenSpace.value = to;
-  },
-});
-const projectName = ref("");
-const starting = ref(false);
-const startTrouble = ref("");
-async function startProject() {
-  const title = projectName.value.trim();
-  if (!title || starting.value) return;
-  starting.value = true;
-  startTrouble.value = "";
-  try {
-    const got = await api<{ project: { id: string } }>(
-      "/v1/projects",
-      json("POST", { title, description: "", team: space.value }),
-    );
-    await projectsQ.refetch();
-    if (got) chosen.value = got.project.id;
-    projectName.value = "";
-  } catch (e) {
-    startTrouble.value = (e as Error).message;
-  } finally {
-    starting.value = false;
-  }
-}
 
 const product = computed(() => {
   if (!isNew.value) return listed.value?.project.id ?? props.project ?? "";
@@ -445,12 +412,8 @@ watch(
 
     <template v-if="isNew && projectsQ.isSuccess.value">
       <div v-if="options.length" class="flex max-w-xl flex-col gap-2 font-medium xl:max-w-[min(36rem,calc(100%-30rem))]">App<AppSelect v-model="forNew" class="w-full" label="App" placeholder="Choose an app" :options="places" /><span class="font-normal text-muted">Conversations are filed in this app. It can have several chats.</span></div>
-      <form v-if="forNew === START" class="flex max-w-xl flex-col gap-4 rounded-3 bg-raised px-5 py-4 shadow-edge" @submit.prevent="startProject">
-        <label class="m-0 flex flex-col gap-2 font-medium">New app's name<input v-model="projectName" required maxlength="100" placeholder="Billing app" class="font-normal"></label>
-        <div v-if="spaces.length > 1" class="flex flex-col gap-2 font-medium">Who sees it<AppSelect v-model="space" class="w-full" label="Who sees it" :options="spaces" :disabled="starting" /></div>
-        <p v-if="startTrouble" role="alert" class="m-0 text-danger">{{ startTrouble }}</p>
-        <button type="submit" class="btn primary self-start" :disabled="starting">{{ starting ? "Starting…" : "Add app" }}</button>
-      </form>
+      <HubFirstApp v-if="!options.length" class="max-w-3xl" hint="Each chat belongs to one app: the website, web app or phone app whose customers write to you." @added="chosen = $event" />
+      <HubAddApp v-else-if="forNew === START" focus class="max-w-xl rounded-3 bg-raised px-5 py-4 shadow-edge" @added="chosen = $event" />
     </template>
     <p v-else-if="listed && !isNew" class="m-0 flex"><HubProjectChip :project="listed.project" /></p>
 

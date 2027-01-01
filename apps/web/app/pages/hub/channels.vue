@@ -1,6 +1,6 @@
 <!--
   The ways customers reach the team, and where each is set up: website chats (`?setup=chat`) and the
-  team's own apps (`?connect=1`). What comes in through them is the Inbox.
+  team's own code (`?connect=1`, `&app=` for one connection, `?connect=new` to make a key). What comes in through them is the Inbox.
 -->
 <script setup lang="ts">
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
@@ -14,31 +14,36 @@ usePage({
 const { ready, reads } = useHub();
 const queries = useQueryClient();
 const route = useRoute();
-const router = useRouter();
 const chat = computed(() => route.query.setup === "chat");
 const apps = computed(() => Boolean(route.query.connect));
-const product = computed({
-  get: () => appInQuery(route.query),
-  set: (v) =>
-    void router.replace({ query: { ...route.query, app: v || undefined, product: undefined } }),
-});
+const adding = computed(() => route.query.connect === "new");
+const product = computed(() => appInQuery(route.query));
+const reload = () => queries.invalidateQueries({ queryKey: ["product-apps"] });
 const chatsQ = useQuery({ ...reads.chats(), enabled: ready });
 const chats = computed(() => chatsQ.data.value?.chats ?? []);
-const manage = (project: string) => void router.push({ query: { connect: "1", app: project } });
+const appsQ = useQuery({ ...reads.productApps(), enabled: ready });
 const heading = "m-0 font-ui text-base font-semibold tracking-normal";
 </script>
 
 <template>
   <HubShell>
     <HubRequestChat v-if="chat" :project="product" :chat="typeof route.query.chat === 'string' ? route.query.chat : ''" />
-    <section v-else-if="apps" class="flex min-w-0 flex-col gap-6" aria-labelledby="apps-h">
+    <HubApiConnection v-else-if="apps && product && !adding" :project="product" />
+    <section v-else-if="apps" class="flex min-w-0 max-w-3xl flex-col gap-6" aria-labelledby="apps-h">
       <div class="flex flex-col gap-1">
-        <NuxtLink to="/hub/channels" class="mb-3 inline-flex items-center gap-1 self-start font-ui text-sm text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Channels</NuxtLink>
-        <h1 id="apps-h" class="m-0 text-h2 font-medium tracking-tight">API</h1>
-        <p class="m-0 font-ui text-sm text-muted">Your own code sends what customers write, with an API key.</p>
+        <NuxtLink :to="{ query: adding ? { connect: '1' } : {} }" class="mb-3 inline-flex items-center gap-1 self-start font-ui text-sm text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />{{ adding ? "API" : "Channels" }}</NuxtLink>
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h1 id="apps-h" class="m-0 text-h2 font-medium tracking-tight">{{ adding ? "New API key" : "API" }}</h1>
+          <NuxtLink v-if="!adding && appsQ.data.value?.length" :to="{ query: { connect: 'new' } }" class="btn primary sm"><AppIcon name="plus" />New API key</NuxtLink>
+        </div>
+        <p class="m-0 font-ui text-sm text-muted">{{ adding ? "Your own code uses it to send what the customers of one app write." : "Your own code sends what customers write, with an API key." }}</p>
       </div>
-      <HubConnectedApps v-model:project="product" />
-      <HubRequestKeys v-model:project="product" @changed="queries.invalidateQueries({ queryKey: ['product-apps'] })" />
+      <HubRequestKeys v-if="adding" @changed="reload" />
+      <HubConnectedApps v-else>
+        <HubEmptyState icon="plug" title="No API keys yet" hint="With a key, your own app or website can send what its customers write. You answer in your Inbox.">
+          <NuxtLink :to="{ query: { connect: 'new' } }" class="btn primary"><AppIcon name="plus" />New API key</NuxtLink>
+        </HubEmptyState>
+      </HubConnectedApps>
     </section>
     <section v-else class="flex min-w-0 flex-col gap-10" aria-labelledby="channels-h">
       <div class="flex flex-col gap-1">
@@ -63,9 +68,9 @@ const heading = "m-0 font-ui text-base font-semibold tracking-normal";
             <h2 id="ch-apps" :class="heading">API</h2>
             <p class="m-0 font-ui text-sm text-muted">Your own app or website sends what customers write, with an API key.</p>
           </div>
-          <NuxtLink :to="{ query: { connect: '1' } }" class="btn sm">New API key</NuxtLink>
+          <NuxtLink :to="{ query: { connect: 'new' } }" class="btn sm">New API key</NuxtLink>
         </div>
-        <HubConnectedApps project="" @update:project="manage" />
+        <HubConnectedApps />
       </section>
     </section>
   </HubShell>

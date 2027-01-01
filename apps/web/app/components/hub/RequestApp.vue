@@ -1,6 +1,6 @@
 <!--
   Where a product's own app hears what was decided: one address, the secret that signs what is sent to
-  it (shown once, as a key is), and whether the last one arrived. Under the keys in RequestKeys.
+  it (shown once, as a key is), and whether the last one arrived. A tab of ApiConnection.
 -->
 <script setup lang="ts">
 import { useQuery } from "@tanstack/vue-query";
@@ -70,22 +70,22 @@ const remove = () =>
 </script>
 
 <template>
-  <div class="flex flex-col gap-3 border-t border-line pt-4">
+  <div class="flex flex-col gap-3">
     <div class="flex flex-col gap-1">
-      <h3 class="m-0 font-ui text-sm font-semibold">Webhook</h3>
+      <h2 class="m-0 font-ui text-base font-semibold tracking-normal">Webhook</h2>
       <p class="m-0 max-w-[65ch] text-muted">Passalong sends a signed POST to this URL about a minute after a request's status changes. <a href="/docs/api#follow" target="_blank">Payload and signature</a></p>
     </div>
 
     <p v-if="appQ.isError.value" role="alert" class="m-0 text-danger">{{ appQ.error.value?.message }}</p>
     <template v-else-if="appQ.isSuccess.value">
-      <div v-if="app && mode !== 'change'" class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div v-if="app && mode !== 'change'" class="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-3 bg-raised px-4 py-2 shadow-edge">
         <template v-if="mode === 'remove'">
           <p class="m-0 min-w-0 grow basis-64" role="alert">Remove the webhook for {{ app.host }}? Adding one again creates a new signing secret.</p>
           <button class="btn sm outline danger" type="button" :disabled="Boolean(busy)" @click="remove">Remove</button>
           <button class="btn sm" type="button" @click="mode = ''">Keep it</button>
         </template>
         <template v-else>
-          <span class="min-w-0 grow break-words">{{ app.host }}<span v-if="!app.failures" class="text-muted"> · {{ app.last_sent ? `last delivery ${age(app.last_sent)} ago` : "no deliveries yet" }}</span></span>
+          <span class="min-w-0 grow basis-64 break-words">{{ app.host }}<span v-if="!app.failures" class="text-muted"> · {{ app.last_sent ? `last delivery ${age(app.last_sent)} ago` : "no deliveries yet" }}</span></span>
           <button class="btn sm" type="button" :disabled="Boolean(busy)" @click="test">{{ busy === "test" ? "Sending…" : "Send test event" }}</button>
           <button class="btn sm" type="button" @click="mode = 'change'">Change</button>
           <button class="btn sm" type="button" @click="mode = 'remove'">Remove…</button>
