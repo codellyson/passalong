@@ -330,6 +330,8 @@ its work every time and stored nowhere. General is not one of them.
   line on Home; `GET` and `POST /v1/jobs/questions`, migration 0122). "Project" makes one with the item's work and
   archives the item, which keeps its documents (`job.app_id`); the two pages link to each other.
 
+Under the form to start one is the same thing as a prompt to copy to an agent (`startProjectAsk`, utils/asks.ts, 2027-01-01). It follows what is typed and who sees it, has the agent ask for what is missing, and asks for the work as drafts, so a person checks it before anyone takes it.
+
 ## Apps — `/hub/apps`
 
 An app is a `project` in the code (docs/LOOP.md §0); the hub never calls one a project to a person, and

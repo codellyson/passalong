@@ -2,7 +2,7 @@
 // that the project is named by id, and that a team project's work is addressed to its team.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { newProjectAsk, projectAsk, readmeAsk } from "../app/utils/asks.ts";
+import { newProjectAsk, projectAsk, readmeAsk, startProjectAsk } from "../app/utils/asks.ts";
 
 const project = { id: "fld123", title: "Feature Work" };
 
@@ -19,4 +19,25 @@ test("a team project's work goes to that team, so the project's members can see 
   );
   assert.match(newProjectAsk("acme"), /for the team acme/);
   assert.doesNotMatch(newProjectAsk(), /team/);
+});
+
+test("starting a project says what was typed and has the agent ask for the rest", () => {
+  assert.equal(
+    startProjectAsk({ title: "", means: "" }),
+    "Start a project in Passalong, private to me. Ask me what it is for and how to tell it is done. Then break it into pieces of work and save them in the project as drafts, so I can check them first.",
+  );
+  const all = startProjectAsk({
+    title: " Launch invoicing ",
+    means: "Every customer can send one\nand get paid",
+    team: { slug: "acme", name: "Acme Ltd" },
+  });
+  assert.match(
+    all,
+    /^Start a project in Passalong called "Launch invoicing", for the team Acme Ltd \(acme\)\. It is done when: Every customer can send one and get paid\. Then /,
+  );
+  assert.doesNotMatch(all, /Ask me/);
+  assert.match(
+    startProjectAsk({ title: "Hire", means: "", team: { slug: "acme" } }),
+    /for the team acme\. Ask me how to tell it is done\./,
+  );
 });
