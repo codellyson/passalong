@@ -283,6 +283,9 @@ button is a shiny key**, and **no ink borders on cards and rows** — the 3px ch
 - **Filters** (All projects, Only mine, By person) are small keys; the chosen one is the coral key.
 - **Fields**: 40px, 8px corners, 1px `--line-strong` edge, white; focus is an ink edge plus a 3px
   ink halo at 14%. No key treatment.
+  **Every one has a placeholder**: an example of a good answer ("Billing app", "mark@example.com"),
+  or what to do ("Paste JSON here") where an example won't help. It is never the only label, and
+  never repeats it. `apps/web/test/placeholders.test.mjs` fails without one.
 - **States** are icon + word, coloured by status (section 1), never a chip or fill: "Your agent
   is on it" (coral dots), "Waiting on you" (`message-question`, warn), "Went quiet · two hours"
   (`clock-exclamation`, warn), "Finished · 18 Nov" (`check`, ok), "Archived" (`archive`, muted),

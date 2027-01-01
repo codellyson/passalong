@@ -145,7 +145,7 @@ function copyAndClose(text: string, e: Event) {
       <button v-if="reopenable && !reopening" role="menuitem" class="menu-item" type="button" @click.stop="reopening = true">{{ inReview ? "Send back…" : "Reopen…" }}</button>
       <form v-else-if="reopenable" class="flex flex-col gap-2 px-2 py-2" @submit.prevent="reopen($event.target as HTMLFormElement)">
         <label class="font-ui text-sm" :for="`reopen-${g.id}`">What's still wrong? Whoever finished it is notified.</label>
-        <input :id="`reopen-${g.id}`" name="why" class="h-8 text-sm" required @keydown.stop />
+        <input :id="`reopen-${g.id}`" name="why" class="h-8 text-sm" placeholder="The button still does nothing" required @keydown.stop />
         <div class="flex gap-2">
           <button class="btn sm primary" type="submit">{{ inReview ? "Send back" : "Reopen" }}</button>
           <button class="btn sm" type="button" @click.stop="reopening = false">Keep it</button>

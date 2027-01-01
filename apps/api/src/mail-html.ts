@@ -163,6 +163,23 @@ export const panel = (html: string, needs = false) => {
   );
 };
 
+/**
+ * Numbers, three to a row, each over what it counts. Plain type with no boxes or pictures, so they read
+ * in one look. Sans, because Georgia's figures rise and fall like letters. `warn` is for one somebody should do something about.
+ */
+export const numbers = (rows: { value: string; label: string; warn?: boolean }[][]) => {
+  const cell = (x?: (typeof rows)[number][number]) =>
+    `<td width="33%" valign="top" style="padding:0 8px 20px 0;">${
+      x
+        ? `<div style="font:500 26px/1.2 ${SANS};letter-spacing:-0.4px;white-space:nowrap;color:${x.warn ? C.accent : C.fg};">${esc(x.value)}</div>` +
+          `<div style="margin:3px 0 0;font:400 13px/1.4 ${SANS};color:${C.muted};">${esc(x.label)}</div>`
+        : ""
+    }</td>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="table-layout:fixed;">${rows
+    .map((row) => `<tr>${[0, 1, 2].map((i) => cell(row[i])).join("")}</tr>`)
+    .join("")}</table>`;
+};
+
 /** A link that is the sentence itself, in ink. */
 export const inkLink = (label: string, href: string, underline = true) =>
   `<a href="${esc(href)}" style="color:${C.fg};text-decoration:${underline ? "underline" : "none"};">${esc(label)}</a>`;

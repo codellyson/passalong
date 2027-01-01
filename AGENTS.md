@@ -751,6 +751,8 @@ change. Its README says how.
   `shell` is the one template for every mail Passalong sends as itself, its footer included; what a
   business's customer is sent is that business's letter instead (chat.ts `letter`).
   Anything a person typed — a title, a reason — goes through `esc()` on the way in.
+- **Every input has a placeholder**, a textarea and the writer too (DESIGN.md, Fields): an example of a
+  good answer. `apps/web/test/placeholders.test.mjs` lists any that don't.
 - **Every answer exists in all three places.** The hub, the MCP tools and the CLI: `take`,
   `progress`, `hand_in`, `pass` and `ask` for whoever does the work, reopen for finished work that
   is not right, Ready and Move to Draft, archive. A signal that exists in only two of them is one a

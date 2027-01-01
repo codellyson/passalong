@@ -82,7 +82,8 @@ const CONTACT = "support@passalong.dev";
               address and the id it knows them by. If your team puts the website chat on its site,
               the same is kept for each person who writes there, with the photos they add and any
               rating they give. We also keep their approximate city and country, time zone, and type
-              of device and browser, as they were when the conversation started. The chat on our own
+              of device and browser, as they were when the conversation started. Visits to a site
+              with the chat are counted as a daily total, with nothing kept about who came. The chat on our own
               pages is the same one, so all of this holds when you write to us there.
             </li>
             <li>

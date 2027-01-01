@@ -19,8 +19,16 @@ import { needs } from "./needs.js";
 import { type Event, type Kind, type LineFacts, line, type NotifyEnv, notify } from "./notify.js";
 import { type Parts, recapOf, recapsDue, takeRecap } from "./recap.js";
 import { recapMail } from "./recap-mail.js";
-import { askersOf, heardBetween, saidBetween, teamWaits } from "./requests.js";
-import { finishedBetween, type WeekParts, weeksToMail } from "./week.js";
+import { askersOf, heardBetween, saidBetween, tallyBetween, teamWaits } from "./requests.js";
+import {
+  finishedBetween,
+  lastWeek,
+  returnWeek,
+  takeWeek,
+  type WeekParts,
+  weekOf,
+  weekPeople,
+} from "./week.js";
 import { weekMail } from "./week-mail.js";
 
 /** The kinds that go to admins, each with the mail subject that announces it. */
@@ -243,25 +251,72 @@ const WEEK_PARTS: WeekParts = {
   heard: heardBetween,
   said: saidBetween,
   askers: askersOf,
+  tally: tallyBetween,
 };
+
+const siteOf = (env: AlertEnv) => (env.PUBLIC_ORIGIN || "https://passalong.dev").replace(/\/$/, "");
+
+/**
+ * Last week's letter to the next `max` people who have one and have not had it, and how many that
+ * leaves. One the mailer refuses is still to be sent, so it is among those left.
+ */
+// shortcut: a few reads for each person, in one run; batch them when there are more than a hundred or so.
+export async function sendWeek(
+  env: AlertEnv,
+  at = new Date().toISOString(),
+  max = Number.POSITIVE_INFINITY,
+): Promise<{ sent: number; left: number }> {
+  const { from } = lastWeek(at);
+  const people = await weekPeople(env.DB, at, WEEK_PARTS);
+  let sent = 0;
+  let gone = 0;
+  for (const who of people.slice(0, max)) {
+    // One person's week failing must not cost the next person theirs.
+    try {
+      const { subject, lines, html } = weekMail(
+        await weekOf(env.DB, who, at, WEEK_PARTS),
+        siteOf(env),
+      );
+      if (!(await takeWeek(env.DB, who.account_id, from))) gone++;
+      else if (await sendMail(env, who.email, subject, lines, html)) sent++;
+      else await returnWeek(env.DB, who.account_id);
+    } catch (err) {
+      console.error("week mail", who.account_id, (err as Error).message);
+    }
+  }
+  return { sent, left: people.length - sent - gone };
+}
+
+/** How many people last week's letter is still to go to. */
+export const weekLeft = async (env: AlertEnv, at: string) =>
+  (await weekPeople(env.DB, at, WEEK_PARTS)).length;
+
+/** Last week's letter to one person an admin chose, even if they have had it. null when they have none. */
+export async function sendWeekTo(
+  env: AlertEnv,
+  account: string,
+  at: string,
+): Promise<boolean | null> {
+  const [who] = await weekPeople(env.DB, at, WEEK_PARTS, account);
+  if (!who) return null;
+  const { subject, lines, html } = weekMail(await weekOf(env.DB, who, at, WEEK_PARTS), siteOf(env));
+  if (!(await sendMail(env, who.email, subject, lines, html))) return false;
+  await takeWeek(env.DB, account, lastWeek(at).from);
+  return true;
+}
 
 /**
  * Monday's letter about last week (week.ts), one per person. Sent from the hourly sweep's run at
- * UNTAKEN_MAIL_HOUR on a Monday, so it lands beside the untaken mail. Returns how many people were
- * mailed. Never throws.
+ * UNTAKEN_MAIL_HOUR on a Monday, so it lands beside the untaken mail, and by an admin from superadmin.
+ * Returns how many people were mailed. Never throws.
  */
 export async function mailWeek(env: AlertEnv, at = new Date().toISOString()): Promise<number> {
-  let mailed = 0;
   try {
-    const origin = (env.PUBLIC_ORIGIN || "https://passalong.dev").replace(/\/$/, "");
-    for await (const week of weeksToMail(env.DB, at, WEEK_PARTS)) {
-      const { subject, lines, html } = weekMail(week, origin);
-      if (await sendMail(env, week.email, subject, lines, html)) mailed++;
-    }
+    return (await sendWeek(env, at)).sent;
   } catch (err) {
     console.error("week mail", (err as Error).message);
+    return 0;
   }
-  return mailed;
 }
 
 /** The recap's parts, each from whoever owns it. */

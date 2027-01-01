@@ -165,6 +165,8 @@ const DID: Record<string, string> = {
   mail_pause: "paused all email",
   mail_resume: "turned email back on",
   news_send: "sent product news",
+  week_send: "sent the Monday email",
+  week_one: "sent the Monday email to",
 };
 export type AdminAct = keyof typeof DID & string;
 

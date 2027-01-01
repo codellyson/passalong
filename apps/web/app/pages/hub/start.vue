@@ -543,7 +543,7 @@ const label = "font-ui text-sm font-medium text-fg";
                 <label :class="label" for="setup-handle">Your @name</label>
                 <div class="affix">
                   <span class="affix-mark" aria-hidden="true">@</span>
-                  <input id="setup-handle" v-model="handle" spellcheck="false" @input="handleTouched = true">
+                  <input id="setup-handle" v-model="handle" placeholder="mark" spellcheck="false" @input="handleTouched = true">
                 </div>
                 <p class="m-0 font-ui text-xs text-muted">2 to 31 lowercase letters, numbers or dashes.</p>
               </div>
@@ -606,7 +606,7 @@ const label = "font-ui text-sm font-medium text-fg";
                   <div class="flex items-center gap-3">
                     <input :id="`setup-g-on-${i}`" v-model="s.on" type="checkbox" class="shrink-0" :aria-label="`Make ${s.name || 'this group'}`">
                     <label class="sr-only" :for="`setup-g-${i}`">Group name</label>
-                    <input :id="`setup-g-${i}`" v-model="s.name" class="min-w-0 grow" :disabled="!s.on" maxlength="40">
+                    <input :id="`setup-g-${i}`" v-model="s.name" placeholder="frontend" class="min-w-0 grow" :disabled="!s.on" maxlength="40">
                   </div>
                   <div v-if="s.on && members.length" class="flex flex-wrap items-center gap-2 pl-7">
                     <span class="font-ui text-xs text-muted">Who's in it</span>

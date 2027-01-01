@@ -248,6 +248,7 @@ const valueText = (v: Json) => (typeof v === "string" ? v : serialize(v, 2));
           >{{ lineNumbers }}</pre>
           <textarea
             id="json-input"
+            placeholder="Paste JSON here"
             ref="input"
             v-model="text"
             rows="12"

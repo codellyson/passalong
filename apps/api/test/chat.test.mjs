@@ -247,6 +247,27 @@ test("the chat opens only on the business's website, and a refusal says where it
   assert.equal((await w.web("GET", "")).status, 404);
 });
 
+test("a visit to the website is one more on that day's count, and nothing about who", async () => {
+  const w = await world();
+  const kept = () =>
+    w.db.raw
+      .prepare("SELECT * FROM chat_visit")
+      .all()
+      .map((r) => ({ ...r }));
+  await w.web("GET", "", undefined, "");
+  assert.deepEqual(kept(), [], "the chat asks for its news all day, which is no visit");
+  await w.web("GET", "?visit=1", undefined, "");
+  await w.web("GET", "?visit=1");
+  const robot = { "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1)" };
+  await w.web("GET", "?visit=1", undefined, "", robot);
+  // The chat's own link is no website.
+  await w.web("GET", "?visit=1", undefined, "", { origin: "https://passalong.dev" });
+  const day = new Date().toISOString().slice(0, 10);
+  assert.deepEqual(kept(), [{ chat_id: w.base.split("/").pop(), day, n: 2 }]);
+  w.db.raw.exec("DROP TABLE chat_visit");
+  assert.equal((await w.web("GET", "?visit=1", undefined, "")).status, 200, "the chat still opens");
+});
+
 test("one visitor can never read, write to, close out or list another's conversation", async () => {
   const w = await world();
   const { id } = (await w.start()).body;

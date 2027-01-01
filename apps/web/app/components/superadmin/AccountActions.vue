@@ -202,7 +202,7 @@ const label = "flex flex-col gap-1 font-ui text-sm text-muted";
       </div>
       <label v-if="['view', 'comp', 'suspend'].includes(current.id)" :class="label">
         {{ current.id === "comp" ? "Why" : "Why, for the record. They don't see it." }}
-        <input v-model="reason" :class="field" maxlength="400" required />
+        <input v-model="reason" :class="field" :placeholder="current.id === 'comp' ? 'design partner' : current.id === 'view' ? 'they asked for help with their chat' : 'sending spam'" maxlength="400" required />
       </label>
       <label v-if="current.id === 'suspend' && account.email" class="flex items-center gap-2 font-ui text-sm text-fg">
         <!-- Still a checkbox to a keyboard and a screen reader; only the box and its tick are drawn here. -->
@@ -214,7 +214,7 @@ const label = "flex flex-col gap-1 font-ui text-sm text-muted";
       </label>
       <label v-if="current.id === 'delete'" :class="label">
         <span>Type <b class="font-semibold break-all text-fg">{{ proof }}</b> to delete it</span>
-        <input v-model="typed" :class="field" autocomplete="off" spellcheck="false" />
+        <input v-model="typed" :class="field" placeholder="type it here" autocomplete="off" spellcheck="false" />
       </label>
       <p v-if="blocked" role="status" class="m-0 font-ui text-sm text-fg">
         The browser stopped the new tab. <a :href="blocked" target="_blank" rel="noopener" @click="blocked = ''; open = ''">Open their hub</a>, within a minute.

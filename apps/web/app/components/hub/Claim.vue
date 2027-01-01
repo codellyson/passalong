@@ -116,6 +116,7 @@ async function submit(e: Event) {
         <input
           id="claim-password"
           name="password"
+          placeholder="choose a password"
           type="password"
           class="w-full"
           :class="onPassword ? 'border-danger' : ''"

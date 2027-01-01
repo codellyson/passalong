@@ -411,7 +411,7 @@ const label = "m-0 font-ui text-xs font-semibold uppercase tracking-widest text-
     </header>
 
     <form v-if="panel === 'build'" :class="card" class="flex flex-col gap-4 font-ui text-sm" @submit.prevent="build">
-      <label class="m-0 flex flex-col gap-2 font-medium">What to build<input v-model="form.title" required maxlength="120" class="font-normal" /></label>
+      <label class="m-0 flex flex-col gap-2 font-medium">What to build<input v-model="form.title" placeholder="Let people pay with a gift card" required maxlength="120" class="font-normal" /></label>
       <div class="grid gap-4 sm:grid-cols-2">
         <div class="flex flex-col gap-2 font-medium">App<AppSelect v-model="form.project" class="w-full" label="App" :options="projects" /></div>
         <div v-if="jobs.length > 1" class="flex flex-col gap-2 font-medium">Project<AppSelect v-model="form.job" class="w-full" label="Project" :options="jobs" /></div>

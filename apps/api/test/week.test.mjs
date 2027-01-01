@@ -6,8 +6,17 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { askersOf, heardBetween, saidBetween } from "../src/requests.ts";
-import { firstSentence, lastWeek, weeksToMail, weekToMail } from "../src/week.ts";
+import { askersOf, heardBetween, saidBetween, tallyBetween } from "../src/requests.ts";
+import { howLong, weekNumbers } from "../src/sentences.ts";
+import {
+  firstSentence,
+  lastWeek,
+  returnWeek,
+  takeWeek,
+  weekOf,
+  weekPeople,
+  weekToMail,
+} from "../src/week.ts";
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
@@ -177,9 +186,10 @@ test("the week's letter has who wrote and who waits, for confirmed addresses onl
     INSERT INTO proof (work_id, account_id, ok, at) VALUES
       ('first', 'mark', 1, '2026-11-10T00:00:00.000Z'), ('asked', 'mark', 1, '2026-11-11T00:00:00.000Z');
     UPDATE topic SET work_id = 'asked' WHERE id = 'gift';`);
-  const parts = { heard: heardBetween, said: saidBetween, askers: askersOf };
+  const parts = { heard: heardBetween, said: saidBetween, askers: askersOf, tally: tallyBetween };
   const weeks = {};
-  for await (const w of weeksToMail(db, NOW, parts)) weeks[w.email] = w;
+  for (const who of await weekPeople(db, NOW, parts))
+    weeks[who.email] = await weekOf(db, who, NOW, parts);
   // Dee turned it off, and only spam wrote to Eve.
   assert.deepEqual(Object.keys(weeks).sort(), ["bo@x.test", "cy@x.test", "mark@x.test"]);
   const cy = weeks["cy@x.test"];
@@ -200,6 +210,11 @@ test("the week's letter has who wrote and who waits, for confirmed addresses onl
   // Bo's address is nobody's yet, as far as we know: the finished work, and not one customer's name.
   const bo = weeks["bo@x.test"];
   assert.deepEqual(bo.said, []);
+  assert.equal(bo.tally, null);
+  assert.deepEqual(weekNumbers(bo), []);
+  const { visits, reply, rating } = cy.tally;
+  // One of the two got a reply, an hour later. Nothing counts visits or ratings yet, which is not 0.
+  assert.deepEqual([visits, reply, rating], [null, 60, null]);
   assert.deepEqual(
     bo.finished.map((w) => [w.id, w.askers.name]),
     [
@@ -210,7 +225,90 @@ test("the week's letter has who wrote and who waits, for confirmed addresses onl
 
   // With nothing finished, customers alone are worth a letter.
   db.raw.exec("DELETE FROM proof");
-  const left = [];
-  for await (const w of weeksToMail(db, NOW, parts)) left.push(w.email);
-  assert.deepEqual(left.sort(), ["cy@x.test", "mark@x.test"]);
+  const left = async (only) =>
+    (await weekPeople(db, NOW, parts, only)).map((who) => who.account_id).sort();
+  assert.deepEqual(await left(), ["cy", "mark"]);
+
+  // Sent by hand or by Monday's run, a week goes to somebody once; the next one is another matter.
+  const { from } = lastWeek(NOW);
+  assert.equal(await takeWeek(db, "cy", from), true);
+  assert.equal(await takeWeek(db, "cy", from), false, "another run has them");
+  assert.deepEqual(await left(), ["mark"]);
+  assert.deepEqual(await left("cy"), ["cy"], "an admin can send one person theirs again");
+  assert.deepEqual(await left("dee"), [], "but never to somebody who turned it off");
+  assert.equal(await takeWeek(db, "cy", "2026-11-16T00:00:00.000Z"), true);
+  await returnWeek(db, "mark");
+  assert.deepEqual(
+    await left(),
+    ["cy", "mark"],
+    "the mailer didn't take it, so it is still to send",
+  );
+});
+
+test("the week's numbers count one person's own teams, in the week, and nothing that is junk", async () => {
+  const db = d1();
+  const IN = "2026-11-10T09:00:00.000Z";
+  const AFTER = "2026-11-16T00:00:00.000Z";
+  db.raw.exec(`
+    INSERT INTO account (id, token_hash, created) VALUES ('ada', 'h1', '${OLD}'), ('ben', 'h2', '${OLD}');
+    INSERT INTO project (id, created_by, team_id, title, created, updated) VALUES
+      ('shop', 'ada', '', 'Shop', '${OLD}', '${OLD}'), ('other', 'ben', '', 'Other', '${OLD}', '${OLD}');
+    INSERT INTO website_chat (public_id, project_id, name, greeting, site, color, created) VALUES
+      ('w1', 'shop', 'Shop', '', 'shop.test', '#000000', '${OLD}'), ('w2', 'other', 'Other', '', 'other.test', '#000000', '${OLD}');
+    INSERT INTO topic (id, project_id, title, kind, status, created, decided_at) VALUES
+      ('new', 'shop', 'New', 'feature', 'received', '${IN}', ''),
+      ('old', 'shop', 'Old', 'bug', 'shipped', '${OLD}', '${IN}'),
+      ('no', 'shop', 'No', 'feature', 'declined', '${OLD}', '${IN}'),
+      ('ask', 'shop', 'Ask', 'question', 'received', '${IN}', ''),
+      ('spam', 'shop', 'Spam', 'junk', 'received', '${IN}', ''),
+      ('next', 'shop', 'Next', 'bug', 'shipped', '${AFTER}', '${AFTER}'),
+      ('ben', 'other', 'Ben', 'bug', 'shipped', '${IN}', '${IN}');
+    INSERT INTO request (id, project_id, sender_id, topic_id, title, text, created, changed, chat, state) VALUES
+      ('q1', 'shop', 's1', 'new', '', 'a', '${IN}', '${IN}', 'c', 'resolved'),
+      ('q2', 'shop', 's2', 'ask', '', 'b', '${IN}', '${IN}', 'c', 'resolved'),
+      ('q3', 'shop', 's3', 'ask', '', 'c', '${IN}', '${IN}', 'c', 'resolved'),
+      ('q4', 'other', 's4', 'ben', '', 'd', '${IN}', '${IN}', 'c', 'resolved');
+    INSERT INTO request_message (id, request_id, author, text, created) VALUES
+      ('m1', 'q1', 'team', 'x', '2026-11-10T09:04:00.000Z'), ('m2', 'q1', 'team', 'y', '2026-11-10T19:00:00.000Z'),
+      ('m3', 'q2', 'team', 'x', '2026-11-10T09:10:00.000Z'), ('m4', 'q3', 'team', 'x', '2026-11-13T09:00:00.000Z'),
+      ('m5', 'q4', 'team', 'x', '2026-11-10T09:01:00.000Z');
+    INSERT INTO request_close (request_id, at, stars) VALUES
+      ('q1', '${IN}', 5), ('q2', '${IN}', 4), ('q3', '${IN}', 0), ('q4', '${IN}', 1);
+    INSERT INTO chat_visit (chat_id, day, n) VALUES
+      ('w1', '2026-11-09', 30), ('w1', '2026-11-15', 9), ('w1', '2026-11-16', 100), ('w2', '2026-11-10', 7);`);
+  const { from, to } = lastWeek(NOW);
+  const tally = await tallyBetween(db, "ada", from, to);
+  // Half of them had a reply within 10 minutes: one that took three days doesn't move it.
+  assert.deepEqual({ ...tally }, { visits: 39, requests: 1, done: 1, rating: 4.5, reply: 10 });
+  // Counting began in the middle of the week, so there is no whole week to tell.
+  db.raw.exec("DELETE FROM chat_visit WHERE day = '2026-11-09'");
+  assert.equal((await tallyBetween(db, "ada", from, to)).visits, null);
+
+  const m = (who, waits, answered) => ({ who, waits, answered });
+  const said = [
+    m("a", false, true),
+    m("a", true, false),
+    m("b", false, true),
+    m("c", false, true),
+    m("d", false, false),
+  ];
+  assert.deepEqual(
+    weekNumbers({ said, tally }).map((row) => row.map((x) => `${x.value} ${x.label}`)),
+    [
+      ["4 Wrote in", "2 Answered", "1 Still waiting"],
+      ["67% Response rate", "10 min First reply", "4.5 Rating of 5"],
+      ["39 Visits", "1 New request", "1 Resolved"],
+    ],
+  );
+  const quiet = { visits: null, requests: 0, done: 0, rating: null, reply: null };
+  assert.deepEqual(weekNumbers({ said: [], tally: quiet }), []);
+  assert.deepEqual([0.4, 12.4, 59.8, 60, 210, 2880, 3700].map(howLong), [
+    "1 min",
+    "12 min",
+    "1 h",
+    "1 h",
+    "3.5 h",
+    "2 days",
+    "2.5 days",
+  ]);
 });

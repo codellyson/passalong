@@ -41,7 +41,7 @@ const field =
       </div>
       <label class="flex flex-col gap-1 font-ui text-sm text-muted">
         A code from your app now, or a recovery code
-        <input v-model="code" :class="field" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required />
+        <input v-model="code" :class="field" placeholder="123 456" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required />
       </label>
       <p v-if="refused" role="alert" class="m-0 rounded-1 bg-danger-soft px-3 py-2 font-ui text-sm text-danger">{{ refused }}</p>
       <div class="flex gap-2">

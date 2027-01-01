@@ -206,6 +206,9 @@ export function siteHost(input: string): string {
 const cameFrom = (c: { req: { header(name: string): string | undefined } }, here: string) =>
   c.req.header("origin") || here;
 
+/** What runs a page without anybody looking at it. One that says so is not a visit. */
+const ROBOT = /bot\b|crawl|spider|slurp|headless|lighthouse|preview/i;
+
 /** Whether a browser on `origin` is on the business's website or one of its subdomains. */
 export function onSite(origin: string, site: string): boolean {
   try {
@@ -2058,6 +2061,19 @@ export function chatRoutes(deps: ChatDeps) {
       await c.env.DB.prepare("UPDATE website_chat SET visited = ? WHERE public_id = ?")
         .bind(now(), chat.public_id)
         .run();
+    // Only the website itself, never the chat's own link. A count that fails must not cost them the chat.
+    if (
+      c.req.query("visit") === "1" &&
+      onSite(cameFrom(c, deps.origin(c)), chat.site) &&
+      !ROBOT.test(c.req.header("user-agent") || "")
+    )
+      await c.env.DB.prepare(
+        `INSERT INTO chat_visit (chat_id, day, n) VALUES (?, ?, 1)
+           ON CONFLICT (chat_id, day) DO UPDATE SET n = n + 1`,
+      )
+        .bind(chat.public_id, now().slice(0, 10))
+        .run()
+        .catch((e: Error) => console.error("chat visit", e.message));
     return c.json({
       name: chat.name,
       greeting: chat.greeting,
