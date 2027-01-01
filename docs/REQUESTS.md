@@ -70,7 +70,13 @@ The app only ever uses **its own ids**. When two requests are joined in the hub,
 
 `/v1/in/:key` is not enough here: its key belongs to one person, so it changes when they make new addresses and dies with their account. An API token is too much: it reaches everything its person can.
 
-So each product gets its own key, `pr_…`, made in **Connected apps** by whoever made the project or a team owner, shown once and kept as a SHA-256 like a token. It can send requests for that product, read them back and delete them. It cannot see the board, other products or other teams. A product can have several keys, so one can be replaced without a gap.
+So each product gets its own key, `pr_…`, made under **Channels, API** by whoever made the project or a team owner, shown once and kept as a SHA-256 like a token. It can send requests for that product, read them back and delete them. It cannot see the board, other products or other teams. A product can have several keys, so one can be replaced without a gap.
+
+**Change app** (2027-01-01) moves a connection to another app in the same space: its keys, its webhook and
+every request it sent go together (`POST /v1/projects/:id/app/move`), because the team's code reads those
+requests back with the same key. Work made from them, website chats, alert addresses and customer email stay.
+It is refused when the other app has a key or webhook of its own, or requests with the same ids. Requests that
+were never emailed about are not emailed about from the other app's address.
 
 Sent as `Authorization: Bearer pr_…`, from a server. The routes send no CORS headers, so a browser cannot call them and a key is not tempted into a web page.
 
@@ -207,12 +213,12 @@ because an app may show only those.
 `request.changed` carries each request's `state` beside its `id`, and is also sent when only the
 conversation's state moved.
 
-Set in **Connected apps**, under the key, by whoever may hold the key. Changing the address keeps the secret and what is still to be sent; removing it and adding it again makes a new secret and starts from then.
+Set on the connection's **Webhook** tab (Channels, API) by whoever may hold the key. Changing the address keeps the secret and what is still to be sent; removing it and adding it again makes a new secret and starts from then.
 
 ## 4b. Emailing the customer
 
 A product can email its customers from the team's own address, so a customer who asked inside the
-app hears back in their inbox and can answer there. Set in **Connected apps**, under the webhook, by
+app hears back in their inbox and can answer there. Set on the connection's **Emails** tab (Channels, API) by
 whoever may hold the key. Built for company Q (2026-12-18). Sent through Amazon SES, because
 Cloudflare Email Service sends only from domains on Passalong's own account
 (`apps/api/src/customer-email.ts`).
@@ -422,7 +428,7 @@ opens it in the hub. Junk is told to nobody, and a decision on the topic ends th
 
 **Email alerts to** (migration 0119, `chat_alert`, `/v1/projects/:id/alerts`) sends those emails to up to
 five addresses instead, such as a shared inbox. One list for a project, set under **Replies** in its
-chat's settings or on **Connected apps**.
+chat's settings or on the connection's **Emails** tab (Channels, API).
 
 - An address is sent nothing until somebody who reads it confirms it, because the emails carry
   customers' words. The link opens a page with a button: mail scanners open every link, so opening it

@@ -1,7 +1,7 @@
 <!--
   The address a product's customers are emailed from: team replies and decisions go out from it, and
   customers' replies come back to the request (docs/REQUESTS.md §4b). The team adds DNS records once;
-  until both checks pass, nothing is emailed. Under the webhook in RequestKeys.
+  until both checks pass, nothing is emailed. On the Emails tab of ApiConnection.
 -->
 <script setup lang="ts">
 import { useQuery } from "@tanstack/vue-query";
@@ -87,15 +87,15 @@ const showRecords = computed(
 </script>
 
 <template>
-  <div v-if="emailQ.data.value?.available" class="flex flex-col gap-3 border-t border-line pt-4">
+  <div v-if="emailQ.data.value?.available" class="flex flex-col gap-3">
     <div class="flex flex-col gap-1">
-      <h3 class="m-0 font-ui text-sm font-semibold">Customer email</h3>
+      <h2 class="m-0 font-ui text-base font-semibold tracking-normal">Customer email</h2>
       <p class="m-0 max-w-[65ch] text-muted">Team replies, and the news when a request ships or is declined, are emailed to the customer from your own address. Their replies come back to the request. Only requests sent with <code class="font-code text-xs">from.email</code> are emailed.</p>
     </div>
 
     <p v-if="emailQ.isError.value" role="alert" class="m-0 text-danger">{{ emailQ.error.value?.message }}</p>
     <template v-else-if="emailQ.isSuccess.value">
-      <div v-if="email && mode !== 'change'" class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div v-if="email && mode !== 'change'" class="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-3 bg-raised px-4 py-2 shadow-edge">
         <template v-if="mode === 'remove'">
           <p class="m-0 min-w-0 grow basis-64" role="alert">Stop emailing customers from {{ email.address }}? Replies to emails already sent won't reach the request.</p>
           <button class="btn sm outline danger" type="button" :disabled="Boolean(busy)" @click="remove">{{ busy === "remove" ? "Removing…" : "Remove" }}</button>

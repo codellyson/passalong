@@ -358,6 +358,12 @@ test("replies: the customer's email lands on the thread, once, and only from the
     false,
     "the token belongs to another domain",
   );
+  // Its request went to another app in the same space since the email was sent.
+  w.db.raw.exec(`INSERT INTO project (id, created_by, team_id, title, created, updated)
+    SELECT 'moved', created_by, team_id, 'Moved', created, updated FROM project
+     WHERE id = (SELECT project_id FROM request WHERE id = 'r1');
+    UPDATE request SET project_id = 'moved' WHERE id = 'r1'`);
+  assert.equal((await hook(sns(other(received(mail, to))))).body.kept, true, "a moved request");
   const away = "From: Maya <maya@acme.com>\nAuto-Submitted: auto-replied\n\nI'm away";
   assert.equal((await hook(sns(other(received(away, to))))).body.kept, false, "an auto-reply");
 });

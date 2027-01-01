@@ -470,6 +470,118 @@ test("an archived project's app is still listed, and its keys say whose they are
   assert.deepEqual(project, { id: "inv", title: "Invoices" });
 });
 
+test("a connection moves to another app with its key, webhook and requests, and nothing else", async () => {
+  const w = world();
+  const one = (q) => w.db.raw.prepare(q).get();
+  await w.hub("PUT", "/v1/projects/inv/app", { url: "https://inv.example/hook" });
+  for (const id of ["81", "82", "83"]) await w.app("POST", "/v1/requests", ask(id));
+  const [a, b, built] = ["81", "82", "83"].map(
+    (id) => one(`SELECT topic_id AS t FROM request WHERE sender_id = '${id}'`).t,
+  );
+  const work = (await w.hub("POST", `/v1/topics/${built}/build`, {})).body;
+  // 82's customer and a visitor in the chat asked for the same thing; another visitor asked alone.
+  w.db.raw.exec(`INSERT INTO topic (id, project_id, title, created) VALUES ('alone', 'inv', 'Alone', '${AT}');
+    INSERT INTO request (id, project_id, sender_id, topic_id, title, text, created, changed, chat) VALUES
+      ('c1', 'inv', 'chat-1', '${b}', 'Same', 'Same', '${AT}', '${AT}', 'x'),
+      ('c2', 'inv', 'chat-2', 'alone', 'Alone', 'Alone', '${AT}', '${AT}', 'x');`);
+
+  const move = (to, from = "inv") => w.hub("POST", `/v1/projects/${from}/app/move`, { to });
+  const taken = await move("book");
+  assert.equal(taken.status, 409, "one connection to an app");
+  assert.match(taken.body.message, /Bookings already has its own API key/);
+  await w.hub("DELETE", "/v1/projects/book/keys/k-book");
+  assert.equal((await move("inv")).status, 400);
+  assert.equal((await move("evep")).status, 404, "somebody else's app");
+  assert.equal((await move("")).status, 404);
+  w.as("ben");
+  assert.equal((await move("book")).status, 403, "only who may hold the keys");
+  w.as("ada", "token");
+  assert.equal((await move("book")).status, 403, "a person's to decide");
+  w.as("ada");
+  assert.equal(one("SELECT COUNT(*) AS n FROM request WHERE project_id = 'book'").n, 0);
+
+  const done = await move("book");
+  assert.deepEqual(
+    [done.status, done.body],
+    [200, { project: { id: "book", title: "Bookings" }, requests: 3 }],
+  );
+  // The same key still reads and sends, now for the other app.
+  assert.equal((await w.app("GET", "/v1/requests")).body.requests.length, 3);
+  assert.equal((await w.app("GET", "/v1/requests/83")).body.status, "planned");
+  assert.equal(
+    (await w.app("POST", "/v1/requests", ask("81"))).status,
+    200,
+    "a retry is still one",
+  );
+  assert.equal((await w.app("POST", "/v1/requests", ask("84"))).status, 201);
+  const { apps } = (await w.hub("GET", "/v1/product-apps")).body;
+  assert.deepEqual(
+    apps.map((x) => [x.project.id, x.keys, x.host]),
+    [["book", 1, "inv.example"]],
+  );
+  // Every request is in a topic of its own app, and the chat's stayed.
+  assert.equal(
+    one(
+      "SELECT COUNT(*) AS n FROM request r JOIN topic t ON t.id = r.topic_id WHERE t.project_id <> r.project_id",
+    ).n,
+    0,
+  );
+  const at = (id) => ({
+    ...one(
+      `SELECT project_id AS p, topic_id AS t FROM request WHERE id = '${id}' OR sender_id = '${id}'`,
+    ),
+  });
+  assert.deepEqual(
+    [at("c1"), at("c2")],
+    [
+      { p: "inv", t: b },
+      { p: "inv", t: "alone" },
+    ],
+  );
+  assert.deepEqual(at("81"), { p: "book", t: a });
+  assert.notEqual(at("82").t, b);
+  assert.ok(work.work.id);
+  assert.equal(one(`SELECT work_id FROM topic WHERE id = '${built}'`).work_id, work.work.id);
+
+  assert.equal((await move("book")).status, 404, "nothing left to move");
+  assert.equal((await move("inv", "book")).status, 200, "and it can be moved back");
+  assert.equal((await w.app("GET", "/v1/requests")).body.requests.length, 4);
+});
+
+test("a connection can't move onto requests that use the same ids, nor to another space", async () => {
+  const w = world();
+  await w.app("POST", "/v1/requests", ask("81"));
+  await w.app("POST", "/v1/requests", ask("81"), "pr_book");
+  await w.hub("DELETE", "/v1/projects/book/keys/k-book");
+  const r = await w.hub("POST", "/v1/projects/inv/app/move", { to: "book" });
+  assert.equal(r.status, 409);
+  assert.match(r.body.message, /same ids/);
+  w.db.raw.exec("UPDATE project SET team_id = '' WHERE id = 'book'");
+  assert.equal((await w.hub("POST", "/v1/projects/inv/app/move", { to: "book" })).status, 400);
+  assert.equal((await w.app("GET", "/v1/requests/81")).status, 200, "and nothing moved");
+});
+
+test("moving to an app that emails customers never emails them about what was already said", async () => {
+  const setup = async (emailedBefore) => {
+    const w = world();
+    await w.hub("DELETE", "/v1/projects/book/keys/k-book");
+    await w.app("POST", "/v1/requests", ask("81"));
+    w.db.raw.exec(`UPDATE topic SET status = 'shipped';
+      INSERT INTO request_message (id, request_id, author, account_id, text, created)
+        SELECT 'm1', id, 'team', 'ada', 'Done', '${AT}' FROM request;`);
+    if (emailedBefore)
+      w.db.raw.exec(`INSERT INTO customer_email (project_id, address, name, domain, records, created, verified_at)
+        VALUES ('inv', 'help@inv.example', 'Inv', 'inv.example', '[]', '${AT}', '${AT}')`);
+    assert.equal((await w.hub("POST", "/v1/projects/inv/app/move", { to: "book" })).status, 200);
+    return [
+      w.db.raw.prepare("SELECT mailed FROM request_message").get().mailed,
+      w.db.raw.prepare("SELECT mailed_status FROM request").get().mailed_status,
+    ];
+  };
+  assert.deepEqual(await setup(false), ["held", "shipped"]);
+  assert.deepEqual(await setup(true), ["", ""], "what was about to go still may");
+});
+
 test("a lapsed team still receives requests, and decides once it is back", async () => {
   const w = world({ lapsed: true });
   assert.equal((await w.app("POST", "/v1/requests", ask("81"))).status, 201);
