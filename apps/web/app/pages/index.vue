@@ -34,10 +34,7 @@ const STRUCTURED = {
       description:
         "One board for a small team's customer requests, bugs and plans, shared by the people who talk to customers, the people who decide what to build, and the people and agents who build it.",
       email: PRICING.contact,
-      sameAs: [
-        "https://www.npmjs.com/package/passalong",
-        "https://github.com/codellyson/passalong",
-      ],
+      sameAs: ["https://www.npmjs.com/package/passalong"],
     },
     {
       "@type": "WebSite",

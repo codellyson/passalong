@@ -261,7 +261,6 @@ reader finishes on its own is not sent yet, so re-read the work after `handed_in
 - Terms of service: https://passalong.dev/terms
 - Hub (your team's work and apps): https://passalong.dev/hub
 - npm: https://www.npmjs.com/package/passalong
-- Source: https://github.com/codellyson/passalong
 
 Share pages are `noindex` and `/w/` is disallowed in robots.txt: a share link is for whoever holds
 it, not for search engines. Do not crawl share links found elsewhere.
