@@ -407,7 +407,8 @@ first, so replies close together are one email. Read from the conversations by t
 - **How it went.** The first email after a conversation closes asks **How did we do?**, with the
   chat's five answers as links, drawn as the chat draws them: a face over each word (`question` in `chat.ts`). An answer opens the conversation with that
   choice filled in, and the customer presses **Send rating** there: mail scanners open every link, so
-  opening one records nothing. Asked once for each close (`request_close.mailed`, migration 0117), and
+  opening one records nothing. It is kept for the last close even when they, or the team, have written
+  since and the conversation is open again. The chat shows them the rating they gave, under that close. Asked once for each close (`request_close.mailed`, migration 0117), and
   not of somebody who rated it, opened it again, or had the chat in front of them when it closed.
   - Closed by **Reply and resolve** or **Shipped**: in that same email, never a second one.
   - Closed with no words: a short email of its own, "We've closed this conversation", 3 minutes later.

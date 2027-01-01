@@ -2439,7 +2439,11 @@ export function chatRoutes(deps: ChatDeps) {
     const b = await body(c);
     if (![1, 2, 3, 4, 5].includes(b.stars as number))
       return err(c, 400, "Choose one of the five answers.");
-    if (r.state !== "resolved") return err(c, 409, "This conversation is open again.");
+    // Open again or not: an answer to the email often comes after they, or the team, have written more.
+    const closed = await c.env.DB.prepare("SELECT 1 FROM request_close WHERE request_id = ?")
+      .bind(r.id)
+      .first();
+    if (!closed) return err(c, 409, "This conversation hasn't been closed yet.");
     await c.env.DB.prepare(
       `UPDATE request_close SET stars = ?, comment = ? WHERE stars = 0
           AND id = (SELECT MAX(id) FROM request_close WHERE request_id = ?)`,
