@@ -65,11 +65,11 @@ const STATE = {
   quiet: "Went quiet",
   asking: "Waiting on you",
 } as const;
-/** A person plainly, an agent with what it is (DESIGN.md, "Who did it"). */
+/** A person plainly, an agent by whose it is (DESIGN.md, "Who did it"). */
 const holder = computed(() => {
   const h = lead.value;
   if (!h) return "";
-  const who = h.you ? (h.agent ? "Your agent" : "You") : h.agent ? `${h.name}, an agent` : h.name;
+  const who = h.you ? (h.agent ? "Your agent" : "You") : h.agent ? `${h.name}'s agent` : h.name;
   const more = (g.value.held_by?.length ?? 0) - 1;
   return more > 0 ? `${who} +${more}` : who;
 });
@@ -155,29 +155,35 @@ function fromContext(e: MouseEvent) {
       </button>
     </div>
     <p v-if="g.changed" class="changed m-0 font-ui text-xs font-medium text-changed">Changed · {{ g.changed }}</p>
-    <!-- One row, centred on one line: the state (or the working dots), the face, who holds it, and
-         their note, which is what gets cut ("…"; HubCardDetail has it whole). In a narrow column the note goes. -->
+    <!-- The state (or the working dots), the face, who holds it, and their note, which is what gets
+         cut ("…"; HubCardDetail has it whole). In a narrow column the note goes (a word of it says
+         nothing), and who holds it moves under the state rather than off the card's edge. -->
     <p
       v-if="(g.stage === 'working' || g.stage === 'review') && lead"
-      class="m-0 flex min-w-0 items-center gap-2 pr-2 font-ui text-xs text-muted"
+      class="m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-ui text-xs text-muted"
     >
       <span v-if="lead.health === 'quiet' || lead.health === 'asking'" class="flex shrink-0 items-center gap-1 font-medium text-warn">
-        <AppIcon :name="lead.health === 'asking' ? 'asking' : 'quiet'" :size="14" />{{ STATE[lead.health] }}<span class="font-normal text-muted">·</span>
+        <AppIcon :name="lead.health === 'asking' ? 'asking' : 'quiet'" :size="14" />{{ STATE[lead.health] }}
       </span>
       <!-- An agent at work: three coral dots in turn (DESIGN.md §8). -->
       <span v-else-if="lead.health === 'working'" class="working shrink-0" role="img" aria-label="Working"><i /><i /><i /></span>
-      <HubFace :name="lead.you ? 'You' : lead.name" class="shrink-0" />
-      <span class="shrink-0 whitespace-nowrap text-fg">{{ holder }}</span>
-      <span v-if="lead.note" class="hidden min-w-0 truncate @[60rem]:inline"> · "<AppLinked :text="lead.note" inert />"</span>
+      <span class="flex min-w-0 max-w-full items-center gap-2">
+        <HubFace :name="lead.you ? 'You' : lead.name" class="shrink-0" />
+        <span class="min-w-0 truncate text-fg">{{ holder }}</span>
+      </span>
+      <span v-if="lead.note" class="hidden min-w-0 flex-[1_1_6rem] truncate @[80rem]:inline">"<AppLinked :text="lead.note" inert />"</span>
     </p>
-    <p class="m-0 flex items-center gap-2 pr-2 font-ui text-xs text-muted">
-      <!-- One line, as in the rail: a long name ends in "…" (HubCardDetail has it whole). -->
-      <HubProjectChip v-if="g.project" :project="g.project" />
-      <HubWorkTag :tags="g.tags" />
-      <!-- Not said twice: "Changed · Finished" already says how it got here. In a narrow
-           column "Finished" goes, because the Done column says it. -->
-      <span v-if="outcome && g.changed !== outcome" class="shrink-0 whitespace-nowrap" :class="outcome === 'Finished' ? 'hidden @[80rem]:inline' : ''">· {{ outcome }}</span>
-      <span class="ml-auto shrink-0 tabular-nums">{{ age(since, now) }}</span>
+    <p class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 pr-2 font-ui text-xs text-muted">
+      <!-- The name keeps its width: the label and the age go under it when they do not fit beside
+           it. Only a name longer than the card ends in "…" (HubCardDetail has it whole). -->
+      <HubProjectChip v-if="g.project" :project="g.project" class="max-w-full" />
+      <span class="flex flex-auto items-center gap-2">
+        <HubWorkTag :tags="g.tags" />
+        <!-- Not said twice: "Changed · Finished" already says how it got here. In a narrow
+             column "Finished" goes, because the Done column says it. -->
+        <span v-if="outcome && g.changed !== outcome" class="shrink-0 whitespace-nowrap" :class="outcome === 'Finished' ? 'hidden @[80rem]:inline' : ''">{{ outcome }}</span>
+        <span class="ml-auto shrink-0 tabular-nums">{{ age(since, now) }}</span>
+      </span>
     </p>
   </li>
 </template>

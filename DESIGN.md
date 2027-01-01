@@ -290,7 +290,8 @@ button is a shiny key**, and **no ink borders on cards and rows** — the 3px ch
 - **Board card**: white, 12px corners, ring and faint shadow (section 4), 12px inset. Title
   14px/500; then the changed line (ink dot + "Changed · what") when there is one; then the holder
   line for In progress; then project line colour + name, tag, age right-aligned in tabular
-  figures. Selected (bulk) is the recessed `--surface` fill and a ticked box, no ring.
+  figures. In a narrow column a name keeps its width and what is beside it goes to a second line;
+  only a name longer than the card is cut, with "…". Selected (bulk) is the recessed `--surface` fill and a ticked box, no ring.
 - **Card detail** (2026-12-28): floating (ring + lift), 16px corners, 16px inset, 440px wide, 600px
   tall at most, level with its card and 8px from it. Opens after 500ms, goes 150ms after the pointer
   leaves. It scrolls with no scrollbar drawn. The request sits under a 1px `--line` on `--bg`, in the
