@@ -151,10 +151,8 @@ test("every email asks first, the switch is an admin's, and news is not used up 
     index,
     /emailCustomers\(\s*env,\s*rid,\s*undefined,\s*undefined,\s*\(to\) => allowMail\(env\.DB, to\),/,
   );
-  for (const m of ["get", "put"]) {
-    const route = index.slice(index.indexOf(`app.${m}("/v1/admin/mail"`)).slice(0, 260);
-    assert.match(route, /await operator\(c\)/);
-    assert.match(route, /404/);
-  }
+  // Behind the one gate for everything under /v1/admin/ (gifts.test.mjs).
+  for (const m of ["get", "put"])
+    assert.ok(index.indexOf(`app.${m}("/v1/admin/mail"`) > index.indexOf('app.use("/v1/admin/*"'));
   assert.equal(index.match(/await newsRefusal\(c\.env\)/g).length, 4);
 });

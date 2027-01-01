@@ -200,8 +200,8 @@ test("every mail carries one-click unsubscribe headers, a reply-to, and is admin
     'app.post("/v1/admin/announcements/:id/send"',
     'app.post("/v1/admin/announcements/:id/test"',
   ]) {
-    const at = index.indexOf(route);
-    assert.ok(at > 0, route);
-    assert.match(index.slice(at, at + 200), /operator\(c\)/, `${route} is for admins only`);
+    // Behind the one gate for everything under /v1/admin/ (gifts.test.mjs).
+    const gate = index.indexOf('app.use("/v1/admin/*"');
+    assert.ok(gate > 0 && index.indexOf(route) > gate, `${route} is for admins only`);
   }
 });

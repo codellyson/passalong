@@ -46,7 +46,7 @@ export interface Me {
   plan_until?: string;
   /** Set on a bought plan that was cancelled: when it stops. It is paid until then. */
   plan_ends?: string;
-  /** "" for everybody, "super" for whoever runs Passalong. Draws /admin, and the way to it. */
+  /** "" for everybody, "super" for whoever runs Passalong. Opens superadmin, and draws the way to it. */
   role?: string;
   /** Whether this account may make or remove a super — only the deployment's ADMIN_ACCOUNTS may. */
   can_make_supers?: boolean;

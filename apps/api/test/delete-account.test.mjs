@@ -274,12 +274,20 @@ test("the manifest lists delete as danger with its consequences, and the route w
     /export const fileKey = \(project: string, file: string\) => `projects\/\$\{project\}\/\$\{file\}`;/,
   );
   const route = src("index.ts");
-  const at = route.indexOf('c.req.param("action") === "delete"');
+  const at = route.indexOf('if (action === "delete")');
   assert.ok(at > 0);
   const body = route.slice(at, at + 700);
   assert.match(body, /keys: \{ shot: shotKey, attachment: attachmentKey, file: fileKey \}/);
   assert.match(body, /bucket: c\.env\.SHOTS/);
   assert.match(body, /c\.json\(\{ ok: true, user: null \}\)/);
-  // After the signature, like every other action.
-  assert.ok(route.indexOf("verifyHubRequest(c.req.raw") < at);
+  // After the signature from the admin hub, and after the session from superadmin.
+  assert.match(
+    route,
+    /const w = await hubWrite\(c\);\n {2}if \(w instanceof Response\) return w;\n {2}return actOn\(/,
+  );
+  assert.equal(
+    [...route.matchAll(/await actOn\(|return actOn\(/g)].length,
+    2,
+    "and no other way in",
+  );
 });

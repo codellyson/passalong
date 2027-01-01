@@ -212,7 +212,7 @@ export function plainMail(md: string): string {
 }
 
 /**
- * Product news from whoever runs Passalong (src/announcements.ts), written in /admin as a little
+ * Product news from whoever runs Passalong (src/announcements.ts), written in superadmin as a little
  * markdown. The text half is that markdown flattened (`plainMail`), and it ends with the two things a newsletter owes its reader: why it came, and how to stop it.
  */
 export function newsCopy(o: { subject: string; body: string; off: string }): Copy {

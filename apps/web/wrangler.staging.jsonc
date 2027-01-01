@@ -50,6 +50,11 @@
     "FREE_SYNC_LIMIT": "25",
     "INBOUND_DOMAIN": "in.staging.passalong.dev"
   },
-  "routes": [{ "pattern": "staging.passalong.dev", "custom_domain": true }],
+  "routes": [
+    { "pattern": "staging.passalong.dev", "custom_domain": true },
+    { "pattern": "superadmin-staging.passalong.dev", "custom_domain": true },
+    // A customer's hub, looked at by an admin and never changed (apps/api/src/support-view.ts).
+    { "pattern": "view-staging.passalong.dev", "custom_domain": true }
+  ],
   "workers_dev": true
 }

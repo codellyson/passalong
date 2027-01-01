@@ -15,8 +15,15 @@
 // Everything else — including the work *page* at /w/:id/:key — falls through to Nuxt. The match
 // is written out rather than delegated to Hono's own router because a miss must fall through
 // here, and handing the request over would instead produce Hono's 404.
-import { isBusinessHost } from "#api/hosts";
+import {
+  isBusinessHost,
+  isSuperadminHost,
+  isViewHost,
+  superadminRefuses,
+  viewRefuses,
+} from "#api/hosts";
 import api from "#api/index";
+import { readOnly } from "#api/support-view";
 import { routeOf, SLOW_MS, serverTiming, type Timing, timedDB } from "#api/timing";
 
 const MACHINE_ROUTE = /^\/w\/[^/]+\/[^/]+(?:\.md|\/og\.png)$/;
@@ -56,11 +63,51 @@ export default defineEventHandler(async (event) => {
     return;
   }
 
+  // Superadmin's address answers its own few calls, from its own pages, to a signed-in browser.
+  if (isSuperadminHost(host)) {
+    const refused = superadminRefuses(event.method, path, getRequestHeader(event, "host") ?? "", {
+      origin: getRequestHeader(event, "origin"),
+      authorization: getRequestHeader(event, "authorization"),
+    });
+    if (refused) {
+      setResponseStatus(event, refused);
+      return {
+        message: refused === 404 ? "Not found." : "That has to come from superadmin's own pages.",
+      };
+    }
+  }
+
+  // And a customer's hub being looked at answers reads, whatever the page asks for.
+  const looking = isViewHost(host);
+  if (looking) {
+    const refused = viewRefuses(event.method, path, getRequestHeader(event, "host") ?? "", {
+      origin: getRequestHeader(event, "origin"),
+      authorization: getRequestHeader(event, "authorization"),
+    });
+    if (refused) {
+      setResponseStatus(event, refused);
+      return {
+        message:
+          refused === 403
+            ? "You're only looking, so nothing was changed."
+            : "This can't be seen while viewing somebody's hub.",
+      };
+    }
+  }
+
   // Timed, with this request's database counted (#api/timing): every answer says what it cost in
   // `Server-Timing`, and a slow one is logged by route, so a slow hub can be traced to a request.
   const timing: Timing = { queries: 0, db: 0 };
   const env = { ...(cf?.env ?? {}) };
   if (env.DB && typeof env.DB === "object") env.DB = timedDB(env.DB, timing);
+  // Opening and leaving keep a record of their own; everything between them only reads.
+  if (
+    looking &&
+    env.DB &&
+    typeof env.DB === "object" &&
+    !/^\/v1\/view\/(?:enter|leave)$/.test(path)
+  )
+    env.DB = readOnly(env.DB);
   // The request made below loses Cloudflare's `cf`, which is where the visitor is (chat.ts).
   env.VISITOR = cf?.request?.cf;
   const request = business

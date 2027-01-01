@@ -328,26 +328,27 @@ const routes = index.slice(
   index.indexOf("// ---- identity"),
 );
 
-test("every operator route is gated, and says nothing when the caller is not one", () => {
+test("every route that runs Passalong is behind one gate: an admin, superadmin's address, a code", () => {
   assert.ok(routes.length > 0, "found the routes");
-  // 404 rather than 403: a route nobody is the operator of should not confirm it exists.
   assert.match(routes, /isAdmin\(c\.env\.DB, c\.env\.ADMIN_ACCOUNTS, account\)/);
-  const paths = [...routes.matchAll(/app\.(post|get|put|delete)\("\/v1\/admin\//g)].length;
-  const gated =
-    [...routes.matchAll(/err\(c, 404, "Not found\."\)/g)].length +
-    [...routes.matchAll(/await platformOwner\(c\)/g)].length;
-  assert.equal(
-    paths,
-    17,
-    "three for gifts, four for the admins, one picker, two for outgoing email, seven for product news, behind one gate",
+  const at = index.indexOf('app.use("/v1/admin/*"');
+  const gate = index.slice(at, index.indexOf("\n});", at));
+  // 404 rather than 403: a route nobody is the operator of should not confirm it exists.
+  assert.match(gate, /if \(!by\) return err\(c, 404, "Not found\."\)/);
+  assert.match(gate, /!isSuperadminHost\(hostOf\(c\)\) \|\| c\.get\("client"\) !== "hub"/);
+  assert.match(gate, /stillPassed\(c\.get\("second"\) \?\? "", now\(\)\)/);
+  // Hono runs what was registered first, so a route above the gate would be outside it.
+  const first = index.search(/app\.(post|get|put|delete)\("\/v1\/admin\//);
+  assert.ok(
+    at > index.indexOf('app.use("/v1/*"') && at < first,
+    "sign-in, then the gate, then them",
   );
-  assert.equal(gated, paths, "each one checks first");
 });
 
 test("handing out the role is the deployment's to allow, and nothing else is", () => {
-  // Making, granting and revoking a super: three of the four account routes. Reading who they are
-  // is a super's business; changing who they are is not.
-  assert.equal([...routes.matchAll(/await platformOwner\(c\)/g)].length, 3);
+  // Making, granting and revoking a super, and taking off a lost authenticator app: four of the five
+  // account routes. Reading who they are is a super's business; changing who they are is not.
+  assert.equal([...routes.matchAll(/await platformOwner\(c\)/g)].length, 4);
   assert.match(routes, /isPlatformOwner\(c\.env\.ADMIN_ACCOUNTS, account\)/);
   // A super who is not the owner is told why; anybody else keeps getting the answer that says
   // nothing about whether the route is there.

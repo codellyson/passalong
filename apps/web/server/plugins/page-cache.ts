@@ -25,6 +25,7 @@
 //
 // Route-rule headers (the strict CSP) are not stored: they are applied on every request, hit or
 // miss. A scripted page's nonce policy is re-made on each hit (restamp, below).
+import { isSuperadminHost } from "#api/hosts";
 import { restamp, scriptedHeaders } from "#shared/csp";
 import { isPublic } from "#shared/pages";
 import { themeOf } from "#shared/theme";
@@ -43,6 +44,8 @@ function keyFor(event: Parameters<typeof getRequestURL>[0]): string | undefined 
   if (event.method !== "GET") return undefined;
   const url = getRequestURL(event);
   if (url.search || !cacheable(url.pathname)) return undefined;
+  // Superadmin's `/` is its overview, not the landing, and nothing there is shared.
+  if (isSuperadminHost(url.host)) return undefined;
   if (hasSession(getHeader(event, "cookie"))) return undefined;
   const theme = themeOf(getCookie(event, "theme"));
   const build = useRuntimeConfig().app.buildId || "dev";
