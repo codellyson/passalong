@@ -7,7 +7,7 @@
 // This was Hono's first middleware. It has to move out here rather than ride along with the
 // mounted app below, because that mount only sees `/v1/*` and two machine routes — a page request
 // to www would never reach it.
-import { canonicalRedirect, isCopyHost } from "#api/hosts";
+import { canonicalRedirect, isCopyHost, isSuperadminHost, isViewHost } from "#api/hosts";
 
 /** The scheme the visitor used, as Cloudflare reports it. Undefined when nothing says. */
 function visitorScheme(event: Parameters<typeof getRequestHeader>[0]): string | undefined {
@@ -31,6 +31,14 @@ export default defineEventHandler((event) => {
   if (to) return sendRedirect(event, to, 308);
   // A header rather than robots.txt: a page a crawler may not fetch can still be listed by its bare
   // address, and the crawler never gets to read that it should not be.
-  if (isCopyHost(getRequestHeader(event, "host")))
+  const host = getRequestHeader(event, "host");
+  if (isCopyHost(host) || isSuperadminHost(host) || isViewHost(host))
     setResponseHeader(event, "x-robots-tag", "noindex, nofollow, noarchive");
+  // And superadmin is never drawn inside another page, where a click could be steered, or kept.
+  if (isSuperadminHost(host)) {
+    setResponseHeader(event, "x-frame-options", "DENY");
+    setResponseHeader(event, "cache-control", "private, no-store");
+  }
+  // A customer's hub being looked at is kept nowhere either. It frames its own pages, so no DENY.
+  if (isViewHost(host)) setResponseHeader(event, "cache-control", "private, no-store");
 });

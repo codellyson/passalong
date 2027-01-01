@@ -13,10 +13,15 @@
  * Never throws: an alert must not fail the signup, payment or whatever else caused it.
  */
 import { markMailed, UNTAKEN_MAIL_LISTED, untakenToMail } from "./claims.js";
-import { button, esc, footnote, link, p, rows, shell, subhead } from "./mail-html.js";
+import { button, esc, p, rows, shell } from "./mail-html.js";
 import { type MailEnv, newlyStopped, sendMail } from "./mail-send.js";
+import { needs } from "./needs.js";
 import { type Event, type Kind, type LineFacts, line, type NotifyEnv, notify } from "./notify.js";
-import { byProject, type Finished, lastWeek, weekToMail } from "./week.js";
+import { type Parts, recapOf, recapsDue, takeRecap } from "./recap.js";
+import { recapMail } from "./recap-mail.js";
+import { askersOf, heardBetween, saidBetween, teamWaits } from "./requests.js";
+import { finishedBetween, type WeekParts, weeksToMail } from "./week.js";
+import { weekMail } from "./week-mail.js";
 
 /** The kinds that go to admins, each with the mail subject that announces it. */
 export const ADMIN_ALERTS: Partial<Record<Kind, string>> = {
@@ -233,80 +238,63 @@ export async function mailUntaken(env: AlertEnv, at = new Date().toISOString()):
   return mailed;
 }
 
-/** How many finished pieces the week's mail lists by name; the rest are left to the board. */
-export const WEEK_MAIL_LISTED = 30;
-
-/** "9 – 15 Nov 2026": the week as a person reads it, Monday to Sunday. */
-export function weekLabel(at: string): string {
-  const { from, to } = lastWeek(at);
-  const day = (t: number) =>
-    new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-  const year = new Date(from).getUTCFullYear();
-  return `${day(Date.parse(from))} – ${day(Date.parse(to) - 1)} ${year}`;
-}
+/** Last week's letter, each half from whoever owns it. */
+const WEEK_PARTS: WeekParts = {
+  heard: heardBetween,
+  said: saidBetween,
+  askers: askersOf,
+};
 
 /**
- * Monday's mail of what was finished last week (week.ts): one per person, told project by project,
- * each piece in its finisher's own words with who finished it. Sent from the hourly sweep's run at UNTAKEN_MAIL_HOUR on a Monday, so it lands
- * beside the untaken mail. Returns how many people were mailed. Never throws.
+ * Monday's letter about last week (week.ts), one per person. Sent from the hourly sweep's run at
+ * UNTAKEN_MAIL_HOUR on a Monday, so it lands beside the untaken mail. Returns how many people were
+ * mailed. Never throws.
  */
 export async function mailWeek(env: AlertEnv, at = new Date().toISOString()): Promise<number> {
   let mailed = 0;
   try {
     const origin = (env.PUBLIC_ORIGIN || "https://passalong.dev").replace(/\/$/, "");
-    const week = weekLabel(at);
-    const subject = `Finished last week, ${week}`;
-    for (const person of await weekToMail(env.DB, at)) {
-      const listed = person.work.slice(0, WEEK_MAIL_LISTED);
-      const more = person.work.length - listed.length;
-      const intro =
-        "What you and your teams finished, app by app, in the words of whoever finished it.";
-      const outside = "Only work done in Passalong is listed.";
-      const tail = more ? `${more} more are on the board.` : "";
-      const urlOf = (id: string) => `${origin}/hub/w/${id}`;
-      // The title says what the sentence is about when the sentence is not already it.
-      const noteOf = (w: Finished) =>
-        [w.said === w.title ? "" : w.title, w.by].filter(Boolean).join(" · ");
-      const groups = byProject(listed);
-      const nameOf = (project: string) => project || "Not in an app";
-      const lines = [
-        intro,
-        "",
-        ...groups.flatMap((g) => [
-          nameOf(g.project),
-          ...g.work.flatMap((w) => [`- ${w.said}${w.by ? ` (${w.by})` : ""}`, `  ${urlOf(w.id)}`]),
-          "",
-        ]),
-        ...(tail ? [tail, ""] : []),
-        `  ${origin}/hub/work`,
-        "",
-        outside,
-        `You can turn this mail off in Settings: ${origin}/hub/settings#notifications`,
-      ];
-      const html = shell({
-        origin: env.PUBLIC_ORIGIN,
-        preview: listed[0]?.said ?? subject,
-        eyebrow: week,
-        heading: "Finished last week",
-        body: [
-          p(esc(intro)),
-          ...groups.flatMap((g) => [
-            subhead(nameOf(g.project)),
-            rows(g.work.map((w) => ({ title: w.said, href: urlOf(w.id), note: noteOf(w) }))),
-          ]),
-          ...(tail ? [p(esc(tail))] : []),
-          button("Open the board", `${origin}/hub/work`),
-        ],
-        foot: [
-          footnote(
-            `${esc(outside)} You can turn this mail off in ${link("Settings", `${origin}/hub/settings#notifications`)}.`,
-          ),
-        ],
-      });
-      if (await sendMail(env, person.email, subject, lines, html)) mailed++;
+    for await (const week of weeksToMail(env.DB, at, WEEK_PARTS)) {
+      const { subject, lines, html } = weekMail(week, origin);
+      if (await sendMail(env, week.email, subject, lines, html)) mailed++;
     }
   } catch (err) {
     console.error("week mail", (err as Error).message);
+  }
+  return mailed;
+}
+
+/** The recap's parts, each from whoever owns it. */
+const RECAP_PARTS: Parts = {
+  needs,
+  said: saidBetween,
+  waits: teamWaits,
+  finished: finishedBetween,
+  askers: askersOf,
+};
+
+/**
+ * The nightly recap to whoever turned it on and whose 9 pm has come (recap.ts), from the every-minute
+ * tick. A night when nothing happened sends nothing. Returns how many people were mailed. Never throws.
+ */
+export async function mailRecaps(env: AlertEnv, at = new Date().toISOString()): Promise<number> {
+  let mailed = 0;
+  try {
+    const origin = (env.PUBLIC_ORIGIN || "https://passalong.dev").replace(/\/$/, "");
+    for (const due of await recapsDue(env.DB, at)) {
+      // One person's recap failing must not cost the next person theirs.
+      try {
+        if (!(await takeRecap(env.DB, due, at))) continue;
+        const recap = await recapOf(env.DB, due.id, due.day, due.zone, at, RECAP_PARTS);
+        if (!recap.news) continue;
+        const { subject, lines, html } = recapMail(recap, origin);
+        if (await sendMail(env, due.email, subject, lines, html)) mailed++;
+      } catch (err) {
+        console.error("recap mail", due.id, (err as Error).message);
+      }
+    }
+  } catch (err) {
+    console.error("recap mail", (err as Error).message);
   }
   return mailed;
 }

@@ -353,10 +353,10 @@ export default defineNitroPlugin((nitro) => {
       if (new Date().getUTCHours() === UNTAKEN_MAIL_HOUR) {
         const mailed = await mailUntaken(env as Parameters<typeof mailUntaken>[0]);
         if (mailed) console.log(`mailed ${mailed} person(s) about work nobody took`);
-        // Mondays, the same run: what was finished last week (week.ts). One run an hour, so once.
+        // Mondays, the same run: the letter about last week (week.ts). One run an hour, so once.
         if (new Date().getUTCDay() === 1) {
           const weekly = await mailWeek(env as Parameters<typeof mailWeek>[0]);
-          if (weekly) console.log(`mailed ${weekly} person(s) last week's finished work`);
+          if (weekly) console.log(`mailed ${weekly} person(s) their week`);
         }
       }
 

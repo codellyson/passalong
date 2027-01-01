@@ -46,7 +46,7 @@ export interface Me {
   plan_until?: string;
   /** Set on a bought plan that was cancelled: when it stops. It is paid until then. */
   plan_ends?: string;
-  /** "" for everybody, "super" for whoever runs Passalong. Draws /admin, and the way to it. */
+  /** "" for everybody, "super" for whoever runs Passalong. Opens superadmin, and draws the way to it. */
   role?: string;
   /** Whether this account may make or remove a super — only the deployment's ADMIN_ACCOUNTS may. */
   can_make_supers?: boolean;
@@ -58,6 +58,8 @@ export interface Me {
   /** Whether product news is mailed to this account (migrations/0075). Absent from an older server. */
   news_mail?: boolean;
   week_mail?: boolean;
+  /** Whose 9 pm the nightly recap is mailed at, like "Africa/Lagos"; "" while it is off. */
+  recap_zone?: string;
   /** Settings › Notifications: `group:channel` pairs turned off, and the channels each group reaches. */
   notify_off?: string[];
   notify_cells?: Record<string, string[]>;

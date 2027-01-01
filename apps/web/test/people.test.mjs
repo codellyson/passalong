@@ -24,7 +24,7 @@ test("the colour is the person's, steady across sessions and spread around the w
   assert.ok(new Set(hues).size >= 5, "six people do not collapse onto one colour");
 });
 
-// The /admin picker's rows. What goes in the field has to be exact; what is drawn beside it has to
+// The superadmin picker's rows. What goes in the field has to be exact; what is drawn beside it has to
 // be enough to tell two accounts apart at a glance.
 test("a person is their name, over the address the field will hold", () => {
   assert.deepEqual(

@@ -331,9 +331,8 @@ do not plan a scene around them.
 
 ### Skip in a public recording
 
-`passalong admin create|list|grant|revoke`, `gift`, `gifts`, `ungift`. These are for whoever runs
-the deployment, and `admin create` prints a token and a password link on screen. Record them
-separately if you need an operator walkthrough, never in the main demo.
+Anything at superadmin.passalong.dev. It is for whoever runs the deployment, and shows customers'
+names and emails.
 
 ---
 

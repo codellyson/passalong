@@ -48,7 +48,7 @@ work, not the person who missed a payment.
 
 ## Roles
 
-`account.role` is `''` or `super` — whoever runs Passalong, at `/admin`. Only an account the
+`account.role` is `''` or `super` — whoever runs Passalong, at `superadmin.passalong.dev`. Only an account the
 deployment names in `ADMIN_ACCOUNTS` may make or remove a super.
 
 ## Sources

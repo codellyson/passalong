@@ -330,6 +330,133 @@ const WAITS = `((${NEEDS_REPLY}) OR (q.chat = '' AND q.state = '' AND t.status =
 const VISIBLE = `((p.team_id = '' AND p.created_by = ?1)
   OR (p.team_id <> '' AND p.team_id IN (SELECT team_id FROM membership WHERE account_id = ?1)))`;
 
+/** What a person decides on. A question wants an answer instead, so it waits in the inbox. */
+const TO_DECIDE = `t.status = 'received' AND ${KIND} NOT IN ('junk', 'question')`;
+
+/** One conversation a customer wrote in during a stretch of time, for the recap and the week's mail. */
+export interface Said {
+  /** The request, and the topic it is under. */
+  id: string;
+  topic: string;
+  /** Who wrote: the same for everything one customer sent one app. */
+  who: string;
+  /** '' when they gave none. */
+  name: string;
+  /** What they asked, when they asked it in that time; else the last thing they added. '' for only a file. */
+  text: string;
+  project: string;
+  /** They are still waiting for a reply. */
+  waits: boolean;
+  /** Since then, somebody replied or decided on what they asked for. */
+  answered: boolean;
+}
+
+/** What customers wrote, in the order they wrote it, without junk. */
+export async function saidBetween(
+  db: Db,
+  account: string,
+  from: string,
+  to: string,
+): Promise<Said[]> {
+  const theirs = `FROM request_message m WHERE m.request_id = q.id AND m.author = 'requester'
+                     AND m.created >= ?2 AND m.created < ?3`;
+  const fresh = "q.created >= ?2 AND q.created < ?3";
+  const { results } = await db
+    .prepare(
+      `SELECT q.id, t.id AS topic, p.title AS project, q.from_name AS name,
+              p.id || ' ' || CASE WHEN q.from_id <> '' THEN 'f' || q.from_id ELSE 'r' || q.id END AS who,
+              CASE WHEN ${fresh} THEN COALESCE(NULLIF(q.text, ''), q.title)
+                   ELSE COALESCE((SELECT m.text ${theirs} AND m.text <> ''
+                                   ORDER BY m.created DESC, m.rowid DESC LIMIT 1), '') END AS text,
+              ${WAITS} AS waits,
+              (t.status <> 'received' AND t.decided_at >= ?2)
+                OR EXISTS (SELECT 1 FROM request_message m WHERE m.request_id = q.id
+                            AND m.author = 'team' AND m.created >= ?2) AS answered
+         FROM request q JOIN topic t ON t.id = q.topic_id JOIN project p ON p.id = t.project_id ${FIRST}
+        WHERE ${VISIBLE} AND ${KIND} <> 'junk' AND q.created < ?3
+          AND ((${fresh}) OR EXISTS (SELECT 1 ${theirs}))
+        ORDER BY CASE WHEN ${fresh} THEN q.created ELSE (SELECT MAX(m.created) ${theirs}) END, q.id`,
+    )
+    .bind(account, from, to)
+    .all<Omit<Said, "waits" | "answered"> & { waits: number; answered: number }>();
+  return results.map((r) => ({ ...r, waits: Boolean(r.waits), answered: Boolean(r.answered) }));
+}
+
+/** Everyone a customer wrote to in a stretch of time who can be mailed about it on a Monday. */
+export async function heardBetween(
+  db: Db,
+  from: string,
+  to: string,
+): Promise<{ id: string; email: string }[]> {
+  const { results } = await db
+    .prepare(
+      `WITH busy AS (
+         SELECT DISTINCT p.id, p.team_id, p.created_by FROM project p JOIN request q ON q.project_id = p.id
+          WHERE (q.created >= ?1 AND q.created < ?2)
+             OR EXISTS (SELECT 1 FROM request_message m WHERE m.request_id = q.id
+                         AND m.author = 'requester' AND m.created >= ?1 AND m.created < ?2))
+       SELECT DISTINCT a.id, a.email FROM busy p JOIN account a
+           ON (p.team_id = '' AND p.created_by = a.id)
+           OR (p.team_id <> '' AND p.team_id IN (SELECT team_id FROM membership WHERE account_id = a.id))
+        WHERE a.email <> '' AND a.email_verified <> '' AND a.week_mail_off = ''
+          AND a.suspended_at = '' AND a.deleted_at = ''
+        ORDER BY a.id`,
+    )
+    .bind(from, to)
+    .all<{ id: string; email: string }>();
+  return results;
+}
+
+/** The customers who asked for a piece of work: how many, and the name of the first who gave one. */
+export interface Askers {
+  customers: number;
+  name: string;
+}
+
+/** Who asked for each of these, by the work made from their requests. Work nobody asked for is left out. */
+export async function askersOf(
+  db: Db,
+  account: string,
+  work: string[],
+): Promise<Map<string, Askers>> {
+  const { results } = await db
+    .prepare(
+      `SELECT t.work_id AS work, ${PEOPLE} AS customers,
+              COALESCE((SELECT n.from_name FROM request n JOIN topic u ON u.id = n.topic_id
+                         WHERE u.work_id = t.work_id AND n.from_name <> '' ORDER BY n.created, n.id LIMIT 1), '') AS name
+         FROM topic t JOIN project p ON p.id = t.project_id JOIN request r ON r.topic_id = t.id
+        WHERE ${VISIBLE} AND t.work_id <> '' AND t.work_id IN (SELECT value FROM json_each(?2))
+        GROUP BY t.work_id`,
+    )
+    .bind(account, JSON.stringify(work))
+    .all<Askers & { work: string }>();
+  return new Map(results.map(({ work, ...a }) => [work, a]));
+}
+
+/** What customers are waiting on a person's teams for. The counts Home, the Inbox and Requests show. */
+export interface TeamWaits {
+  /** Conversations waiting for a reply. */
+  replies: number;
+  /** Requests nobody has decided on. */
+  decide: number;
+}
+
+export async function teamWaits(db: Db, account: string): Promise<TeamWaits> {
+  const count = (from: string, where: string) =>
+    db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM ${from} JOIN project p ON p.id = t.project_id ${FIRST}
+          WHERE ${VISIBLE} AND ${where}`,
+      )
+      .bind(account)
+      .first<{ n: number }>();
+  const [replies, decide] = await Promise.all([
+    count("request q JOIN topic t ON t.id = q.topic_id", `${KIND} <> 'junk' AND ${WAITS}`),
+    count("topic t", TO_DECIDE),
+  ]);
+  return { replies: replies?.n ?? 0, decide: decide?.n ?? 0 };
+}
+
 /**
  * Bring topics in line with the work made from them: taken is `started`, put back is `planned`, and
  * work archived unfinished or deleted sends the topic back to be decided. Done changes nothing a
@@ -958,13 +1085,9 @@ export function requestRoutes(deps: Deps) {
   const PERSON = "This is for a person signed in to the hub, not a token or an agent.";
 
   /** The project, for someone who may hold its keys, or the answer refusing them. */
-  async function keyProject(c: C): Promise<Project | Response> {
+  async function keyProject(c: C, id = c.req.param("project") || ""): Promise<Project | Response> {
     if (!person(c)) return err(c, 403, PERSON);
-    const project = await deps.findVisible(
-      c.env.DB,
-      c.get("account"),
-      c.req.param("project") || "",
-    );
+    const project = await deps.findVisible(c.env.DB, c.get("account"), id);
     if (!project) return err(c, 404, "That app isn't available to you.");
     if (!(await deps.manages(c, project)))
       return err(c, 403, "Only the person who made this app or a team owner can manage its keys.");
@@ -974,12 +1097,13 @@ export function requestRoutes(deps: Deps) {
   app.get("/v1/product-apps", async (c) => {
     if (!person(c)) return err(c, 403, PERSON);
     const { results } = await c.env.DB.prepare(
-      `SELECT p.id, p.title, p.color, a.url, COUNT(k.id) AS keys, COALESCE(MAX(k.last_used), '') AS last_used,
+      `SELECT p.id, p.title, p.color, COALESCE(g.slug, '') AS team, a.url, COUNT(k.id) AS keys, COALESCE(MAX(k.last_used), '') AS last_used,
           (p.created_by = ?1 OR EXISTS (SELECT 1 FROM membership m
             WHERE m.team_id = p.team_id AND m.account_id = ?1 AND m.role = 'owner')) AS manages
         FROM project p
         LEFT JOIN product_key k ON k.project_id = p.id AND k.revoked = ''
         LEFT JOIN product_app a ON a.project_id = p.id
+        LEFT JOIN team g ON g.id = p.team_id
         WHERE (p.team_id = '' AND p.created_by = ?1)
            OR p.team_id IN (SELECT team_id FROM membership WHERE account_id = ?1)
         GROUP BY p.id HAVING COUNT(k.id) > 0 OR a.url IS NOT NULL
@@ -990,6 +1114,7 @@ export function requestRoutes(deps: Deps) {
         id: string;
         title: string;
         color: string;
+        team: string;
         url: string | null;
         keys: number;
         last_used: string;
@@ -997,7 +1122,7 @@ export function requestRoutes(deps: Deps) {
       }>();
     return c.json({
       apps: results.map((a) => ({
-        project: { id: a.id, title: a.title, color: a.color },
+        project: { id: a.id, title: a.title, color: a.color, team: a.team },
         keys: a.keys,
         last_used: a.last_used,
         host: a.manages && a.url ? new URL(a.url).hostname : "",
@@ -1097,6 +1222,115 @@ export function requestRoutes(deps: Deps) {
     if (project instanceof Response) return project;
     await c.env.DB.prepare("DELETE FROM product_app WHERE project_id = ?").bind(project.id).run();
     return c.json({ removed: true });
+  });
+  /**
+   * The connection belongs to another app: its keys, its webhook and every request it sent go there
+   * together, because the team's code reads those requests back with the same key. Work already made
+   * from them stays where it is filed, and so do website chats, alert addresses and customer email.
+   */
+  app.post("/v1/projects/:project/app/move", async (c) => {
+    const from = await keyProject(c);
+    if (from instanceof Response) return from;
+    const { to: wanted } = (await c.req.json().catch(() => ({}))) as { to?: unknown };
+    const to = await keyProject(c, typeof wanted === "string" ? wanted : "");
+    if (to instanceof Response) return to;
+    if (to.id === from.id) return err(c, 400, `It is already for ${to.title}.`);
+    if (to.team_id !== from.team_id)
+      return err(c, 400, "Choose an app in the same space. Requests can't move to another team.");
+    if (!(await deps.writable(c, to))) return err(c, 402, LAPSED);
+    const db = c.env.DB;
+    const state = await db
+      .prepare(
+        `SELECT EXISTS (SELECT 1 FROM product_key WHERE project_id = ?1 AND revoked = '')
+            OR EXISTS (SELECT 1 FROM product_app WHERE project_id = ?1) AS here,
+          EXISTS (SELECT 1 FROM product_key WHERE project_id = ?2 AND revoked = '')
+            OR EXISTS (SELECT 1 FROM product_app WHERE project_id = ?2) AS there,
+          EXISTS (SELECT 1 FROM request r JOIN request x ON x.project_id = ?2 AND x.sender_id = r.sender_id
+            WHERE r.project_id = ?1 AND r.chat = '') AS same`,
+      )
+      .bind(from.id, to.id)
+      .first<{ here: number; there: number; same: number }>();
+    if (!state?.here) return err(c, 404, `${from.title} has no API key or webhook to move.`);
+    if (state.there)
+      return err(
+        c,
+        409,
+        `${to.title} already has its own API key or webhook. Remove those first, or choose another app.`,
+      );
+    // An id is the sending code's own, and has to keep meaning one request.
+    if (state.same)
+      return err(
+        c,
+        409,
+        `${to.title} already has requests with the same ids as these, so they can't be told apart. Choose another app.`,
+      );
+    // What was asked both in a chat and through the API: the chat stays, so each keeps its own.
+    const { results: both } = await db
+      .prepare(
+        `SELECT t.id FROM topic t WHERE t.project_id = ?
+            AND EXISTS (SELECT 1 FROM request r WHERE r.topic_id = t.id AND r.chat = '')
+            AND EXISTS (SELECT 1 FROM request r WHERE r.topic_id = t.id AND r.chat <> '')`,
+      )
+      .bind(from.id)
+      .all<{ id: string }>();
+    const SENT = "SELECT id FROM request WHERE project_id = ?1 AND chat = ''";
+    // Nobody was being emailed here, so what was written or decided here is never emailed from there.
+    const SILENT = `NOT EXISTS (SELECT 1 FROM customer_email WHERE project_id = ?1 AND verified_at <> '')`;
+    const moved = await db.batch([
+      ...both.flatMap((t) => {
+        const id = deps.rand(12);
+        return [
+          db
+            .prepare(
+              `INSERT INTO topic (id, project_id, title, status, reason, decided_by, decided_at, work_id, created, kind)
+               SELECT ?, project_id, title, status, reason, decided_by, decided_at, work_id, created, kind
+                 FROM topic WHERE id = ?`,
+            )
+            .bind(id, t.id),
+          db
+            .prepare("UPDATE request SET topic_id = ? WHERE topic_id = ? AND chat = ''")
+            .bind(id, t.id),
+        ];
+      }),
+      db
+        .prepare(
+          `UPDATE request_message SET mailed = 'held'
+            WHERE author = 'team' AND mailed = '' AND request_id IN (${SENT}) AND ${SILENT}`,
+        )
+        .bind(from.id),
+      db
+        .prepare(
+          `UPDATE request_close SET mailed = 'held'
+            WHERE mailed = '' AND request_id IN (${SENT}) AND ${SILENT}`,
+        )
+        .bind(from.id),
+      db
+        .prepare(
+          `UPDATE request SET mailed_status = (SELECT status FROM topic WHERE id = request.topic_id)
+            WHERE id IN (${SENT}) AND ${SILENT}
+              AND topic_id IN (SELECT id FROM topic WHERE status IN ('shipped', 'declined'))`,
+        )
+        .bind(from.id),
+      db
+        .prepare(
+          `UPDATE topic SET project_id = ?2
+            WHERE project_id = ?1 AND id IN (SELECT topic_id FROM request WHERE project_id = ?1 AND chat = '')`,
+        )
+        .bind(from.id, to.id),
+      db
+        .prepare("UPDATE product_key SET project_id = ?2 WHERE project_id = ?1 AND revoked = ''")
+        .bind(from.id, to.id),
+      db
+        .prepare("UPDATE product_app SET project_id = ?2 WHERE project_id = ?1")
+        .bind(from.id, to.id),
+      db
+        .prepare("UPDATE request SET project_id = ?2 WHERE project_id = ?1 AND chat = ''")
+        .bind(from.id, to.id),
+    ]);
+    return c.json({
+      project: { id: to.id, title: to.title },
+      requests: moved.at(-1)?.meta.changes ?? 0,
+    });
   });
   app.post("/v1/projects/:project/app/test", async (c) => {
     const project = await keyProject(c);
@@ -1280,8 +1514,7 @@ export function requestRoutes(deps: Deps) {
     const mine = `${VISIBLE} AND (?2 = '' OR t.project_id = ?2)`;
     const where = `${mine} AND (?3 = '' OR ${KIND} = ?3)`;
     const IN: Record<string, string> = {
-      // What a person decides on. A question wants an answer instead, so it waits in the inbox.
-      decide: `t.status = 'received' AND ${KIND} NOT IN ('junk', 'question')`,
+      decide: TO_DECIDE,
       received: `t.status = 'received' AND ${KIND} <> 'junk'`,
       junk: `t.status = 'received' AND ${KIND} = 'junk'`,
       planned: "t.status IN ('planned', 'started')",

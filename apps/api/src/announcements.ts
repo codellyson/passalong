@@ -1,4 +1,4 @@
-// Product news by email (migrations/0075_announcements.sql): one mail, written in /admin and sent
+// Product news by email (migrations/0075_announcements.sql): one mail, written in superadmin and sent
 // to every account that can be reached and has not said no.
 //
 // Who gets it is decided here and nowhere else: an address on the account, proven to reach its
@@ -228,9 +228,9 @@ export async function setNewsMail(db: Db, account: string, on: boolean, at: stri
 // ---- campaigns: the owner's admin hub (admin-hub CONTRACT.md, "Campaigns") ----------------------
 //
 // A campaign is an announcement written and sent from the hub in one step. What differs from
-// /admin is who drives the batches: the hub asks once and leaves, so every reachable account is
+// Superadmin is who drives the batches: the hub asks once and leaves, so every reachable account is
 // queued when it asks (0087_announcement_queue.sql) and the once-a-minute cron sends from the queue
-// (`queued()`), with the same claim per recipient as /admin, so the two never reach anyone twice.
+// (`queued()`), with the same claim per recipient as superadmin, so the two never reach anyone twice.
 
 /** The 20 the hub lists. */
 const CAMPAIGNS = 20;
@@ -267,12 +267,12 @@ export async function campaignAudience(db: Db) {
   };
 }
 
-/** The hub's `{ subject, markdown }` through the same checks /admin's form goes through. */
+/** The hub's `{ subject, markdown }` through the same checks superadmin's form goes through. */
 export const campaignDraft = (o: Record<string, unknown>) =>
   draft({ subject: o.subject, body: o.markdown });
 
 const CAMPAIGN_SQL = `SELECT n.id, n.subject, n.created AS created_at,
-       -- An /admin send records the operator's account; a hub send records the operator's email.
+       -- A superadmin send records the operator's account; a hub send records the operator's email.
        COALESCE((SELECT o.email FROM account o WHERE o.id = n.started_by AND o.email <> ''), n.started_by) AS by,
        (SELECT COUNT(*) FROM announcement_sent s WHERE s.announcement_id = n.id AND s.ok = 1) AS sent,
        (SELECT COUNT(*) FROM announcement_sent s WHERE s.announcement_id = n.id AND s.ok = 0) AS failed,
@@ -298,7 +298,7 @@ const asCampaign = (r: CampaignRow): Campaign => {
   };
 };
 
-/** Every announcement that has started sending, newest first: a draft in /admin is no campaign. */
+/** Every announcement that has started sending, newest first: a draft in superadmin is no campaign. */
 export async function campaigns(db: Db): Promise<Campaign[]> {
   const { results } = await db
     .prepare(`${CAMPAIGN_SQL} ORDER BY n.started DESC, n.id LIMIT ?`)

@@ -7,7 +7,7 @@ first, because the package's default API URL points at it.
 
 | Piece | Where | Config |
 | --- | --- | --- |
-| API + web view | Worker `passalong-web` on `passalong.dev` (and `passalong.kreativekorna.com`; `json.passalong.dev` serves only the JSON formatter) | `apps/web/wrangler.jsonc` |
+| API + web view | Worker `passalong-web` on `passalong.dev` (and `passalong.kreativekorna.com`; `json.passalong.dev` serves only the JSON formatter, `superadmin.passalong.dev` only superadmin; `view.passalong.dev` only a customer's hub an admin is looking at; staging has `superadmin-staging.passalong.dev` and `view-staging.passalong.dev`) | `apps/web/wrangler.jsonc` |
 | Database | D1 `passalong` (id `1c3e3932-…`) | binding in `apps/web`, migrations in `apps/api` |
 | Screenshots | R2 `passalong-shots` — evidence attached to bug reports | `apps/web/wrangler.jsonc` |
 | Hourly cron | `17 * * * *` → `apps/web/server/plugins/sweep.ts` | sweeps, and tells an author when work has gone quiet |
@@ -64,6 +64,7 @@ names only, and the hourly sweep tells admins once (`half_set`). The groups:
 | `billing` | `BACHS_SECRET`, `BACHS_WEBHOOK_SECRET`, `BACHS_TEAM_PRODUCT`, `BACHS_TEAM_YEARLY_PRODUCT` | the first three; yearly checkout shows once the yearly id is set |
 | `github` | `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET` | all four |
 | `gitlab` | `CODE_KEY`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` | `CODE_KEY` alone (self-managed only), or with both client settings (gitlab.com sign-in too) |
+| `posthog` | `POSTHOG_KEY`, `POSTHOG_HOST` | both |
 | `reader` | `READER_PROVIDER`, `READER_KEY`, `READER_MODEL`, `READER_URL` | a known provider, key and model; the URL too for `openai-compatible` |
 
 `pnpm -C apps/web deploy:check` runs the same rule first (`apps/web/scripts/config-check.mjs`):
@@ -77,6 +78,27 @@ read a secret's value, so a misspelt `READER_PROVIDER`, or `openai-compatible` w
 `apps/web`). Unset, nothing is sent — dev and anyone else's deployment stay silent. Events go
 straight from the Worker to Aptabase's ingest endpoint; there is no SDK and no browser involvement,
 deliberately. See the rule about what may go in a prop in AGENTS.md before adding an event.
+
+**Visits.** `apps/api/src/posthog.ts` sends page views and five steps (`signed_up`, `app_added`,
+`website_chat_added`, `agent_connected`, `work_finished`) to PostHog from the Worker. Two settings,
+set together (the `posthog` group on `/health`); without both, nothing is sent and nothing loads:
+
+- `POSTHOG_KEY`: the project key (`phc_…`), from PostHog → Settings → Project. Never a personal key.
+- `POSTHOG_HOST`: `https://us.i.posthog.com` or `https://eu.i.posthog.com`, the project's region.
+
+In the PostHog project, first turn on **Cookieless tracking** (Settings → Web analytics). With it off,
+PostHog drops every event from a browser while still answering 200. Then, for the live site:
+
+```sh
+pnpm -C apps/web exec wrangler secret put POSTHOG_KEY
+pnpm -C apps/web exec wrangler secret put POSTHOG_HOST
+```
+
+Staging gets neither. To try it there, use a second PostHog project's key with
+`-c wrangler.staging.jsonc`, never the live one: that is what keeps staging out of the live numbers.
+The same goes for `apps/web/.dev.vars`. Every event also carries `environment`. Set the settings before
+the deploy that should count: public pages cached before it do not count moves between pages until
+the next deploy or a day has passed. Change the privacy page with anything sent.
 
 **Ad measurement.** `META_PIXEL_ID` (the Events Manager dataset id) and `META_CAPI_TOKEN` (a
 Conversions API access token from that dataset's settings) are Worker secrets in `apps/web`, set
@@ -133,6 +155,9 @@ Then, in `apps/web`: `wrangler secret put GITHUB_APP_SLUG` (the app's URL name),
 it is (`wrangler secret put GITHUB_PRIVATE_KEY < passalong.pem`); the PKCS#1 form GitHub gives is
 read directly. Without the key everything else works, but Passalong cannot act as the app: no run
 logs and no comments on GitHub.
+
+Superadmin needs `CODE_KEY` too: admins' authenticator secrets are encrypted with it, so changing it
+makes every admin's app stop working.
 
 GitLab: `wrangler secret put CODE_KEY` with a long random string; it encrypts stored GitLab tokens,
 so changing it disconnects every GitLab. That alone turns on self-managed GitLab (address and access

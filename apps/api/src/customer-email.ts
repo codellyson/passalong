@@ -705,8 +705,11 @@ export async function takeReply(
     .find((m): m is RegExpExecArray => Boolean(m));
   if (!to) return false;
   const r = await env.DB.prepare(
-    `SELECT r.id, r.from_email FROM request r JOIN customer_email e ON e.project_id = r.project_id
-      WHERE r.reply_token = ? AND e.domain = ?`,
+    // Any of the same space's domains: a request can move to another app after its email went out.
+    `SELECT r.id, r.from_email FROM request r JOIN project p ON p.id = r.project_id
+      WHERE r.reply_token = ? AND EXISTS (
+        SELECT 1 FROM customer_email e JOIN project o ON o.id = e.project_id
+         WHERE e.domain = ? AND o.team_id = p.team_id AND (o.team_id <> '' OR o.created_by = p.created_by))`,
   )
     .bind(to[1], to[2])
     .first<{ id: string; from_email: string }>();

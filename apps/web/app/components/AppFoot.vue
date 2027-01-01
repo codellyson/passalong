@@ -31,7 +31,6 @@ const learn = PUBLIC_PAGES.filter((p) => p.footer && !p.draft);
     </nav>
     <nav aria-label="Elsewhere">
       <a href="https://www.npmjs.com/package/passalong">passalong on npm</a>
-      <a href="https://github.com/codellyson/passalong">GitHub</a>
     </nav>
     <AppTheme />
     <!-- The legal links sit on the closing line, not as a fifth column: the grid has four, and a

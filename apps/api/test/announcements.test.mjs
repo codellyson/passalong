@@ -178,13 +178,11 @@ test("the text half ends with why it came and how to stop it", () => {
     subject: "What's new",
     body: "First paragraph [here](https://x.dev).\n\n## More\n- a",
     off: "https://passalong.dev/news/off#t=abc",
-    settings: "https://passalong.dev/hub/settings#news",
   });
   const text = copy.text.join("\n");
   assert.equal(copy.preview, "First paragraph here (https://x.dev).");
   assert.match(text, /Stop product news: https:\/\/passalong\.dev\/news\/off#t=abc/);
-  assert.match(text, /Or turn it off in Settings: https:\/\/passalong\.dev\/hub\/settings#news/);
-  assert.match(text, /Mail about your work is separate/);
+  assert.doesNotMatch(text, /Mail about your work/, "the foot says one thing");
 });
 
 test("every mail carries one-click unsubscribe headers, a reply-to, and is admin-only to send", () => {
@@ -202,8 +200,8 @@ test("every mail carries one-click unsubscribe headers, a reply-to, and is admin
     'app.post("/v1/admin/announcements/:id/send"',
     'app.post("/v1/admin/announcements/:id/test"',
   ]) {
-    const at = index.indexOf(route);
-    assert.ok(at > 0, route);
-    assert.match(index.slice(at, at + 200), /operator\(c\)/, `${route} is for admins only`);
+    // Behind the one gate for everything under /v1/admin/ (gifts.test.mjs).
+    const gate = index.indexOf('app.use("/v1/admin/*"');
+    assert.ok(gate > 0 && index.indexOf(route) > gate, `${route} is for admins only`);
   }
 });

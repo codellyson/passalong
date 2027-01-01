@@ -4,12 +4,13 @@ import { ATTACH_MAX, safeName, sniffAttachment } from "./attachments.js";
 import { gatherRepoWork, repoKey, reposOf } from "./claims.js";
 import { mintOrigin } from "./hosts.js";
 import { changeWords, NOT_GENERAL } from "./needs.js";
+import { type PostHogEnv, reportStep } from "./posthog.js";
 import { docChange, projectView, SAVER, seeDocument } from "./project.js";
 import { findVisible, moveProblem, type Project, repoOf } from "./project-tree.js";
 import { planNow } from "./quota.js";
 import { tagList } from "./work.js";
 
-type Env = { DB: D1Database; SHOTS?: R2Bucket; PUBLIC_ORIGIN?: string };
+type Env = PostHogEnv & { DB: D1Database; SHOTS?: R2Bucket; PUBLIC_ORIGIN?: string };
 type Vars = { account: string; client?: string };
 type Context = { Bindings: Env; Variables: Vars };
 type Document = {
@@ -443,6 +444,9 @@ routes.post("/", async (c) => {
   if (all.length > 1) await setRepos(c, project, all, project.updated);
   else if (repo)
     await gatherRepoWork(c.env.DB, project, { by: c.get("account"), at: project.updated });
+  reportStep(c, "app_added", c.get("account"), {
+    by: c.get("client") === "hub" ? "person" : "agent",
+  });
   return c.json(
     { project: { ...project, repos: all, space: await spaceOf(c, project.team_id) } },
     201,

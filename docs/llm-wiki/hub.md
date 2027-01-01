@@ -228,8 +228,10 @@ The reader labels each one (`askSorted()`), names it when the app did not, and s
 over the app's, and the app's over the reader's.
 **Draft a reply**, while the customer wrote last, fills the reply box from the project's documents
 (`askDraft()`), names the ones it used and says what they don't cover. A person sends it.
-**Connected apps**, under Channels, makes the product's key
-and sets the address the app is told at, with **Send a test** and the last failure in words. See [docs/REQUESTS.md](../REQUESTS.md).
+**API**, under Channels, lists the apps the team's own code is connected to. A row opens that connection's
+page (`&app=`), with a tab each for its API key, its webhook (**Send test event**, and the last failure in
+words) and its emails (`&part=`). **New API key** (`?connect=new`) chooses the app first. **Change app**
+moves the key, the webhook and the requests sent to another app in the same space. See [docs/REQUESTS.md](../REQUESTS.md).
 
 ## The work page — `/hub/w/:id`
 

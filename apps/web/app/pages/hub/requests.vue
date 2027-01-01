@@ -29,7 +29,7 @@ usePage({
   noindex: true,
 });
 
-const { ready, reads } = useHub();
+const { ready, reads, projectsQ } = useHub();
 const route = useRoute();
 const router = useRouter();
 
@@ -131,7 +131,14 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
         <AppSelect v-if="products.length > 1" v-model="product" class="w-56 max-md:w-full" label="App" :options="[{ value: '', label: 'All apps' }, ...products.map((p) => ({ value: p.id, label: p.title }))]" />
       </div>
 
-      <HubRequestKeys v-if="connecting" :project="product" @changed="made = true; listQ.refetch()" />
+      <HubFirstApp v-if="connecting && projectsQ.isSuccess.value && !projectsQ.data.value?.projects.length" hint="Each request belongs to one app: the website, web app or phone app whose customers write to you." />
+      <section v-else-if="connecting" class="flex flex-col gap-4 rounded-3 bg-raised px-5 py-4 font-ui text-sm shadow-edge" aria-labelledby="connect-h">
+        <div class="flex flex-col gap-1">
+          <h2 id="connect-h" class="m-0 font-ui text-base font-semibold tracking-normal">Connect your app</h2>
+          <p class="m-0 max-w-[65ch] text-muted">Your own code sends what customers write in one of your apps, with that app's key.</p>
+        </div>
+        <HubRequestKeys :project="product" @changed="made = true; listQ.refetch()" />
+      </section>
 
       <HubSkeleton v-if="listQ.isPending.value" variant="lines" :rows="6" label="Loading requests" />
       <div v-else-if="listQ.isError.value" role="alert" class="flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3">

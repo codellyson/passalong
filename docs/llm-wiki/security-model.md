@@ -30,6 +30,14 @@ Worker to Meta's Conversions API, carrying a hashed email and, for sign-up and c
 user agent — never a key, id, title or URL beyond a fixed page. There is no browser pixel, so the
 no-script pages stay as they are.
 
+Visits are counted in PostHog, also from the Worker (`posthog.ts`, 2027-01-01). A page goes under its
+pattern from an allowlist (`apps/web/shared/page-views.ts`), so an id, invite code, query or fragment
+has no way out, and share links, reset links, the website chat, superadmin and an admin's view of a
+customer's hub are not counted. Five steps
+(signed up, app added, website chat added, agent connected, work finished) carry fixed words and the
+account id hashed. In its cookieless mode PostHog turns the IP and user agent into a code that changes
+daily and deletes them, so they are sent with what a browser did; nothing is stored in the browser.
+
 ## Pages that render someone else's markdown run no script
 
 A share page renders markdown a stranger wrote, and there is no sanitiser behind it — only the policy
@@ -78,6 +86,31 @@ controls load exactly as without it.
   the directive the browser fell back to `script-src` and the box never drew.
 - **Billing webhooks** are verified over the raw body before anything parses it.
 - **Push** payloads are encrypted to the browser's keys; the push service cannot read them.
+- **Superadmin** is at an address of its own, `superadmin.passalong.dev` (`apps/api/src/hosts.ts`), for
+  accounts with `role = 'super'`. The session cookie names no domain, so a session at passalong.dev opens
+  nothing there, and signing in there makes none for anybody else. The address answers only signing in
+  and out, `/v1/me` and `/v1/admin/`; it refuses every token, and every write whose `Origin` is not its
+  own, because passalong.dev is the same site and `SameSite` would let its pages send one
+  (`superadminRefuses`). Everything under `/v1/admin/` is behind one gate in `index.ts`: 404 to anybody
+  who isn't an admin, 403 to an admin anywhere but there or with a token. An admin's account can't be signed out, suspended or
+  deleted until the role is removed, and deleting any account names its email again in `confirm`.
+- **Superadmin's second step** is a code from an authenticator app (RFC 6238,
+  `apps/api/src/second-factor.ts`), required of every admin; customers' sign-in has none. Until a
+  sign-in has given one, that gate refuses everything but setting the app up, and one code covers that
+  sign-in for 12 hours (`session.second`). The secret is encrypted with a key made from `CODE_KEY`;
+  without it nobody can set one up, so nobody gets in. Five wrong codes lock for 15 minutes, a code works once, and there
+  are 8 one-use recovery codes, kept as hashes. Whoever signs in first with the password sets the app
+  up, so a new admin should do it at once. A lost phone with no recovery code is reset by the owner
+  (`ADMIN_ACCOUNTS`), never by the admin.
+- **Looking at a customer's hub** (`apps/api/src/support-view.ts`) is for an admin with a reason, never
+  at another admin's, for 30 minutes. It is at `view.passalong.dev`, whose cookie is looked up in
+  `support_view` and opens nothing anywhere else. Only looking is kept three ways: the address refuses
+  every method but GET (`viewRefuses`, a list of what may be read), the session gate refuses again, and
+  the database it is handed drops every write (`readOnly`), so opening something does not even mark it
+  read. Exports, tokens' values and sign-in routes are not served. It ends on Leave, on signing out of
+  superadmin, and when the admin loses the role. The customer is not told.
+- **What admins do** is in `admin_event`: who, what, to whom, when and the reason, at
+  superadmin's Activity and on the account's page. There is no route that changes or deletes a row.
 - **The owner's admin hub** reads accounts under `/v1/admin-hub` (admin-hub CONTRACT.md v1): the
   manifest, the list (email, name, plan, work count, last seen, status), one account with its token
   names, teams and suspension, and its activity from `work` and `task_event` rows. Every read checks
