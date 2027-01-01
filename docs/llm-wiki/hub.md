@@ -119,6 +119,10 @@ which is 0 from 768px up.
 
 ## Work
 
+Every page draws its own rail, so it puts itself back after each one (`useRailPlace`, 2027-01-01): the
+row that was pressed stays under the pointer even when a list above it folds, and otherwise the scroll is
+kept.
+
 **Go to id** on the rail (`HubGoTo`, ⌘K or Ctrl+K) opens work by the id an agent named it by — a bare id, one in backticks, or a share or hub link (`workIdFrom()` in `utils/goto.ts`). On a phone it is in the drawer, with no shortcut hint. A work page is under Work on the rail, and opens with a ← Work link back to the board.
 
 `/hub/work` is the team board (`HubBoard`): **four columns, people inside** (2026-10-30). Draft,
