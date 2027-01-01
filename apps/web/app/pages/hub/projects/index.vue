@@ -7,6 +7,7 @@
 -->
 <script setup lang="ts">
 import type { Job, JobWhole } from "~/types/job";
+import { startProjectAsk } from "~/utils/asks";
 
 usePage({
   title: "Projects · Passalong",
@@ -55,15 +56,29 @@ const space = computed({
   },
 });
 
-async function create(form: HTMLFormElement) {
-  const title = field(form, "title").trim();
-  if (!title) return;
+const title = ref("");
+const means = ref("");
+/** The same form, as what to tell an agent: it follows what is typed. */
+const prompt = computed(() =>
+  startProjectAsk({
+    title: title.value,
+    means: means.value,
+    team: teams.value.find((t) => t.slug === space.value),
+  }),
+);
+
+async function create() {
+  if (!title.value.trim()) return;
   busy.value = true;
   problem.value = "";
   try {
     const got = await api<JobWhole>(
       "/v1/jobs",
-      json("POST", { title, done_means: field(form, "means").trim(), team: space.value }),
+      json("POST", {
+        title: title.value.trim(),
+        done_means: means.value.trim(),
+        team: space.value,
+      }),
     );
     await jobsQ.refetch();
     if (got) await navigateTo(`/hub/projects/${got.project.id}`);
@@ -100,16 +115,15 @@ const cols = "@3xl:grid-cols-[minmax(0,1fr)_9rem_7rem_minmax(0,12rem)]";
         </p>
       </div>
 
+      <div v-if="creating || (jobsQ.isSuccess.value && !all.length)" id="new-project" class="mb-8 flex flex-col gap-6">
       <form
-        v-if="creating || (jobsQ.isSuccess.value && !all.length)"
-        id="new-project"
-        class="mb-8 flex flex-col gap-4 rounded-3 border border-line bg-raised px-4 py-4"
-        @submit.prevent="create($event.target as HTMLFormElement)"
+        class="flex flex-col gap-4 rounded-3 border border-line bg-raised px-4 py-4"
+        @submit.prevent="create"
       >
         <div class="grid gap-3 md:grid-cols-[minmax(0,1fr)_12rem]">
           <label class="m-0 flex flex-col gap-2 font-ui text-sm">
             <span class="text-muted">Name</span>
-            <input name="title" maxlength="100" required placeholder="Launch invoicing" />
+            <input v-model="title" name="title" maxlength="100" required placeholder="Launch invoicing" />
           </label>
           <div class="flex flex-col gap-2 font-ui text-sm">
             <span class="text-muted">Who sees it</span>
@@ -118,7 +132,7 @@ const cols = "@3xl:grid-cols-[minmax(0,1fr)_9rem_7rem_minmax(0,12rem)]";
         </div>
         <label class="m-0 flex flex-col gap-2 font-ui text-sm">
           <span class="text-muted">What done means, if you know</span>
-          <textarea name="means" rows="2" maxlength="4000" placeholder="Every customer on a paid plan can send an invoice and get paid." />
+          <textarea v-model="means" name="means" rows="2" maxlength="4000" placeholder="Every customer on a paid plan can send an invoice and get paid." />
         </label>
         <div class="flex flex-wrap items-center gap-3">
           <button class="btn primary sm" type="submit" :disabled="busy">{{ busy ? "Starting…" : "Start project" }}</button>
@@ -126,6 +140,16 @@ const cols = "@3xl:grid-cols-[minmax(0,1fr)_9rem_7rem_minmax(0,12rem)]";
           <p v-if="problem" role="alert" class="m-0 font-ui text-sm text-danger">{{ problem }}</p>
         </div>
       </form>
+
+      <section class="flex flex-col gap-2" aria-labelledby="agent-h">
+        <h2 id="agent-h" class="m-0 font-ui text-sm font-semibold tracking-normal">Or ask your agent to do it</h2>
+        <div class="flex flex-wrap items-center gap-3 rounded-2 border border-line bg-field px-4 py-3">
+          <p class="m-0 min-w-0 flex-1 basis-60 font-ui text-sm break-words">“{{ prompt }}”</p>
+          <button class="btn sm" type="button" @click="copy(prompt, $event.currentTarget)"><span data-label>Copy</span></button>
+        </div>
+        <p class="m-0 font-ui text-sm text-muted">No agent connected yet? <a href="/connect">Connect one</a>.</p>
+      </section>
+      </div>
 
       <HubSkeleton v-if="jobsQ.isPending.value" :rows="3" label="Loading projects" />
       <div

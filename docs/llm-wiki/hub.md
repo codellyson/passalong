@@ -119,6 +119,10 @@ which is 0 from 768px up.
 
 ## Work
 
+Every page draws its own rail, so it puts itself back after each one (`useRailPlace`, 2027-01-01): the
+row that was pressed stays under the pointer even when a list above it folds, and otherwise the scroll is
+kept.
+
 **Go to id** on the rail (`HubGoTo`, ⌘K or Ctrl+K) opens work by the id an agent named it by — a bare id, one in backticks, or a share or hub link (`workIdFrom()` in `utils/goto.ts`). On a phone it is in the drawer, with no shortcut hint. A work page is under Work on the rail, and opens with a ← Work link back to the board.
 
 `/hub/work` is the team board (`HubBoard`): **four columns, people inside** (2026-10-30). Draft,
@@ -325,6 +329,8 @@ its work every time and stored nowhere. General is not one of them.
 - **Is it an app or a project?** Older items that could be either are asked about once (`HubJobSort`, on Apps, with one
   line on Home; `GET` and `POST /v1/jobs/questions`, migration 0122). "Project" makes one with the item's work and
   archives the item, which keeps its documents (`job.app_id`); the two pages link to each other.
+
+Under the form to start one is the same thing as a prompt to copy to an agent (`startProjectAsk`, utils/asks.ts, 2027-01-01). It follows what is typed and who sees it, has the agent ask for what is missing, and asks for the work as drafts, so a person checks it before anyone takes it.
 
 ## Apps — `/hub/apps`
 

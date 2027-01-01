@@ -27,6 +27,30 @@ export const newProjectAsk = (team?: string) =>
   `Add <the app or repo> to Passalong as an app${team ? ` for the team ${team}` : ""}, and write its README: what it is, who uses it, the words we use for things and how it is built.`;
 
 /**
+ * A project (a job somebody finishes, not an app), started and planned by the agent, from what the
+ * person has typed so far; it asks for the rest. Its work comes as drafts, for them to check first.
+ */
+export const startProjectAsk = (o: {
+  title: string;
+  means: string;
+  team?: { slug: string; name?: string };
+}) => {
+  const fold = (s: string) => s.replace(/\s+/g, " ").trim();
+  const [title, means] = [fold(o.title), fold(o.means)];
+  const { slug, name } = o.team ?? { slug: "" };
+  const team = name && name !== slug ? `${name} (${slug})` : slug;
+  const ask = [!title && "what it is for", !means && "how to tell it is done"].filter(Boolean);
+  return [
+    `Start a project in Passalong${title ? ` called "${title}"` : ""}, ${team ? `for the team ${team}` : "private to me"}.`,
+    means && `It is done when: ${means}${/[.!?]$/.test(means) ? "" : "."}`,
+    ask.length && `Ask me ${ask.join(" and ")}.`,
+    "Then break it into pieces of work and save them in the project as drafts, so I can check them first.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+};
+
+/**
  * A project's first documents, written by an agent that can read the product: from its repo when it
  * has one (`project.repo`), which the agent is told to read first.
  */
