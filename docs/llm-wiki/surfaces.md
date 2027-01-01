@@ -29,20 +29,23 @@ left, once per machine. Prints the id on stdout and everything else on stderr, s
 - **HTTP**: `POST /v1/mcp` (`apps/api/src/mcp-http.ts`), for assistants that add remote servers.
   It owns no logic: every tool dispatches back through the app's own routes with the caller's token,
   so each rule lives in one route. Stateless.
-- **17 tools over four nouns** (docs/WORK.md). Work: `take`, `progress`, `hand_in`, `pass`, `ask`,
+- **19 tools over five nouns** (docs/WORK.md). Work: `take`, `progress`, `hand_in`, `pass`, `ask`,
   `create_work` (one or many; `draft: true` for a plan), `find_work` (an id reads it, words search,
   nothing is the board), `update_work`. Apps: `find_apps`, `save_app`, `read_document`,
-  `save_document`, `delete_document`. Files: `add_file` (a path over stdio; a file input or a
+  `save_document`, `delete_document`. Projects: `read_project`, `write_project`. Files: `add_file` (a path over stdio; a file input or a
   one-time upload link over HTTP), `read_file`, `delete_file`. Account: `accounts`, stdio only —
-  over HTTP the bearer token is the account, so it has 16. About 45 older tools went: one tool per job.
-  Tool names, descriptions and instructions use only the four nouns. `find_work` with nothing is still drawn as a
+  over HTTP the bearer token is the account, so it has 18. About 45 older tools went: one tool per job.
+  Tool names, descriptions and instructions use only the five nouns. `find_work` with nothing is still drawn as a
   board in hosts with MCP Apps, where each Ready row has Take: it sends the agent "Take <id>" through
   `ui/message`, so the agent calls `take` and gets the work and its rules. The same page draws one piece of work when `take` or `find_work` with an id answers, and a search's matches. The Claude desktop app puts that message in the box for the person to send; it refuses a page's tool calls and its fetches to 127.0.0.1, so nothing on the page can start the agent there. In coding agents
   (Claude Code, VS Code, Cursor) the stdio `find_work` offers Ready work as a click-to-pick list (MCP
   elicitation) when the worktree holds nothing, and tells the agent to take the choice; it and `passalong board` show Ready work by lane as the hub's board
   groups it (You, each teammate, each group, Anyone), read from `/v1/tasks`, which lists all open
   work before any finished work.
-- **What `take` hands over**, in order: replies left on it, the work it came out of, what to know
+- **`project` can be either.** On `take` and `update_work` it is a project's id or, from an older note or client, an
+  app's. `/v1/take` and `GET /v1/jobs/:id` tell which, since no id is both. The other tools read it as `app`.
+- **What `take` hands over**, in order: replies left on it, the work it came out of, the project it is part of
+  (`part_of`: what done means and how far it is, `partOf` in jobs.ts), what to know
   first (each app it is filed in: the head of its README and its other documents by name), the
   rules (read before you change anything, search the whole tree, shoot the running thing, keep your
   evidence), the work as written, and where what it learns goes.

@@ -99,6 +99,21 @@ Projects (projects, to people and agents) may nest at multiple levels. Their fil
 project and are independent of work's attachments. A private project is visible only to its creator; any current member may use a team
 project. Inaccessible ids answer 404.
 
+## Jobs
+
+What people and agents call a project: a job the team is doing, that somebody finishes
+([APPS.md](../APPS.md), `src/jobs.ts`). A private one is its maker's; any current member may use a team's.
+Inaccessible ids answer 404. With `?brief=1` every route below answers in an agent's words and size.
+
+| Route | Auth | |
+| --- | --- | --- |
+| `GET`, `POST /v1/jobs` | member | `{ title, done_means?, team? }` starts one |
+| `GET`, `PATCH /v1/jobs/:id` | member | `{ app }` in place of a project when the id is an app's |
+| `POST /v1/jobs/:id/work` | member | `{ work }`, an id or up to 50, out of any other project. In the project's own space, and not once it is finished |
+| `DELETE /v1/jobs/:id/work/:work`, `DELETE /v1/jobs/work/:work` | member | The second takes it out of whichever it is in |
+| `POST /v1/jobs/:id/finish`, `…/reopen` | member | 409 with `open` while work is open; `{ anyway: true }` finishes it |
+| `DELETE /v1/jobs/:id` | maker or team owner | Its work stays |
+
 ## Requests
 
 What a team's customers ask for ([REQUESTS.md](../REQUESTS.md)). The first four take a product key
@@ -147,10 +162,11 @@ authenticates everything else authenticates this, and so does a connector's OAut
 which reaches this endpoint and nothing else (see [auth](auth.md)).
 
 The tools reimplement nothing — each is a name, a description and a schema mapped onto a route
-above, dispatched back through the app with the caller's account. They are the seventeen of
+above, dispatched back through the app with the caller's account. They are the nineteen of
 `docs/WORK.md` but `accounts` (here the token is the account): `take`, `progress`, `hand_in`,
 `pass`, `ask`, `create_work`, `find_work`, `update_work`, `find_apps`, `save_app`,
-`read_document`, `save_document`, `delete_document`, `add_file`, `read_file`, `delete_file`. Every
+`read_document`, `save_document`, `delete_document`, `read_project`, `write_project`, `add_file`,
+`read_file`, `delete_file`. Every
 tool declares annotations and an output schema, and returns `structuredContent` beside its text.
 `find_work` with nothing is drawn as a board by hosts that support MCP Apps (`ui://passalong/work`).
 

@@ -39,10 +39,18 @@ export type Deps = {
   manages(c: C, job: Job): Promise<boolean>;
   /** An app this person can open, for an address from when apps were called projects. */
   isApp(c: C, id: string): Promise<boolean>;
+  /** The hub's address, for a link an agent can give its person. */
+  hub(c: C): string;
 };
 
 const TITLE_MAX = 100;
 const DONE_MAX = 4000;
+/** How much of what done means a list shows an agent, which reads the rest by id. */
+const DONE_SHOWN = 200;
+/** Pieces of work named to an agent reading one project, open ones first. */
+const WORK_SHOWN = 100;
+/** Pieces of work put in a project in one call: create_work writes twenty at most. */
+const ADD_MAX = 50;
 /** Open and finished, for whoever made them. A list longer than this is no longer read. */
 const JOBS_MAX = 100;
 const GONE =
@@ -86,6 +94,33 @@ export async function addToJob(db: Db, job: string, work: string, by: string, at
     .run();
   await db.prepare("UPDATE job SET updated = ? WHERE id = ?").bind(at, job).run();
 }
+
+/** What an agent is told about the project its work is for. */
+export type Part = {
+  id: string;
+  title: string;
+  done_means: string;
+  finished: string;
+  work: number;
+  done: number;
+};
+
+/** The project a piece of work is for, with how far it is, when this account can see both. */
+export const partOf = (db: Db, account: string, work: string) =>
+  db
+    .prepare(
+      `SELECT j.id, j.title, j.done_means, j.finished, COUNT(*) AS work,
+              COALESCE(SUM(w.status = 'done'), 0) AS done
+         FROM job_work mine JOIN work own ON own.id = mine.work_id JOIN job j ON j.id = mine.job_id
+         JOIN job_work l ON l.job_id = j.id
+         JOIN work w ON w.id = l.work_id AND w.outcome <> 'archived' AND ${IN_SPACE}
+        WHERE mine.work_id = ?2 AND own.team_id = j.team_id
+          AND ((j.team_id = '' AND j.created_by = ?1 AND own.account_id = ?1)
+            OR (j.team_id <> '' AND j.team_id IN (SELECT team_id FROM membership WHERE account_id = ?1)))
+        GROUP BY j.id`,
+    )
+    .bind(account, work)
+    .first<Part>();
 
 type Fact = {
   job_id: string;
@@ -164,15 +199,27 @@ export function jobRoutes(deps: Deps) {
       .all<Job & { team_name: string; team_slug: string }>()
       .then((r) => r.results);
 
-  async function whole(c: C, id: string) {
-    const [job] = await views(c, await rows(c, "j.id = ?", id));
-    const { results } = await c.env.DB.prepare(
-      `SELECT w.id FROM job_work l JOIN job j ON j.id = l.job_id JOIN work w ON w.id = l.work_id
-        WHERE l.job_id = ? AND ${IN_SPACE} ORDER BY w.status = 'done', w.created DESC LIMIT 500`,
-    )
-      .bind(id)
-      .all<{ id: string }>();
-    // What was written while it was an app stays there, archived, and its page leads to it.
+  type View = Awaited<ReturnType<typeof views>>[number];
+  const brief = (c: C) => c.req.query("brief") === "1";
+
+  /** A project in the words and the size an agent needs. */
+  const short = (c: C, j: View) => ({
+    id: j.id,
+    title: j.title,
+    done_means: j.done_means,
+    space: j.team ? `team ${j.team_name} (${j.team})` : "private",
+    team: j.team,
+    finished: j.finished,
+    work: j.work,
+    done: j.done,
+    waiting_on_a_person: j.waiting,
+    people: j.people.map((p) => p.name),
+    apps: j.apps.map(({ id, title }) => ({ id, title })),
+    url: `${deps.hub(c)}/projects/${j.id}`,
+  });
+
+  /** What was written while it was an app stays there, archived: that app, when it holds anything. */
+  async function keptFor(c: C, id: string) {
     const kept = await c.env.DB.prepare(
       `SELECT p.id, (SELECT COUNT(*) FROM document d WHERE d.project_id = p.id) AS documents,
               (SELECT COUNT(*) FROM project_file x WHERE x.project_id = p.id) AS files
@@ -181,8 +228,56 @@ export function jobRoutes(deps: Deps) {
     )
       .bind(id)
       .first<{ id: string; documents: number; files: number }>();
+    return kept && kept.documents + kept.files ? kept : null;
+  }
+
+  /** One project for an agent: itself, and its work by name and state, open work first. */
+  async function briefly(c: C, id: string) {
+    const [job] = await views(c, await rows(c, "j.id = ?", id));
+    const { results } = await c.env.DB.prepare(
+      `SELECT w.id, w.title,
+              CASE WHEN w.status = 'done' THEN 'done' WHEN w.status = 'draft' THEN 'draft'
+                   WHEN k.state = 'review' THEN 'in review' WHEN k.work_id IS NOT NULL THEN 'in progress'
+                   WHEN EXISTS (SELECT 1 FROM task_block b JOIN work x ON x.id = b.blocker_id
+                                 WHERE b.work_id = w.id AND x.status <> 'done') THEN 'waiting for other work'
+                   ELSE 'ready' END AS state,
+              COALESCE(NULLIF(a.name, ''), NULLIF('@' || a.handle, '@'), '') AS held_by
+         FROM job_work l JOIN job j ON j.id = l.job_id JOIN work w ON w.id = l.work_id
+         LEFT JOIN claim k ON k.work_id = w.id AND w.status <> 'done'
+         LEFT JOIN account a ON a.id = k.account_id
+        WHERE l.job_id = ? AND ${IN_SPACE} AND w.outcome <> 'archived'
+        ORDER BY w.status = 'done', w.created DESC LIMIT ${WORK_SHOWN}`,
+    )
+      .bind(id)
+      .all<{ id: string; title: string; state: string; held_by: string }>();
+    const apps = await deps.apps(
+      c,
+      results.map((r) => r.id),
+    );
+    const more = job!.work - results.length;
+    const kept = await keptFor(c, id);
     return {
-      project: { ...job!, kept: kept && kept.documents + kept.files ? kept : null },
+      project: { ...short(c, job!), ...(kept ? { documents_in_app: kept.id } : {}) },
+      work: results.map(({ held_by, ...w }) => ({
+        ...w,
+        ...(held_by ? { held_by } : {}),
+        app: apps.get(w.id)?.title ?? "",
+      })),
+      ...(more > 0 ? { more_work: more } : {}),
+    };
+  }
+
+  async function whole(c: C, id: string) {
+    if (brief(c)) return briefly(c, id);
+    const [job] = await views(c, await rows(c, "j.id = ?", id));
+    const { results } = await c.env.DB.prepare(
+      `SELECT w.id FROM job_work l JOIN job j ON j.id = l.job_id JOIN work w ON w.id = l.work_id
+        WHERE l.job_id = ? AND ${IN_SPACE} ORDER BY w.status = 'done', w.created DESC LIMIT 500`,
+    )
+      .bind(id)
+      .all<{ id: string }>();
+    return {
+      project: { ...job!, kept: await keptFor(c, id) },
       cards: await deps.cards(
         c,
         results.map((r) => r.id),
@@ -213,7 +308,21 @@ export function jobRoutes(deps: Deps) {
          (SELECT team_id FROM membership WHERE account_id = ?1))`,
       me,
     );
-    return c.json({ projects: await views(c, all) });
+    const shown = await views(c, all);
+    if (!brief(c)) return c.json({ projects: shown });
+    // To an agent a finished one is a name: it takes no work, and is opened by id.
+    return c.json({
+      projects: shown
+        .filter((j) => !j.finished)
+        .map((j) => {
+          const s = short(c, j);
+          const cut = s.done_means.length > DONE_SHOWN;
+          return cut ? { ...s, done_means: `${s.done_means.slice(0, DONE_SHOWN)}…` } : s;
+        }),
+      finished: shown
+        .filter((j) => j.finished)
+        .map(({ id, title, finished }) => ({ id, title, finished })),
+    });
   });
 
   routes.post("/", async (c) => {
@@ -376,21 +485,41 @@ export function jobRoutes(deps: Deps) {
     if (job instanceof Response) return job;
     if (job.finished) return say(c, 409, FINISHED);
     const input = await c.req.json<{ work?: unknown }>().catch(() => null);
-    const work = text(input?.work, 32);
+    const ids = [
+      ...new Set((Array.isArray(input?.work) ? input.work : [input?.work]).map((w) => text(w, 32))),
+    ];
+    if (ids.length > ADD_MAX) return say(c, 400, `Add ${ADD_MAX} pieces of work at most at once.`);
     const me = c.get("account");
     const fits = await c.env.DB.prepare(
-      `SELECT 1 FROM work w JOIN job j ON j.id = ?2 WHERE w.id = ?1 AND ${IN_SPACE}`,
+      `SELECT COUNT(*) AS n FROM work w JOIN job j ON j.id = ?2
+        WHERE w.id IN (SELECT value FROM json_each(?1)) AND ${IN_SPACE}`,
     )
-      .bind(work, job.id)
-      .first();
-    if (!fits)
+      .bind(JSON.stringify(ids), job.id)
+      .first<{ n: number }>();
+    if (!ids.length || fits?.n !== ids.length)
       return say(
         c,
         404,
         "That work can't go in this project. A team's project holds that team's work, and your own holds your private work.",
       );
-    await addToJob(c.env.DB, job.id, work, me, now());
+    const at = now();
+    for (const work of ids) await addToJob(c.env.DB, job.id, work, me, at);
     return c.json(await whole(c, job.id), 201);
+  });
+
+  /** Out of whichever project it is in, for an agent, which knows the work and not always that. */
+  routes.delete("/work/:work", async (c) => {
+    const work = c.req.param("work");
+    const link = await c.env.DB.prepare("SELECT job_id FROM job_work WHERE work_id = ?")
+      .bind(work)
+      .first<{ job_id: string }>();
+    const job = link && (await findJob(c.env.DB, c.get("account"), link.job_id));
+    if (!job) return say(c, 404, "That work isn't in a project you can see.");
+    if (!(await deps.writable(c, job))) return say(c, 402, LAPSED);
+    await c.env.DB.prepare("DELETE FROM job_work WHERE job_id = ? AND work_id = ?")
+      .bind(job.id, work)
+      .run();
+    return c.json({ removed: true, project: { id: job.id, title: job.title } });
   });
 
   routes.delete("/:job/work/:work", async (c) => {
@@ -414,7 +543,11 @@ export function jobRoutes(deps: Deps) {
       return say(
         c,
         409,
-        `${open} ${open === 1 ? "piece of work is" : "pieces of work are"} still open. Finish the project anyway?`,
+        `${open} ${open === 1 ? "piece of work is" : "pieces of work are"} still open. ${
+          brief(c)
+            ? `The project was not finished. Tell the person: that work can be handed in or archived first, or they can finish the project anyway at ${deps.hub(c)}/projects/${job.id}`
+            : "Finish the project anyway?"
+        }`,
         { open },
       );
     const at = now();

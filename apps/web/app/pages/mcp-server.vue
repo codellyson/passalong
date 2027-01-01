@@ -86,7 +86,8 @@ const RAILS = [
     p:
       "Work: `take`, `progress`, `hand_in`, `pass`, `ask`, `create_work`, " +
       "`find_work`, `update_work`. Apps: `find_apps`, `save_app`, `read_document`, " +
-      "`save_document`, `delete_document`. Files: `add_file`, `read_file`, `delete_file`. And " +
+      "`save_document`, `delete_document`. Projects, the jobs a team finishes: `read_project`, " +
+      "`write_project`. Files: `add_file`, `read_file`, `delete_file`. And " +
       "`accounts`, locally, for a machine signed in more than once. Every tool says what it does " +
       "to the world, so a client can tell reads from writes.",
   },

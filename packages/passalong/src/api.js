@@ -286,6 +286,21 @@ export const createProject = (
 export const project = (id) => call(`/v1/projects/${encodeURIComponent(id)}`);
 export const updateProject = (id, changes) =>
   call(`/v1/projects/${encodeURIComponent(id)}`, { method: "PATCH", body: changes });
+// Projects, as people use the word: jobs the team finishes (docs/APPS.md). `job` here and on the
+// server, because `project` in this code is what people call an app. `brief` is the agent's answer.
+const jobAt = (id, more = "") => `/v1/jobs/${encodeURIComponent(id)}${more}?brief=1`;
+export const jobs = () => call("/v1/jobs?brief=1");
+/** One project and its work, or `{ app }` when the id is an app's. */
+export const job = (id) => call(jobAt(id));
+export const createJob = (body) => call("/v1/jobs?brief=1", { method: "POST", body });
+export const updateJob = (id, body) => call(jobAt(id), { method: "PATCH", body });
+export const finishJob = (id, finished) =>
+  call(jobAt(id, finished ? "/finish" : "/reopen"), { method: "POST", body: {} });
+/** Work (an id or several) into a project, out of any other. */
+export const addToJob = (id, work) => call(jobAt(id, "/work"), { method: "POST", body: { work } });
+/** Work out of whichever project it is in. */
+export const leaveJob = (work) =>
+  call(`/v1/jobs/work/${encodeURIComponent(work)}`, { method: "DELETE" });
 export const projectDocument = (projectId, documentId) =>
   call(`/v1/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}`);
 export const projectFile = (projectId, fileId) =>

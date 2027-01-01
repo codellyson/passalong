@@ -315,6 +315,8 @@ its work every time and stored nowhere. General is not one of them.
   Add existing work, New work and **Finish**, which asks first while work is open and never changes that work.
 - One piece of work is for one project at most (`job_work`), in its own space. It is chosen on Build this ("No
   project" to begin with), from More on the work's page (`HubJobPicker`), or by opening New work from a project.
+- Agents read and change projects through the same routes with `?brief=1`, which answers in an agent's words and
+  size: `read_project`, `write_project`, and `project` on `create_work`, `update_work` and `take` (2027-01-01).
 - Work filters by app (`?app=`) and by project (`?project=`). Until 2026-12-31 `?project=` and `/hub/projects/:id`
   were an app's: the board changes the first to `?app=`, and `GET /v1/jobs/:id` answers `{ app }` for the second, so the
   page goes to the app.

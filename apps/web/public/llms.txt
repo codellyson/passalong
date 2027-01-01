@@ -90,7 +90,7 @@ Work:
 - `find_work` — an id reads that work without taking it; words search; nothing shows the board:
   what needs the user, who is on what, and what is ready. Over HTTP, hosts that support MCP Apps
   draw the board in the conversation.
-- `update_work` — change work that exists: Ready, Draft or archived, who it is for, its text, or the app it is in (`app`: moves it there from the one it was in).
+- `update_work` — change work that exists: Ready, Draft or archived, who it is for, its text, the app it is in (`app`: moves it there from the one it was in), or the project it is for (`project`; `""` takes it out).
 
 Apps and documents:
 - `find_apps` — list, search or open an app, with its documents,
@@ -100,6 +100,14 @@ Apps and documents:
 - `save_document` — write a new document or update one with the version you read; also renames and
   moves it, history and all. A stale version is refused: read it again and reconcile.
 - `delete_document` — only when the person asked for that one to go.
+
+Projects:
+- `read_project` — with nothing, the projects the team is doing now, with what done means and how far
+  each is; with an id, one project and its work.
+- `write_project` — start a project, change its name or what done means, or finish it. Only when the
+  person wants it. A project with work still open is not finished: the answer says how much is left.
+- `create_work` and `update_work` take a `project` id, and `take` with `project` and no id takes the
+  next ready work in it. Work you take says which project it is part of.
 
 Files:
 - `add_file` — a picture or file onto work or into an app. A local path over stdio; over HTTP a
@@ -114,6 +122,12 @@ Account:
 
 Every answer ends with `next`: the calls that make sense from here. When the move is to make no
 call — you no longer hold it, or nothing is waiting — it says so in `say`: stop, and tell the user.
+
+An app is what customers use and never ends. A project is a job the team is doing that somebody
+finishes, such as launching invoicing. Work may be in an app, in a project, in both or in neither.
+Until 2026-12-31 an app was called a project, so an older note that says project may mean an app: look
+with `read_project`, then `find_apps`. The HTTP routes keep the older words: `/v1/projects` is apps and
+`/v1/jobs` is projects.
 
 An app is what customers use; its documents are what to know; work is what to do. Sort everything before
 writing it. Anything someone still has to act on — an open defect, work not yet done, a check nobody

@@ -248,13 +248,14 @@ import {
   titleOf,
   withPictures,
 } from "./inbound.js";
-import { addToJob, findJob, jobRoutes } from "./jobs.js";
+import { addToJob, findJob, jobRoutes, partOf } from "./jobs.js";
 import { logFeed, summary as logSummary, SINCE_RE } from "./log.js";
 import { BRAND, button } from "./mail-html.js";
 import { allowMail, fromLine, mailState, pauseMail } from "./mail-send.js";
 import { handleMcp } from "./mcp-http.js";
 import { type MetaEnv, type MetaEvent, metaEvent } from "./meta.js";
 import { IS_APP, marksOf, NOT_GENERAL, needs, projectsOf } from "./needs.js";
+import { isTaken, newTeam, slugify } from "./new-team.js";
 import { newsFor } from "./news.js";
 import {
   announce,
@@ -1685,17 +1686,26 @@ app.post("/v1/auth/signup", async (c) => {
   // Named from the start (2026-11-07): an account with no name went by its random id ("@e5y5bg3q6w")
   // on everything it did until setup's team step asked, and its agent's work came before that.
   const handle = name ? await handleForName(c.env.DB, name) : "";
-  await c.env.DB.prepare(
-    `INSERT INTO account (id, created, email, password_hash, token_hash, name, handle)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(id, now(), email, await hashed, `retired:${rid(24)}`, name, handle)
-    .run();
-  count(c, "account_created", { kind: "password" });
+  const passwordHash = await hashed;
   // Everyone starts in a Starter team (2026-12-17): nobody runs agentic project management alone.
   // Renamed in setup's second step. An invite's account is made elsewhere and joins theirs instead.
   const first = (name || "").trim().split(/\s+/)[0] ?? "";
-  await makeTeam(c, id, slugify(first).length >= 2 ? `${first}'s team` : "My team");
+  const team = slugify(first).length >= 2 ? `${first}'s team` : "My team";
+  // Both or neither (2027-01-01): an account left behind by a team that failed kept its email, so
+  // trying again was refused.
+  const create = (handle: string) =>
+    makeTeam(c, id, team, [
+      c.env.DB.prepare(
+        `INSERT INTO account (id, created, email, password_hash, token_hash, name, handle)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(id, now(), email, passwordHash, `retired:${rid(24)}`, name, handle),
+    ]);
+  await create(handle).catch((e) => {
+    // Somebody of the same name signed up in the same moment and has the @name. Setup asks for one.
+    if (!isTaken(e, "account.handle")) throw e;
+    return create("");
+  });
+  count(c, "account_created", { kind: "password" });
   signedUp(c, id, email);
   return c.json({ account: id, email }, 201, { "set-cookie": await startSession(c, id) });
 });
@@ -3122,32 +3132,18 @@ app.patch("/v1/me/columns", async (c) => {
 
 // ---- teams ------------------------------------------------------------------------------
 
-function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 30);
-}
-
-/** A new team with its maker as owner. The name is checked by the caller. */
-async function makeTeam(c: Ctx, account: string, clean: string) {
-  let slug = slugify(clean);
-  for (let i = 2; i < 50; i++) {
-    const taken = await c.env.DB.prepare("SELECT id FROM team WHERE slug = ?").bind(slug).first();
-    if (!taken) break;
-    slug = `${slugify(clean)}-${i}`;
-  }
+/**
+ * A new team with its maker as owner. The name is checked by the caller. `first` is written with
+ * it, both or neither: sign-up's account.
+ */
+async function makeTeam(c: Ctx, account: string, clean: string, first: D1PreparedStatement[] = []) {
   const id = rid(10);
-  const t = now();
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      "INSERT INTO team (id, slug, name, created_by, created, review_first) VALUES (?, ?, ?, ?, ?, 1)",
-    ).bind(id, slug, clean, account, t),
-    c.env.DB.prepare(
-      "INSERT INTO membership (team_id, account_id, role, joined) VALUES (?, ?, 'owner', ?)",
-    ).bind(id, account, t),
-  ]);
+  const slug = await newTeam(
+    c.env.DB,
+    { id, name: clean, account, at: now() },
+    (n) => rid(n),
+    first,
+  );
   count(c, "team_created");
   return { id, slug, name: clean, role: "owner" };
 }
@@ -8323,8 +8319,11 @@ app.post("/v1/take", async (c) => {
     news ? { ...body, say: body.say ? `${news}\n${body.say}` : news } : body;
 
   if (!id) {
-    const project = typeof who.project === "string" ? who.project.trim() : "";
-    const got = await claims.next(c.env.DB, who, { at, any: who.any === true, project });
+    // A project, or an app under the name apps had until 2026-12-31. Their ids are never the same.
+    const named = typeof who.project === "string" ? who.project.trim() : "";
+    const job = named && (await findJob(c.env.DB, c.get("account"), named)) ? named : "";
+    const project = job ? "" : named;
+    const got = await claims.next(c.env.DB, who, { at, any: who.any === true, project, job });
     if (!got) return c.json(told({ work: null, ...claims.steps("nothing") }));
     count(c, "task_claimed", { resumed: got.resumed });
     if (!got.resumed) await taskEvent(c, got.task.id, "task_claimed", got.task.account_id);
@@ -8332,6 +8331,7 @@ app.post("/v1/take", async (c) => {
     const replies = await claims.deliver(c.env.DB, got.task.id, who, { resume: got.resumed });
     // What the people who know the product wrote about it, to read before starting.
     const projects = await contextFor(c.env.DB, c.get("account"), got.task.id);
+    const part = await partOf(c.env.DB, c.get("account"), got.task.id);
     const customers = await saidFor(c.env.DB, got.task.id);
     return c.json(
       told({
@@ -8341,6 +8341,7 @@ app.post("/v1/take", async (c) => {
         },
         ...(replies.length ? { replies } : {}),
         ...(projects.length ? { projects } : {}),
+        ...(part ? { part_of: part } : {}),
         ...heard(claims.steps("taken", replies.length), customers),
       }),
     );
@@ -8372,6 +8373,7 @@ app.post("/v1/take", async (c) => {
   // anybody took it. See claims.deliver().
   const replies = await claims.deliver(c.env.DB, id, who, { resume: got.resumed });
   const projects = await contextFor(c.env.DB, c.get("account"), id);
+  const part = await partOf(c.env.DB, c.get("account"), id);
   const customers = await saidFor(c.env.DB, id);
   return c.json(
     told({
@@ -8381,6 +8383,7 @@ app.post("/v1/take", async (c) => {
       },
       ...(replies.length ? { replies } : {}),
       ...(projects.length ? { projects } : {}),
+      ...(part ? { part_of: part } : {}),
       ...heard(claims.steps("taken", replies.length), customers),
     }),
   );
@@ -9944,6 +9947,7 @@ app.route(
     writable: (c, job) => writableProject(c as never, job as never),
     manages: (c, job) => manages(c as never, job as never),
     isApp: async (c, id) => Boolean(await findVisible(c.env.DB, c.get("account"), id)),
+    hub: (c) => `${origin(c as never)}/hub`,
   }),
 );
 const requestDeps: RequestDeps = {
