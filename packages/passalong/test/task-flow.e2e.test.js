@@ -1539,6 +1539,17 @@ test("work made for a project goes straight there, and its team gets no General"
   );
 });
 
+test("the nightly recap is off until turned on, and only for a confirmed address", {
+  skip,
+}, async () => {
+  await setup();
+  assert.equal((await call("GET", "/v1/me")).recap_zone, "");
+  const on = await call("PATCH", "/v1/me", { recap_zone: "Africa/Lagos" });
+  assert.equal(on.status, 400);
+  assert.match(on.message, /Confirm your email address/);
+  assert.equal((await call("GET", "/v1/me")).recap_zone, "");
+});
+
 test("an agent cannot hand in work it does not hold", { skip }, async () => {
   const { p, serialize } = await setup();
   const api = await import("../src/api.js");

@@ -252,7 +252,7 @@ import {
 } from "./inbound.js";
 import { addToJob, findJob, jobRoutes, partOf } from "./jobs.js";
 import { logFeed, summary as logSummary, SINCE_RE } from "./log.js";
-import { BRAND, button } from "./mail-html.js";
+import * as mailKit from "./mail-html.js";
 import { allowMail, fromLine, mailState, pauseMail } from "./mail-send.js";
 import { handleMcp } from "./mcp-http.js";
 import { type MetaEnv, type MetaEvent, metaEvent } from "./meta.js";
@@ -345,6 +345,7 @@ import {
   type ReaderImage,
   readerReady,
 } from "./reader.js";
+import { setRecapZone, zoneOk } from "./recap.js";
 import {
   customerWrites,
   followWork,
@@ -1419,7 +1420,7 @@ export const emailChatCustomers = async (env: Env): Promise<number> =>
 export const emailWaitingTeams = async (env: Env): Promise<number> =>
   env.EMAIL
     ? emailTeams(env, {
-        button,
+        kit: mailKit,
         origin: (env.PUBLIC_ORIGIN || "https://passalong.dev").replace(/\/$/, ""),
         async send(m) {
           let failed = "";
@@ -2187,7 +2188,7 @@ const hubRead = (c: { req: { header(n: string): string | undefined }; env: Env }
 app.get("/v1/admin-hub", async (c) => {
   if (!(await hubRead(c))) return err(c, 401, "Unauthorized.");
   // Without a mailer there is nothing to send campaigns with, so the hub is not offered them.
-  const manifest = { ...MANIFEST, brand: BRAND };
+  const manifest = { ...MANIFEST, brand: mailKit.BRAND };
   if (!c.env.EMAIL) return c.json(manifest);
   const from = fromLine(
     c.env.NEWS_FROM || c.env.EMAIL_FROM || "no-reply@passalong.dev",
@@ -3046,7 +3047,7 @@ app.get("/v1/unfurl", async (c) => {
 app.get("/v1/me", async (c) => {
   const account = c.get("account");
   const me = await c.env.DB.prepare(
-    "SELECT id, handle, name, email, email_verified, password_hash, plan, plan_until, plan_ends, role, news_mail_off, week_mail_off, notify_off, columns FROM account WHERE id = ?",
+    "SELECT id, handle, name, email, email_verified, password_hash, plan, plan_until, plan_ends, role, news_mail_off, week_mail_off, recap_zone, notify_off, columns FROM account WHERE id = ?",
   )
     .bind(account)
     .first<
@@ -3059,6 +3060,7 @@ app.get("/v1/me", async (c) => {
         role: string;
         news_mail_off: string;
         week_mail_off: string;
+        recap_zone: string;
         notify_off: string;
         columns: string;
       }
@@ -3124,6 +3126,8 @@ app.get("/v1/me", async (c) => {
     news_mail: !me?.news_mail_off,
     // Whether last week's finished work is mailed on Mondays (week.ts). Settings → Notifications.
     week_mail: !me?.week_mail_off,
+    // Whose 9 pm the nightly recap is mailed at, like "Africa/Lagos"; '' while it is off (recap.ts).
+    recap_zone: me?.recap_zone || "",
     // Settings › Notifications: the `group:channel` pairs turned off, and which channels each group
     // can reach at all, so the grid offers a box only where it does something.
     notify_off: (me?.notify_off || "").split(",").filter(Boolean),
@@ -3314,6 +3318,7 @@ app.patch("/v1/me", async (c) => {
     email?: string;
     news_mail?: boolean;
     week_mail?: boolean;
+    recap_zone?: string;
     notify_off?: unknown;
   };
   // Product news is its own column with its own rule (announcements.ts), so it is saved on its own
@@ -3322,6 +3327,19 @@ app.patch("/v1/me", async (c) => {
     await setNewsMail(c.env.DB, account, patch.news_mail, now());
   if (typeof patch.week_mail === "boolean")
     await setWeekMail(c.env.DB, account, patch.week_mail, now());
+  if (typeof patch.recap_zone === "string") {
+    const zone = patch.recap_zone.trim();
+    if (zone && !zoneOk(zone)) return err(c, 400, "That isn't a time zone.");
+    if (zone) {
+      const who = await c.env.DB.prepare("SELECT email, email_verified FROM account WHERE id = ?")
+        .bind(account)
+        .first<{ email: string; email_verified: string }>();
+      if (!who?.email) return err(c, 400, "Add your email address first.");
+      // It carries what customers wrote, so only to an address that reaches its owner.
+      if (!who.email_verified) return err(c, 400, "Confirm your email address first.");
+    }
+    await setRecapZone(c.env.DB, account, zone, now());
+  }
   const off = patch.notify_off === undefined ? null : cleanNotifyOff(patch.notify_off);
   if (patch.notify_off !== undefined && off === null)
     return err(c, 400, "notify_off is a list of group:channel pairs.");
@@ -3329,6 +3347,7 @@ app.patch("/v1/me", async (c) => {
   const mail = {
     ...(typeof patch.news_mail === "boolean" ? { news_mail: patch.news_mail } : {}),
     ...(typeof patch.week_mail === "boolean" ? { week_mail: patch.week_mail } : {}),
+    ...(typeof patch.recap_zone === "string" ? { recap_zone: patch.recap_zone.trim() } : {}),
     ...(off !== null ? { notify_off: off.split(",").filter(Boolean) } : {}),
   };
   if (
@@ -10264,7 +10283,7 @@ app.route(
     manages: (c, p) => manages(c as never, p as never),
     writable: (c, p) => writableProject(c as never, p as never),
     titleFrom,
-    button,
+    kit: mailKit,
     mail: (c, m) => sendMail(c.env as Env, m.to, m.subject, m.lines, m.html),
     guides: { max: GUIDES_MAX, longest: GUIDE_MAX, read: readGuide, find: findGuides },
     start: (c, ...a) => startRequest(requestDeps, c as never, ...a),

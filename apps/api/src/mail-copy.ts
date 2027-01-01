@@ -215,12 +215,7 @@ export function plainMail(md: string): string {
  * Product news from whoever runs Passalong (src/announcements.ts), written in superadmin as a little
  * markdown. The text half is that markdown flattened (`plainMail`), and it ends with the two things a newsletter owes its reader: why it came, and how to stop it.
  */
-export function newsCopy(o: {
-  subject: string;
-  body: string;
-  off: string;
-  settings: string;
-}): Copy {
+export function newsCopy(o: { subject: string; body: string; off: string }): Copy {
   const body = plainMail(o.body);
   const first =
     body
@@ -235,10 +230,8 @@ export function newsCopy(o: {
       ...body.split("\n"),
       "",
       "--",
-      "You're getting this because you have a Passalong account. Mail about your work is separate",
-      "and keeps coming either way.",
+      "You have a Passalong account.",
       `Stop product news: ${o.off}`,
-      `Or turn it off in Settings: ${o.settings}`,
     ],
   };
 }

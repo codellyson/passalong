@@ -748,6 +748,8 @@ change. Its README says how.
   media queries, no SVG, and every colour stated, because Gmail on Android inverts a light mail
   rather than reading `prefers-color-scheme`. The masthead's mark is an absolute PNG with the
   wordmark beside it as text: images are blocked by default for a sender nobody has replied to.
+  `shell` is the one template for every mail Passalong sends as itself, its footer included; what a
+  business's customer is sent is that business's letter instead (chat.ts `letter`).
   Anything a person typed — a title, a reason — goes through `esc()` on the way in.
 - **Every answer exists in all three places.** The hub, the MCP tools and the CLI: `take`,
   `progress`, `hand_in`, `pass` and `ask` for whoever does the work, reopen for finished work that

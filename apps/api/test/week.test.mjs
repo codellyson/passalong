@@ -6,7 +6,8 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { byProject, firstSentence, lastWeek, weekToMail } from "../src/week.ts";
+import { askersOf, heardBetween, saidBetween } from "../src/requests.ts";
+import { firstSentence, lastWeek, weeksToMail, weekToMail } from "../src/week.ts";
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
@@ -140,21 +141,76 @@ test("each piece is told in its finisher's words, under a project the reader can
   assert.equal(by.mark[1].project, "Mark private");
 });
 
-test("firstSentence keeps one sentence of somebody's words, and byProject puts the unfiled last", () => {
+test("firstSentence keeps one sentence of somebody's words", () => {
   assert.equal(firstSentence("Fixed it.  Then\nmore."), "Fixed it.");
   assert.equal(firstSentence("v1.2 shipped"), "v1.2 shipped");
   const long = firstSentence("word ".repeat(60));
   assert.ok(long.length <= 201 && long.endsWith("…"));
-  const w = (id, project) => ({ id, project });
+});
+
+test("the week's letter has who wrote and who waits, for confirmed addresses only", async () => {
+  const db = d1();
+  const IN = "2026-11-10T09:00:00.000Z";
+  db.raw.exec(`
+    INSERT INTO account (id, token_hash, created, name, handle, email, email_verified, week_mail_off) VALUES
+      ('mark', 'h1', '${OLD}', 'Mark', 'mark', 'mark@x.test', '${OLD}', ''),
+      ('bo', 'h2', '${OLD}', 'Bo', 'bo', 'bo@x.test', '', ''),
+      ('cy', 'h3', '${OLD}', 'Cy', 'cy', 'cy@x.test', '${OLD}', ''),
+      ('dee', 'h4', '${OLD}', 'Dee', 'dee', 'dee@x.test', '${OLD}', '${OLD}'),
+      ('eve', 'h5', '${OLD}', 'Eve', 'eve', 'eve@x.test', '${OLD}', '');
+    INSERT INTO team (id, slug, name, created_by, created) VALUES ('t', 'acme', 'Acme', 'mark', '${OLD}');
+    INSERT INTO membership (team_id, account_id, joined) VALUES
+      ('t', 'mark', '${OLD}'), ('t', 'bo', '${OLD}'), ('t', 'cy', '${OLD}'), ('t', 'dee', '${OLD}');
+    INSERT INTO project (id, created_by, team_id, title, created, updated) VALUES
+      ('shop', 'mark', 't', 'Shop', '${OLD}', '${OLD}'), ('own', 'eve', '', 'Own', '${OLD}', '${OLD}');
+    INSERT INTO topic (id, project_id, title, created) VALUES
+      ('gift', 'shop', 'Gift cards', '${IN}'), ('spam', 'own', 'Buy now', '${IN}');
+    INSERT INTO request (id, project_id, sender_id, topic_id, from_id, from_name, title, text, created, changed, kind, state, chat) VALUES
+      ('r1', 'shop', 's1', 'gift', 'c1', 'Maya', '', 'Can I use one?', '${IN}', '${IN}', 'question', 'open', 'c'),
+      ('r2', 'shop', 's2', 'gift', 'c2', 'Tunde', '', 'Me too', '${IN}', '${IN}', 'question', 'resolved', 'c'),
+      ('r3', 'own', 's3', 'spam', 'c3', 'Bot', '', 'Cheap', '${IN}', '${IN}', 'junk', 'open', 'c');
+    INSERT INTO request_message (id, request_id, author, text, created) VALUES
+      ('m1', 'r2', 'team', 'Yes', '2026-11-10T10:00:00.000Z');
+    INSERT INTO work (id, account_id, share_key, title, status, markdown, created, updated, team_id, outcome) VALUES
+      ('first', 'mark', 'k', 'First', 'done', '', '${OLD}', '${OLD}', 't', 'finished'),
+      ('asked', 'mark', 'k', 'Asked for', 'done', '', '${OLD}', '${OLD}', 't', 'finished');
+    INSERT INTO proof (work_id, account_id, ok, at) VALUES
+      ('first', 'mark', 1, '2026-11-10T00:00:00.000Z'), ('asked', 'mark', 1, '2026-11-11T00:00:00.000Z');
+    UPDATE topic SET work_id = 'asked' WHERE id = 'gift';`);
+  const parts = { heard: heardBetween, said: saidBetween, askers: askersOf };
+  const weeks = {};
+  for await (const w of weeksToMail(db, NOW, parts)) weeks[w.email] = w;
+  // Dee turned it off, and only spam wrote to Eve.
+  assert.deepEqual(Object.keys(weeks).sort(), ["bo@x.test", "cy@x.test", "mark@x.test"]);
+  const cy = weeks["cy@x.test"];
   assert.deepEqual(
-    byProject([w(1, ""), w(2, "B"), w(3, "A"), w(4, "B")]).map((g) => [
-      g.project,
-      g.work.map((x) => x.id),
-    ]),
+    cy.said.map((m) => [m.name, m.waits, m.answered]),
     [
-      ["B", [2, 4]],
-      ["A", [3]],
-      ["", [1]],
+      ["Maya", true, false],
+      ["Tunde", false, true],
     ],
   );
+  assert.deepEqual(
+    cy.finished.map((w) => [w.id, w.askers.customers]),
+    [
+      ["asked", 2], // what customers asked for comes first
+      ["first", 0],
+    ],
+  );
+  // Bo's address is nobody's yet, as far as we know: the finished work, and not one customer's name.
+  const bo = weeks["bo@x.test"];
+  assert.deepEqual(bo.said, []);
+  assert.deepEqual(
+    bo.finished.map((w) => [w.id, w.askers.name]),
+    [
+      ["first", ""],
+      ["asked", ""],
+    ],
+  );
+
+  // With nothing finished, customers alone are worth a letter.
+  db.raw.exec("DELETE FROM proof");
+  const left = [];
+  for await (const w of weeksToMail(db, NOW, parts)) left.push(w.email);
+  assert.deepEqual(left.sort(), ["cy@x.test", "mark@x.test"]);
 });
