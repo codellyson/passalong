@@ -24,7 +24,12 @@ export const CLIENT_HEADER = "x-passalong-version";
  * deploys on merge, and a floor above what npm hands out refuses every agent with nothing it can
  * install to get past it.
  *
- * 1.8.0, since it went `latest` on 2026-12-02. Older CLIs and their stdio MCP send an agent's whole
+ * 1.9.0, since it went `latest` on 2027-01-01. What customers use is an app now and a project is a
+ * job the team finishes (docs/APPS.md), and an older CLI tells its agent the opposite: it calls an
+ * app a project, has no tool that reads or starts a project, and does not pass on which project the
+ * work it took is for. 1.9.0 has `read_project` and `write_project`, and names both as the hub does.
+ *
+ * Before that, 1.8.0, since it went `latest` on 2026-12-02. Older CLIs and their stdio MCP send an agent's whole
  * story as its question, with no `context` field; the server splits that, but only 1.8.0 tells the
  * agent to keep the question to one sentence and put the rest in `context`.
  *
@@ -79,7 +84,7 @@ export const CLIENT_HEADER = "x-passalong-version";
  * version, and the first whose follow-up note stopped telling agents to publish what they found as
  * a new work.
  */
-export const MIN_CLIENT = "1.8.0";
+export const MIN_CLIENT = "1.9.0";
 
 /** Is `a` before `b`? Numeric parts only; anything unreadable is never called old. */
 export function older(a: string, b: string): boolean {
