@@ -8,7 +8,7 @@ import { test } from "node:test";
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const css = read("../app/assets/css/styles.css");
 const doc = read("../app/components/hub/ProjectDocument.vue");
-const project = read("../app/pages/hub/projects/[id].vue");
+const project = read("../app/pages/hub/apps/[id].vue");
 
 const rule = (src, selector) => {
   const at = src.indexOf(`${selector} {`);

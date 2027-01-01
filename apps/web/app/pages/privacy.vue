@@ -67,7 +67,7 @@ const CONTACT = "support@passalong.dev";
             </li>
             <li>
               <strong>What you put in:</strong> work, notes, replies, proof of finished work,
-              project documents, and images or screenshots you or your agents attach.
+              app documents, and images or screenshots you or your agents attach.
             </li>
             <li>
               <strong>What is sent to your addresses:</strong> emails and webhooks that arrive at
@@ -182,7 +182,7 @@ const CONTACT = "support@passalong.dev";
         <div class="say">
           <p>
             When you write new work in Passalong, or email it in, a small AI model reads the text and
-            any pictures with it to suggest a title, a summary, a tag, and which project or group it
+            any pictures with it to suggest a title, a summary, a tag, and which app or group it
             belongs to. In the hub it reads as you type, before you save.
             When you finish work, it can read that work and its progress notes to draft the closing
             note, which you can edit. These are sent to our AI model provider through its API for
@@ -197,7 +197,7 @@ const CONTACT = "support@passalong.dev";
           </p>
           <p>
             When someone on the team asks for a drafted reply to a customer, the model reads that
-            conversation and parts of the project's documents. We leave out the customer's name and
+            conversation and parts of the app's documents. We leave out the customer's name and
             email address, unless they are in the messages themselves, and any pictures. A person
             edits the draft and sends it. We do not keep the draft.
           </p>
@@ -278,8 +278,8 @@ const CONTACT = "support@passalong.dev";
             written by "Deleted account".
           </p>
           <p>
-            A customer's request stays until the team's app deletes it, or the project it is in is
-            deleted. Work already made from it stays, and its title or notes may still use the
+            A customer's request stays until the team deletes it from their own server, or deletes
+            the app in Passalong. Work already made from it stays, and its title or notes may still use the
             customer's words. Screenshots attached as proof are deleted about five days after the
             work is closed. Sign-ins expire after 30 days and upload links after ten minutes.
           </p>

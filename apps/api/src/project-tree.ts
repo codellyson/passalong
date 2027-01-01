@@ -83,11 +83,11 @@ export async function moveProblem(
   // A parent you cannot see and one in another space are refused alike, so a refusal does not
   // confirm that somebody else's project exists.
   if (!parent || parent.team_id !== project.team_id)
-    return { status: 404, message: "The project it goes inside isn't available in this space." };
+    return { status: 404, message: "The app it goes inside isn't available in this space." };
   if (await wouldCycle(db, project.id, parentId))
     return {
       status: 409,
-      message: "A project can't be moved inside itself or a project inside it.",
+      message: "An app can't be moved inside itself or an app inside it.",
     };
   return null;
 }
@@ -149,6 +149,8 @@ export async function contextFor(
           .bind(named.id)
           .first<{ body: string }>()
       : null;
+    // A team's General with nothing written in it is no app, and says nothing an agent could use.
+    if (project.auto === "default" && !docs.length) continue;
     const others = docs.filter((d) => d.id !== named?.id);
     // All its repos, the main one first (migration 0081), so an agent in any of them knows.
     const { results: more } = await db

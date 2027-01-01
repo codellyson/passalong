@@ -10,6 +10,7 @@
 <script setup lang="ts">
 import { useQueryClient } from "@tanstack/vue-query";
 import type { Work } from "~/types/hub";
+import type { JobWhole } from "~/types/job";
 import { age, byLine, toneOf } from "~/utils/projects";
 import { shorten } from "~/utils/shorten";
 
@@ -21,7 +22,10 @@ usePage({
 const { api, json, data } = useHub();
 const queryClient = useQueryClient();
 /** The rail counts each project's open work: what this page files, moves or undoes changes it. */
-const recount = () => queryClient.invalidateQueries({ queryKey: hubKeys.projects });
+const recount = () =>
+  Promise.all(
+    [hubKeys.projects, hubKeys.jobs].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+  );
 
 const teams = computed(() => data.value.me?.teams ?? []);
 const team = ref("");
@@ -32,12 +36,25 @@ const teamName = computed(
 type Project = { id: string; title: string; color?: string };
 
 /**
- * Opened from a project (`?project=<id>`): the work goes into that project, for its team, and the
- * reader is not asked to choose one. The server checks the writer can see it.
+ * Opened from an app (`?app=<id>`): the work goes into that app, for its team, and the reader is not
+ * asked to choose one. The server checks the writer can see it.
  */
 const preset = ref<(Project & { team: string }) | null>(null);
-const projectId = String(useRoute().query.project || "");
+/** Opened from a project (`?project=<id>`): the work is for it, and the reader still picks the app. */
+const job = ref<{ id: string; title: string } | null>(null);
+const opened = useRoute().query;
+let projectId = String(opened.app || "");
+const jobId = String(opened.project || "");
 onMounted(async () => {
+  if (jobId) {
+    const got = await api<JobWhole | { app: string }>(
+      `/v1/jobs/${encodeURIComponent(jobId)}`,
+    ).catch(() => null);
+    if (got && "project" in got && !got.project.finished) {
+      job.value = { id: got.project.id, title: got.project.title };
+      team.value = got.project.team;
+    } else if (got && "app" in got) projectId = got.app; // An address from before 2026-12-31.
+  }
   if (!projectId) return;
   const got = await api<{
     project: { id: string; title: string; color?: string; team_slug?: string };
@@ -47,7 +64,8 @@ onMounted(async () => {
   team.value = preset.value.team;
 });
 watchEffect(() => {
-  if (!team.value && !projectId) team.value = data.value.team?.slug || teams.value[0]?.slug || "";
+  if (!team.value && !projectId && !jobId)
+    team.value = data.value.team?.slug || teams.value[0]?.slug || "";
 });
 
 /** What is written, as markdown from the editor; pictures travel inline in it. */
@@ -317,7 +335,12 @@ async function file() {
   try {
     const got = await api<Filed>(
       "/v1/compose",
-      json("POST", { text: text.value, team: team.value, project: preset.value?.id }),
+      json("POST", {
+        text: text.value,
+        team: team.value,
+        project: preset.value?.id,
+        job: job.value?.id,
+      }),
     );
     if (got) {
       filed.value = got;
@@ -342,7 +365,7 @@ function shortcut(e: KeyboardEvent) {
   file();
 }
 
-/** Into another project, or none: out of the one it is in, then into the new one. */
+/** Into another app, or none: out of the one it is in, then into the new one. */
 async function moveProject(to: string) {
   const f = filed.value;
   if (!f || to === (f.project?.id ?? "")) return;
@@ -440,17 +463,21 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
 
         <dl class="m-0 grid gap-x-8 gap-y-3 font-ui text-sm sm:grid-cols-[repeat(3,minmax(0,max-content))]">
           <div class="flex flex-col gap-1">
-            <dt :class="label">Project</dt>
+            <dt :class="label">App</dt>
             <dd class="m-0 flex items-baseline gap-2">
               <template v-if="filed.project">
                 <span class="project-mark h-3.5 w-[3px] shrink-0 self-center rounded-[1px]" :data-tone="toneOf(filed.project)" aria-hidden="true" />
-                <NuxtLink :to="`/hub/projects/${filed.project.id}?tab=work`" class="break-words text-fg">{{ filed.project.title }}</NuxtLink>
+                <NuxtLink :to="`/hub/apps/${filed.project.id}?tab=work`" class="break-words text-fg">{{ filed.project.title }}</NuxtLink>
               </template>
             </dd>
           </div>
           <div class="flex flex-col gap-1">
             <dt :class="label">For</dt>
             <dd class="m-0 break-words">{{ whoFor }}</dd>
+          </div>
+          <div v-if="job" class="flex flex-col gap-1">
+            <dt :class="label">Project</dt>
+            <dd class="m-0 break-words"><NuxtLink :to="`/hub/projects/${job.id}`" class="text-fg">{{ job.title }}</NuxtLink></dd>
           </div>
           <div v-if="filed.reason" class="flex flex-col gap-1">
             <dt :class="label">Why</dt>
@@ -475,8 +502,8 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
 
         <!-- Move, in place: which project, and who it is for. -->
         <div v-if="moving" class="grid max-w-[44rem] gap-4 sm:grid-cols-2">
-          <div class="menu !static !mt-0 !w-full" role="group" aria-label="Move to project">
-            <p class="menu-note mt-0 mb-1">Project:</p>
+          <div class="menu !static !mt-0 !w-full" role="group" aria-label="Move to app">
+            <p class="menu-note mt-0 mb-1">App:</p>
             <button
               v-for="p in filed.projects"
               :key="p.id"
@@ -489,10 +516,10 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
               <span class="min-w-0 grow break-words" :class="p.id === filed.project?.id ? 'font-medium' : ''">{{ p.title }}</span>
               <AppIcon v-if="p.id === filed.project?.id" name="check" class="shrink-0" />
             </button>
-            <p v-if="!filed.projects.length" class="menu-note">{{ teamName || "This space" }} has no projects yet.</p>
+            <p v-if="!filed.projects.length" class="menu-note">{{ teamName || "This space" }} has no apps yet.</p>
             <div class="menu-rule" />
             <button type="button" class="menu-item" :aria-current="!filed.project ? 'true' : undefined" @click="moveProject('')">
-              <span class="min-w-0 grow text-muted" :class="!filed.project ? 'font-medium' : ''">Not in a project</span>
+              <span class="min-w-0 grow text-muted" :class="!filed.project ? 'font-medium' : ''">Not in an app</span>
               <AppIcon v-if="!filed.project" name="check" class="shrink-0" />
             </button>
           </div>
@@ -508,6 +535,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
       <section v-show="!filed" class="flex flex-col gap-5" aria-labelledby="box-h">
         <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div class="min-w-0">
+            <p v-if="job" class="m-0 mb-1 flex items-center gap-2 font-ui text-sm text-muted"><AppIcon name="flag" />For {{ job.title }}</p>
             <h1 id="box-h" class="m-0 text-h2 font-medium tracking-tight">What do you need?</h1>
             <p class="m-0 mt-1 max-w-[40rem] font-ui text-sm text-muted">
               <template v-if="offline">
@@ -515,12 +543,12 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
                 someone or undo it after.
               </template>
               <template v-else>
-                Describe it in your own words. The agent names it, puts it in a project and sends it to
+                Describe it in your own words. The agent names it, puts it in an app and sends it to
                 whoever should act. You can move it or undo it after.
               </template>
             </p>
           </div>
-          <div v-if="teams.length > 1 && !preset" class="flex items-center gap-2 font-ui text-sm max-md:w-full">
+          <div v-if="teams.length > 1 && !preset && !job" class="flex items-center gap-2 font-ui text-sm max-md:w-full">
             <span class="text-muted">For</span>
             <AppSelect v-model="team" class="w-48 max-md:flex-1" label="For" :options="teams.map((t) => ({ value: t.slug, label: t.name || t.slug }))" :disabled="busy" />
           </div>
@@ -556,7 +584,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
                     <span v-if="previewProject" class="flex shrink-0 items-baseline gap-1">
                       <span class="project-mark h-3 w-[3px] shrink-0 self-center rounded-[1px]" :data-tone="toneOf(previewProject)" />{{ previewProject.title }}
                     </span>
-                    <span v-else-if="teamName" class="shrink-0">General</span>
+                    <span v-else-if="teamName" class="shrink-0">No app</span>
                   </p>
                   <!-- One row with File it at every width: on a phone the three are marks alone, their
                        words kept for screen readers, so File it is never pushed onto a line of its own. -->
@@ -618,7 +646,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
               <p class="m-0 font-medium">Filed as you write it</p>
               <p class="m-0 mt-1 text-muted">
                 Nothing here reads your writing to name and sort it, so its first line is its title.
-                You can put it in a project or send it to someone once it's filed.
+                You can put it in an app or send it to someone once it's filed.
               </p>
             </div>
 
@@ -631,13 +659,13 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
                 <p v-else class="m-0 font-ui text-sm text-muted">{{ reading ? "Reading…" : "Named from what you write" }}</p>
               </div>
               <div :class="fact">
-                <p :class="label">Project</p>
+                <p :class="label">App</p>
                 <p v-if="previewProject" class="m-0 flex items-baseline gap-2 font-ui text-sm" :class="reading && !preset ? 'opacity-60' : ''">
                   <span class="project-mark h-3.5 w-[3px] shrink-0 self-center rounded-[1px]" :data-tone="toneOf(previewProject)" aria-hidden="true" />
                   <span class="min-w-0 break-words">{{ previewProject.title }}</span>
                 </p>
-                <p v-else-if="preview && teamName" class="m-0 font-ui text-sm text-muted" :class="reading ? 'opacity-60' : ''">General, until it belongs somewhere</p>
-                <p v-else class="m-0 font-ui text-sm text-muted">Picked from {{ teamName || "your" }} projects</p>
+                <p v-else-if="preview && teamName" class="m-0 font-ui text-sm text-muted" :class="reading ? 'opacity-60' : ''">Not in an app</p>
+                <p v-else class="m-0 font-ui text-sm text-muted">Picked from {{ teamName || "your" }} apps</p>
               </div>
               <div :class="fact">
                 <p :class="label">For</p>
@@ -685,7 +713,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3.5rem]";
       <section v-if="recent.length" class="@container flex flex-col" aria-labelledby="recent-h">
         <h2 id="recent-h" class="m-0 pb-3 font-ui text-base font-medium">Filed from here by you</h2>
         <div aria-hidden="true" class="hidden gap-x-3 border-b border-line-strong pb-2 @2xl:grid" :class="[cols, label]">
-          <span>Work</span><span>Project</span><span>For</span><span class="text-right">Filed</span>
+          <span>Work</span><span>App</span><span>For</span><span class="text-right">Filed</span>
         </div>
         <ol class="m-0 list-none border-t border-line-strong p-0 @2xl:border-t-0">
           <li

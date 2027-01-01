@@ -370,7 +370,22 @@ export async function needs(
  * is a top-level project for now (docs/LOOP.md §0: today's projects become projects). Only projects
  * this account can see count, so a link into somebody's private project names nothing.
  */
-async function projectsOf(
+const ANY_IN = (f: string, tables: string[], column = "project_id") =>
+  tables.map((t) => `EXISTS (SELECT 1 FROM ${t} x WHERE x.${column} = ${f}.id)`).join(" OR ");
+
+/**
+ * False for a team's General while all it holds is work: that work is in no app (docs/APPS.md). One a
+ * team put documents, files, a chat or a key in is used as an app, and hiding it would hide those. `f` is
+ * the query's name for `project`.
+ */
+export const NOT_GENERAL = (f: string) =>
+  `(${f}.auto <> 'default' OR ${f}.repo <> '' OR ${ANY_IN(f, ["document", "project_file", "project_repo", "product_key", "website_chat", "topic", "product_app", "customer_email"])} OR ${ANY_IN(f, ["project"], "parent_id")})`;
+
+/** An app work can be said to be in: not General, and not one its owner said is a project. */
+export const IS_APP = (f: string) =>
+  `(${NOT_GENERAL(f)} AND (${f}.archived = '' OR NOT ${ANY_IN(f, ["job"], "app_id")}))`;
+
+export async function projectsOf(
   db: D1Database,
   account: string,
   ids: string[],
@@ -381,8 +396,8 @@ async function projectsOf(
     db
       .prepare(
         `SELECT f.id, f.title, f.color, f.parent_id FROM project f
-          WHERE (f.team_id = '' AND f.created_by = ?1)
-             OR f.team_id IN (SELECT team_id FROM membership WHERE account_id = ?1)`,
+          WHERE ((f.team_id = '' AND f.created_by = ?1)
+             OR f.team_id IN (SELECT team_id FROM membership WHERE account_id = ?1)) AND ${IS_APP("f")}`,
       )
       .bind(account)
       .all<{ id: string; title: string; color: string; parent_id: string | null }>(),
@@ -414,6 +429,35 @@ async function projectsOf(
   return out;
 }
 
+/** What people call the project a piece of work is for (jobs.ts, docs/APPS.md). */
+export interface Job {
+  id: string;
+  title: string;
+  /** When it was finished, '' while it is open. */
+  finished: string;
+}
+
+/** The project each piece of work is for, when this account can see it and the work is still in its space. */
+async function jobsOf(db: D1Database, account: string, ids: string[]): Promise<Map<string, Job>> {
+  const found = await Promise.all(
+    slices(ids).map((slice) =>
+      db
+        .prepare(
+          `SELECT l.work_id, j.id, j.title, j.finished FROM job_work l
+             JOIN job j ON j.id = l.job_id JOIN work w ON w.id = l.work_id AND w.team_id = j.team_id
+            WHERE ((j.team_id = '' AND j.created_by = ? AND w.account_id = j.created_by)
+                OR (j.team_id <> '' AND j.team_id IN (SELECT team_id FROM membership WHERE account_id = ?)))
+              AND l.work_id IN (${slice.map(() => "?").join(",")})`,
+        )
+        .bind(account, account, ...slice)
+        .all<Job & { work_id: string }>(),
+    ),
+  );
+  return new Map(
+    found.flatMap((r) => r.results).map(({ work_id, ...job }) => [work_id, job] as const),
+  );
+}
+
 /** D1 refuses a statement with more than 100 bound values. */
 const slices = (ids: string[], size = 90) =>
   Array.from({ length: Math.ceil(ids.length / size) }, (_, i) =>
@@ -428,9 +472,10 @@ export async function marksOf(
   db: D1Database,
   account: string,
   ids: string[],
-): Promise<Map<string, { project: Project | null; changed: string }>> {
-  const [projects, unread] = await Promise.all([
+): Promise<Map<string, { project: Project | null; job: Job | null; changed: string }>> {
+  const [projects, jobs, unread] = await Promise.all([
     projectsOf(db, account, ids),
+    jobsOf(db, account, ids),
     Promise.all(
       slices(ids).map((slice) =>
         db
@@ -450,7 +495,11 @@ export async function marksOf(
   return new Map(
     ids.map((id) => [
       id,
-      { project: projects.get(id) ?? null, changed: changeWords(latest.get(id) ?? "") },
+      {
+        project: projects.get(id) ?? null,
+        job: jobs.get(id) ?? null,
+        changed: changeWords(latest.get(id) ?? ""),
+      },
     ]),
   );
 }

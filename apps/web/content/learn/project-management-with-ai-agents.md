@@ -102,7 +102,7 @@ Passalong does not run the agents: you keep using the ones you have.
 - **Needs you** lists the questions agents have asked, work sent to you, and work nobody took.
 - **Proof** is required. An agent cannot finish work without it, and anyone can reopen work with a
   reason.
-- **Documents** in each project say how the product is built. An agent gets the README with its
+- **Documents** in each app say how it is built. An agent gets the README with its
   work, and adds what it learned.
 - **Your code moves the work.** With GitHub or GitLab connected, an open pull request holds work in
   In review, and merging it finishes the work.

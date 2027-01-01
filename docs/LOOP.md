@@ -11,6 +11,11 @@ used Passalong to track work, not to pass documents. What a team will pay for is
 keeps a mixed team (developers, design, marketing, testing) from dropping work in the AI age, and that
 gives every person and agent who picks work up the knowledge of the product. So:
 
+> **The word since 2026-12-31: app.** What this section calls a project is an **app**: something the team's
+> customers use, like a web app or a website. People and agents both read app (`HubAppNote`, `find_apps`); the
+> code, the database and the routes still say `project`. A project, meaning a job the team finishes, is a new
+> thing planned in [APPS.md](APPS.md).
+
 **Five ideas.**
 1. **Things come in**: email, a phone screenshot, the box in the hub, alerts.
 2. **The agent sorts them**: which project each belongs to and which group should act.

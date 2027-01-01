@@ -81,7 +81,7 @@ const uid = computed(() => `know-${props.project.id}`);
       </div>
       <p v-if="readme" class="m-0 font-ui text-xs text-muted">
         It has a README already, version {{ readme.version }}.
-        <NuxtLink :to="`/hub/projects/${project.id}?tab=documents&doc=${readme.id}`">Open it</NuxtLink>
+        <NuxtLink :to="`/hub/apps/${project.id}?tab=documents&doc=${readme.id}`">Open it</NuxtLink>
       </p>
     </template>
 
@@ -89,7 +89,7 @@ const uid = computed(() => `know-${props.project.id}`);
       <AppIcon name="check" class="self-center text-fg" />
       <span class="font-medium text-fg">README written</span>
       <span class="text-muted">· version {{ readme.version }}</span>
-      <NuxtLink :to="`/hub/projects/${project.id}?tab=documents&doc=${readme.id}`" class="text-sm">Open it</NuxtLink>
+      <NuxtLink :to="`/hub/apps/${project.id}?tab=documents&doc=${readme.id}`" class="text-sm">Open it</NuxtLink>
     </p>
 
     <!-- No repo and no README: the person's own words, written when they press Continue. -->

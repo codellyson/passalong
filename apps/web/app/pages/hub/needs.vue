@@ -154,7 +154,7 @@ const actCls =
               class="hidden gap-x-3 border-b border-line pt-2 pb-2 pl-4 @2xl:grid"
               :class="[cols, label]"
             >
-              <span>Work</span><span>Project</span><span>With</span><span class="text-right">Waiting</span><span />
+              <span>Work</span><span>App</span><span>With</span><span class="text-right">Waiting</span><span />
             </div>
             <ol class="m-0 list-none p-0">
               <li

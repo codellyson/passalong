@@ -1,39 +1,32 @@
 <!--
-  Projects: one per product or repo (docs/LOOP.md §0), each with its line colour, what it is in a
-  line, its open work, its documents and when it last changed, as folders (HubProjectFolder). A
-  project is a top-level project; projects inside it count towards it and are reached from its page.
+  Projects (`/v1/jobs`, docs/APPS.md): each a job the team is doing, that somebody finishes. One row each: its
+  name and what done means, how much is done, who is on it, which apps it changes and what waits on a
+  person. All of it is read from its work. Finished ones fold away under the list.
 
-  Coral is the one meaning it has in the hub: something in the project changed since you last
-  looked — news on its work, or a document someone else saved since you last opened it.
+  Not to be confused with apps, which this code still calls projects: `/hub/apps`.
 -->
 <script setup lang="ts">
-import type { Project } from "~/types/project";
-import { newProjectAsk } from "~/utils/asks";
-import { type ApiProject, projectsFrom } from "~/utils/projects";
+import type { Job, JobWhole } from "~/types/job";
 
 usePage({
   title: "Projects · Passalong",
-  description: "Each product or repo, with what to know about it and the work in it.",
+  description: "What your team is trying to finish, and how far each has got.",
   noindex: true,
 });
 
-const { api, json, data, projectsQ } = useHub();
+const { api, json, data, jobsQ } = useHub();
 const route = useRoute();
 
-const projects = computed(() => projectsFrom(projectsQ.data.value?.projects ?? []));
-const teams = computed(() => data.value.me?.teams ?? []);
-const changedCount = computed(() => projects.value.filter((p) => p.changed).length);
-const openCount = computed(() => projects.value.reduce((n, p) => n + p.open, 0));
-const summary = computed(() => {
-  const n = projects.value.length;
-  const parts = [`${n} project${n === 1 ? "" : "s"}`];
-  if (openCount.value) parts.push(`${openCount.value} open work`);
-  if (changedCount.value) parts.push(`${changedCount.value} changed since you last looked`);
-  return parts.join(" · ");
-});
-const prompt = computed(() => newProjectAsk(teams.value[0]?.name));
-
-const now = ref(Date.now());
+const all = computed(() => jobsQ.data.value?.projects ?? []);
+const open = computed(() => all.value.filter((j) => !j.finished));
+const finished = computed(() => all.value.filter((j) => j.finished));
+const waiting = computed(() => open.value.reduce((n, j) => n + j.waiting, 0));
+const summary = computed(() =>
+  [`${open.value.length} open`, waiting.value && `${waiting.value} waiting on a person`]
+    .filter(Boolean)
+    .join(" · "),
+);
+const showFinished = ref(false);
 const creating = ref(false);
 const busy = ref(false);
 const problem = ref("");
@@ -43,11 +36,12 @@ const notice = ref("");
 onMounted(() => {
   const deleted = route.query.deleted;
   if (typeof deleted === "string" && deleted) {
-    notice.value = `Deleted ${deleted} and everything in it.`;
+    notice.value = `Deleted ${deleted}. Its work is still on the board.`;
     navigateTo({ query: {} }, { replace: true });
   }
 });
 
+const teams = computed(() => data.value.me?.teams ?? []);
 const spaces = computed(() => [
   ...teams.value.map((t) => ({ value: t.slug, label: t.name || t.slug })),
   { value: "", label: "Only me" },
@@ -67,197 +61,130 @@ async function create(form: HTMLFormElement) {
   busy.value = true;
   problem.value = "";
   try {
-    const got = await api<{ project: Project }>(
-      "/v1/projects",
-      json("POST", {
-        title,
-        description: field(form, "description").trim(),
-        team: space.value,
-      }),
+    const got = await api<JobWhole>(
+      "/v1/jobs",
+      json("POST", { title, done_means: field(form, "means").trim(), team: space.value }),
     );
-    await projectsQ.refetch();
-    if (got?.project.id) await navigateTo(`/hub/projects/${got.project.id}`);
+    await jobsQ.refetch();
+    if (got) await navigateTo(`/hub/projects/${got.project.id}`);
   } catch (err) {
     problem.value = (err as Error).message;
   } finally {
     busy.value = false;
   }
 }
-
-/**
- * Archived projects, out of the list above and the rail. Fetched only when asked for, and each
- * comes back with Unarchive. A project archived with its parent comes back under it.
- */
-const showArchived = ref(false);
-const archived = ref<ApiProject[] | null>(null);
-const archivedProblem = ref("");
-const unarchiving = ref("");
-async function loadArchived() {
-  archivedProblem.value = "";
-  try {
-    const got = await api<{ projects: ApiProject[] }>("/v1/projects?archived=1");
-    const put = (got?.projects ?? []).filter((p) => p.archived);
-    const ids = new Set(put.map((p) => p.id));
-    // Only the outermost: one inside an archived project comes back with it.
-    archived.value = put.filter((p) => !p.parent_id || !ids.has(p.parent_id));
-  } catch (err) {
-    archivedProblem.value = (err as Error).message;
-  }
-}
-async function toggleArchived() {
-  showArchived.value = !showArchived.value;
-  if (showArchived.value) await loadArchived();
-}
-async function unarchive(p: ApiProject) {
-  unarchiving.value = p.id;
-  archivedProblem.value = "";
-  try {
-    await api(`/v1/projects/${p.id}/archive`, { method: "DELETE" });
-    await Promise.all([projectsQ.refetch(), loadArchived()]);
-    notice.value = `${p.title} is back in your projects.`;
-  } catch (err) {
-    archivedProblem.value = (err as Error).message;
-  } finally {
-    unarchiving.value = "";
-  }
-}
-const day = (at?: string) =>
-  at
-    ? new Date(at).toLocaleDateString(undefined, {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      })
-    : "";
+const day = (at: string) =>
+  new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const several = computed(() => new Set(all.value.map((j) => j.team)).size > 1);
+const where = (j: Job) => (several.value ? j.team_name || "Only you" : "");
+const cols = "@3xl:grid-cols-[minmax(0,1fr)_9rem_7rem_minmax(0,12rem)]";
 </script>
 
 <template>
   <HubShell>
     <section aria-labelledby="projects-h" class="@container flex min-w-0 flex-col">
-      <!-- The title and its one act share a line; the summary sits under them, and the list starts a
-           clear step lower, so the head reads as the page's and not as the table's. -->
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h1 id="projects-h" class="m-0 text-h2 font-medium tracking-tight">Projects</h1>
-        <button
-          v-if="projects.length"
-          type="button"
-          class="btn primary sm"
-          :aria-expanded="creating"
-          aria-controls="new-project"
-          @click="creating = !creating"
-        >
-          New project
-        </button>
+        <button v-if="all.length" type="button" class="btn primary sm" :aria-expanded="creating" aria-controls="new-project" @click="creating = !creating">New project</button>
       </div>
-      <p v-if="projects.length" class="m-0 mt-1 font-ui text-sm text-muted">{{ summary }}</p>
+      <p v-if="all.length" class="m-0 mt-1 font-ui text-sm text-muted">{{ summary }}</p>
       <div class="h-8" aria-hidden="true" />
 
       <p v-if="notice" role="status" class="m-0 mb-4 border-t border-line pt-3 font-ui text-sm">{{ notice }}</p>
 
-      <!-- The plain way: a name, a line saying what it is, and whose it is. -->
+      <div v-if="jobsQ.isSuccess.value && !all.length" class="mb-6 flex max-w-[40rem] flex-col gap-2">
+        <p class="m-0 text-h3 font-medium">What is the team trying to finish?</p>
+        <p class="m-0 font-ui text-sm text-muted">
+          A project is a job with an end, like launching invoicing or hiring a designer. It gathers the
+          work for it, from any app or none, and shows how much is done.
+        </p>
+      </div>
+
       <form
-        v-if="creating || (projectsQ.isSuccess.value && !projects.length)"
+        v-if="creating || (jobsQ.isSuccess.value && !all.length)"
         id="new-project"
-        class="mb-8 flex flex-col gap-3 rounded-3 border border-line bg-raised px-4 py-4"
-        :class="!projects.length ? 'order-last' : ''"
+        class="mb-8 flex flex-col gap-4 rounded-3 border border-line bg-raised px-4 py-4"
         @submit.prevent="create($event.target as HTMLFormElement)"
       >
-        <h2 class="m-0 border-b border-line-strong pb-2 font-ui text-sm font-semibold tracking-normal">
-          {{ projects.length ? "New project" : "Or start one yourself" }}
-        </h2>
-        <div class="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_12rem]">
-          <label class="flex flex-col gap-2 font-ui text-sm">
+        <div class="grid gap-3 md:grid-cols-[minmax(0,1fr)_12rem]">
+          <label class="m-0 flex flex-col gap-2 font-ui text-sm">
             <span class="text-muted">Name</span>
-            <input name="title" maxlength="100" required placeholder="Billing app" />
-          </label>
-          <label class="flex flex-col gap-2 font-ui text-sm">
-            <span class="text-muted">What it is, in a line</span>
-            <input name="description" maxlength="400" placeholder="The app customers pay us through" />
+            <input name="title" maxlength="100" required placeholder="Launch invoicing" />
           </label>
           <div class="flex flex-col gap-2 font-ui text-sm">
             <span class="text-muted">Who sees it</span>
             <AppSelect v-model="space" class="w-full" label="Who sees it" :options="spaces" :disabled="busy" />
           </div>
         </div>
+        <label class="m-0 flex flex-col gap-2 font-ui text-sm">
+          <span class="text-muted">What done means, if you know</span>
+          <textarea name="means" rows="2" maxlength="4000" placeholder="Every customer on a paid plan can send an invoice and get paid." />
+        </label>
         <div class="flex flex-wrap items-center gap-3">
           <button class="btn primary sm" type="submit" :disabled="busy">{{ busy ? "Starting…" : "Start project" }}</button>
-          <button v-if="projects.length" class="btn sm" type="button" @click="creating = false">Cancel</button>
+          <button v-if="all.length" class="btn sm" type="button" @click="creating = false">Cancel</button>
           <p v-if="problem" role="alert" class="m-0 font-ui text-sm text-danger">{{ problem }}</p>
         </div>
       </form>
 
-      <div v-if="projectsQ.isPending.value" role="status" class="folders">
-        <span class="sr-only">Loading projects</span>
-        <div v-for="n in 3" :key="n" class="folder" aria-hidden="true"><span class="folder-back" /><span class="folder-front" /></div>
-      </div>
-
+      <HubSkeleton v-if="jobsQ.isPending.value" :rows="3" label="Loading projects" />
       <div
-        v-else-if="projectsQ.isError.value && !projects.length"
+        v-else-if="jobsQ.isError.value && !all.length"
         role="alert"
         class="flex flex-wrap items-baseline gap-x-4 gap-y-2 rounded-2 border border-danger bg-danger-soft px-4 py-3"
       >
         <div class="min-w-0 grow basis-64">
           <p class="m-0 font-ui text-sm font-semibold text-danger">Your projects didn't load</p>
-          <p class="mt-1 mb-0 font-ui text-sm text-muted">{{ projectsQ.error.value?.message }}</p>
+          <p class="mt-1 mb-0 font-ui text-sm text-muted">{{ jobsQ.error.value?.message }}</p>
         </div>
-        <button class="btn outline danger sm" type="button" @click="projectsQ.refetch()">Try again</button>
+        <button class="btn outline danger sm" type="button" @click="jobsQ.refetch()">Try again</button>
       </div>
 
-      <div v-else-if="!projects.length" class="flex flex-col gap-4 border-t border-line-strong py-10">
-        <p class="m-0 text-h3 font-medium">Start with one product.</p>
-        <p class="m-0 max-w-[40rem] font-ui text-sm text-muted">
-          A project holds what to know about a product (its README, a page per area, the files that
-          go with it) and the work on it. The quickest start is your agent: it knows the product and
-          writes the first pages.
-        </p>
-        <div class="flex max-w-[44rem] flex-wrap items-center gap-3 rounded-2 border border-line bg-field px-4 py-3">
-          <p class="m-0 min-w-0 flex-1 font-ui text-sm">“{{ prompt }}”</p>
-          <button class="btn sm" type="button" @click="copy(prompt, $event.currentTarget)"><span data-label>Copy</span></button>
-        </div>
-        <p class="m-0 font-ui text-sm text-muted">No agent connected yet? <a href="/connect">Connect one</a>.</p>
-      </div>
+      <template v-else-if="all.length">
+        <p v-if="!open.length" class="m-0 border-t border-line-strong py-6 font-ui text-sm text-muted">Every project is finished.</p>
+        <template v-else>
+          <div aria-hidden="true" class="hidden gap-x-6 border-b border-line-strong pb-2 font-ui text-xs text-muted @3xl:grid" :class="cols">
+            <span>Project</span><span>Progress</span><span>On it</span><span>Apps</span>
+          </div>
+          <ol class="m-0 list-none border-t border-line-strong p-0 @3xl:border-t-0">
+            <li
+              v-for="j in open"
+              :key="j.id"
+              class="relative m-0 flex flex-col gap-3 border-b border-line py-4 hover:bg-surface @3xl:grid @3xl:items-start @3xl:gap-x-6"
+              :class="cols"
+            >
+              <div class="min-w-0">
+                <p class="m-0 flex flex-wrap items-baseline gap-x-2 font-ui text-base">
+                  <NuxtLink :to="`/hub/projects/${j.id}`" class="min-w-0 break-words font-medium text-fg no-underline after:absolute after:inset-0">{{ j.title }}</NuxtLink>
+                  <span v-if="where(j)" class="text-xs text-muted">{{ where(j) }}</span>
+                </p>
+                <p v-if="j.done_means" class="m-0 mt-1 line-clamp-2 font-ui text-sm text-pretty text-muted">{{ j.done_means }}</p>
+                <p v-if="j.waiting" class="m-0 mt-2 font-ui text-sm font-medium text-warn">{{ j.waiting }} waiting on a person</p>
+              </div>
+              <HubJobProgress :done="j.done" :work="j.work" class="@max-3xl:max-w-60" />
+              <HubJobPeople :people="j.people" />
+              <span class="flex min-w-0 flex-wrap gap-2 font-ui text-xs">
+                <HubProjectChip v-for="a in j.apps" :key="a.id" :project="a" class="max-w-full" />
+                <span v-if="!j.apps.length" class="text-sm text-muted">None</span>
+              </span>
+            </li>
+          </ol>
+        </template>
 
-      <template v-else>
-        <ol class="folders">
-          <HubProjectFolder v-for="p in projects" :key="p.id" :project="p" :now="now" />
-        </ol>
-      </template>
-
-      <!-- With nothing in use, the form above moves to the end (order-last); this follows it, so
-           "Show archived projects" sits under the form instead of jammed against its top. -->
-      <section
-        v-if="projectsQ.isSuccess.value"
-        class="mt-10 flex flex-col gap-3"
-        :class="!projects.length ? 'order-last' : ''"
-        aria-labelledby="archived-h"
-      >
-        <h2 id="archived-h" class="m-0">
-          <button class="btn sm" type="button" :aria-expanded="showArchived" aria-controls="archived-list" @click="toggleArchived">
-            {{ showArchived ? "Hide archived projects" : "Show archived projects" }}
-          </button>
-        </h2>
-        <div v-if="showArchived" id="archived-list" class="flex flex-col gap-2">
-          <p v-if="archivedProblem" role="alert" class="m-0 font-ui text-sm text-danger">{{ archivedProblem }}</p>
-          <p v-if="archived && !archived.length" class="m-0 font-ui text-sm text-muted">No archived projects.</p>
-          <ul v-else-if="archived" class="m-0 list-none border-t border-line p-0">
-            <li v-for="p in archived" :key="p.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3">
-              <NuxtLink :to="`/hub/projects/${p.id}`" class="min-w-0 grow font-ui text-sm font-medium text-fg no-underline">{{ p.title }}</NuxtLink>
-              <span class="font-ui text-xs text-muted">Archived {{ day(p.archived) }}</span>
-              <button class="btn sm" type="button" :disabled="unarchiving === p.id" @click="unarchive(p)">
-                {{ unarchiving === p.id ? "Unarchiving…" : "Unarchive" }}
-              </button>
+        <section v-if="finished.length" class="mt-10 flex flex-col gap-3" aria-labelledby="finished-h">
+          <h2 id="finished-h" class="m-0">
+            <button class="btn sm" type="button" :aria-expanded="showFinished" aria-controls="finished-list" @click="showFinished = !showFinished">
+              {{ showFinished ? "Hide finished projects" : `Show finished projects (${finished.length})` }}
+            </button>
+          </h2>
+          <ul v-if="showFinished" id="finished-list" class="m-0 list-none border-t border-line p-0">
+            <li v-for="j in finished" :key="j.id" class="m-0 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line py-3 font-ui text-sm">
+              <NuxtLink :to="`/hub/projects/${j.id}`" class="min-w-0 grow font-medium text-fg no-underline hover:underline">{{ j.title }}</NuxtLink>
+              <span class="text-xs text-muted">Finished {{ day(j.finished) }}</span>
             </li>
           </ul>
-        </div>
-      </section>
-
-      <section v-if="projects.length" class="mt-10 flex max-w-[44rem] flex-col gap-2" aria-labelledby="agent-h">
-        <h2 id="agent-h" class="m-0 font-ui text-sm font-semibold tracking-normal">Start one with your agent</h2>
-        <div class="flex flex-wrap items-center gap-3 rounded-2 border border-line bg-field px-4 py-3">
-          <p class="m-0 min-w-0 flex-1 font-ui text-sm">“{{ prompt }}”</p>
-          <button class="btn sm" type="button" @click="copy(prompt, $event.currentTarget)"><span data-label>Copy</span></button>
-        </div>
-      </section>
+        </section>
+      </template>
     </section>
   </HubShell>
 </template>

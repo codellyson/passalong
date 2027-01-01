@@ -248,12 +248,13 @@ import {
   titleOf,
   withPictures,
 } from "./inbound.js";
+import { addToJob, findJob, jobRoutes } from "./jobs.js";
 import { logFeed, summary as logSummary, SINCE_RE } from "./log.js";
 import { BRAND, button } from "./mail-html.js";
 import { allowMail, fromLine, mailState, pauseMail } from "./mail-send.js";
 import { handleMcp } from "./mcp-http.js";
 import { type MetaEnv, type MetaEvent, metaEvent } from "./meta.js";
-import { marksOf, needs } from "./needs.js";
+import { IS_APP, marksOf, NOT_GENERAL, needs, projectsOf } from "./needs.js";
 import { newsFor } from "./news.js";
 import {
   announce,
@@ -1144,7 +1145,7 @@ const publicWebhook = (method: string, path: string) =>
 const INTERNAL = Symbol("passalong.internal.account");
 /** What wrote it, when that is not the MCP server: a piece of work from email is `email`. */
 const INTERNAL_CLIENT = Symbol("passalong.internal.client");
-/** The project new work was made for, so it never passes through its team's General. */
+/** The app new work was made for. */
 const INTERNAL_PROJECT = Symbol("passalong.internal.project");
 
 type Marked = Record<symbol, unknown>;
@@ -3908,14 +3909,14 @@ app.post("/v1/uploads", async (c) => {
   // What the link will take: a picture (the default, and what every link was before) or a file.
   let kind = body.kind === "file" ? "file" : "image";
   if (body.project !== undefined) {
-    if (typeof body.project !== "string") return err(c, 400, "Send a project id.");
+    if (typeof body.project !== "string") return err(c, 400, "Send an app id.");
     const project = await visibleProject(c, body.project);
-    if (!project) return err(c, 404, "That project isn't available to you.");
+    if (!project) return err(c, 404, "That app isn't available to you.");
     if (!(await writableProject(c, project)))
       return err(
         c,
         402,
-        "This team's plan has lapsed. Its projects can still be read, but not changed.",
+        "This team's plan has lapsed. Its apps can still be read, but not changed.",
       );
     kind = `project:${project.id}`;
   }
@@ -3973,13 +3974,12 @@ app.on(["PUT", "POST"], "/v1/uploads/:token", async (c) => {
   const projectId = open.kind.startsWith("project:") ? open.kind.slice("project:".length) : "";
   if (projectId) {
     const project = await visibleProject({ env: c.env, get: () => open.account_id }, projectId);
-    if (!project)
-      return err(c, 410, "This project is no longer available. Ask for a new upload link.");
+    if (!project) return err(c, 410, "This app is no longer available. Ask for a new upload link.");
     if (!(await writableProject(c, project)))
       return err(
         c,
         402,
-        "This team's plan has lapsed. Its projects can still be read, but not changed.",
+        "This team's plan has lapsed. Its apps can still be read, but not changed.",
       );
   }
 
@@ -4011,7 +4011,7 @@ app.on(["PUT", "POST"], "/v1/uploads/:token", async (c) => {
       .bind(projectId)
       .first<{ n: number }>();
     if ((count?.n || 0) >= 100)
-      return err(c, 409, "This project has 100 files already. Delete one to add another.");
+      return err(c, 409, "This app has 100 files already. Delete one to add another.");
   } else if (file) {
     // The name the link was minted with is the name it is kept under, since the sandbox's curl has
     // no good way to send one; its extension is a hint for text, and the bytes decide the rest.
@@ -5323,8 +5323,8 @@ app.put("/v1/work/:id", async (c) => {
     ).run();
 
   await claimShots(c, account, id, markdown);
-  // Every piece of work goes into a project: its repo's, one made for a new repo, or its team's
-  // General (claims.fileWork). Not a draft: a project's page lists its work to the whole team, and
+  // Work from a repo goes into its app, one made for it when nobody's app lists it
+  // (claims.fileWork). Not a draft: a project's page lists its work to the whole team, and
   // a draft reaches nobody until it is ready, which files it then.
   // Made for a project: into it first, through its own route, so who may put work there is decided
   // in one place. Refused, it is filed like any other.
@@ -5342,7 +5342,7 @@ app.put("/v1/work/:id", async (c) => {
       ),
       c.env,
     );
-    if (!filed.ok) console.error("new work not filed in its project", filed.status);
+    if (!filed.ok) console.error("new work not filed in its app", filed.status);
   }
   if (status !== "draft")
     await claims.fileWork(
@@ -5751,6 +5751,7 @@ app.get("/v1/work/:id/context", async (c) => {
         WHERE fg.work_id = ?
           AND ((f.team_id = '' AND f.created_by = ?)
             OR f.team_id IN (SELECT team_id FROM membership WHERE account_id = ?))
+          AND ${IS_APP("f")}
         ORDER BY f.title`,
     )
       .bind(row.id, me, me)
@@ -7634,7 +7635,8 @@ async function composeTeam(c: Ctx, me: string, slug: string) {
   const projects = team
     ? (
         await c.env.DB.prepare(
-          "SELECT id, title, description, color FROM project WHERE team_id = ? AND parent_id = '' AND archived = '' ORDER BY title",
+          `SELECT p.id, p.title, p.description, p.color FROM project p
+            WHERE p.team_id = ? AND p.parent_id = '' AND p.archived = '' AND ${NOT_GENERAL("p")} ORDER BY p.title`,
         )
           .bind(team.id)
           .all<ComposeProject & { description: string }>()
@@ -7742,7 +7744,9 @@ app.get("/v1/compose/recent", async (c) => {
        FROM work g LEFT JOIN team t ON t.id = g.team_id
        LEFT JOIN team_group tg ON tg.id = g.to_group_id
        LEFT JOIN account ta ON ta.id = g.to_account_id
-       LEFT JOIN project f ON f.id = (SELECT fg.project_id FROM project_work fg WHERE fg.work_id = g.id
+       LEFT JOIN project f ON f.id = (SELECT fg.project_id FROM project_work fg
+                                       JOIN project a ON a.id = fg.project_id
+                                      WHERE fg.work_id = g.id AND ${IS_APP("a")}
                                       ORDER BY fg.added LIMIT 1)
       WHERE g.account_id = ? AND g.client = 'hub'
         AND EXISTS (SELECT 1 FROM task_event e WHERE e.work_id = g.id AND e.kind = 'noted'
@@ -7771,6 +7775,8 @@ app.post("/v1/compose", async (c) => {
     team?: unknown;
     pictures?: unknown;
     project?: unknown;
+    /** What people call a project (jobs.ts). */
+    job?: unknown;
   };
   const raw = typeof body.text === "string" ? body.text : "";
   // Pictures pasted into the editor travel inline; they are lifted out of the quoted words and
@@ -7788,6 +7794,11 @@ app.post("/v1/compose", async (c) => {
   const slug = typeof body.team === "string" ? body.team.trim() : "";
   const { team, groups, projects } = await composeTeam(c, me, slug);
   if (slug && !team) return err(c, 404, "You aren't in that team.");
+  const wanted = typeof body.job === "string" ? body.job : "";
+  const job = wanted ? await findJob(c.env.DB, me, wanted) : null;
+  if (wanted && (!job || job.team_id !== (team?.id ?? "")))
+    return err(c, 404, "That project isn't available to you here.");
+  if (job?.finished) return err(c, 409, "That project is finished. Reopen it to add work.");
   const read = readerReady(c.env)
     ? await askReader(c.env, {
         subject: "",
@@ -7856,13 +7867,14 @@ app.post("/v1/compose", async (c) => {
     })(),
   );
   if (!res.ok) return err(c, res.status, (await res.text()).slice(0, 300));
+  if (job) await addToJob(c.env.DB, job.id, id, me, now());
   const routed = proof.route ? groups.find((g) => g.slug === proof.route) : undefined;
   // Where it went: the project chosen, or, with none, wherever it was filed when it was written
-  // (claims.fileWork), its team's General or its repo's project.
+  // (claims.fileWork): its repo's app, or none.
   const project =
     (await c.env.DB.prepare(
       `SELECT p.id, p.title, p.color FROM project_work pw JOIN project p ON p.id = pw.project_id
-        WHERE pw.work_id = ? ORDER BY pw.added LIMIT 1`,
+        WHERE pw.work_id = ? AND ${IS_APP("p")} ORDER BY pw.added LIMIT 1`,
     )
       .bind(id)
       .first<ComposeProject>()) ?? null;
@@ -9910,6 +9922,30 @@ async function makeWork(
 }
 
 app.route("/v1/projects", projectRoutes);
+app.route(
+  "/v1/jobs",
+  jobRoutes({
+    rand: rid,
+    apps: (c, ids) => projectsOf(c.env.DB, c.get("account"), ids),
+    cards: async (c, ids) => {
+      const found = await inSlices(
+        ids,
+        0,
+        async (slice, marks) =>
+          (
+            await c.env.DB.prepare(`SELECT * FROM work WHERE id IN (${marks})`)
+              .bind(...slice)
+              .all<WorkRow>()
+          ).results,
+      );
+      const byId = new Map(found.map((r) => [r.id, r]));
+      return summaries(c as never, ids.map((id) => byId.get(id)).filter(Boolean) as WorkRow[]);
+    },
+    writable: (c, job) => writableProject(c as never, job as never),
+    manages: (c, job) => manages(c as never, job as never),
+    isApp: async (c, id) => Boolean(await findVisible(c.env.DB, c.get("account"), id)),
+  }),
+);
 const requestDeps: RequestDeps = {
   rand: rid,
   sha256,
@@ -9917,6 +9953,8 @@ const requestDeps: RequestDeps = {
   manages,
   writable: writableProject,
   makeWork: (c, w) => makeWork(c as never, w),
+  findJob,
+  addToJob,
   hub: (c) => `${origin(c as never)}/hub`,
   keepFile: (c, project, by) => teamFile(c as never, rid, project, by),
   fileUrl: (c, file) => fileUrl(origin(c as never), file),

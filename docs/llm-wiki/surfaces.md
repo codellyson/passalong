@@ -17,7 +17,7 @@ left, once per machine. Prints the id on stdout and everything else on stderr, s
   `export`… `share`, `task`, `pull`, `start`, `inbox`, `activity`, `log`, `tasks`, `recall`,
   `approve`, `reject` and `done` are gone.
 - `passalong setup` installs the Claude Code capture skill, the MCP server and hooks. The skill writes
-  what a session learned into the project's documents, with a line on its Log — never a document for one person.
+  what a session learned into the app's documents, with a line on its Log — never a document for one person.
 - **Too old is refused, not warned.** Every call carries `x-passalong-version`; below `MIN_CLIENT`
   (currently 1.0.0, raised at the cutover once it was `latest` on npm) the API answers 426 with the install
   command. An agent never reads stderr, so the refusal is the one text it is sure to see. The
@@ -31,7 +31,7 @@ left, once per machine. Prints the id on stdout and everything else on stderr, s
   so each rule lives in one route. Stateless.
 - **17 tools over four nouns** (docs/WORK.md). Work: `take`, `progress`, `hand_in`, `pass`, `ask`,
   `create_work` (one or many; `draft: true` for a plan), `find_work` (an id reads it, words search,
-  nothing is the board), `update_work`. Projects: `find_projects`, `save_project`, `read_document`,
+  nothing is the board), `update_work`. Apps: `find_apps`, `save_app`, `read_document`,
   `save_document`, `delete_document`. Files: `add_file` (a path over stdio; a file input or a
   one-time upload link over HTTP), `read_file`, `delete_file`. Account: `accounts`, stdio only —
   over HTTP the bearer token is the account, so it has 16. About 45 older tools went: one tool per job.
@@ -43,7 +43,7 @@ left, once per machine. Prints the id on stdout and everything else on stderr, s
   groups it (You, each teammate, each group, Anyone), read from `/v1/tasks`, which lists all open
   work before any finished work.
 - **What `take` hands over**, in order: replies left on it, the work it came out of, what to know
-  first (each project it is filed in: the head of its README and its other documents by name), the
+  first (each app it is filed in: the head of its README and its other documents by name), the
   rules (read before you change anything, search the whole tree, shoot the running thing, keep your
   evidence), the work as written, and where what it learns goes.
 

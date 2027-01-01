@@ -52,12 +52,12 @@ async function answer(q: Question, into: string) {
       class="flex flex-col gap-3 rounded-3 border border-line bg-raised px-4 py-3"
     >
       <p class="m-0 font-ui text-sm">
-        Work from <span class="font-code">{{ q.repo }}</span> went into a new project,
-        <NuxtLink :to="`/hub/projects/${q.id}`">{{ q.title }}</NuxtLink>. Is it part of a product
-        you already have? Its agents would then read that product's README.
+        Work from <span class="font-code">{{ q.repo }}</span> went into a new app,
+        <NuxtLink :to="`/hub/apps/${q.id}`">{{ q.title }}</NuxtLink>. Is it part of an app
+        you already have? Its agents would then read that app's README.
       </p>
       <div class="flex flex-wrap items-center gap-2">
-        <AppSelect :model-value="chosen[q.id] || ''" class="min-w-0 basis-56 grow" label="Product" :options="q.into.map((p) => ({ value: p.id, label: p.title }))" :disabled="busy === q.id" :short-at="40" @update:model-value="chosen[q.id] = $event" />
+        <AppSelect :model-value="chosen[q.id] || ''" class="min-w-0 basis-56 grow" label="App" :options="q.into.map((p) => ({ value: p.id, label: p.title }))" :disabled="busy === q.id" :short-at="40" @update:model-value="chosen[q.id] = $event" />
         <button class="btn primary sm" type="button" :disabled="busy === q.id || !chosen[q.id]" @click="answer(q, chosen[q.id] || '')">
           Join it
         </button>

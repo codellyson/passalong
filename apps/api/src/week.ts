@@ -60,9 +60,10 @@ export async function weekToMail(db: D1Database, at: string): Promise<WeekMail[]
     .prepare(
       `SELECT a.id AS account_id, a.email, w.id, w.title, w.summary, pr.at, pr.writeup,
               COALESCE(NULLIF(f.name, ''), NULLIF(f.handle, ''), '') AS by,
-              -- Only a project this reader can see: the work's team's, or their own private one.
+              -- Only a project this reader can see: the work's team's, or their own private one. Not
+              -- General, which is no app (docs/APPS.md).
               COALESCE((SELECT p.title FROM project_work pw JOIN project p ON p.id = pw.project_id
-                         WHERE pw.work_id = w.id
+                         WHERE pw.work_id = w.id AND p.auto <> 'default'
                            AND ((p.team_id <> '' AND p.team_id = w.team_id)
                                 OR (p.team_id = '' AND p.created_by = a.id))
                          ORDER BY p.title LIMIT 1), '') AS project

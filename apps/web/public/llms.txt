@@ -2,15 +2,15 @@
 
 > Support, product and development on one board: a small team's customer requests, bugs, plans and server errors. People decide what gets built; a person or an agent takes each piece from one board and hands it in with proof.
 
-Passalong keeps four things: work (what someone must still do), projects (one per product), their
-documents (what to know) and files. People and agents take work, say how it is going, hand it in
-with evidence, and write what they learned into the project's documents.
+Passalong keeps four things: work (what someone must still do), apps (what the team's customers use),
+their documents (what to know) and files. People and agents take work, say how it is going, hand it in
+with evidence, and write what they learned into the app's documents.
 
 Passalong is a hosted hub, an MCP server (local over stdio, or hosted) and a CLI. Work and documents
 are plain markdown. `passalong export` dumps every piece of work you can read; deleting an account
 leaves the author with all of their content.
 
-Work pages, project documents and the blog render GitHub-flavored markdown: tables, task lists,
+Work pages, app documents and the blog render GitHub-flavored markdown: tables, task lists,
 footnotes (`[^1]`) and GitHub's alerts — a blockquote whose first line is `[!NOTE]`, `[!TIP]`,
 `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`. Use a `[!WARNING]` for what must not be missed, such
 as a step that touches production, rather than bold text a reader can skim past.
@@ -90,22 +90,22 @@ Work:
 - `find_work` — an id reads that work without taking it; words search; nothing shows the board:
   what needs the user, who is on what, and what is ready. Over HTTP, hosts that support MCP Apps
   draw the board in the conversation.
-- `update_work` — change work that exists: Ready, Draft or archived, who it is for, its text, or the project it is in (`project`: moves it there from the one it was in).
+- `update_work` — change work that exists: Ready, Draft or archived, who it is for, its text, or the app it is in (`app`: moves it there from the one it was in).
 
-Projects and documents:
-- `find_projects` — list, search or open a project (a project in the hub), with its documents,
+Apps and documents:
+- `find_apps` — list, search or open an app, with its documents,
   files and work.
-- `save_project` — create a project, or change its name, description, parent or colour.
+- `save_app` — create an app, or change its name, description, parent or colour.
 - `read_document` — one document's text and version; `history` lists or returns earlier versions.
 - `save_document` — write a new document or update one with the version you read; also renames and
   moves it, history and all. A stale version is refused: read it again and reconcile.
 - `delete_document` — only when the person asked for that one to go.
 
 Files:
-- `add_file` — a picture or file onto work or into a project. A local path over stdio; over HTTP a
+- `add_file` — a picture or file onto work or into an app. A local path over stdio; over HTTP a
   file the client passes, or a one-time upload link for an agent whose file is in a sandbox: run
   the `curl` it returns where the file is. It returns the markdown line to put in the text.
-- `read_file` — bounded image or text content of a file in a project.
+- `read_file` — bounded image or text content of a file in an app.
 - `delete_file` — only when the person asked for it to go.
 
 Account:
@@ -115,16 +115,16 @@ Account:
 Every answer ends with `next`: the calls that make sense from here. When the move is to make no
 call — you no longer hold it, or nothing is waiting — it says so in `say`: stop, and tell the user.
 
-A project is a place; its documents are what to know; work is what to do. Sort everything before
+An app is what customers use; its documents are what to know; work is what to do. Sort everything before
 writing it. Anything someone still has to act on — an open defect, work not yet done, a check nobody
 has run — is work: it has an owner, a state and an answer. A document has none of those and tells
 nobody, so open work recorded only as a document is lost. What someone needs to know — an overview,
-a decision, a finding, something already fixed — is a document. Where a project lives is the
-`space` field `find_projects` and `save_project` return: private, or a named team. Tell the person
-that rather than what you intended. A project made without `team` is private; one made inside
+a decision, a finding, something already fixed — is a document. Where an app lives is the
+`space` field `find_apps` and `save_app` return: private, or a named team. Tell the person
+that rather than what you intended. An app made without `team` is private; one made inside
 another takes its space.
 
-What you learn goes into the project's documents: its README says what the product is, who uses it,
+What you learn goes into the app's documents: its README says what the product is, who uses it,
 the team's words and how it is built; a page per area; a Log of what changed. Update the page that
 already covers it rather than adding one each time, and never hand knowledge to one person as a
 piece of work.
@@ -195,8 +195,8 @@ account. Repeats add a note to the open work rather than making another.
 For a team whose customers ask for things in the team's own app (people's version at
 https://passalong.dev/docs/api). Never use it for requests about Passalong.
 
-- A product key (`pr_…`) is made by a person in the hub, Requests, Connect an app. Send it as
-  `Authorization: Bearer pr_…`, from a server only. It opens one project's requests and nothing else.
+- An app key (`pr_…`) is made by a person in the hub, in Channels under API. Send it as
+  `Authorization: Bearer pr_…`, from a server only. It opens one app's requests and nothing else.
 - `POST https://passalong.dev/v1/requests` with `{"id": "81", "text": "…", "from": {"id": "cus_42",
   "name": "Maya Lindqvist"}}`. `id` is the app's own, and sending the same request twice is safe.
   A different request under a used `id` is refused with `409` and not saved.
@@ -205,7 +205,7 @@ https://passalong.dev/docs/api). Never use it for requests about Passalong.
 - `status` is `received`, `planned`, `started`, `shipped` or `declined` (with a `reason`). Only a
   person moves one to `planned`, `shipped` or `declined`; an agent cannot.
 - When a status changes, Passalong posts `{"event": "request.changed", "status", "reason", "requests":
-  [{"id", "from": {"id"}}], "at"}` to the address set in Connect an app, about a minute later. It is
+  [{"id", "from": {"id"}}], "at"}` to the address set there, about a minute later. It is
   signed as work events are, with that address's own secret, and sent again for 3 days until the app
   answers 2xx. It can arrive twice.
 
@@ -245,7 +245,7 @@ reader finishes on its own is not sent yet, so re-read the work after `handed_in
 - Connect an assistant: https://passalong.dev/connect
 - Privacy policy: https://passalong.dev/privacy
 - Terms of service: https://passalong.dev/terms
-- Hub (your team's work and projects): https://passalong.dev/hub
+- Hub (your team's work and apps): https://passalong.dev/hub
 - npm: https://www.npmjs.com/package/passalong
 - Source: https://github.com/codellyson/passalong
 

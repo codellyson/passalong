@@ -145,6 +145,19 @@ test("delete takes their GitHub and GitLab names, and a lone team's connection w
   assert.deepEqual(ids(db, "SELECT connection_id FROM code_repo"), ["cc2"]);
 });
 
+test("delete takes their own projects and a lone team's, and keeps a shared team's", async () => {
+  const db = seeded();
+  db.raw.exec(`
+    INSERT INTO job (id, created_by, team_id, title, created, updated) VALUES
+      ('j1', 'a1', '', 'Mine', '${NOW}', '${NOW}'), ('j2', 'a1', 'acme', 'Shared', '${NOW}', '${NOW}'),
+      ('j3', 'a1', 'lone', 'Lone', '${NOW}', '${NOW}'), ('j4', 'op', '', 'Theirs', '${NOW}', '${NOW}');
+    INSERT INTO job_work (work_id, job_id, added_by, added) VALUES
+      ('w1', 'j1', 'a1', '${NOW}'), ('w2', 'j2', 'a1', '${NOW}');`);
+  await deleteAccount(db, "a1", ctx(bucket()));
+  assert.deepEqual(ids(db, "SELECT id FROM job ORDER BY id"), ["j2", "j4"]);
+  assert.deepEqual(ids(db, "SELECT work_id FROM job_work"), ["w2"]);
+});
+
 test("delete takes what was theirs alone, rows and objects, and keeps what others hold", async () => {
   const db = seeded();
   const b = bucket();

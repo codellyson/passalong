@@ -12,7 +12,7 @@ const { AFTER, parentWork } = await import("../src/passalong.js");
 const on = () => true;
 
 test("what an agent learns goes into the project's documents, and new work names its parent", () => {
-  assert.match(AFTER, /project's documents \(find_projects, read_document, save_document\)/);
+  assert.match(AFTER, /app's documents \(find_apps, read_document, save_document\)/);
   assert.match(AFTER, /create_work with `parent`/);
   assert.match(AFTER, /goes on hand_in/);
   // A comment, so it cannot be mistaken for part of the work by anyone who writes it back out.

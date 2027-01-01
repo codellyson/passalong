@@ -140,7 +140,7 @@ const STEPS = [
 ];
 
 const KNOWS = [
-  { title: "Read first", line: "An agent that takes work gets the project's README with it." },
+  { title: "Read first", line: "An agent that takes work gets the app's README with it." },
   {
     title: "Kept up to date",
     line: "What it learned goes back into the documents, for whoever is next.",
@@ -272,7 +272,7 @@ const VERSUS = [
   {
     on: "How the product is built",
     two: "In a wiki, or in someone's head",
-    one: "In the project, read before work starts",
+    one: "In its documents, read before work starts",
   },
   {
     on: "What customers ask for",
@@ -355,7 +355,7 @@ useReveal(page);
         :at="[1200, 2400]"
         sizes="(max-width: 40rem) 800px, 1200px"
         eager
-        alt="A Passalong board for two projects, with work in Draft, Ready, In progress, In review and Done. Agents hold the work in progress, and two of them wait on an answer."
+        alt="A Passalong board for two apps, with work in Draft, Ready, In progress, In review and Done. Agents hold the work in progress, and two of them wait on an answer."
       />
     </section>
 
@@ -415,7 +415,7 @@ useReveal(page);
     <section class="knows" aria-labelledby="knows-h">
       <div class="in">
         <h2 id="knows-h" class="big" data-reveal="rise">Agents start knowing how your product is built.</h2>
-        <LandingShot data-reveal="far" name="project" :w="1200" :h="768" :at="[1200, 2400]" sizes="(max-width: 40rem) 576px, 1200px" alt="The Web app project's documents: a README saying how it is built and what to check before handing work in, beside pages for exports, invoices, decisions and a log." />
+        <LandingShot data-reveal="far" name="project" :w="1200" :h="768" :at="[1200, 2400]" sizes="(max-width: 40rem) 576px, 1200px" alt="One app's documents: a README saying how it is built and what to check before handing work in, beside pages for exports, invoices, decisions and a log." />
         <dl data-reveal="rows">
           <div v-for="(k, i) in KNOWS" :key="k.title" :data-i="i"><dt>{{ k.title }}</dt><dd>{{ k.line }}</dd></div>
         </dl>

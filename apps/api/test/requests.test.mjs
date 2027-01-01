@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { addToJob, findJob } from "../src/jobs.ts";
 import {
   feed,
   flushNotices,
@@ -95,6 +96,8 @@ function world({ lapsed = false, refuse = null, reader = null, drafter = null } 
         .get(id, account) ?? null,
     manages: async (c, p) => p.created_by === c.get("account"),
     writable: async () => !lapsed,
+    findJob,
+    addToJob,
     hub: () => "https://passalong.dev/hub",
     fileUrl: (_c, { id }) => `https://passalong.dev/v1/chat/photos/${id}`,
     addressAllowed: (url) => url.startsWith("https://"),
@@ -854,7 +857,7 @@ test("a new request is told to the product's team, once for a burst, and junk to
   await send("2", "Totals are wrong <!channel>", "Sam", { type: "bug" });
   const [both] = await news("ben");
   assert.equal(both.said, "2 new requests in Invoices");
-  assert.equal(both.page, "/hub/inbox?state=all&product=inv");
+  assert.equal(both.page, "/hub/inbox?state=all&app=inv");
   assert.equal(both.actor_name, "");
 
   sorted.kind = "junk";
@@ -880,8 +883,8 @@ test("a new request is told to the product's team, once for a burst, and junk to
     globalThis.fetch = real;
   }
   assert.deepEqual(pushed.sort(), [
-    ["ada", "2 new requests in Invoices", "/hub/inbox?state=all&product=inv"],
-    ["ben", "2 new requests in Invoices", "/hub/inbox?state=all&product=inv"],
+    ["ada", "2 new requests in Invoices", "/hub/inbox?state=all&app=inv"],
+    ["ben", "2 new requests in Invoices", "/hub/inbox?state=all&app=inv"],
   ]);
   assert.equal(posted.length, 1);
   assert.match(
@@ -904,7 +907,7 @@ test("a new request is told to the product's team, once for a burst, and junk to
   await w.hub("DELETE", "/v1/requests/4", undefined, { authorization: "Bearer pr_inv" });
   const left = (await news("ben")).find((n) => n.said.endsWith("in Invoices"));
   assert.equal(left.said, "A customer asked for something in Invoices");
-  assert.equal(left.page, "/hub/inbox?state=all&product=inv");
+  assert.equal(left.page, "/hub/inbox?state=all&app=inv");
 
   await setNotifyOff(w.db, "ben", "requests:feed");
   await markRead(env, "ben");
@@ -1217,4 +1220,34 @@ test("Cloudflare's 530 for an address it can't reach is not reported as the app'
     "nowhere.invalid couldn't be reached. Check the address: it may not exist, or nothing is serving it.",
   );
   assert.equal(answeredBadly("hooks.example", 500), "hooks.example answered 500, not 200.");
+});
+
+test("Build this can put the work in a project, and refuses one it can't", async () => {
+  const w = world();
+  w.db.raw.exec(`INSERT INTO job (id, created_by, team_id, title, finished, created, updated) VALUES
+    ('launch', 'ada', 't', 'Launch', '', '${AT}', '${AT}'), ('over', 'ada', 't', 'Over', '${AT}', '${AT}', '${AT}'),
+    ('hers', 'eve', '', 'Hers', '', '${AT}', '${AT}'), ('mine', 'ada', '', 'Mine', '', '${AT}', '${AT}')`);
+  await w.app("POST", "/v1/requests", ask("r1"));
+  const { id } = w.db.raw.prepare("SELECT id FROM topic").get();
+  const build = (job) => w.hub("POST", `/v1/topics/${id}/build`, { title: "Dark mode", job });
+  assert.equal((await build("hers")).status, 404);
+  assert.equal((await build("mine")).status, 404);
+  assert.equal((await build("over")).status, 409);
+  assert.equal(w.made.length, 0);
+  assert.equal((await build("launch")).status, 200);
+  assert.deepEqual(
+    { ...w.db.raw.prepare("SELECT job_id, work_id FROM job_work").get() },
+    {
+      job_id: "launch",
+      work_id: w.made[0].id,
+    },
+  );
+});
+
+test("Build this with no project chosen makes work that has none", async () => {
+  const w = world();
+  await w.app("POST", "/v1/requests", ask("r1"));
+  const { id } = w.db.raw.prepare("SELECT id FROM topic").get();
+  assert.equal((await w.hub("POST", `/v1/topics/${id}/build`, { title: "Dark mode" })).status, 200);
+  assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS n FROM job_work").get().n, 0);
 });

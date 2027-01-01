@@ -61,7 +61,7 @@ const CONTACT = "support@passalong.dev";
           <ul>
             <li>You must be at least 16, and give us an email address that is yours.</li>
             <li>
-              Keep your password, agent tokens, project keys and webhook URLs secret. Anything done
+              Keep your password, agent tokens, app keys and webhook URLs secret. Anything done
               with them is done by you. If one gets out, replace it in the hub.
             </li>
             <li>
@@ -82,7 +82,7 @@ const CONTACT = "support@passalong.dev";
           </p>
           <p>
             Work is private to you, your team and anyone you send it to. If you make a public link
-            to work or to a project, anyone who has the link can read it until you stop sharing.
+            to work or to an app, anyone who has the link can read it until you stop sharing.
           </p>
           <p>
             Work in a team is seen by that team. The team's admins manage its members, its settings
@@ -123,7 +123,7 @@ const CONTACT = "support@passalong.dev";
           <ul>
             <li>Put in anything unlawful, or anything you have no right to share.</li>
             <li>Use Passalong to send spam.</li>
-            <li>Upload malware, or try to get into accounts, teams, projects or work that are not yours.</li>
+            <li>Upload malware, or try to get into accounts, teams, apps or work that are not yours.</li>
             <li>Get around plan limits or rate limits, or overload the service on purpose.</li>
             <li>Resell the hosted service without our written agreement.</li>
           </ul>

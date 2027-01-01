@@ -25,8 +25,9 @@ const TABS: { id: InboxTab; label: string; none: string }[] = [
 const id = computed(() => (typeof route.query.id === "string" ? route.query.id : ""));
 const tab = computed(() => TABS.find((t) => t.id === route.query.state) ?? TABS[0]!);
 const product = computed({
-  get: () => (typeof route.query.product === "string" ? route.query.product : ""),
-  set: (v) => void router.replace({ query: { ...route.query, product: v || undefined } }),
+  get: () => appInQuery(route.query),
+  set: (v) =>
+    void router.replace({ query: { ...route.query, app: v || undefined, product: undefined } }),
 });
 const listQ = useQuery({
   queryKey: computed(() => reads.inbox(tab.value.id, product.value).queryKey),
@@ -54,7 +55,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_9rem_3rem]";
           <h1 id="inbox-h" class="m-0 text-h2 font-medium tracking-tight">Inbox</h1>
           <p class="m-0 font-ui text-sm text-muted">What customers write to you, from your website chat and your apps.</p>
         </div>
-        <AppSelect v-if="products.length > 1" v-model="product" class="w-56 max-md:w-full" label="Product" :options="[{ value: '', label: 'All products' }, ...products.map((p) => ({ value: p.id, label: p.title }))]" />
+        <AppSelect v-if="products.length > 1" v-model="product" class="w-56 max-md:w-full" label="App" :options="[{ value: '', label: 'All apps' }, ...products.map((p) => ({ value: p.id, label: p.title }))]" />
       </div>
 
       <HubSkeleton v-if="listQ.isPending.value" variant="lines" :rows="6" label="Loading conversations" />
@@ -87,7 +88,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_9rem_3rem]";
 
         <div v-else :class="listQ.isPlaceholderData.value ? 'opacity-60' : ''">
           <div aria-hidden="true" class="hidden gap-x-6 border-b border-line-strong px-3 pb-2 @2xl:grid" :class="[cols, col]">
-            <span>Customer</span><span>Project</span><span>Wrote from</span><span class="text-right">Latest</span>
+            <span>Customer</span><span>App</span><span>Wrote from</span><span class="text-right">Latest</span>
           </div>
           <ol class="m-0 list-none p-0">
             <li v-for="x in rows" :key="x.id" class="relative m-0 grid items-center gap-x-6 gap-y-2 border-b border-line px-3 py-4 transition-colors hover:bg-surface" :class="cols">

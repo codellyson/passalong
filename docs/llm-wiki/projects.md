@@ -1,9 +1,20 @@
-# Projects
+# Apps (projects in the code)
+
+> **People and agents say "app"** (2026-12-31): something the team's customers use. This page, the code, the
+> database and the routes say project for the same thing. The hub's pages are `/hub/apps` and `/hub/apps/:id`;
+> an old `/hub/projects/:id` address still opens its app with its query (`GET /v1/jobs/:id`), and `/hub/projects` is now the
+> team's projects, which are a different thing ([hub.md](hub.md)). The tools are `find_apps` and
+> `save_app` with an `app` parameter; the hosted server turns calls under the old names into today's
+> (`todaysCall`, mcp-http.ts), and the local one still reads `project` where it is optional.
 
 > **Direction since 2026-10-29** ([LOOP.md §0](../LOOP.md)): projects become **projects**, one per
 > product or repo, and all work lives in one (build step 4). Agents already call them projects: the
 > tools are `find_projects`, `save_project`, `read_document`, `save_document`, `delete_document`,
 > `add_file`, `read_file`, `delete_file` (docs/WORK.md).
+
+> **General is not an app** since 2026-12-31 ([APPS.md](../APPS.md), step 3). Passalong makes none any more, and work with
+> no repo is in no app. An old one is out of every list (`NOT_GENERAL`, needs.ts) unless it holds something besides work;
+> one with documents still takes its team's work with no repo, so agents still get them (claims.fileWork).
 
 **A project is a place; its documents are what to know; work is what to do.** That is the one rule
 for sorting what goes in. Anything someone still has to act on — an open defect, work not yet done, a

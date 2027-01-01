@@ -349,7 +349,7 @@ export function sendSuspended(env: MailEnv, o: { to: string }) {
 /** The confirmation after an account is deleted from the admin hub (delete-account.ts). */
 export function sendDeleted(env: MailEnv, o: { to: string }) {
   const said =
-    "Your Passalong account has been deleted, with your private work, your personal projects and everything you uploaded to them. Anything you wrote into someone else's team stays with that team, no longer under your name.";
+    "Your Passalong account has been deleted, with your private work, your personal apps and everything you uploaded to them. Anything you wrote into someone else's team stays with that team, no longer under your name.";
   return sendMail(
     env,
     o.to,

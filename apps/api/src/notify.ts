@@ -1468,7 +1468,7 @@ const pageOf = (r: Row): string => {
   // A decision is made in Requests. A reply, a question, or several of anything is the inbox's.
   if (r.times === 1 && r.title)
     return `/hub/${r.kind === "request_reply" || r.ask === "question" ? "inbox" : "requests"}?id=${r.note}`;
-  return `/hub/inbox?state=all${r.product ? `&product=${r.actor_id}` : ""}`;
+  return `/hub/inbox?state=all${r.product ? `&app=${r.actor_id}` : ""}`;
 };
 
 export const summary = (r: Row) => ({

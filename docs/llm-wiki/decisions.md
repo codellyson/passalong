@@ -5,6 +5,7 @@ in `AGENTS.md` and the PRs; this is the map.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-31 | **Apps and projects are two things.** What was called a project is an app: something customers use, with its repos, documents, chats, keys and requests. A project will be a job the team finishes ([APPS.md](../APPS.md)). Step 1, the name, is done for people and agents. | The Inbox used "project" for what a customer writes from and the board used it for work, so Build this filed work into the place the customer wrote from. Renaming the one item "product" was tried first and hid the mix-up instead of fixing it. The author's call. |
 | 2026-12-28 | **The mission is to connect customer service, development and product management.** Copy and features are judged by whether all three are joined. | The author's words. The PRD still said support was out, from before Requests and the website chat. Not running a support team still holds ([REQUESTS.md §0](../REQUESTS.md)). |
 | 2026-11-20 | **The free plan is one piece of work to try**, counted as made; nobody grandfathered; only a paid team invites. | The author's call: if you want to try it, pay. 13 accounts, no plan ever bought, nobody ever reached the old 25. |
 | 2026-10-29 | **One thing, work** — built ([docs/WORK.md](../WORK.md)): no kinds, sections, templates, write-up work, report sets, verify view, separate reader replies or review; one holder per piece of work; email in is `key+new@` and `key+support@`, the webhook `POST /v1/in/<key>`; the reader names work and tags it; 17 agent tools over work, project, document and file (16 over HTTP); people never read "work". Overhaul, never patch: removed whole, data migrated (0061, 0062), old CLIs cut off by `MIN_CLIENT`. Supersedes "`kind` is explicit" (2026-09-25). | Kinds were the system doing the agent's reading in advance: 162 of 200 pieces of work were filed under the wrong kind, templates padded short notes and documents written for one person went unread. |
@@ -33,6 +34,7 @@ in `AGENTS.md` and the PRs; this is the map.
 | 2026-09-04 | Named **Passalong** (was Relay); teams (M2). | Relay was unownable; the team is what pays. |
 | 2026-11-09 | **Customer support removed whole**: `key+support@`, `/hub/support`, the customer routes, drafts and reminders are gone; customer columns and team switches dropped (migration 0084); what was said stays on each thread as notes and the requests stay as ordinary work. | The author's call: it did not fit. |
 | 2026-12-16 | **What customers ask for waits for a person** before it is work, and a person, not Done, says it shipped. | Work marked Done may not have reached customers, and an agent can mark it. |
+| 2026-12-31 | **An app and a project are two things.** Work can have either, both or neither. A project is `job` in the code, and an app stays `project` there. | One item stood for what customers use and for what the team is finishing. Renaming live tables would break the site for seconds and gain nobody anything. |
 
 ## Sources
 - `git log --merges origin/master` (PRs #1–#65); branch `claude/projects-direction` for one thing, work

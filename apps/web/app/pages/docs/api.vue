@@ -210,13 +210,13 @@ const open = ref(false);
           <div class="words">
             <h2>Get a key</h2>
             <ol>
-              <li>In the hub, open <a href="/hub/channels?connect=1"><b>Connected apps</b></a>, under Channels in the menu.</li>
-              <li>Choose the project for your product and press <b>Make a key</b>. It is shown once.</li>
+              <li>In the hub, open <a href="/hub/channels?connect=1"><b>API</b></a>, under Channels in the menu.</li>
+              <li>Choose your app and press <b>Make a key</b>. It is shown once.</li>
               <li>Keep it on your server and send it with every call.</li>
             </ol>
             <p>
-              The person who made the project can make its keys, and so can a team owner. Each product has its own:
-              a key opens that product's requests and nothing else in Passalong.
+              The person who made the app can make its keys, and so can a team owner. Each app has its own:
+              a key opens that app's requests and nothing else in Passalong.
             </p>
             <p class="warn">
               Call the API from your server, never from a web page or a mobile app. Anyone who has the key can read
@@ -280,7 +280,7 @@ const open = ref(false);
               your app tells them.
             </p>
             <ol>
-              <li>In <b>Connected apps</b>, under the key, add an address on your server that starts with https://.</li>
+              <li>In <b>Channels → API</b>, under the key, add an address on your server that starts with https://.</li>
               <li>Keep the secret it shows once. It is not the key.</li>
               <li>Check the signature with <code>fromPassalong</code>, save the new status, then tell the customer.</li>
               <li>Press <b>Send test event</b>. Your app gets <code>{"event": "test"}</code> and has to answer 200.</li>
@@ -342,7 +342,7 @@ const open = ref(false);
               customer.
             </p>
             <ul>
-              <li>120 calls a minute for each product. After that the answer is 429, with <code>Retry-After</code> in seconds.</li>
+              <li>120 calls a minute for each app. After that the answer is 429, with <code>Retry-After</code> in seconds.</li>
               <li>64 KB for one request, and 8,000 characters of <code>text</code>.</li>
               <li>100 requests on a page of the list.</li>
             </ul>

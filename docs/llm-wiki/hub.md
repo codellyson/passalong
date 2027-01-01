@@ -140,7 +140,7 @@ looked (`changed` on every row, from unread notifications, worded as Needs you w
 project as a chip tinted in its colour (`HubProjectChip`; `project` on every row, the top project it
 is linked into), its label (`HubWorkTag`) and its age in tabular figures; In progress shows the
 holder's face (`HubFace`). In progress adds one muted line: "Went quiet" or "Waiting on you" when
-the hold needs somebody, who holds it ("Brian, an agent", or a person plainly) and their last
+the hold needs somebody, who holds it ("Brian's agent", or a person plainly) and their last
 progress note (`held_by[].note`). Done is quiet and shows the latest twenty by finish time, with
 **See all** (`?done=all`). Above the board: a **project** filter (`?project=`, or "Not in a
 project") and **Only mine** (`?mine=1`, and an old `?tab=needs` link) — cards about you: yours,
@@ -300,14 +300,33 @@ and sets the address the app is told at, with **Send a test** and the last failu
 - **Loading.** The page asks for its context and its thread together, as soon as the hub starts
   loading rather than after `/v1/me` answers, through `reads` in `useHub` so the page, `HubThread`
   and a prefetch share one cache entry. Pointing at or focusing any link to `/hub/w/:id` or
-  `/hub/projects/:id` starts reading that page (`prefetch`, one listener in `HubShell`). On the
+  `/hub/apps/:id` starts reading that page (`prefetch`, one listener in `HubShell`). On the
   server, `/context` and `summaries()` ask their lookups at once instead of one after another.
   The hub-wide lists (`/v1/work`, `/v1/board`, `/v1/tasks`, `/v1/tokens`) are not read here: each
   loads only once a page that shows it asks (`need` in useHub), and stays loaded for the visit.
 
 ## Projects — `/hub/projects`
 
-A project is a project (docs/LOOP.md §0); the hub never says "project". `/hub/projects` shows
+A project is a job the team is doing, that somebody finishes ([docs/APPS.md](../APPS.md)). It is a `job` in the
+code (`/v1/jobs`, `apps/api/src/jobs.ts`, migration 0121), because `project` there is an app. It holds work and what
+done means. How much is done, who is on it, what waits on a person and which apps it changes are read from
+its work every time and stored nowhere. General is not one of them.
+- The list has one row each and folds finished ones under it. `/hub/projects/:id` has what done means, the work,
+  Add existing work, New work and **Finish**, which asks first while work is open and never changes that work.
+- One piece of work is for one project at most (`job_work`), in its own space. It is chosen on Build this ("No
+  project" to begin with), from More on the work's page (`HubJobPicker`), or by opening New work from a project.
+- Work filters by app (`?app=`) and by project (`?project=`). Until 2026-12-31 `?project=` and `/hub/projects/:id`
+  were an app's: the board changes the first to `?app=`, and `GET /v1/jobs/:id` answers `{ app }` for the second, so the
+  page goes to the app.
+- **Is it an app or a project?** Older items that could be either are asked about once (`HubJobSort`, on Apps, with one
+  line on Home; `GET` and `POST /v1/jobs/questions`, migration 0122). "Project" makes one with the item's work and
+  archives the item, which keeps its documents (`job.app_id`); the two pages link to each other.
+
+## Apps — `/hub/apps`
+
+An app is a `project` in the code (docs/LOOP.md §0); the hub never calls one a project to a person, and
+`HubAppNote` says what an app is on the list, in the form, when there are none and in setup. The
+page shows
 each top-level project as a folder (`HubProjectFolder`, 2026-12-31): its back in the project's colour,
 its documents as the papers in it (three at most, none when there are none, the last one saved in front
 by name), and on its front the description, open work, documents and last change, rolled up over the
@@ -315,7 +334,7 @@ projects inside it (`projectsFrom()`). "Changed · …" leads the front when som
 you last looked. Pointing at a folder, or reaching it by keyboard, tips it open and lifts the papers to
 show who saved the last one; on a phone a tap opens the project. The whole folder is the link. The title
 and New project share a line with the summary under them, over a plain create form and the agent's ask.
-`/hub/projects/:id` has three tabs at their own addresses (`?tab=documents|work|history`):
+`/hub/apps/:id` has three tabs at their own addresses (`?tab=documents|work|history`):
 **Documents** leads with the README rendered in full, then the other documents (last editor, person
 or agent, and when), projects inside it listed quietly, and files; a document opens in place
 (`?doc=`, `HubProjectDocument`), is edited as rich text (`HubDocEditor`, Markdown on the server), saves a new version with the version it opened and refuses a stale
@@ -327,7 +346,7 @@ recently is closed by default (a reveal with its count); opened, it is a log by 
 Yesterday, This week, Last week): each row the hand-in's own words, who finished it and what was
 shown (screenshots, checks), or "Closed without a hand-in" for archived work (2026-11-27, option A of
 three mocked; the summary of what was asked swamped the old rows). "New work"
-opens the box with `?project=`, which files into that project's team and links it here.
+opens the box with `?app=`, which files into that app's team and links it here.
 The page draws whatever was read for it before (an earlier visit, or a hover) at once and refreshes
 behind it; `GET /v1/projects/:id` carries the README's body, so it opens in one request, not two.
 
@@ -356,7 +375,7 @@ The change mark on a project, a document or a History line is the server's answe
 <what>": unread news on its work, or a document version someone else saved after you last opened
 that document (`document_seen`, migration 0064, `docChange()` in project.ts). Opening the
 document clears it (`PUT /v1/projects/:id/documents/:doc/seen`). Nothing is kept in the browser. Deleting a project or a file asks in place at the foot
-of Edit or on the file's row, naming what goes. There is no `/hub/projects`:
+of Edit or on the file's row, naming what goes. There is no `/hub/apps`:
 nothing outside the hub linked to it. See [projects.md](projects.md).
 
 ## Live
@@ -390,6 +409,6 @@ register; every destructive act asks in place and names what breaks. An old
 (work.md).
 
 ## Sources
-- `apps/web/app/pages/hub/index.vue` (Home), `pages/hub/needs.vue` (Needs you), `utils/needs.ts`, `components/hub/Sidebar.vue`, `utils/projects.ts`, `apps/api/src/needs.ts`, `pages/hub/work.vue`, `composables/useWorkLists.ts`, `pages/hub/w/[id].vue`, `pages/hub/projects/`, `components/hub/ProjectDocument.vue`, `apps/api/src/project.ts`, `pages/hub/settings/[[tab]].vue`
+- `apps/web/app/pages/hub/index.vue` (Home), `pages/hub/needs.vue` (Needs you), `utils/needs.ts`, `components/hub/Sidebar.vue`, `utils/projects.ts`, `apps/api/src/needs.ts`, `pages/hub/work.vue`, `composables/useWorkLists.ts`, `pages/hub/w/[id].vue`, `pages/hub/apps/`, `pages/hub/projects/`, `apps/api/src/jobs.ts`, `components/hub/ProjectDocument.vue`, `apps/api/src/project.ts`, `pages/hub/settings/[[tab]].vue`
 - `apps/web/app/components/hub/Board.vue`, `BoardCard.vue`, `BulkBar.vue`, `CardMenu.vue`, `app/composables/useWorkLists.ts`, `app/utils/progress.ts`, `app/composables/useHub.ts`, `useLive.ts`
 - [AGENTS.md](../../AGENTS.md): "A team's board is one board", "The hub shows a piece of work by framing it…", "The hub is live…"

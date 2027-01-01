@@ -25,7 +25,7 @@ definePageMeta({
 
 usePage({
   title: "Requests · Passalong",
-  description: "What customers want built or fixed in your products.",
+  description: "What customers want built or fixed in your apps.",
   noindex: true,
 });
 
@@ -68,13 +68,14 @@ const TABS: { id: TopicTab; label: string; none: string; next: string }[] = [
 const id = computed(() => (typeof route.query.id === "string" ? route.query.id : ""));
 const tab = computed(() => TABS.find((t) => t.id === route.query.state) ?? TABS[0]!);
 const product = computed({
-  get: () => (typeof route.query.product === "string" ? route.query.product : ""),
-  set: (v) => void router.replace({ query: { ...route.query, product: v || undefined } }),
+  get: () => appInQuery(route.query),
+  set: (v) =>
+    void router.replace({ query: { ...route.query, app: v || undefined, product: undefined } }),
 });
 const only = useTopicOnly();
 const HEADS: Partial<Record<TopicKind, [string, string]>> = {
-  feature: ["Feature requests", "What customers want your products to do."],
-  bug: ["Bug reports", "What customers say is broken in your products."],
+  feature: ["Feature requests", "What customers want your apps to do."],
+  bug: ["Bug reports", "What customers say is broken in your apps."],
 };
 const head = computed(
   () =>
@@ -127,7 +128,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
           <h1 id="req-h" class="m-0 text-h2 font-medium tracking-tight">{{ head[0] }}</h1>
           <p class="m-0 font-ui text-sm text-muted">{{ head[1] }}</p>
         </div>
-        <AppSelect v-if="products.length > 1" v-model="product" class="w-56 max-md:w-full" label="Product" :options="[{ value: '', label: 'All products' }, ...products.map((p) => ({ value: p.id, label: p.title }))]" />
+        <AppSelect v-if="products.length > 1" v-model="product" class="w-56 max-md:w-full" label="App" :options="[{ value: '', label: 'All apps' }, ...products.map((p) => ({ value: p.id, label: p.title }))]" />
       </div>
 
       <HubRequestKeys v-if="connecting" :project="product" @changed="made = true; listQ.refetch()" />

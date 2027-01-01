@@ -24,7 +24,7 @@ const tabs = computed<Tab[]>(() => {
   const p = route.path;
   return [
     { to: "/hub", label: "Home", icon: "home", on: p === "/hub", count: waiting.value },
-    { to: "/hub/projects", label: "Projects", icon: "project", on: p.startsWith("/hub/projects") },
+    { to: "/hub/apps", label: "Apps", icon: "project", on: p.startsWith("/hub/apps") },
     { to: "/hub/new", label: "New", icon: "plus", on: p === "/hub/new", box: true },
     {
       to: "/hub/work",

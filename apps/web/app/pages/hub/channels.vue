@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query";
 
 usePage({
   title: "Channels · Passalong",
-  description: "The ways customers reach you: your website chat and your apps.",
+  description: "The ways customers reach you: your website chat and the API.",
   noindex: true,
 });
 
@@ -18,12 +18,13 @@ const router = useRouter();
 const chat = computed(() => route.query.setup === "chat");
 const apps = computed(() => Boolean(route.query.connect));
 const product = computed({
-  get: () => (typeof route.query.product === "string" ? route.query.product : ""),
-  set: (v) => void router.replace({ query: { ...route.query, product: v || undefined } }),
+  get: () => appInQuery(route.query),
+  set: (v) =>
+    void router.replace({ query: { ...route.query, app: v || undefined, product: undefined } }),
 });
 const chatsQ = useQuery({ ...reads.chats(), enabled: ready });
 const chats = computed(() => chatsQ.data.value?.chats ?? []);
-const manage = (project: string) => void router.push({ query: { connect: "1", product: project } });
+const manage = (project: string) => void router.push({ query: { connect: "1", app: project } });
 const heading = "m-0 font-ui text-base font-semibold tracking-normal";
 </script>
 
@@ -33,8 +34,8 @@ const heading = "m-0 font-ui text-base font-semibold tracking-normal";
     <section v-else-if="apps" class="flex min-w-0 flex-col gap-6" aria-labelledby="apps-h">
       <div class="flex flex-col gap-1">
         <NuxtLink to="/hub/channels" class="mb-3 inline-flex items-center gap-1 self-start font-ui text-sm text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Channels</NuxtLink>
-        <h1 id="apps-h" class="m-0 text-h2 font-medium tracking-tight">Connected apps</h1>
-        <p class="m-0 font-ui text-sm text-muted">Apps that send customer requests to Passalong.</p>
+        <h1 id="apps-h" class="m-0 text-h2 font-medium tracking-tight">API</h1>
+        <p class="m-0 font-ui text-sm text-muted">Your own code sends what customers write, with an API key.</p>
       </div>
       <HubConnectedApps v-model:project="product" />
       <HubRequestKeys v-model:project="product" @changed="queries.invalidateQueries({ queryKey: ['product-apps'] })" />
@@ -59,10 +60,10 @@ const heading = "m-0 font-ui text-base font-semibold tracking-normal";
       <section class="flex flex-col gap-4" aria-labelledby="ch-apps">
         <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div class="flex flex-col gap-1">
-            <h2 id="ch-apps" :class="heading">Connected apps</h2>
+            <h2 id="ch-apps" :class="heading">API</h2>
             <p class="m-0 font-ui text-sm text-muted">Your own app or website sends what customers write, with an API key.</p>
           </div>
-          <NuxtLink :to="{ query: { connect: '1' } }" class="btn sm">Connect an app</NuxtLink>
+          <NuxtLink :to="{ query: { connect: '1' } }" class="btn sm">New API key</NuxtLink>
         </div>
         <HubConnectedApps project="" @update:project="manage" />
       </section>

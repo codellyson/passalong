@@ -22,7 +22,7 @@ export interface SharedProject {
  * exists is exactly what the key is meant to withhold.
  */
 export async function sharedProject(event: H3Event, id: string, key: string, inside = "") {
-  const missing = () => createError({ statusCode: 404, statusMessage: "no such project" });
+  const missing = () => createError({ statusCode: 404, statusMessage: "no such app" });
   if (!ID_RE.test(id) || !KEY_RE.test(key) || (inside && !ID_RE.test(inside))) throw missing();
   const root = await db(event)
     .prepare("SELECT id, title, description, parent_id FROM project WHERE id = ? AND share_key = ?")

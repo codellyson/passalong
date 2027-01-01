@@ -22,7 +22,7 @@ import { projectPlaces, projectsFrom, toneOf } from "~/utils/projects";
 const props = defineProps<{ small?: boolean }>();
 const emit = defineEmits<{ toggle: [] }>();
 
-const { data, scope, needsQ, projectsQ, notificationsQ, signedIn, ready, reads } = useHub();
+const { data, scope, needsQ, projectsQ, jobsQ, notificationsQ, signedIn, ready, reads } = useHub();
 const route = useRoute();
 
 const waiting = computed(() => needsQ.data.value?.rows.length ?? 0);
@@ -52,6 +52,10 @@ const listed = computed(() =>
     (p) => place.value === "all" || (p.team || "mine") === place.value || isProject(p.id),
   ),
 );
+
+/** Open projects, by name: jobs with an end (types/job.ts). `projects` above are apps. */
+const jobs = computed(() => (jobsQ.data.value?.projects ?? []).filter((j) => !j.finished));
+const jobOpen = computed(() => route.path.match(/^\/hub\/projects\/([^/]+)/)?.[1] || "");
 
 const openWork = computed(() => listed.value.reduce((n, p) => n + p.open, 0));
 
@@ -87,7 +91,8 @@ const at = {
   channels: computed(() => route.path === "/hub/channels"),
   chat: computed(() => channel.value === "chat"),
   apps: computed(() => channel.value === "apps"),
-  projects: computed(() => route.path === "/hub/projects"),
+  projects: computed(() => route.path === "/hub/apps"),
+  jobs: computed(() => route.path === "/hub/projects"),
   members: computed(() => route.path === "/hub/settings/teams"),
   settings: computed(
     () => route.path.startsWith("/hub/settings") && route.path !== "/hub/settings/teams",
@@ -99,7 +104,7 @@ const boardOf = computed(() =>
 );
 /** The project on the rail that holds the page: a project inside another lights its top one. */
 const currentProject = computed(() => {
-  const open = route.path.match(/^\/hub\/projects\/([^/]+)/)?.[1] || "";
+  const open = route.path.match(/^\/hub\/apps\/([^/]+)/)?.[1] || "";
   const byId = new Map((projectsQ.data.value?.projects ?? []).map((f) => [f.id, f]));
   let f = byId.get(open);
   for (let hops = 0; f?.parent_id && byId.has(f.parent_id) && hops < 64; hops++)
@@ -261,24 +266,45 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
             <NuxtLink :to="{ path: '/hub/channels', query: { setup: 'chat' } }" :class="[item, tone(at.chat.value), 'ps-5']" :aria-current="at.chat.value ? 'page' : undefined">Website chat</NuxtLink>
           </li>
           <li class="m-0">
-            <NuxtLink :to="{ path: '/hub/channels', query: { connect: '1' } }" :class="[item, tone(at.apps.value), 'ps-5']" :aria-current="at.apps.value ? 'page' : undefined">Connected apps</NuxtLink>
+            <NuxtLink :to="{ path: '/hub/channels', query: { connect: '1' } }" :class="[item, tone(at.apps.value), 'ps-5']" :aria-current="at.apps.value ? 'page' : undefined">API</NuxtLink>
           </li>
         </HubRailRow>
       </HubRailSection>
 
-      <HubRailSection id="rail-projects" label="Projects" :count="openWork" :small="small">
+      <HubRailSection id="rail-jobs" label="Projects" :count="jobs.length" :small="small">
+        <li v-for="j in jobs" :key="j.id" class="m-0">
+          <NuxtLink
+            :to="`/hub/projects/${j.id}`"
+            :class="[item, tone(jobOpen === j.id), fold]"
+            :title="j.title"
+            :aria-current="jobOpen === j.id ? 'page' : undefined"
+          >
+            <AppIcon name="flag" />
+            <span class="min-w-0 grow truncate" :class="hide">{{ j.title }}</span>
+            <span v-if="j.work" class="shrink-0 text-xs font-normal text-on-rail-muted tabular-nums" :class="small ? 'md:hidden' : ''">{{ j.done }}/{{ j.work }}<span class="sr-only"> done</span></span>
+          </NuxtLink>
+        </li>
+        <li class="m-0">
+          <NuxtLink to="/hub/projects" :class="[item, tone(at.jobs.value), fold]" :title="tip('All projects')" :aria-current="at.jobs.value ? 'page' : undefined">
+            <AppIcon :name="jobs.length ? 'flag' : 'plus'" />
+            <span class="grow" :class="hide">{{ jobsQ.isSuccess.value && !jobsQ.data.value?.projects.length ? "Start a project" : "All projects" }}</span>
+          </NuxtLink>
+        </li>
+      </HubRailSection>
+
+      <HubRailSection id="rail-projects" label="Apps" :count="openWork" :small="small">
         <template v-if="places.length" #aside>
           <AppSelect
             v-model="place"
             class="rail-pick min-w-0"
-            label="Show projects from"
+            label="Show apps from"
             :options="places"
             :short-at="16"
           />
         </template>
         <li v-for="p in listed" :key="p.id" class="m-0">
           <NuxtLink
-            :to="`/hub/projects/${p.id}`"
+            :to="`/hub/apps/${p.id}`"
             :class="[item, tone(isProject(p.id) && (small || !page)), small ? 'md:justify-center md:gap-1.5 md:px-0' : '']"
             :title="small ? p.title : undefined"
             :aria-current="isProject(p.id) && !page ? 'page' : undefined"
@@ -295,7 +321,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
           <ul v-if="isProject(p.id)" class="my-0 me-0 ms-5 flex list-none flex-col gap-0.5 border-l border-rail-line p-0 pt-0.5 ps-2" :class="small ? 'md:hidden' : ''" :aria-label="p.title">
             <li v-for="x in PAGES" :key="x.tab" class="m-0">
               <NuxtLink
-                :to="{ path: `/hub/projects/${p.id}`, query: { tab: x.tab } }"
+                :to="{ path: `/hub/apps/${p.id}`, query: { tab: x.tab } }"
                 :class="[item, tone(page === x.tab && route.params.id === p.id), 'ps-5']"
                 :aria-current="page === x.tab && route.params.id === p.id ? 'page' : undefined"
               >{{ x.label }}</NuxtLink>
@@ -303,9 +329,9 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
           </ul>
         </li>
         <li class="m-0">
-          <NuxtLink to="/hub/projects" :class="[item, tone(at.projects.value), fold]" :title="tip('All projects')" :aria-current="at.projects.value ? 'page' : undefined">
+          <NuxtLink to="/hub/apps" :class="[item, tone(at.projects.value), fold]" :title="tip('All apps')" :aria-current="at.projects.value ? 'page' : undefined">
             <AppIcon name="project" />
-            <span class="grow" :class="hide">{{ projectsQ.isSuccess.value && !projects.length ? "Start a project" : "All projects" }}</span>
+            <span class="grow" :class="hide">{{ projectsQ.isSuccess.value && !projects.length ? "Add an app" : "All apps" }}</span>
           </NuxtLink>
         </li>
       </HubRailSection>

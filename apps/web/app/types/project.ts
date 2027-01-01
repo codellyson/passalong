@@ -17,6 +17,8 @@ export interface Project {
   share_url?: string;
   /** When it was archived, '' while it is in use (migration 0070). */
   archived?: string;
+  /** The project it became when its owner said it is one, not an app (jobs.ts); only while archived. */
+  job?: { id: string; title: string } | null;
   created: string;
   updated: string;
   documents?: number;

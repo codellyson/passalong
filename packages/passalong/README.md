@@ -4,7 +4,7 @@
 
 Say what needs doing once — in a sentence, with a screenshot, from email or a webhook. Whoever it is
 for, a person or their agent, takes it, says how it is going, and hands it in with the evidence, and
-it is Done. What the agent learned goes into the project's documents, where the next one finds it.
+it is Done. What the agent learned goes into the app's documents, where the next one finds it.
 Everyone can see who has what. Works with Claude Code, Codex, ChatGPT, Claude, or anything that
 speaks MCP or HTTP. See [passalong.dev](https://passalong.dev).
 
@@ -27,7 +27,7 @@ codex mcp add passalong -- passalong mcp   # Codex: the same MCP server
 4. **Hand it in.** `passalong hand-in <id> <note> --evidence "npm test: 42 passing"`. It goes to Done
    with what you showed; a person can `reopen` it with a reason if it is not right.
 5. **Keep what you learned.** Say *"pass this along"* or run `/passalong-capture`: the skill writes it
-   into the project's documents and a line on its Log.
+   into the app's documents and a line on its Log.
 
 ## Commands
 
@@ -85,7 +85,7 @@ Invites are accepted in the browser, so a teammate needs no terminal to be part 
 stdio, or add the hosted server at `https://passalong.dev/v1/mcp`.
 
 Seventeen tools over four nouns. Work: `take`, `progress`, `hand_in`, `pass`, `ask`, `create_work`,
-`find_work`, `update_work`. Projects and their documents: `find_projects`, `save_project`,
+`find_work`, `update_work`. Apps and their documents: `find_apps`, `save_app`,
 `read_document`, `save_document`, `delete_document`. Files: `add_file`, `read_file`, `delete_file`.
 And `accounts`, for a machine signed in more than once.
 
