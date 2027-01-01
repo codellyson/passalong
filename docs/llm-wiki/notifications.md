@@ -64,6 +64,10 @@ the action that caused it — and drops anything addressed to whoever caused it.
   Visits are `chat_visit` (migration 0125): one more on the day's count when somebody arrives on a
   website with the chat on it, which chat.js reads off the page (`arrived`), so a link within the site, a
   reload or Back is not one, and nothing is kept about who. They are told from the first whole week.
+  An admin can send it from superadmin too (Monday email): a test to themself with made-up numbers, one
+  person's own, or everyone who hasn't had last week's, 25 to a request (`sendWeek`, alerts.ts).
+  `account.week_mailed` (migration 0126) is the last week each person was sent, so Monday's run and a send
+  by hand never both reach somebody. The admin never sees anyone's numbers.
   On unless turned off, for anyone
   a customer wrote to or whose team finished something. An address nobody has confirmed gets the finished
   work and none of the numbers. It shares its parts and sentences with the recap

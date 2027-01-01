@@ -38,3 +38,13 @@ test("the privacy policy says what product news is and how to stop it", () => {
   assert.match(privacy, /email you about new features in Passalong/);
   assert.match(privacy, /turn\s+them off in Settings/);
 });
+
+test("the Monday email is sent by hand only after asking, and its preview runs nothing", () => {
+  const weekly = read("components/superadmin/Weekly.vue");
+  assert.match(weekly, /Send it to \$\{people\(week\.left\)\}\?/);
+  assert.match(weekly, /This can't be undone\./);
+  assert.match(weekly, /<iframe src="\/v1\/admin\/week\/preview" sandbox=""/);
+  const index = read("../../api/src/index.ts");
+  const gate = index.indexOf('app.use("/v1/admin/*"');
+  assert.ok(gate > 0 && index.indexOf('"/v1/admin/week/send"') > gate, "behind the admins' gate");
+});

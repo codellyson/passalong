@@ -38,3 +38,19 @@ export function weekMail(w: Week, origin: string): Mail {
     why: "Sent on Mondays.",
   });
 }
+
+/** A made-up week, for superadmin to show and test the letter with: nobody's customers are in it. */
+export function sampleWeek(from: string, to: string): Week {
+  const said = Array.from({ length: 9 }, (_, i) => ({
+    id: `${i}`,
+    topic: `${i}`,
+    who: `${i}`,
+    name: "",
+    text: "",
+    project: "",
+    waits: i < 2,
+    answered: i >= 2,
+  }));
+  const tally = { visits: 839, requests: 4, done: 3, reply: 12, rating: 4.5 };
+  return { email: "", from, to, said, tally, finished: [] };
+}

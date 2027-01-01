@@ -442,27 +442,31 @@ export async function tallyBetween(
   };
 }
 
-/** Everyone a customer wrote to in a stretch of time who can be mailed about it on a Monday. */
+/** Everyone a customer wrote to in a stretch of time who is still to be mailed about it, or `only` one person. */
 export async function heardBetween(
   db: Db,
   from: string,
   to: string,
+  only = "",
 ): Promise<{ id: string; email: string }[]> {
   const { results } = await db
     .prepare(
       `WITH busy AS (
-         SELECT DISTINCT p.id, p.team_id, p.created_by FROM project p JOIN request q ON q.project_id = p.id
-          WHERE (q.created >= ?1 AND q.created < ?2)
+         SELECT DISTINCT p.id, p.team_id, p.created_by
+           FROM project p JOIN topic t ON t.project_id = p.id JOIN request q ON q.topic_id = t.id ${FIRST}
+          WHERE ${KIND} <> 'junk'
+            AND ((q.created >= ?1 AND q.created < ?2)
              OR EXISTS (SELECT 1 FROM request_message m WHERE m.request_id = q.id
-                         AND m.author = 'requester' AND m.created >= ?1 AND m.created < ?2))
+                         AND m.author = 'requester' AND m.created >= ?1 AND m.created < ?2)))
        SELECT DISTINCT a.id, a.email FROM busy p JOIN account a
            ON (p.team_id = '' AND p.created_by = a.id)
            OR (p.team_id <> '' AND p.team_id IN (SELECT team_id FROM membership WHERE account_id = a.id))
         WHERE a.email <> '' AND a.email_verified <> '' AND a.week_mail_off = ''
           AND a.suspended_at = '' AND a.deleted_at = ''
+          AND CASE WHEN ?3 = '' THEN a.week_mailed <> ?1 ELSE a.id = ?3 END
         ORDER BY a.id`,
     )
-    .bind(from, to)
+    .bind(from, to, only)
     .all<{ id: string; email: string }>();
   return results;
 }

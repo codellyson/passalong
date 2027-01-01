@@ -37,7 +37,17 @@ type Place = {
   label: string;
   /** What the dock has room for. Without one, a phone reaches it another way. */
   short?: string;
-  icon: "home" | "users" | "teams" | "card" | "gift" | "key" | "mail" | "announce" | "history";
+  icon:
+    | "home"
+    | "users"
+    | "teams"
+    | "card"
+    | "gift"
+    | "key"
+    | "mail"
+    | "calendar"
+    | "announce"
+    | "history";
   /** What its row says at the end, and whether it is something to act on. */
   note?: string | number;
   alarm?: boolean;
@@ -79,6 +89,7 @@ const groups = computed<{ label: string; places: Place[] }[]>(() => {
           note: v?.mail_paused ? "Paused" : stopped ? `${stopped} stopped` : "",
           alarm: Boolean(v?.mail_paused || stopped),
         },
+        { to: "/weekly", label: "Monday email", icon: "calendar" },
         { to: "/news", label: "Product news", icon: "announce" },
       ],
     },

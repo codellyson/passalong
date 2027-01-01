@@ -154,5 +154,5 @@ test("every email asks first, the switch is an admin's, and news is not used up 
   // Behind the one gate for everything under /v1/admin/ (gifts.test.mjs).
   for (const m of ["get", "put"])
     assert.ok(index.indexOf(`app.${m}("/v1/admin/mail"`) > index.indexOf('app.use("/v1/admin/*"'));
-  assert.equal(index.match(/await newsRefusal\(c\.env\)/g).length, 4);
+  assert.equal(index.match(/await newsRefusal\(c\.env\)/g).length, 6);
 });

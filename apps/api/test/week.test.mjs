@@ -8,7 +8,15 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { askersOf, heardBetween, saidBetween, tallyBetween } from "../src/requests.ts";
 import { howLong, weekNumbers } from "../src/sentences.ts";
-import { firstSentence, lastWeek, weeksToMail, weekToMail } from "../src/week.ts";
+import {
+  firstSentence,
+  lastWeek,
+  returnWeek,
+  takeWeek,
+  weekOf,
+  weekPeople,
+  weekToMail,
+} from "../src/week.ts";
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
@@ -180,7 +188,8 @@ test("the week's letter has who wrote and who waits, for confirmed addresses onl
     UPDATE topic SET work_id = 'asked' WHERE id = 'gift';`);
   const parts = { heard: heardBetween, said: saidBetween, askers: askersOf, tally: tallyBetween };
   const weeks = {};
-  for await (const w of weeksToMail(db, NOW, parts)) weeks[w.email] = w;
+  for (const who of await weekPeople(db, NOW, parts))
+    weeks[who.email] = await weekOf(db, who, NOW, parts);
   // Dee turned it off, and only spam wrote to Eve.
   assert.deepEqual(Object.keys(weeks).sort(), ["bo@x.test", "cy@x.test", "mark@x.test"]);
   const cy = weeks["cy@x.test"];
@@ -216,9 +225,24 @@ test("the week's letter has who wrote and who waits, for confirmed addresses onl
 
   // With nothing finished, customers alone are worth a letter.
   db.raw.exec("DELETE FROM proof");
-  const left = [];
-  for await (const w of weeksToMail(db, NOW, parts)) left.push(w.email);
-  assert.deepEqual(left.sort(), ["cy@x.test", "mark@x.test"]);
+  const left = async (only) =>
+    (await weekPeople(db, NOW, parts, only)).map((who) => who.account_id).sort();
+  assert.deepEqual(await left(), ["cy", "mark"]);
+
+  // Sent by hand or by Monday's run, a week goes to somebody once; the next one is another matter.
+  const { from } = lastWeek(NOW);
+  assert.equal(await takeWeek(db, "cy", from), true);
+  assert.equal(await takeWeek(db, "cy", from), false, "another run has them");
+  assert.deepEqual(await left(), ["mark"]);
+  assert.deepEqual(await left("cy"), ["cy"], "an admin can send one person theirs again");
+  assert.deepEqual(await left("dee"), [], "but never to somebody who turned it off");
+  assert.equal(await takeWeek(db, "cy", "2026-11-16T00:00:00.000Z"), true);
+  await returnWeek(db, "mark");
+  assert.deepEqual(
+    await left(),
+    ["cy", "mark"],
+    "the mailer didn't take it, so it is still to send",
+  );
 });
 
 test("the week's numbers count one person's own teams, in the week, and nothing that is junk", async () => {

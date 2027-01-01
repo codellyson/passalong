@@ -71,7 +71,7 @@ import {
   SUSPENDED,
   verifyHubRequest,
 } from "./admin-users.js";
-import { alertAdmins, alertPeople } from "./alerts.js";
+import { alertAdmins, alertPeople, sendWeek, sendWeekTo, weekLeft } from "./alerts.js";
 import { type AnalyticsEnv, type Props, track } from "./analytics.js";
 import {
   announcement,
@@ -360,6 +360,7 @@ import {
 } from "./requests.js";
 import { checkSecond, dropSecond, secondState, startSecond, stillPassed } from "./second-factor.js";
 import { sizeProblem } from "./sections.js";
+import { weekName } from "./sentences.js";
 import { getSetup, type SetupChange, saveSetup, setupProblem } from "./setup.js";
 import {
   conversationOn,
@@ -387,7 +388,8 @@ import {
   UPLOAD_TTL_MS,
 } from "./uploads.js";
 import { type Sent, sendPush, type Vapid } from "./webpush.js";
-import { setWeekMail } from "./week.js";
+import { lastWeek, setWeekMail } from "./week.js";
+import { sampleWeek, weekMail } from "./week-mail.js";
 import {
   clipFollowUp,
   dropField,
@@ -2774,7 +2776,7 @@ const NO_SUCH_NEWS = "There's no announcement with that id. It may have been del
 const NO_MAIL =
   "Mail isn't set up on this deployment (no EMAIL binding), so nothing can be sent from here.";
 const MAIL_PAUSED =
-  "All email is paused, so nothing was sent. Turn email back on from the admin page first.";
+  "All email is paused, so nothing was sent. Turn it back on in Outgoing email first.";
 
 /**
  * Why news cannot be sent now, or "". Asked before anybody is marked as sent it: a stopped email is
@@ -2845,6 +2847,80 @@ app.post("/v1/admin/announcements/preview", async (c) => {
   if ("error" in d) return err(c, d.status, d.error);
   const m = newsMail(c.env, { ...d, off: `${origin(c)}/news/off`, oneClick: "" });
   return c.json({ subject: m.subject, html: m.html, text: m.text.join("\n") });
+});
+
+// ---- the Monday email, sent by hand ------------------------------------------------------------
+
+/** People in one request: each is about ten calls, and one request can only make so many. */
+const WEEK_BATCH = 25;
+
+/** The week, and who is still to have it. */
+app.get("/v1/admin/week", async (c) => {
+  const at = now();
+  const { from, to } = lastWeek(at);
+  const [left, no] = await Promise.all([weekLeft(c.env, at), newsRefusal(c.env)]);
+  return c.json({ from, name: weekName(from, to), left, refused: no });
+});
+
+/**
+ * How the letter looks, with made-up numbers, for superadmin to frame. A page of its own because
+ * superadmin's policy refuses the styles a mail carries on each element; this one allows those and the
+ * mail's own pictures, and nothing that runs.
+ */
+app.get("/v1/admin/week/preview", (c) => {
+  const { from, to } = lastWeek(now());
+  return c.html(weekMail(sampleWeek(from, to), origin(c)).html, 200, {
+    "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; img-src ${origin(c)}; frame-ancestors 'self'`,
+  });
+});
+
+/** The same made-up letter, to the admin's own address. Nothing is recorded. */
+app.post("/v1/admin/week/test", async (c) => {
+  const no = await newsRefusal(c.env);
+  if (no) return err(c, 503, no);
+  const me = await c.env.DB.prepare("SELECT email FROM account WHERE id = ?")
+    .bind(c.get("account"))
+    .first<{ email: string }>();
+  if (!me?.email) return err(c, 400, "Your account has no email. Add one in Settings first.");
+  const { from, to } = lastWeek(now());
+  const m = weekMail(sampleWeek(from, to), origin(c));
+  if (!(await sendMail(c.env, me.email, `[Test] ${m.subject}`, m.lines, m.html)))
+    return err(c, 502, "The mailer didn't take it. The server log says why.");
+  return c.json({ to: me.email });
+});
+
+/**
+ * The real one. `{ to }` sends one person theirs, again if they have had it. `{ from }` sends the next
+ * batch of everyone who has not, and names the week, so a page left open over a weekend can't send one
+ * it never showed.
+ */
+app.post("/v1/admin/week/send", async (c) => {
+  const no = await newsRefusal(c.env);
+  if (no) return err(c, 503, no);
+  const body = (await c.req.json().catch(() => ({}))) as { to?: unknown; from?: unknown };
+  const at = now();
+  const { from, to } = lastWeek(at);
+  if (typeof body.to === "string" && body.to.trim()) {
+    const who = await findSubject(c.env.DB, body.to);
+    if (who?.kind !== "account") return err(c, 404, "Choose one person's account.");
+    const ok = await sendWeekTo(c.env, who.id, at);
+    if (ok === null)
+      return err(
+        c,
+        409,
+        `${who.name} has nothing to be told about last week, or has turned this email off.`,
+      );
+    if (!ok) return err(c, 502, "The mailer didn't take it. The server log says why.");
+    await did(c, "week_one", { subject: who.id });
+    return c.json({ sent: 1, name: who.name });
+  }
+  if (body.from !== from) return err(c, 409, "A new week has begun. Reload the page first.");
+  const r = await sendWeek(c.env, at, WEEK_BATCH);
+  if (r.sent)
+    await did(c, "week_send", {
+      detail: `${weekName(from, to)}, to ${r.sent} ${r.sent === 1 ? "person" : "people"}`,
+    });
+  return c.json(r);
 });
 
 /** Send it to yourself first. Your own address, whatever your news setting; nothing is recorded. */
