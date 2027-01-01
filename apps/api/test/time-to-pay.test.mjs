@@ -77,7 +77,7 @@ test("a plan that won't renew is said by the hourly run, and its owners see when
   // /v1/me carries an owned Premium plan's end dates, which the hub's last-week banner reads.
   assert.match(
     index,
-    /t\.role === "owner" && t\.plan === "team"\s*\?\s*\{ plan_until: t\.plan_until \|\| "", plan_ends: t\.plan_ends \|\| "" \}/,
+    /t\.role === "owner" && t\.plan === "team"\s*\?\s*\{\s*plan_until: t\.plan_until \|\| "",\s*plan_invoiced: Boolean\(t\.plan_invoiced\),\s*plan_ends: t\.plan_ends \|\| "",\s*\}/,
   );
 });
 

@@ -19,7 +19,7 @@ export interface Overview {
   joined_before: number;
   /** Did something in the last 7 days: signed in, used a connected tool, or worked on something. */
   active: number;
-  /** Plans someone pays for, and plans given away, people and teams together. */
+  /** Plans someone pays for, by card or by invoice, and plans given away, people and teams together. */
   paying: number;
   given: number;
   suspended: number;
@@ -47,10 +47,14 @@ export async function overview(db: D1Database, at: string): Promise<Overview> {
               UNION SELECT account_id FROM oauth_token WHERE last_used >= ?1
               UNION SELECT account_id FROM "work" WHERE created >= ?1
               UNION SELECT account_id FROM task_event WHERE at >= ?1)) AS active,
-           (SELECT COUNT(*) FROM account WHERE deleted_at = '' AND plan = 'solo' AND subscription_id <> '')
-             + (SELECT COUNT(*) FROM team WHERE plan = 'team' AND subscription_id <> '') AS paying,
-           (SELECT COUNT(*) FROM account WHERE deleted_at = '' AND plan = 'solo' AND plan_until > ?3)
-             + (SELECT COUNT(*) FROM team WHERE plan = 'team' AND plan_until > ?3) AS given,
+           (SELECT COUNT(*) FROM account WHERE deleted_at = '' AND plan = 'solo'
+              AND (subscription_id <> '' OR (plan_invoiced = 1 AND plan_until > ?3)))
+             + (SELECT COUNT(*) FROM team WHERE plan = 'team'
+              AND (subscription_id <> '' OR (plan_invoiced = 1 AND plan_until > ?3))) AS paying,
+           (SELECT COUNT(*) FROM account WHERE deleted_at = '' AND plan = 'solo' AND plan_until > ?3
+              AND plan_invoiced = 0)
+             + (SELECT COUNT(*) FROM team WHERE plan = 'team' AND plan_until > ?3
+              AND plan_invoiced = 0) AS given,
            (SELECT COUNT(*) FROM account WHERE deleted_at = '' AND suspended_at <> '') AS suspended,
            (SELECT COUNT(DISTINCT project_id) FROM website_chat) AS chats,
            (SELECT COUNT(*) FROM request WHERE created >= ?1) AS requests,

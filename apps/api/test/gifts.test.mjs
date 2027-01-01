@@ -18,6 +18,7 @@ import {
   isPlatformOwner,
   makeSuper,
   revokeGift,
+  setInvoiced,
   superAccounts,
   unSuper,
 } from "../src/gifts.ts";
@@ -364,4 +365,35 @@ test("a subscription arriving clears the date a gift left behind", () => {
     index.indexOf("const billingFailed ="),
   );
   assert.equal([...webhook.matchAll(/plan_until = ''/g)].length, 2, "the account's and the team's");
+});
+
+test("a plan can be paid for by invoice, said when it is set or afterwards", async () => {
+  const db = d1();
+  seed(db);
+  const team = () =>
+    db.raw.prepare("SELECT plan, plan_until, plan_invoiced, seats FROM team WHERE id = 'tm'").get();
+  const first = await gift(db, {
+    to: "team/acme",
+    until: NEXT_YEAR,
+    invoiced: true,
+    by: "boss",
+    at: NOW,
+  });
+  assert.equal(first.seats, 10, "it holds what the plan holds when it is bought by card");
+  assert.equal(team().plan_invoiced, 1);
+  assert.equal((await gifts(db, { at: NOW }))[0].invoiced, true);
+
+  await setInvoiced(db, first.id, { invoiced: false, at: NOW });
+  const { plan, plan_until, plan_invoiced, seats } = team();
+  assert.deepEqual([plan, plan_until, plan_invoiced, seats], ["team", NEXT_YEAR, 0, 10]);
+
+  // A later plan is the one they are on, so marking the one before it leaves them alone.
+  await gift(db, { to: "team/acme", until: "2029-01-01", by: "boss", at: NOW });
+  await setInvoiced(db, first.id, { invoiced: true, at: NOW });
+  assert.equal(team().plan_invoiced, 0);
+
+  await revokeGift(db, first.id, { at: NOW });
+  const over = await setInvoiced(db, first.id, { invoiced: true, at: NOW });
+  assert.equal(over.status, 409);
+  assert.equal((await setInvoiced(db, "nope", { invoiced: true, at: NOW })).status, 404);
 });
