@@ -11,6 +11,7 @@
 -->
 <script setup lang="ts">
 import { useMutation, useQuery } from "@tanstack/vue-query";
+import { viewSuperadmin } from "#api/hosts";
 
 withDefaults(
   defineProps<{
@@ -53,7 +54,9 @@ const {
   json,
   prefetch,
   notificationsQ,
+  viewing,
 } = useHub();
+const superadmin = viewing ? viewSuperadmin(useRequestURL().href) : "";
 const unread = computed(() => notificationsQ.data.value?.unread ?? 0);
 
 /**
@@ -348,6 +351,7 @@ const nearLimit = computed(() => {
         </button>
       </div>
 
+  <HubViewing v-if="viewing" />
   <main
     class="max-md:pt-6 max-md:pb-[calc(var(--dock)+var(--s-7))] md:pt-10"
     :class="[measure, fill ? 'md:flex md:h-[calc(100dvh-0.5rem-1px)] md:flex-col md:pb-0' : '']"
@@ -358,8 +362,14 @@ const nearLimit = computed(() => {
     <!-- Not when `/v1/me` failed for a reason other than a 401. That is a server that did not
          answer, not a session that ended, and showing the sign-in card for it tells someone who is
          signed in that they are not. -->
+    <section v-if="viewing && !signedIn && !maybe && !meFailed" class="auth">
+      <AppBrand />
+      <h1>This look is over</h1>
+      <p class="lede">A look lasts 30 minutes. To look again, open it from their account in superadmin.</p>
+      <a class="btn primary" :href="superadmin">Back to superadmin</a>
+    </section>
     <HubSignIn
-      v-if="!signedIn && !maybe && !meFailed"
+      v-else-if="!signedIn && !maybe && !meFailed"
       :error="error || loadError"
       :expired="expired"
       @signed-in="onSignedIn"

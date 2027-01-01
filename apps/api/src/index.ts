@@ -59,6 +59,8 @@
 // `/w/**` routes that stayed because a crawler and an agent fetch them, not a browser — and
 // because `workers-og` is ~1.7MB of wasm that only the card should ever pay for.
 import { type Context, Hono } from "hono";
+import { type AdminAct, adminEvents, record, subscriptions, teams } from "./admin-lists.js";
+import { overview } from "./admin-overview.js";
 import {
   adminAction,
   adminActivity,
@@ -230,7 +232,7 @@ import {
   unSuper,
 } from "./gifts.js";
 import { findGuides, GUIDE_MAX, GUIDES_MAX, readGuide } from "./guide.js";
-import { mintOrigin } from "./hosts.js";
+import { isSuperadminHost, isViewHost, mintOrigin, superadminOrigin, viewOrigin } from "./hosts.js";
 import {
   ANYTHING,
   addressOf,
@@ -312,6 +314,7 @@ import {
 import { grantFor, issueCode, issueTokens } from "./oauth-store.js";
 import { renderOgImage } from "./og.js";
 import { openapi } from "./openapi.js";
+import { type PostHogEnv, reportStep } from "./posthog.js";
 import { contextFor, findVisible } from "./project-tree.js";
 import projectRoutes, {
   fileKey,
@@ -355,6 +358,7 @@ import {
   tellProducts,
   titleFrom,
 } from "./requests.js";
+import { checkSecond, dropSecond, secondState, startSecond, stillPassed } from "./second-factor.js";
 import { sizeProblem } from "./sections.js";
 import { getSetup, type SetupChange, saveSetup, setupProblem } from "./setup.js";
 import {
@@ -365,6 +369,7 @@ import {
   SHOT_TYPES,
   shotKey,
 } from "./shots.js";
+import { endView, enterView, startView, viewOf } from "./support-view.js";
 import {
   checkTurnstile,
   NOT_VERIFIED,
@@ -411,6 +416,7 @@ type Env = MailEnv &
   CodeEnv &
   AnalyticsEnv &
   MetaEnv &
+  PostHogEnv &
   TurnstileEnv & {
     DB: D1Database;
     ASSETS: Fetcher;
@@ -492,8 +498,11 @@ type Env = MailEnv &
     READER_MODEL?: string;
   };
 /** `client` is what the credential says wrote this request — see `writtenBy` in clients.ts. */
-type Vars = { account: string; client: string };
+/** `second` is when this sign-in last gave a code (second-factor.ts); only a session has one. */
+type Vars = { account: string; client: string; second?: string };
 type Ctx = { env: Env; req: { url: string }; get: (k: "account") => string };
+
+type HonoCtx = Context<{ Bindings: Env; Variables: Vars }>;
 
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -1201,6 +1210,10 @@ async function onlyDescribes(request: Request): Promise<boolean> {
   }
 }
 
+const hostOf = (c: { req: { header(n: string): string | undefined; url: string } }) =>
+  c.req.header("host") || new URL(c.req.url).host;
+const VIEW_OVER = "This look at a customer's hub is over. Open it again from superadmin.";
+
 /** Either credential proves the same thing, so every route below is unchanged by having two. */
 app.use("/v1/*", async (c, next) => {
   // The app calling itself for someone it already authenticated. Checked first, because there is
@@ -1228,6 +1241,8 @@ app.use("/v1/*", async (c, next) => {
   if (publicCode(c.req.method, c.req.path)) return next();
   if (publicRequests(c.req.path)) return next();
   if (publicChat(c.req.path)) return next();
+  // The link superadmin opens. Its ticket is the credential, and makes the sign-in.
+  if (c.req.method === "GET" && c.req.path === "/v1/view/enter") return next();
 
   const auth = c.req.header("authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
@@ -1296,16 +1311,28 @@ app.use("/v1/*", async (c, next) => {
   }
 
   const sid = readCookie(c.req.header("cookie"), SESSION_COOKIE);
+  // Looking at a customer's hub: its own sign-in, good at its own address alone, and never another's.
+  if (isViewHost(hostOf(c))) {
+    const view = await viewOf(c.env.DB, sid, now());
+    if (!view || !(await isAdmin(c.env.DB, c.env.ADMIN_ACCOUNTS, view.admin_id)))
+      return err(c, 401, VIEW_OVER);
+    if (c.req.method !== "GET" && c.req.path !== "/v1/view/leave")
+      return err(c, 403, "You're only looking, so nothing was changed.");
+    c.set("account", view.account_id);
+    c.set("client", writtenBy("session"));
+    return next();
+  }
   if (sid) {
     const row = await c.env.DB.prepare(
-      `SELECT s.account_id, a.suspended_at FROM session s JOIN account a ON a.id = s.account_id
+      `SELECT s.account_id, s.second, a.suspended_at FROM session s JOIN account a ON a.id = s.account_id
        WHERE s.hash = ? AND s.expires > ?`,
     )
       .bind(await sha256(sid), now())
-      .first<{ account_id: string; suspended_at: string }>();
+      .first<{ account_id: string; second: string; suspended_at: string }>();
     if (!row) return err(c, 401, "Your session has ended. Sign in again to carry on.");
     if (row.suspended_at) return err(c, 403, SUSPENDED);
     c.set("account", row.account_id);
+    c.set("second", row.second);
     c.set("client", writtenBy("session"));
     return next();
   }
@@ -1320,6 +1347,27 @@ app.use("/v1/*", async (c, next) => {
     return unauthorizedResource(origin(c), "invalid_request", "authorization required");
   }
   return err(c, 401, "You're not signed in. Sign in to carry on, or use a token from your hub.");
+});
+
+/**
+ * Running Passalong: an admin, signed in at superadmin's own address (hosts.ts), who has given a code
+ * from their authenticator app. One gate for every route under it, so none can be added without it.
+ *
+ * Some of these used to answer at passalong.dev too, for the command line. A password alone could then
+ * make a new admin, who would set up their own app, and the code would have protected nothing.
+ */
+app.use("/v1/admin/*", async (c, next) => {
+  const by = await operator(c);
+  if (!by) return err(c, 404, "Not found.");
+  if (!isSuperadminHost(hostOf(c)) || c.get("client") !== "hub")
+    return err(
+      c,
+      403,
+      `Running Passalong is done in superadmin: ${superadminOrigin(c.req.url) ?? "superadmin.passalong.dev"}`,
+    );
+  if (c.req.path.startsWith("/v1/admin/second") || stillPassed(c.get("second") ?? "", now()))
+    return next();
+  return err(c, 403, "Superadmin needs the code from your authenticator app.");
 });
 
 /** Tell each product's app which of its customers' requests changed, from the every-minute tick. */
@@ -1726,6 +1774,12 @@ app.post("/v1/auth/login", async (c) => {
   if (!row || !ok) return err(c, 401, BAD_LOGIN);
   // After the password, so only someone who already knows it learns the account is suspended.
   if (row.suspended_at) return err(c, 403, SUSPENDED);
+  // No session is made at superadmin for somebody who doesn't run Passalong.
+  if (
+    isSuperadminHost(c.req.header("host") || new URL(c.req.url).host) &&
+    !(await isAdmin(c.env.DB, c.env.ADMIN_ACCOUNTS, row.id))
+  )
+    return err(c, 403, "This account doesn't run Passalong. Your work is at passalong.dev.");
   return c.json({ account: row.id }, 200, { "set-cookie": await startSession(c, row.id) });
 });
 
@@ -1756,8 +1810,43 @@ app.post("/v1/auth/demo", async (c) => {
   return c.json({ account: id, demo: true }, 201, { "set-cookie": await startSession(c, id) });
 });
 
+// ---- looking at a customer's hub (support-view.ts) ----------------------------------------------
+
+/** Where superadmin's link lands: it works once, and becomes this address's own sign-in. */
+app.get("/v1/view/enter", async (c) => {
+  if (!isViewHost(hostOf(c))) return err(c, 404, "Not found.");
+  const sid = rand(40);
+  const open = await enterView(c.env.DB, c.req.query("ticket") || "", sid, now());
+  c.header("cache-control", "no-store");
+  c.header("referrer-policy", "no-referrer");
+  c.header("set-cookie", open ? sessionCookie(sid, c.req.url) : clearCookie(c.req.url));
+  return c.redirect("/hub", 302);
+});
+
+app.get("/v1/view", async (c) => {
+  const view = isViewHost(hostOf(c))
+    ? await viewOf(c.env.DB, readCookie(c.req.header("cookie"), SESSION_COOKIE), now())
+    : null;
+  return view
+    ? c.json({ name: view.name, until: view.expires })
+    : err(c, 404, "Nobody's hub is being viewed.");
+});
+
+app.post("/v1/view/leave", async (c) => {
+  await endView(c.env.DB, readCookie(c.req.header("cookie"), SESSION_COOKIE), now());
+  return c.json({ ok: true }, 200, { "set-cookie": clearCookie(c.req.url) });
+});
+
 app.post("/v1/auth/logout", async (c) => {
   const sid = readCookie(c.req.header("cookie"), SESSION_COOKIE);
+  // Signing out of superadmin ends any customer's hub still open from it.
+  if (sid && isSuperadminHost(hostOf(c)))
+    await c.env.DB.prepare(
+      `UPDATE support_view SET expires = ?1 WHERE expires > ?1
+        AND admin_id = (SELECT account_id FROM session WHERE hash = ?2)`,
+    )
+      .bind(now(), await sha256(sid))
+      .run();
   if (sid)
     await c.env.DB.prepare("DELETE FROM session WHERE hash = ?")
       .bind(await sha256(sid))
@@ -1891,7 +1980,7 @@ async function startVerify(c: { env: Env; req: { url: string } }, account: strin
   await sendVerify(c.env, { to: email, url: `${origin(c)}/v1/auth/verify/${code}` });
 }
 
-/** Everything a new account sets off: its verification mail, the admins' alert and Meta's sign-up. Off the response path. */
+/** Everything a new account sets off: its verification mail, the admins' alert, Meta's sign-up and PostHog's. Off the response path. */
 function signedUp(
   c: {
     env: Env;
@@ -1901,6 +1990,7 @@ function signedUp(
   account: string,
   email: string,
 ) {
+  reportStep(c, "signed_up", account);
   const run = later(c);
   const work = Promise.all([
     startVerify(c, account, email).catch((e) => console.error("verify mail", (e as Error).message)),
@@ -2053,6 +2143,7 @@ app.post("/v1/device/approve", async (c) => {
       404,
       "This sign-in link has expired or was already used. Run `passalong login` again.",
     );
+  reportStep(c, "agent_connected", c.get("account"), { from: "computer" });
   return c.json({ approved: true });
 });
 
@@ -2147,13 +2238,16 @@ async function hubWrite(c: {
   return { operator, input: input as Record<string, unknown> };
 }
 
-/** One action on one account. */
-app.post("/v1/admin-hub/users/:id/actions/:action", async (c) => {
-  const w = await hubWrite(c);
-  if (w instanceof Response) return w;
-  const { operator, input } = w;
-  if (c.req.param("action") === "delete") {
-    const gone = await deleteAccount(c.env.DB, c.req.param("id"), {
+/** One action on one account, from the owner's admin hub or from superadmin. */
+async function actOn(
+  c: HonoCtx,
+  id: string,
+  action: string,
+  operator: string,
+  input: Record<string, unknown>,
+): Promise<Response> {
+  if (action === "delete") {
+    const gone = await deleteAccount(c.env.DB, id, {
       at: now(),
       owners: c.env.ADMIN_ACCOUNTS,
       bucket: c.env.SHOTS,
@@ -2164,19 +2258,23 @@ app.post("/v1/admin-hub/users/:id/actions/:action", async (c) => {
     if (gone.email) await sendDeleted(c.env, { to: gone.email }).catch(() => {});
     return c.json({ ok: true, user: null });
   }
-  const done = await adminAction(
-    c.env.DB,
-    c.req.param("id"),
-    c.req.param("action"),
-    input as Record<string, unknown>,
-    { operator, at: now(), owners: c.env.ADMIN_ACCOUNTS, give: gift },
-  );
+  const done = await adminAction(c.env.DB, id, action, input, {
+    operator,
+    at: now(),
+    owners: c.env.ADMIN_ACCOUNTS,
+    give: gift,
+  });
   if ("error" in done) return c.json({ ok: false, error: done.error }, done.status);
-  const { notify } = input;
   // Best effort: the suspension stands whether or not the mail goes.
-  if (c.req.param("action") === "suspend" && notify === true && done.user.email)
+  if (action === "suspend" && input.notify === true && done.user.email)
     await sendSuspended(c.env, { to: done.user.email }).catch(() => {});
   return c.json(done);
+}
+
+app.post("/v1/admin-hub/users/:id/actions/:action", async (c) => {
+  const w = await hubWrite(c);
+  if (w instanceof Response) return w;
+  return actOn(c, c.req.param("id"), c.req.param("action"), w.operator, w.input);
 });
 
 // Campaigns (CONTRACT.md "Campaigns"): product news written in the hub and sent by this app, with
@@ -2328,7 +2426,6 @@ app.post("/v1/admin/accounts", async (c) => {
     );
 
   const id = rid(10);
-  const token = `pa_${rand(32)}`;
   const code = rand(40);
   const at = now();
   await c.env.DB.batch([
@@ -2338,9 +2435,6 @@ app.post("/v1/admin/accounts", async (c) => {
        VALUES (?, ?, ?, ?, 'super', ?, ?)`,
     ).bind(id, at, `retired:${rid(24)}`, address, at, by),
     c.env.DB.prepare(
-      "INSERT INTO token (id, account_id, name, hash, created) VALUES (?, ?, ?, ?, ?)",
-    ).bind(rid(10), id, "admin cli", await sha256(token), at),
-    c.env.DB.prepare(
       "INSERT INTO reset (hash, account_id, created, expires) VALUES (?, ?, ?, ?)",
     ).bind(await sha256(code), id, at, new Date(Date.now() + 24 * 3600e3).toISOString()),
   ]);
@@ -2348,12 +2442,12 @@ app.post("/v1/admin/accounts", async (c) => {
   // operator copying a link out of a terminal into a chat window.
   await sendReset(c.env, { to: address, url: `${origin(c)}/reset#${code}` }).catch(() => {});
   count(c, "account_created", { kind: "super" });
+  await did(c, "admin_new", { subject: id });
   return c.json(
     {
       account: id,
       email: address,
       role: "super",
-      token,
       // A day, not an hour: this one is handed over rather than clicked on the spot.
       password_url: `${origin(c)}/reset#${code}`,
       expires: new Date(Date.now() + 24 * 3600e3).toISOString(),
@@ -2370,30 +2464,202 @@ app.post("/v1/admin/accounts", async (c) => {
  * in no team of yours.
  */
 app.get("/v1/admin/people", async (c) => {
-  if (!(await operator(c))) return err(c, 404, "Not found.");
   return c.json(await findPeople(c.env.DB, c.req.query("q") || ""));
 });
 
+// ---- the authenticator app -------------------------------------------------------------------
+
+/** Encrypted with the deployment's key, and a label, so nothing sealed elsewhere opens as one. */
+function sealer(env: Env) {
+  const key = `${env.CODE_KEY}:second`;
+  return { seal: (t: string) => seal(key, t), open: (t: string) => unseal(key, t) };
+}
+const NO_CODE_KEY =
+  "This server can't keep an authenticator app yet: CODE_KEY isn't set (docs/DEPLOY.md).";
+
+/** Write down what an admin did. Never the reason it failed: the thing itself is already done. */
+const did = (
+  c: HonoCtx,
+  action: AdminAct,
+  more: { subject?: string; kind?: "account" | "team"; detail?: string } = {},
+) =>
+  record(c.env.DB, { by: c.get("account"), action, at: now(), ...more }).catch((e) =>
+    console.error("admin event not recorded", action, e),
+  );
+
+app.get("/v1/admin/second", async (c) =>
+  c.json(await secondState(c.env.DB, c.get("account"), c.get("second") ?? "", now())),
+);
+
+/** A secret to scan. Refused once an app is set up, so a password alone can't put another in its place. */
+app.post("/v1/admin/second/setup", async (c) => {
+  if (!c.env.CODE_KEY) return err(c, 409, NO_CODE_KEY);
+  const me = await c.env.DB.prepare("SELECT email FROM account WHERE id = ?")
+    .bind(c.get("account"))
+    .first<{ email: string }>();
+  const made = await startSecond(
+    c.env.DB,
+    c.get("account"),
+    me?.email || c.get("account"),
+    now(),
+    sealer(c.env),
+  );
+  return made ? c.json(made) : err(c, 409, "An authenticator app is already set up.");
+});
+
+/** The code that lets this sign-in in. The first one ever also answers with the recovery codes. */
+app.post("/v1/admin/second", async (c) => {
+  if (!c.env.CODE_KEY) return err(c, 409, NO_CODE_KEY);
+  const { code } = (await c.req.json().catch(() => ({}))) as { code?: unknown };
+  const r = await checkSecond(c.env.DB, c.get("account"), String(code ?? ""), now(), sealer(c.env));
+  if (!r.ok) return err(c, r.status, r.error);
+  await c.env.DB.prepare("UPDATE session SET second = ? WHERE hash = ?")
+    .bind(now(), await sha256(readCookie(c.req.header("cookie"), SESSION_COOKIE)))
+    .run();
+  await did(
+    c,
+    r.how === "set_up" ? "second_set_up" : r.how === "recovery" ? "recovery" : "signed_in",
+  );
+  return c.json({ passed: true, recovery: r.recovery ?? null });
+});
+
+/** Take the app off, to set up another. It asks for a code again, for a screen left open. */
+app.post("/v1/admin/second/change", async (c) => {
+  if (!stillPassed(c.get("second") ?? "", now())) return err(c, 403, "Give a code first.");
+  const { code } = (await c.req.json().catch(() => ({}))) as { code?: unknown };
+  const r = await checkSecond(c.env.DB, c.get("account"), String(code ?? ""), now(), sealer(c.env));
+  if (!r.ok) return err(c, r.status, r.error);
+  await dropSecond(c.env.DB, c.get("account"));
+  await did(c, "second_changed");
+  return c.json({ ok: true });
+});
+
+/** How Passalong is doing. Whether email is paused comes with it, because nobody may miss that. */
+app.get("/v1/admin/overview", async (c) => {
+  const [counts, mail] = await Promise.all([overview(c.env.DB, now()), mailState(c.env.DB)]);
+  return c.json({ ...counts, mail_paused: mail.paused, mail_stopped: mail.stopped.length });
+});
+
+app.get("/v1/admin/users", async (c) => {
+  return c.json(await adminUsers(c.env.DB, c.req.query()));
+});
+
+/** One account, and whether it runs Passalong, which decides what can be done to it. */
+app.get("/v1/admin/users/:id", async (c) => {
+  const id = c.req.param("id");
+  const body = await adminUser(c.env.DB, id);
+  if (!body) return err(c, 404, "There's no account here. It may have been deleted.");
+  return c.json({ ...body, admin: await isAdmin(c.env.DB, c.env.ADMIN_ACCOUNTS, id) });
+});
+
+app.get("/v1/admin/users/:id/activity", async (c) => {
+  const body = await adminActivity(c.env.DB, c.req.param("id"), c.req.query("cursor"));
+  return body ? c.json(body) : err(c, 404, "There's no account here. It may have been deleted.");
+});
+
+/**
+ * Sign out, suspend, unsuspend, give a plan, delete. Never an admin's account: the role comes off
+ * first, so one admin cannot shut another out, or themself. Deleting names the account again in
+ * `confirm`, since nothing brings it back.
+ */
+app.post("/v1/admin/users/:id/actions/:action", async (c) => {
+  const by = c.get("account");
+  const { id, action } = c.req.param();
+  const input = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    return err(c, 400, "The body must be a JSON object.");
+  const who = await c.env.DB.prepare("SELECT email FROM account WHERE id = ? AND deleted_at = ''")
+    .bind(id)
+    .first<{ email: string }>();
+  if (!who) return err(c, 404, "There's no account here. It may have been deleted.");
+  if (
+    !["comp", "unsuspend"].includes(action) &&
+    (await isAdmin(c.env.DB, c.env.ADMIN_ACCOUNTS, id))
+  )
+    return err(c, 409, "This account runs Passalong. Remove it from Admins first.");
+  if (action === "delete" && input.confirm !== (who.email || id))
+    return err(c, 400, `Type ${who.email ? "their email" : "the account id"} to delete it.`);
+  const me = await c.env.DB.prepare("SELECT email FROM account WHERE id = ?")
+    .bind(by)
+    .first<{ email: string }>();
+  console.log("superadmin", action, id, "by", by);
+  const res = await actOn(c, id, action, me?.email || by, input);
+  if (res.ok) {
+    await did(c, action as AdminAct, {
+      subject: id,
+      detail: typeof input.reason === "string" ? input.reason.trim() : "",
+    });
+    return res;
+  }
+  const { error } = (await res.json()) as { error: string };
+  return err(c, res.status as 400 | 404 | 409, error);
+});
+
+/**
+ * Look at a customer's hub as they see it (support-view.ts): the link to open, once, within a minute.
+ * Never an admin's, like every other action on an account.
+ */
+app.post("/v1/admin/users/:id/view", async (c) => {
+  const id = c.req.param("id");
+  const body = (await c.req.json().catch(() => ({}))) as { reason?: unknown };
+  const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 400) : "";
+  if (!reason) return err(c, 400, "Say why you need to look.");
+  if (!(await adminUser(c.env.DB, id)))
+    return err(c, 404, "There's no account here. It may have been deleted.");
+  if (await isAdmin(c.env.DB, c.env.ADMIN_ACCOUNTS, id))
+    return err(c, 409, "This account runs Passalong, so its hub can't be viewed.");
+  const ticket = rand(40);
+  // Written down first and not best effort: nobody looks without a record of it.
+  await record(c.env.DB, {
+    by: c.get("account"),
+    action: "view",
+    at: now(),
+    subject: id,
+    detail: reason,
+  });
+  await startView(c.env.DB, {
+    id: rid(12),
+    ticket,
+    admin: c.get("account"),
+    account: id,
+    reason,
+    at: now(),
+  });
+  const at = viewOrigin(`${new URL(c.req.url).protocol}//${hostOf(c)}`);
+  return c.json({ url: `${at}/v1/view/enter?ticket=${ticket}` }, 201, {
+    "cache-control": "no-store",
+  });
+});
+
+app.get("/v1/admin/subscriptions", async (c) =>
+  c.json({
+    ...(await subscriptions(c.env.DB, c.req.query())),
+    mode: modeOf(c.env.BACHS_SECRET || ""),
+  }),
+);
+
+app.get("/v1/admin/teams", async (c) => c.json(await teams(c.env.DB, c.req.query())));
+
+/** What admins did, newest first, or what was done to one account (`subject`). */
+app.get("/v1/admin/events", async (c) => c.json(await adminEvents(c.env.DB, c.req.query())));
+
 /** Outgoing email: whether it is paused, and who has reached the hourly limit (mail-send.ts). */
 app.get("/v1/admin/mail", async (c) => {
-  if (!(await operator(c))) return err(c, 404, "Not found.");
   return c.json(await mailState(c.env.DB));
 });
 
 /** Pause all email but password resets and confirmations, or turn it back on: `{ paused }`. */
 app.put("/v1/admin/mail", async (c) => {
-  const by = await operator(c);
-  if (!by) return err(c, 404, "Not found.");
+  const by = c.get("account");
   const { paused } = (await c.req.json().catch(() => ({}))) as { paused?: unknown };
   if (typeof paused !== "boolean") return err(c, 400, "`paused` is true or false.");
   await pauseMail(c.env.DB, paused, by, now());
-  console.log("email", paused ? "paused" : "resumed", by);
+  await did(c, paused ? "mail_pause" : "mail_resume");
   return c.json(await mailState(c.env.DB));
 });
 
 /** Who runs the product. */
 app.get("/v1/admin/accounts", async (c) => {
-  if (!(await operator(c))) return err(c, 404, "Not found.");
   return c.json({ supers: await superAccounts(c.env.DB) });
 });
 
@@ -2406,6 +2672,7 @@ app.put("/v1/admin/accounts/:id", async (c) => {
   const who = await findSubject(c.env.DB, c.req.param("id"));
   if (!who || who.kind !== "account") return err(c, 404, `no account "${c.req.param("id")}"`);
   await makeSuper(c.env.DB, { account: who.id, by, at: now() });
+  await did(c, "admin_add", { subject: who.id });
   return c.json({ account: who.id, name: who.name, role: "super" });
 });
 
@@ -2419,13 +2686,31 @@ app.delete("/v1/admin/accounts/:id", async (c) => {
   if (!who || who.kind !== "account") return err(c, 404, `no account "${c.req.param("id")}"`);
   const r = await unSuper(c.env.DB, { account: who.id, by, at: now() });
   if ("error" in r) return err(c, r.status, r.error);
+  await did(c, "admin_remove", { subject: who.id });
   return c.json({ account: who.id, name: who.name, role: "" });
+});
+
+/**
+ * Take off an admin's authenticator app, for somebody who lost their phone and their recovery codes.
+ * They set up another the next time they sign in. The owner's to do, like the role, and not for
+ * themself: an open screen is not proof of a phone.
+ */
+app.delete("/v1/admin/accounts/:id/second", async (c) => {
+  const owner = await platformOwner(c);
+  if ("refuse" in owner) return err(c, 403, "Only the owner account can do that.");
+  const id = c.req.param("id");
+  if (id === owner.id) return err(c, 409, "Change your own from Security, with a code.");
+  if (!(await isAdmin(c.env.DB, c.env.ADMIN_ACCOUNTS, id)))
+    return err(c, 404, "That account isn't an admin.");
+  if (!(await dropSecond(c.env.DB, id)))
+    return err(c, 409, "They haven't set up an authenticator app.");
+  await did(c, "second_reset", { subject: id });
+  return c.json({ ok: true });
 });
 
 /** Give Solo to a person or Premium to a team, until a date. */
 app.post("/v1/admin/gifts", async (c) => {
-  const by = await operator(c);
-  if (!by) return err(c, 404, "Not found.");
+  const by = c.get("account");
   const body = (await c.req.json().catch(() => ({}))) as {
     to?: string;
     until?: string;
@@ -2442,6 +2727,11 @@ app.post("/v1/admin/gifts", async (c) => {
   });
   if ("error" in given) return err(c, given.status, given.error);
   count(c, "plan_gifted", { kind: given.subject.kind });
+  await did(c, "gift", {
+    subject: given.subject.id,
+    kind: given.subject.kind,
+    detail: `Until ${given.until.slice(0, 10)}. ${String(body.why ?? "").trim()}`.trim(),
+  });
   return c.json({
     id: given.id,
     to: given.subject.name,
@@ -2454,23 +2744,27 @@ app.post("/v1/admin/gifts", async (c) => {
 
 /** What has been given, newest first, and whether each one is still doing anything. */
 app.get("/v1/admin/gifts", async (c) => {
-  if (!(await operator(c))) return err(c, 404, "Not found.");
   return c.json({ gifts: await gifts(c.env.DB, { at: now() }) });
 });
 
 /** Take one back. The plan goes to `lapsed`; a subscription bought since is left alone. */
 app.delete("/v1/admin/gifts/:id", async (c) => {
-  if (!(await operator(c))) return err(c, 404, "Not found.");
+  const given = await c.env.DB.prepare(
+    "SELECT subject_id AS subject, subject_kind AS kind FROM plan_grant WHERE id = ?",
+  )
+    .bind(c.req.param("id"))
+    .first<{ subject: string; kind: "account" | "team" }>();
   const r = await revokeGift(c.env.DB, c.req.param("id"), { at: now() });
   if ("error" in r) return err(c, r.status, r.error);
   count(c, "plan_gift_revoked", {});
+  await did(c, "gift_back", { subject: given?.subject, kind: given?.kind });
   return c.json({ id: c.req.param("id"), revoked: true });
 });
 
 // ---- product news ------------------------------------------------------------------------
 //
 // What changed in Passalong, mailed to everybody who can be reached and has not said no
-// (src/announcements.ts, migrations/0075_announcements.sql). Written and sent from /admin. A send
+// (src/announcements.ts, migrations/0075_announcements.sql). Written and sent from superadmin. A send
 // is a series of batches the hub asks for until none are left, so it never meets a request's limit
 // on calls, and stopping halfway (a closed tab) loses nothing: the next batch carries on.
 
@@ -2513,7 +2807,6 @@ async function mailNews(
 
 /** Every announcement, newest first, how far each got, and who a send would reach now. */
 app.get("/v1/admin/announcements", async (c) => {
-  if (!(await operator(c))) return err(c, 404, "Not found.");
   return c.json({
     announcements: await announcements(c.env.DB),
     audience: await audience(c.env.DB),
@@ -2524,8 +2817,7 @@ app.get("/v1/admin/announcements", async (c) => {
 
 /** Write one. It is a draft until the first real send. */
 app.post("/v1/admin/announcements", async (c) => {
-  const by = await operator(c);
-  if (!by) return err(c, 404, "Not found.");
+  const by = c.get("account");
   const d = draft((await c.req.json().catch(() => ({}))) as Record<string, unknown>);
   if ("error" in d) return err(c, d.status, d.error);
   const id = rid(10);
@@ -2534,7 +2826,6 @@ app.post("/v1/admin/announcements", async (c) => {
 });
 
 app.put("/v1/admin/announcements/:id", async (c) => {
-  if (!(await operator(c))) return err(c, 404, "Not found.");
   const d = draft((await c.req.json().catch(() => ({}))) as Record<string, unknown>);
   if ("error" in d) return err(c, d.status, d.error);
   const r = await updateAnnouncement(c.env.DB, c.req.param("id"), d);
@@ -2543,7 +2834,6 @@ app.put("/v1/admin/announcements/:id", async (c) => {
 });
 
 app.delete("/v1/admin/announcements/:id", async (c) => {
-  if (!(await operator(c))) return err(c, 404, "Not found.");
   const r = await deleteAnnouncement(c.env.DB, c.req.param("id"));
   if ("error" in r) return err(c, r.status, r.error);
   return c.json({ id: c.req.param("id"), deleted: true });
@@ -2551,7 +2841,6 @@ app.delete("/v1/admin/announcements/:id", async (c) => {
 
 /** The mail as it will arrive, from what is in the form: nothing needs saving to look at it. */
 app.post("/v1/admin/announcements/preview", async (c) => {
-  if (!(await operator(c))) return err(c, 404, "Not found.");
   const d = draft((await c.req.json().catch(() => ({}))) as Record<string, unknown>);
   if ("error" in d) return err(c, d.status, d.error);
   const m = newsMail(c.env, { ...d, off: `${origin(c)}/news/off`, oneClick: "" });
@@ -2560,8 +2849,7 @@ app.post("/v1/admin/announcements/preview", async (c) => {
 
 /** Send it to yourself first. Your own address, whatever your news setting; nothing is recorded. */
 app.post("/v1/admin/announcements/:id/test", async (c) => {
-  const by = await operator(c);
-  if (!by) return err(c, 404, "Not found.");
+  const by = c.get("account");
   const a = await announcement(c.env.DB, c.req.param("id"));
   if (!a) return err(c, 404, NO_SUCH_NEWS);
   const no = await newsRefusal(c.env);
@@ -2581,8 +2869,7 @@ app.post("/v1/admin/announcements/:id/test", async (c) => {
  * are tried again. Answers with what this batch did and how many are left.
  */
 app.post("/v1/admin/announcements/:id/send", async (c) => {
-  const by = await operator(c);
-  if (!by) return err(c, 404, "Not found.");
+  const by = c.get("account");
   const id = c.req.param("id");
   const a = await announcement(c.env.DB, id);
   if (!a) return err(c, 404, NO_SUCH_NEWS);
@@ -2594,6 +2881,7 @@ app.post("/v1/admin/announcements/:id/send", async (c) => {
       .bind(id)
       .run();
   await startSending(c.env.DB, id, by, now());
+  if (!a.started) await did(c, "news_send", { detail: a.subject });
   let sent = 0;
   let failed = 0;
   for (const to of await nextRecipients(c.env.DB, id)) {
@@ -2710,7 +2998,7 @@ export async function sendCampaigns(env: Env): Promise<number> {
     if (!texts.has(to.announcement))
       texts.set(to.announcement, await announcement(env.DB, to.announcement));
     const a = texts.get(to.announcement);
-    // Claimed already means /admin's send reached them first, or an earlier tick died mid-mail.
+    // Claimed already means superadmin's send reached them first, or an earlier tick died mid-mail.
     if (a && (await claim(env.DB, to.announcement, to.id, now()))) {
       const ok = await mailNews(c, a, to);
       await markSent(env.DB, to.announcement, to.id, ok);
@@ -6429,7 +6717,8 @@ async function received(
           else await sized;
         }
       }
-      for (const m of moved.filter((m) => m.finished))
+      for (const m of moved.filter((m) => m.finished)) {
+        reportStep(c, "work_finished", account, { by: "code" });
         await logShipped(
           c.env,
           account,
@@ -6437,6 +6726,7 @@ async function received(
           `${m.title}: ${change.commit ? "commit" : change.provider === "gitlab" ? "merge request" : "pull request"} “${change.title}” merged, ${change.url}`,
           at,
         );
+      }
       // Everyone the work is about hears that its change merged or closed, as Linear tells an
       // issue's subscribers; a change that only mentions the work is news too, without moving it.
       for (const m of moved.filter((m) => m.ended))
@@ -6479,7 +6769,8 @@ async function received(
     const at = now();
     const said = [green.title, green.url].filter(Boolean).join(": ");
     const done = await claims.finish(c.env.DB, open.work_id, { account, at, note: said });
-    if (!("done" in done))
+    if ("done" in done) reportStep(c, "work_finished", account, { by: "code" });
+    else
       await claims.event(c.env.DB, open.work_id, "noted", {
         account,
         body: `${said}. If that was the fix, finish it.`,
@@ -8247,6 +8538,7 @@ app.post("/v1/tasks/:id/person-hand_in", async (c) => {
   }
   const ended = await claims.complete(c.env.DB, result.claim.work_id, { account, at: now() });
   count(c, "task_finished", {});
+  if (ended.done) reportStep(c, "work_finished", account, { by: "person" });
   await taskEvent(c, result.claim.work_id, "task_finished", "");
   return c.json({ id: result.claim.work_id, state: ended.done ? "done" : "working" });
 });
@@ -8969,6 +9261,7 @@ app.post("/v1/work/:id/hand_in", async (c) => {
   }
   const ended = await claims.complete(c.env.DB, found.row.id, { account: who.account, at });
   count(c, "task_finished", {});
+  if (ended.done) reportStep(c, "work_finished", who.account, { by: "agent" });
   await taskEvent(c, found.row.id, "task_finished", "");
   return c.json({
     id: found.row.id,
@@ -9230,6 +9523,7 @@ app.post("/v1/work/:id/finish", async (c) => {
   });
   if ("error" in r) return err(c, r.status, r.error);
   count(c, "work_finished_by_hand", {});
+  reportStep(c, "work_finished", c.get("account"), { by: "person" });
   const found = await readableWork(c, id);
   if (found) await tellFollowers(c, id, found.row.team_id, "", "by hand");
   return c.json({ id, state: "done" });
@@ -9627,6 +9921,8 @@ app.post("/v1/oauth/approve", async (c) => {
   url.searchParams.set("code", code);
   if (body.state) url.searchParams.set("state", body.state);
   count(c, "oauth_granted", {});
+  // Connecting an app to a team grants the app no agent's access (CONNECT_SCOPE).
+  if (!connect) reportStep(c, "agent_connected", account, { from: "connector" });
   return c.json({ redirect: url.toString() });
 });
 
@@ -9998,6 +10294,7 @@ app.route(
     findVisible,
     manages: (c, p) => manages(c as never, p as never),
     writable: (c, p) => writableProject(c as never, p as never),
+    added: (c) => reportStep(c as never, "website_chat_added", c.get("account")),
     titleFrom,
     kit: mailKit,
     mail: (c, m) => sendMail(c.env as Env, m.to, m.subject, m.lines, m.html),

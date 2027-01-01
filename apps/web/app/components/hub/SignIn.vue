@@ -7,6 +7,7 @@
 -->
 <script setup lang="ts">
 import { useMutation } from "@tanstack/vue-query";
+import { SIGN_UP } from "#shared/page-views";
 
 defineProps<{ error: string | null; expired?: boolean }>();
 const emit = defineEmits<{ signedIn: [] }>();
@@ -45,8 +46,11 @@ const COPY: Record<Mode, { title: string; lede: string; submit: string; busy: st
 
 const copyFor = computed(() => COPY[mode.value]);
 
+const seen = useSeen();
 function go(next: Mode) {
   mode.value = next;
+  // The same address, and the step a new person drops out at, so it is counted as a page.
+  if (next === "signup") seen(SIGN_UP);
   authError.value = null;
   notice.value = null;
 }

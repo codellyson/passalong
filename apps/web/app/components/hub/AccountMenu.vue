@@ -10,7 +10,7 @@
 <script setup lang="ts">
 /** On the folded rail: the initials alone, the name on hover. The menu opens as it always does. */
 const props = defineProps<{ small?: boolean }>();
-const { data, signOut } = useHub();
+const { data, signOut, viewing } = useHub();
 
 const label = computed(() => meName(data.value.me) || "Account");
 /** Two letters for the avatar a phone shows instead of the whole name. */
@@ -45,15 +45,14 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocument));
     <!-- Opens upward: it sits at the foot of the rail. -->
     <div v-if="open" class="menu top-auto right-auto bottom-full left-0 mb-1 w-full md:min-w-[15rem]" role="menu">
       <p v-if="data.me?.email" class="menu-note mt-0 mb-1 break-words">{{ data.me.email }}</p>
-      <NuxtLink v-if="data.me?.role === 'super'" class="menu-item" to="/admin" @click="open = false">
-        Admin
-      </NuxtLink>
+      <!-- Another address, with a sign-in of its own, so a plain link the server sends on. -->
+      <a v-if="data.me?.role === 'super'" class="menu-item" href="/admin">Superadmin</a>
       <a class="menu-item" href="/connect">Connect Claude or another assistant</a>
       <a class="menu-item" href="/">How Passalong works</a>
       <div class="menu-rule" />
       <AppThemeToggle row />
       <div class="menu-rule" />
-      <button class="menu-item" type="button" @click="signOut">Sign out</button>
+      <button class="menu-item" type="button" @click="signOut">{{ viewing ? "Leave their hub" : "Sign out" }}</button>
     </div>
   </div>
 </template>

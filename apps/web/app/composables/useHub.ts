@@ -11,6 +11,7 @@
 
 import type { QueryClient, QueryKey } from "@tanstack/vue-query";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
+import { isSuperadminHost, isViewHost } from "#api/hosts";
 import type {
   ApiToken,
   Board,
@@ -174,6 +175,11 @@ function build(queryClient: QueryClient) {
       (await api<T>(path)) as T;
 
   const enabled = computed(() => import.meta.client && started.value && !ended.value);
+  /** What every hub page reads. Superadmin signs in the same way and shows nobody's own work. */
+  const superadmin = isSuperadminHost(useRequestURL().host);
+  /** An admin looking at a customer's hub, at the address that only looks (hosts.ts). */
+  const viewing = isViewHost(useRequestURL().host);
+  const inHub = computed(() => enabled.value && !superadmin);
   const teamScoped = computed(() => scope.value !== "all" && scope.value !== "mine");
   /**
    * The lists some page on screen has asked for (`need`). Every hub page used to load all of them
@@ -207,19 +213,19 @@ function build(queryClient: QueryClient) {
   // What waits on you, ranked by the server (apps/api/src/needs.ts), and the projects the sidebar
   // lists as projects. Both are read on every hub page: the sidebar counts from them.
   const needsQ = useQuery(
-    { queryKey: hubKeys.needs, queryFn: get<Needs>("/v1/needs"), enabled },
+    { queryKey: hubKeys.needs, queryFn: get<Needs>("/v1/needs"), enabled: inHub },
     queryClient,
   );
   const projectsQ = useQuery(
     {
       queryKey: hubKeys.projects,
       queryFn: get<{ projects: ApiProject[] }>("/v1/projects"),
-      enabled,
+      enabled: inHub,
     },
     queryClient,
   );
   const jobsQ = useQuery(
-    { queryKey: hubKeys.jobs, queryFn: get<{ projects: Job[] }>("/v1/jobs"), enabled },
+    { queryKey: hubKeys.jobs, queryFn: get<{ projects: Job[] }>("/v1/jobs"), enabled: inHub },
     queryClient,
   );
   // What happened, newest first, kept after its toast has gone. Read on every hub page: the rail
@@ -228,7 +234,7 @@ function build(queryClient: QueryClient) {
     {
       queryKey: hubKeys.notifications,
       queryFn: get<Notifications>(`/v1/notifications?limit=${NOTIFICATIONS_SHOWN}`),
-      enabled,
+      enabled: inHub,
     },
     queryClient,
   );
@@ -818,7 +824,9 @@ function build(queryClient: QueryClient) {
   async function signOut() {
     expired.value = false;
     // End the session server-side too, otherwise "sign out" only forgets locally.
-    await fetch("/v1/auth/logout", { method: "POST" }).catch(() => {});
+    // Looking at a customer's hub has an end of its own, which touches nobody's sign-in.
+    const out = viewing ? "/v1/view/leave" : "/v1/auth/logout";
+    await fetch(out, { method: "POST" }).catch(() => {});
     setToken(null);
     ended.value = true;
     maybe.value = false;
@@ -906,6 +914,7 @@ function build(queryClient: QueryClient) {
     onTakeBack,
     createTeam,
     signOut,
+    viewing,
   };
 }
 

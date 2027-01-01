@@ -1,11 +1,14 @@
 <!--
   Outgoing email, on or off, and anyone who has reached the hourly limit (apps/api/src/mail-send.ts).
 
-  First on /admin: the day it is needed, email is already pouring out, and nobody should have to look
+  On the overview too when it is off: the day it is needed, email is already pouring out, and nobody should have to look
   for it. Pausing asks once, because what is stopped is never sent later; turning email back on does
   not ask.
 -->
 <script setup lang="ts">
+import { useQueryClient } from "@tanstack/vue-query";
+
+const client = useQueryClient();
 interface MailState {
   paused: boolean;
   paused_at: string;
@@ -34,8 +37,11 @@ async function call(work: () => Promise<MailState | null>) {
   }
 }
 const load = () => call(() => api<MailState>("/v1/admin/mail"));
-const set = (paused: boolean) =>
-  call(() => api<MailState>("/v1/admin/mail", json("PUT", { paused })));
+/** The rail and the overview say whether email is paused, so they are read again. */
+const set = async (paused: boolean) => {
+  await call(() => api<MailState>("/v1/admin/mail", json("PUT", { paused })));
+  client.invalidateQueries({ queryKey: [SUPERADMIN_KEY, "overview"] });
+};
 onMounted(load);
 
 const clock = (iso: string) =>
@@ -46,8 +52,6 @@ const notSent = (n: number) =>
 
 <template>
   <section class="flex flex-col gap-3">
-    <h4 class="m-0 font-ui text-sm font-semibold text-fg">Outgoing email</h4>
-
     <p v-if="problem" role="alert" class="m-0 rounded-1 bg-danger-soft px-3 py-2 font-ui text-sm text-danger">{{ problem }}</p>
     <HubSkeleton v-if="!mail && !problem" variant="lines" :rows="2" label="Loading outgoing email" />
     <button v-else-if="!mail" class="btn self-start" type="button" :disabled="busy" @click="load">Try again</button>

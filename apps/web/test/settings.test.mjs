@@ -191,7 +191,7 @@ test("a connector's host picks which app's steps a Reconnect opens", () => {
   assert.equal(appForHost("notchatgpt.com.evil.test"), "other");
 });
 
-// ---- running the product (apps/web/app/pages/admin.vue) ----------------------------------------
+// ---- running the product (apps/web/app/pages/superadmin/) ---------------------------------------
 //
 // Read rather than rendered: there is no component runner here, and what matters is where this
 // lives and who reaches it — not in a customer's Settings, and not shown to a customer at all.
@@ -201,54 +201,98 @@ const settings = readFileSync(
   new URL("../app/pages/hub/settings/[[tab]].vue", import.meta.url),
   "utf8",
 );
-const page = readFileSync(new URL("../app/pages/admin.vue", import.meta.url), "utf8");
+const inSuperadmin = (name) =>
+  readFileSync(new URL(`../app/components/superadmin/${name}.vue`, import.meta.url), "utf8");
+const shell = inSuperadmin("Shell");
+const plans = inSuperadmin("Plans");
+const admins = inSuperadmin("Admins");
+const actions = inSuperadmin("AccountActions");
+const picker = inSuperadmin("PersonPicker");
 const menu = readFileSync(
   new URL("../app/components/hub/AccountMenu.vue", import.meta.url),
   "utf8",
 );
-const admin = readFileSync(new URL("../app/components/hub/Admin.vue", import.meta.url), "utf8");
-const picker = readFileSync(
-  new URL("../app/components/hub/PersonPicker.vue", import.meta.url),
-  "utf8",
-);
 
-test("running the product is its own page, and no part of a customer's settings", () => {
+test("running the product is an address of its own, and no part of a customer's settings", () => {
   // Settings is what somebody keeps about themselves. Comping another account is the business
   // being run, and beside a team's own owner/member roles it read as one more of those.
-  assert.doesNotMatch(settings, /HubAdmin|Operator|isSuper/);
-  assert.match(page, /const isSuper = computed\(\(\) => data\.value\.me\?\.role === "super"\)/);
+  assert.doesNotMatch(settings, /HubAdmin|SuperadminPlans|Operator|isSuper/);
+  const routes = readFileSync(new URL("../app/router.options.ts", import.meta.url), "utf8");
+  // Its pages are at the root of its own host, and on every other host they do not exist.
+  assert.match(routes, /if \(isSuperadminHost\(host\)\)/);
   assert.match(
-    page,
-    /<template v-else-if="isSuper">\s*<HubMailSwitch \/>\s*<HubAdmin \/>\s*<HubAnnouncements \/>/,
+    routes,
+    /if \(!isJsonHost\(host\)\) return routes\.filter\(\(route\) => !route\.path\.startsWith\(SUPERADMIN\)\)/,
   );
+  const cache = readFileSync(new URL("../server/plugins/page-cache.ts", import.meta.url), "utf8");
+  assert.match(cache, /if \(isSuperadminHost\(url\.host\)\) return undefined;/);
 });
 
-test("a customer who finds the address is sent back to their work, not refused", () => {
-  assert.match(page, /navigateTo\("\/hub"\)/);
-  // Only once the account has loaded: an empty `me` on first paint is not "not a super".
-  assert.match(page, /!pending\.value && data\.value\.me && !isSuper\.value/);
-  // `loading` is an object of per-endpoint flags, so `!loading.value` is never true: an earlier
-  // version of this line meant the redirect never ran and a customer sat on an empty Admin page.
-  assert.match(page, /const pending = computed\(\(\) => loading\.value\.me\)/);
-  assert.match(page, /noindex: true/);
+test("nothing of superadmin is drawn for an account that isn't an admin", () => {
+  const shared = readFileSync(
+    new URL("../app/composables/useSuperadmin.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(shared, /const isAdmin = computed\(\(\) => data\.value\.me\?\.role === "super"\)/);
+  // And not for an admin either, until they have given the code from their app.
+  assert.match(
+    shared,
+    /signedIn\.value && second\.data\.value\?\.passed === true && !keeping\.value/,
+  );
+  assert.match(shell, /<div v-if="signedIn && ready"/);
+  assert.match(shell, /v-else-if="signedIn && isAdmin"[^>]*>\s*<SuperadminSecond/);
+  assert.match(shell, /noindex: true/);
+});
+
+test("superadmin can find an account from any page, and every place is reached on a phone", () => {
+  assert.equal(
+    [...shell.matchAll(/<SuperadminFind/g)].length,
+    2,
+    "in the rail and in a phone's bar",
+  );
+  // The dock has room for four, and More holds every place without a short name.
+  assert.equal([...shell.matchAll(/short: "/g)].length, 4);
+  assert.match(shell, /const more = computed\(.*filter\(\(p\) => !p\.short\)\);/);
+  assert.match(shell, /v-for="p in more"/);
+  // A phone's places fit: a row that scrolls sideways hid three of them.
+  assert.match(shell, /grid-cols-5/);
+  assert.doesNotMatch(shell, /overflow-x/);
+});
+
+test("superadmin's choices and dates are drawn by Passalong, not by the browser", () => {
+  const accounts = readFileSync(
+    new URL("../app/pages/superadmin/accounts/index.vue", import.meta.url),
+    "utf8",
+  );
+  for (const source of [accounts, plans, actions])
+    assert.doesNotMatch(source, /<select|type="(?:date|number|search)"/);
+});
+
+test("deleting an account asks for its email, and an admin's can't be deleted", () => {
+  assert.match(actions, /open\.value !== "delete" \|\| typed\.value\.trim\(\) === proof\.value/);
+  assert.match(actions, /\.\.\.\(props\.admin\s*\? \[\]/);
 });
 
 test("only a super is shown the way there", () => {
   assert.match(menu, /v-if="data\.me\?\.role === 'super'"/);
-  assert.match(menu, /to="\/admin"/);
+  // A plain link: it is another address, which the client router cannot go to.
+  assert.match(menu, /<a v-if="[^"]+" class="menu-item" href="\/admin">Superadmin<\/a>/);
 });
 
 test("taking a plan back and removing an admin both ask on the row, in the row's own words", () => {
-  for (const name of ["taking", "dropping"]) {
-    assert.match(admin, new RegExp(`const ${name} = ref<string \\| null>\\(null\\)`));
+  for (const [name, source] of [
+    ["taking", plans],
+    ["dropping", admins],
+  ]) {
+    assert.match(source, new RegExp(`const ${name} = ref<string \\| null>\\(null\\)`));
   }
   // The question names what it is about, and the buttons carry the action rather than Yes/No —
   // in a table row the question has left focus by the time the eye reaches them.
-  assert.match(admin, /Take \{\{ g\.to \}\}'s plan back\?/);
-  assert.match(admin, />Take it back</);
-  assert.match(admin, />Keep it</);
-  assert.match(admin, /Remove \{\{ s\.name \}\}\?/);
-  assert.match(admin, />Remove admin</);
+  assert.match(plans, /Take \{\{ g\.to \}\}'s plan back\?/);
+  assert.match(plans, />Take it back</);
+  assert.match(plans, />Keep it</);
+  assert.match(admins, /Remove \{\{ s\.name \}\}\?/);
+  assert.match(admins, />Remove admin</);
 });
 
 const identity = readFileSync(
@@ -276,13 +320,14 @@ test("Settings says whether you run Passalong, and by which of the two routes", 
   assert.match(identity, /me\?\.role === 'super'/);
   assert.match(identity, /You run Passalong/);
   assert.match(identity, /can_make_supers/);
-  assert.match(identity, /Open Admin/);
+  assert.match(identity, /Open superadmin/);
 });
 
 test("the fields that ask for a person do not ask you to remember a handle", () => {
   // The routes take `@handle`, `team/slug` or an id, all exact, and both fields that take one
   // suggest as you type.
-  assert.equal([...admin.matchAll(/<HubPersonPicker/g)].length, 2, "both fields");
+  assert.match(plans, /<SuperadminPersonPicker/);
+  assert.match(admins, /<SuperadminPersonPicker/);
   assert.match(picker, /\/v1\/admin\/people\?q=/);
   // Typed, not pasted: one request per keystroke is one request per keystroke.
   assert.match(picker, /setTimeout\(async \(\) => \{/);
@@ -296,7 +341,7 @@ test("the list of suggestions is drawn in the page, not by the browser", () => {
   // whatever else was on screen, and no CSS can reach it.
   // No field hands its list to the browser: `list=` is the attribute that does that.
   assert.doesNotMatch(picker, /\blist="/);
-  assert.doesNotMatch(admin, /\blist="/);
+  assert.doesNotMatch(plans + admins, /\blist="/);
   assert.match(picker, /'menu under-field'/);
   assert.match(picker, /role="listbox"/);
   // And it opens on whichever side of the field has room: the promote field sits near the bottom
@@ -322,14 +367,14 @@ test("a super sees who else there is; only the deployment's own account can chan
   // Absent, not disabled: the controls that hand out the role are drawn for nobody else, and the
   // routes behind them refuse anyway. See platformOwner() in apps/api/src/index.ts.
   assert.match(
-    admin,
+    admins,
     /const canMakeSupers = computed\(\(\) => data\.value\.me\?\.can_make_supers === true\)/,
   );
-  assert.match(admin, /<form v-if="canMakeSupers"/);
-  assert.match(admin, /<section v-if="canMakeSupers"/);
-  assert.match(admin, /Only the owner account can add or remove one\./);
+  assert.match(admins, /<form v-if="canMakeSupers"/);
+  assert.match(admins, /<section v-if="canMakeSupers"/);
+  assert.match(admins, /Only the owner account can add or remove one\./);
 });
 
 test("what the server can never show again is marked where it is shown", () => {
-  assert.match(admin, /Copy both now\. Neither is shown again\./);
+  assert.match(admins, /Copy it now\. It isn't shown again\./);
 });

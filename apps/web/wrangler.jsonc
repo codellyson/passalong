@@ -131,6 +131,10 @@
     { "pattern": "passalong.dev", "custom_domain": true },
     { "pattern": "www.passalong.dev", "custom_domain": true },
     { "pattern": "json.passalong.dev", "custom_domain": true },
+    // Running Passalong, with a sign-in of its own (apps/api/src/hosts.ts).
+    { "pattern": "superadmin.passalong.dev", "custom_domain": true },
+    // A customer's hub, looked at by an admin and never changed (apps/api/src/support-view.ts).
+    { "pattern": "view.passalong.dev", "custom_domain": true },
     { "pattern": "passalong.kreativekorna.com", "custom_domain": true }
   ],
 

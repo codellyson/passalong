@@ -23,6 +23,12 @@ test("push needs both keys; the subject has a default", () => {
   assert.deepEqual(halfSet({ VAPID_PUBLIC_KEY: "p", VAPID_PRIVATE_KEY: "q" }), []);
 });
 
+test("PostHog needs its key and its region's address", () => {
+  assert.deepEqual(halfSet({ POSTHOG_KEY: "phc_x" }), ["posthog"]);
+  assert.deepEqual(halfSet({ POSTHOG_HOST: "https://eu.i.posthog.com" }), ["posthog"]);
+  assert.deepEqual(halfSet({ POSTHOG_KEY: "phc_x", POSTHOG_HOST: "https://eu.i.posthog.com" }), []);
+});
+
 test("billing needs the key, the webhook secret and the product", () => {
   const all = {
     BACHS_SECRET: "sk_sandbox_x",

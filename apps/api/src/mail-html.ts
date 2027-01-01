@@ -227,7 +227,7 @@ export const firstName = (name: unknown) =>
 const HR = /^ *(?:-{3,}|\*{3,}|_{3,}) *$/;
 
 /**
- * A little markdown, as mail markup: what product news is written in, from /admin or the admin
+ * A little markdown, as mail markup: what product news is written in, from superadmin or the admin
  * hub. Paragraphs, "## " headings, "- " lists, `code`, **bold**, *italic*, [links](https://…) and
  * "---" rules. Everything else is text, and every character of it is escaped before any of those
  * marks are turned into tags, so nothing typed can become markup it was not meant to be. A link is
@@ -342,7 +342,6 @@ const SOCIAL = [
     name: "YouTube",
     href: "https://www.youtube.com/channel/UCSDBy6eVlRVxBRVmSV7C2dQ",
   },
-  { id: "github", name: "GitHub", href: "https://github.com/codellyson/passalong" },
 ] as const;
 
 /** The mark and the name, as the top and the bottom both wear them. */

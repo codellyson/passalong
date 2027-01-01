@@ -5,6 +5,9 @@
 // work that was not shared, not even a title.
 import type { H3Event } from "h3";
 import { track } from "#api/analytics";
+import { isAdmin } from "#api/gifts";
+import { isViewHost } from "#api/hosts";
+import { viewOf } from "#api/support-view";
 import { cachedPreview, previewOf, unfurlTarget } from "#api/unfurl";
 import { body as bodyOf, parseMeta } from "#api/work";
 import { db } from "./d1";
@@ -34,6 +37,14 @@ export const noSuchWork = () => createError({ statusCode: 404, statusMessage: "n
 export async function sessionAccount(event: H3Event): Promise<string> {
   const sid = getCookie(event, "pa_session");
   if (!sid) return "";
+  // An admin looking at a customer's hub has a sign-in of another kind, good only at that address.
+  if (isViewHost(getRequestHeader(event, "host"))) {
+    const d1 = db(event) as unknown as D1Database;
+    const view = await viewOf(d1, sid, new Date().toISOString());
+    const env = (event.context.cloudflare as { env?: { ADMIN_ACCOUNTS?: string } } | undefined)
+      ?.env;
+    return view && (await isAdmin(d1, env?.ADMIN_ACCOUNTS, view.admin_id)) ? view.account_id : "";
+  }
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sid));
   const hash = [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
   const row = await db(event)

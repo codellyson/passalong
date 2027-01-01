@@ -1,5 +1,5 @@
 <!--
-  /admin → Product news: write a mail about what's new, look at it, send it to yourself, then send
+  Product news: write a mail about what's new, look at it, send it to yourself, then send
   it to everybody who can be reached (apps/api/src/announcements.ts).
 
   The real send is a loop of batches this page asks for until none are left, because one request
@@ -162,13 +162,9 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 <template>
   <section class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-baseline gap-x-3">
-      <h4 class="m-0 font-ui text-sm font-semibold text-fg">Product news</h4>
-      <span class="font-ui text-xs text-muted">
-        An email about what's new, to everyone with a verified email who hasn't turned it off:
-        {{ loading ? "…" : people(reach) }} right now. Replies go to support@passalong.dev.
-      </span>
-    </div>
+    <p class="m-0 font-ui text-sm text-muted">
+      It reaches {{ loading ? "…" : people(reach) }} right now. Replies go to support@passalong.dev.
+    </p>
 
     <p v-if="!loading && !mail" class="m-0 rounded-1 bg-warn-soft px-3 py-2 font-ui text-sm text-warn">
       Mail isn't set up on this server, so you can write and preview here but not send.

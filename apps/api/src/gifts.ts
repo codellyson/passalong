@@ -150,20 +150,31 @@ export async function findPeople(
 /** Who runs the product, for the one listing there is. */
 export async function superAccounts(
   db: D1Database,
-): Promise<{ id: string; name: string; email: string; since: string; by: string }[]> {
+): Promise<
+  { id: string; name: string; email: string; since: string; by: string; second: boolean }[]
+> {
   const { results } = await db
     .prepare(
       `SELECT id, COALESCE(NULLIF(name, ''), '@' || NULLIF(handle, ''), id) AS name,
-              email, role_since, role_by
+              email, role_since, role_by,
+              EXISTS (SELECT 1 FROM admin_second s WHERE s.account_id = account.id AND s.confirmed <> '') AS second
          FROM account WHERE role = 'super' ORDER BY role_since`,
     )
-    .all<{ id: string; name: string; email: string; role_since: string; role_by: string }>();
+    .all<{
+      id: string;
+      name: string;
+      email: string;
+      role_since: string;
+      role_by: string;
+      second: number;
+    }>();
   return results.map((r) => ({
     id: r.id,
     name: r.name,
     email: r.email || "",
     since: r.role_since,
     by: r.role_by,
+    second: Boolean(r.second),
   }));
 }
 

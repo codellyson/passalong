@@ -187,7 +187,7 @@ export const MANIFEST = {
       ],
     },
   ],
-  links: [{ label: "Gifts and announcements", url: "https://passalong.dev/admin" }],
+  links: [{ label: "Superadmin", url: "https://superadmin.passalong.dev/" }],
 };
 
 type Query = Record<string, string | undefined>;
@@ -455,7 +455,7 @@ async function comp(db: DB, id: string, input: Input, ctx: ActionContext) {
       return {
         status: 409,
         error: results.length
-          ? `Owns ${results.length} teams (${results.map((t) => t.name).join(", ")}). Give the plan to one of them from /admin.`
+          ? `Owns ${results.length} teams (${results.map((t) => t.name).join(", ")}). Give the plan to one of them from Plans given, in superadmin.`
           : "Owns no team. Premium is given to a team: give Solo instead, or wait until they make one.",
       } as const;
     to = `team/${results[0]?.slug}`;

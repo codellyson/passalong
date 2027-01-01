@@ -120,6 +120,8 @@ export type ChatDeps = {
   findVisible(db: Db, account: string, project: string): Promise<Project | null>;
   manages(c: C, project: Project): Promise<boolean>;
   writable(c: C, project: Project): Promise<boolean>;
+  /** A project has one more website chat. Counted, without saying whose or what it is called. */
+  added(c: C): void;
   titleFrom(text: string): string;
   /** Email somebody from Passalong, in its own template (mail-html.ts). False when it did not go. */
   mail(c: C, m: TeamMail): Promise<boolean>;
@@ -2487,6 +2489,7 @@ export function chatRoutes(deps: ChatDeps) {
         had ? "" : await freeSlug(c, name),
       )
       .run();
+    if (!had) deps.added(c);
     return c.json(await setup(c, project.id, id));
   });
   app.on("DELETE", SETUP(), async (c) => {

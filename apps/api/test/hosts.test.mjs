@@ -1,7 +1,16 @@
 // The www host resolves but never serves; the apex and the legacy host both do.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canonicalRedirect, isBusinessHost } from "../src/hosts.ts";
+import {
+  canonicalRedirect,
+  isBusinessHost,
+  isSuperadminHost,
+  superadminRefuses,
+  superadminSite,
+  viewOrigin,
+  viewRefuses,
+  viewSuperadmin,
+} from "../src/hosts.ts";
 
 test("www is sent to the apex, path and query intact", () => {
   assert.equal(
@@ -142,4 +151,144 @@ test("staging and a Worker's own address are copies, and the hosts people use ar
     undefined,
   ])
     assert.ok(!isCopyHost(h), String(h));
+});
+
+test("superadmin serves its own pages, and sends any other to the site it runs", () => {
+  const base = "https://superadmin.passalong.dev";
+  for (const path of [
+    "/",
+    "/accounts",
+    "/accounts/abc123",
+    "/plans",
+    "/email",
+    "/news",
+    "/admins",
+    "/theme?to=light",
+    "/_nuxt/entry.js",
+    "/v1/admin/overview",
+  ])
+    assert.equal(canonicalRedirect(`${base}${path}`), null, path);
+  for (const path of ["/hub", "/reset?token=x", "/pricing", "/w/abcdefgh/key123", "/accounts/a/b"])
+    assert.equal(canonicalRedirect(`${base}${path}`), `https://passalong.dev${path}`, path);
+  assert.equal(
+    canonicalRedirect("https://superadmin-staging.passalong.dev/hub"),
+    "https://staging.passalong.dev/hub",
+  );
+  assert.equal(
+    canonicalRedirect("http://superadmin.passalong.dev/", "superadmin.passalong.dev", "http"),
+    "https://superadmin.passalong.dev/",
+  );
+});
+
+test("/admin goes to the superadmin of the same deployment, and no redirect loops back", () => {
+  for (const [from, to] of [
+    ["https://passalong.dev/admin", "https://superadmin.passalong.dev/"],
+    ["https://passalong.kreativekorna.com/admin", "https://superadmin.passalong.dev/"],
+    ["https://staging.passalong.dev/admin", "https://superadmin-staging.passalong.dev/"],
+    ["http://localhost:3006/admin", "http://superadmin.localhost:3006/"],
+  ]) {
+    assert.equal(canonicalRedirect(from), to);
+    assert.equal(canonicalRedirect(to), null);
+  }
+  assert.equal(
+    superadminSite("http://superadmin.localhost:3006/accounts"),
+    "http://localhost:3006",
+  );
+});
+
+test("a name that only looks like superadmin is not it", () => {
+  for (const host of ["superadmin.passalong.dev", "superadmin.localhost:3006"])
+    assert.equal(isSuperadminHost(host), true, host);
+  for (const host of [
+    "passalong.dev",
+    "superadmin.passalong.dev.evil.test",
+    "xsuperadmin.passalong.dev",
+    "constructor",
+    "",
+    undefined,
+  ])
+    assert.equal(isSuperadminHost(host), false, String(host));
+  assert.equal(isBusinessHost("superadmin.passalong.dev"), false);
+});
+
+test("superadmin answers only its own calls, to a browser, from its own pages", () => {
+  const host = "superadmin.passalong.dev";
+  const origin = `https://${host}`;
+  const ask = (method, path, headers = {}) => superadminRefuses(method, path, host, headers);
+  assert.equal(ask("GET", "/v1/me"), 0);
+  assert.equal(ask("GET", "/v1/admin/users"), 0);
+  assert.equal(ask("POST", "/v1/auth/login", { origin }), 0);
+  assert.equal(ask("POST", "/v1/admin/users/a/actions/suspend", { origin }), 0);
+  // Anything else Passalong can do is not there, and neither is anything for a token.
+  for (const [method, path] of [
+    ["GET", "/v1/work"],
+    ["POST", "/v1/auth/signup"],
+    ["GET", "/v1/admin-hub/users"],
+    ["POST", "/v1/billing/webhook"],
+  ])
+    assert.equal(ask(method, path, { origin }), 404, path);
+  assert.equal(ask("GET", "/v1/admin/users", { authorization: "Bearer x" }), 404);
+  // The hub is the same site to a browser, so its cookie rule alone would let these through.
+  for (const from of [undefined, "null", "https://passalong.dev", "https://chat.passalong.dev"])
+    assert.equal(ask("DELETE", "/v1/admin/gifts/g1", { origin: from }), 403, String(from));
+});
+
+test("a customer's hub is looked at from its own address, which serves the hub and nothing else", () => {
+  assert.equal(viewOrigin("https://superadmin.passalong.dev/v1/x"), "https://view.passalong.dev");
+  assert.equal(
+    viewOrigin("https://superadmin-staging.passalong.dev/"),
+    "https://view-staging.passalong.dev",
+  );
+  assert.equal(viewOrigin("http://superadmin.localhost:3006/"), "http://view.localhost:3006");
+  assert.equal(
+    viewSuperadmin("http://view.localhost:3006/hub"),
+    "http://superadmin.localhost:3006",
+  );
+  assert.equal(
+    viewSuperadmin("https://view.passalong.dev/hub"),
+    "https://superadmin.passalong.dev",
+  );
+  const base = "https://view.passalong.dev";
+  for (const path of [
+    "/hub",
+    "/hub/w/abc123",
+    "/w/abc123",
+    "/v1/me",
+    "/_nuxt/a.js",
+    "/favicon.svg",
+  ])
+    assert.equal(canonicalRedirect(base + path), null, path);
+  assert.equal(canonicalRedirect(`${base}/`), `${base}/hub`);
+  for (const path of ["/reset", "/w/abc123/key", "/oauth/authorize", "/connect", "/admin"])
+    assert.equal(canonicalRedirect(base + path), `https://passalong.dev${path}`, path);
+});
+
+test("looking only reads, never with a token, and never what acts or hands everything out", () => {
+  const host = "view.passalong.dev";
+  const ask = (method, path, headers = {}) => viewRefuses(method, path, host, headers);
+  for (const path of [
+    "/v1/me",
+    "/v1/work/abc",
+    "/v1/projects/p/chat",
+    "/v1/view",
+    "/v1/view/enter",
+  ])
+    assert.equal(ask("GET", path), 0, path);
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"])
+    assert.equal(ask(method, "/v1/work/abc", { origin: `https://${host}` }), 403, method);
+  for (const path of [
+    "/v1/export",
+    "/v1/admin/users",
+    "/v1/admin-hub/users",
+    "/v1/auth/verify/x",
+    "/v1/code/github/back",
+    "/v1/code/k1/projects",
+    "/v1/mcp",
+    "/v1/workers",
+    "/v1/oauth/consent",
+  ])
+    assert.equal(ask("GET", path), 404, path);
+  assert.equal(ask("GET", "/v1/me", { authorization: "Bearer pa_x" }), 404);
+  assert.equal(ask("POST", "/v1/view/leave", { origin: `https://${host}` }), 0);
+  assert.equal(ask("POST", "/v1/view/leave", { origin: "https://passalong.dev" }), 403);
 });

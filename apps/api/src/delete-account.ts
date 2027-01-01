@@ -59,6 +59,8 @@ const LONE_UPLOADS = `WHERE work_id IN (${LONE_WORK}) OR (account_id = ?1 AND wo
 /** Tables that are only ever about this one account. */
 const THEIRS = [
   "session",
+  "admin_second",
+  "admin_recovery",
   "token",
   "oauth_token",
   "oauth_code",
