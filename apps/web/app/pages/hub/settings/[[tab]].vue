@@ -170,9 +170,21 @@ const planTeams = computed(() => [
   ...ownedTeams.value,
   ...myTeams.value.filter((t) => t.role !== "owner"),
 ]);
-// Solo is shown to whoever bought it, and to an account in no team, which has nothing else here.
+/**
+ * On a team somebody else pays for: their own plan comes first, so the team's Premium below it
+ * doesn't read as theirs. A Starter team counts its members' work itself, so there is no second count.
+ */
+const memberOnly = computed(
+  () =>
+    !ownedTeams.value.length &&
+    payingTeams(me.value).length > 0 &&
+    me.value?.sync === "free" &&
+    !me.value.starter,
+);
+// Otherwise shown to whoever bought Solo, and to an account in no team, which has nothing else here.
 const hasSolo = computed(
-  () => ["solo", "lapsed"].includes(me.value?.plan ?? "") || !myTeams.value.length,
+  () =>
+    ["solo", "lapsed"].includes(me.value?.plan ?? "") || !myTeams.value.length || memberOnly.value,
 );
 /** What follows the i-th name in "Acme, Beta and Core". */
 const sep = (i: number) =>
@@ -280,18 +292,18 @@ const sep = (i: number) =>
       </div>
 
       <div v-else-if="tab === 'plan'" class="flex flex-col gap-10">
-        <!-- A team's plan covers its members and their work; Solo is shown only to whoever bought it (2026-12-17). -->
+        <!-- A team's plan covers the work in the team, never the member: each is named for whose it is (2027-01-01). -->
+        <HubSettingsSection v-if="hasSolo" id="plan" :class="memberOnly ? '' : 'order-last'" title="Your plan" blurb="Your own work outside any team.">
+          <HubSolo />
+        </HubSettingsSection>
         <HubSettingsSection
           v-for="t in planTeams"
           :id="`plan-${t.slug}`"
           :key="t.slug"
           :title="t.name || t.slug"
-          blurb="Applies to every member and all work in the team."
+          :blurb="t.role === 'owner' ? 'Applies to every member and all work in the team.' : 'The team\'s plan, not your own. It covers your work in the team.'"
         >
           <HubPlan :slug="t.slug" />
-        </HubSettingsSection>
-        <HubSettingsSection v-if="hasSolo" id="plan" title="Your plan" blurb="Your own work outside any team.">
-          <HubSolo />
         </HubSettingsSection>
       </div>
 
