@@ -52,7 +52,7 @@ function edit() {
       </div>
 
       <form v-if="editing" class="flex flex-col gap-3" @submit.prevent="put('link', { slug }, 'link')">
-        <label class="m-0 flex flex-col gap-2 font-medium">Link<span class="flex min-w-0 flex-wrap items-center gap-2 font-normal"><span class="break-all text-muted">{{ start }}</span><input v-model="slug" required minlength="3" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" class="min-w-0 flex-1 basis-40"></span></label>
+        <label class="m-0 flex flex-col gap-2 font-medium">Link<span class="flex min-w-0 flex-wrap items-center gap-2 font-normal"><span class="break-all text-muted">{{ start }}</span><input v-model="slug" placeholder="acme-support" required minlength="3" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" class="min-w-0 flex-1 basis-40"></span></label>
         <p class="m-0 text-muted">The old link stops working.</p>
         <div class="flex flex-wrap gap-3">
           <button type="submit" class="btn primary" :disabled="Boolean(busy) || slug.trim().toLowerCase() === chat.slug">{{ busy === "link" ? "Saving…" : "Save link" }}</button>

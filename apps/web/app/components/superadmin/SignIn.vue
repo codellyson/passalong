@@ -51,11 +51,11 @@ async function submit(e: Event) {
       <form class="join" @submit.prevent="submit">
         <label>
           Email
-          <input name="email" type="email" required autocomplete="email" />
+          <input name="email" type="email" placeholder="mark@example.com" required autocomplete="email" />
         </label>
         <label>
           Password
-          <input name="password" type="password" required autocomplete="current-password" />
+          <input name="password" type="password" placeholder="your password" required autocomplete="current-password" />
         </label>
         <div v-if="turnstile.enabled" ref="check" />
         <button class="btn primary" type="submit" :disabled="busy" :aria-busy="busy">

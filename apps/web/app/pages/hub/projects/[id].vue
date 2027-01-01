@@ -203,7 +203,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_9rem_9rem_3rem_4.5rem]";
         <section aria-labelledby="means-h" class="flex min-w-0 flex-col gap-2">
           <h2 id="means-h" class="m-0 font-ui text-sm font-medium text-muted">What done means</h2>
           <form v-if="describing" class="flex flex-col gap-3" @submit.prevent="describe($event.target as HTMLFormElement)">
-            <textarea name="means" rows="5" maxlength="4000" aria-labelledby="means-h" :value="j.done_means" />
+            <textarea name="means" placeholder="Customers can pay by invoice, and nobody has to chase one" rows="5" maxlength="4000" aria-labelledby="means-h" :value="j.done_means" />
             <div class="flex gap-2">
               <button type="submit" class="btn primary sm" :disabled="busy">Save</button>
               <button type="button" class="btn sm" @click="describing = false">Cancel</button>

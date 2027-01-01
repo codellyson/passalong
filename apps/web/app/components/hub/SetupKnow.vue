@@ -121,7 +121,7 @@ const uid = computed(() => `know-${props.project.id}`);
       <div v-else class="flex flex-col gap-2 font-ui text-sm">
         <span class="font-medium text-fg">What you already have</span>
         <span class="text-xs text-muted">A doc, a pitch, notes. Kept as you paste it; Markdown works.</span>
-        <LazyHubWriter v-model="draft.pasted" plain class="compact tall" label="What you already have" />
+        <LazyHubWriter v-model="draft.pasted" plain class="compact tall" label="What you already have" placeholder="Paste it here" />
       </div>
     </div>
 

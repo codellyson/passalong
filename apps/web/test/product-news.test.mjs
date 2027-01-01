@@ -31,7 +31,7 @@ test("Settings has its own switch for product news, where the mail's footer poin
 test("only an admin sees the send, and it asks with the number of people first", () => {
   assert.match(admin, /<SuperadminAnnouncements \/>/);
   assert.match(send, /Send it to \{\{ people\(reach\) \}\}\? This can't be undone\./);
-  assert.match(send, /sandbox=""/, "the preview's markup cannot run");
+  assert.match(send, /:src="preview\.src" sandbox=""/, "a page of its own, which cannot run");
 });
 
 test("the privacy policy says what product news is and how to stop it", () => {

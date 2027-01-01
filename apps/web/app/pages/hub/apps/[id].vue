@@ -604,11 +604,11 @@ const hcols = "@2xl:grid-cols-[minmax(0,1fr)_12rem_3.5rem]";
           <div class="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
             <label class="flex flex-col gap-2 font-ui text-sm">
               <span class="text-muted">Name</span>
-              <input name="title" maxlength="100" :value="project.title" required />
+              <input name="title" placeholder="Billing app" maxlength="100" :value="project.title" required />
             </label>
             <label class="flex flex-col gap-2 font-ui text-sm">
               <span class="text-muted">What it is, in a line</span>
-              <input name="description" maxlength="400" :value="project.description" />
+              <input name="description" placeholder="The app customers pay us through" maxlength="400" :value="project.description" />
             </label>
             <label class="flex flex-col gap-2 font-ui text-sm md:col-span-2">
               <span class="text-muted">Repos <span class="text-muted">· the main one first, separated by commas, if it has any</span></span>

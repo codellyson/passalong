@@ -2841,12 +2841,25 @@ app.delete("/v1/admin/announcements/:id", async (c) => {
   return c.json({ id: c.req.param("id"), deleted: true });
 });
 
-/** The mail as it will arrive, from what is in the form: nothing needs saving to look at it. */
-app.post("/v1/admin/announcements/preview", async (c) => {
-  const d = draft((await c.req.json().catch(() => ({}))) as Record<string, unknown>);
-  if ("error" in d) return err(c, d.status, d.error);
-  const m = newsMail(c.env, { ...d, off: `${origin(c)}/news/off`, oneClick: "" });
-  return c.json({ subject: m.subject, html: m.html, text: m.text.join("\n") });
+/**
+ * A mail's HTML as a page for superadmin to frame (0.canonical.ts lets it). A page of its own because
+ * superadmin's policy refuses the styles a mail carries on each element; this one allows those and the
+ * mail's own pictures, and nothing that runs.
+ */
+const framed = (c: HonoCtx, html: string) =>
+  c.html(html, 200, {
+    "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; img-src ${origin(c)}; frame-ancestors 'self'`,
+  });
+
+/** One as it will arrive: the page to look at, or its plain-text half with `?as=text`. */
+app.get("/v1/admin/announcements/:id/preview", async (c) => {
+  const a = await announcement(c.env.DB, c.req.param("id"));
+  if (!a) return err(c, 404, NO_SUCH_NEWS);
+  const { subject, body } = a;
+  const m = newsMail(c.env, { subject, body, off: `${origin(c)}/news/off`, oneClick: "" });
+  return c.req.query("as") === "text"
+    ? c.json({ text: m.text.join("\n") })
+    : framed(c, m.html ?? "");
 });
 
 // ---- the Monday email, sent by hand ------------------------------------------------------------
@@ -2862,16 +2875,10 @@ app.get("/v1/admin/week", async (c) => {
   return c.json({ from, name: weekName(from, to), left, refused: no });
 });
 
-/**
- * How the letter looks, with made-up numbers, for superadmin to frame. A page of its own because
- * superadmin's policy refuses the styles a mail carries on each element; this one allows those and the
- * mail's own pictures, and nothing that runs.
- */
+/** How the letter looks, with made-up numbers. */
 app.get("/v1/admin/week/preview", (c) => {
   const { from, to } = lastWeek(now());
-  return c.html(weekMail(sampleWeek(from, to), origin(c)).html, 200, {
-    "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; img-src ${origin(c)}; frame-ancestors 'self'`,
-  });
+  return framed(c, weekMail(sampleWeek(from, to), origin(c)).html);
 });
 
 /** The same made-up letter, to the admin's own address. Nothing is recorded. */

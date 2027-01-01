@@ -433,8 +433,8 @@ watch(
           <div v-show="part === 'content'" data-part="content" class="flex flex-col gap-6">
             <section :class="section" aria-labelledby="chat-first">
               <h2 id="chat-first" :class="heading">First screen</h2>
-              <HubChatSetting v-slot="{ id }" label="Name" :note="isNew && another ? 'This app has another chat. Use a name that tells them apart.' : 'What customers see your business called.'"><input :id="id" v-model="form.name" required maxlength="60" :placeholder="another ? `${title} support` : undefined"></HubChatSetting>
-              <HubChatSetting v-slot="{ id }" label="Greeting"><input :id="id" v-model="form.greeting" required maxlength="80"></HubChatSetting>
+              <HubChatSetting v-slot="{ id }" label="Name" :note="isNew && another ? 'This app has another chat. Use a name that tells them apart.' : 'What customers see your business called.'"><input :id="id" v-model="form.name" required maxlength="60" :placeholder="another ? `${title} support` : title"></HubChatSetting>
+              <HubChatSetting v-slot="{ id }" label="Greeting"><input :id="id" v-model="form.greeting" placeholder="Hello. How can we help?" required maxlength="80"></HubChatSetting>
               <HubChatSetting v-slot="{ id }" label="When you reply" note="Leave it empty to show no days or hours."><input :id="id" v-model="form.hours" maxlength="60" placeholder="Monday to Friday"></HubChatSetting>
             </section>
             <section :class="section" aria-labelledby="chat-rows">
@@ -472,7 +472,7 @@ watch(
                     <input v-model="form.color" type="color" aria-label="Custom colour" class="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0">
                     <span aria-hidden="true" class="block size-full rounded-full border-2 border-bg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4" :class="custom ? 'shadow-[0_0_0_2px_var(--fg)]' : 'shadow-[0_0_0_1px_var(--line-strong)]'" :style="{ background: custom ? form.color : 'conic-gradient(#e5484d, #f6b941, #46a758, #0090ff, #8e4ec6, #e5484d)' }" />
                   </label>
-                  <input v-model="hex" aria-label="Hex colour" maxlength="7" autocomplete="off" autocapitalize="off" spellcheck="false" class="ms-1 min-w-0 flex-1 px-2! font-code" :aria-invalid="!parsed" :aria-describedby="parsed ? undefined : 'chat-hex'" @change="hex = parsed || hex">
+                  <input v-model="hex" aria-label="Hex colour" placeholder="#0f62fe" maxlength="7" autocomplete="off" autocapitalize="off" spellcheck="false" class="ms-1 min-w-0 flex-1 px-2! font-code" :aria-invalid="!parsed" :aria-describedby="parsed ? undefined : 'chat-hex'" @change="hex = parsed || hex">
                 </div>
                 <p v-if="!parsed" id="chat-hex" role="alert" class="m-0 text-danger">Enter a hex colour, like #0f62fe.</p>
               </HubChatSetting>

@@ -34,10 +34,12 @@ export default defineEventHandler((event) => {
   const host = getRequestHeader(event, "host");
   if (isCopyHost(host) || isSuperadminHost(host) || isViewHost(host))
     setResponseHeader(event, "x-robots-tag", "noindex, nofollow, noarchive");
-  // And superadmin is never drawn inside another page, where a click could be steered, or kept. The
-  // Monday email's preview is, by superadmin itself.
+  // And superadmin is never drawn inside another page, where a click could be steered, or kept. An
+  // email's preview is, by superadmin itself.
   if (isSuperadminHost(host)) {
-    const framed = getRequestURL(event).pathname === "/v1/admin/week/preview";
+    const framed = /^\/v1\/admin\/(?:week|announcements\/[^/]+)\/preview$/.test(
+      getRequestURL(event).pathname,
+    );
     setResponseHeader(event, "x-frame-options", framed ? "SAMEORIGIN" : "DENY");
     setResponseHeader(event, "cache-control", "private, no-store");
   }
