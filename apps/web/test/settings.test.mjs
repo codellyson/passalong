@@ -378,3 +378,18 @@ test("a super sees who else there is; only the deployment's own account can chan
 test("what the server can never show again is marked where it is shown", () => {
   assert.match(admins, /Copy it now\. It isn't shown again\./);
 });
+
+test("a member is never shown the team's plan as their own", () => {
+  const read = (p) => readFileSync(new URL(`../app/${p}`, import.meta.url), "utf8");
+  const page = read("pages/hub/settings/[[tab]].vue");
+  const plan = read("components/hub/Plan.vue");
+  // Their own plan is there, and above the team's.
+  assert.match(page, /memberOnly\.value,?\s*\)/);
+  assert.match(page, /:class="memberOnly \? '' : 'order-last'" title="Your plan"/);
+  assert.match(page, /The team\\'s plan, not your own/);
+  // What it costs and when it ends are the owner's.
+  assert.match(plan, /v-if="owner" class="text-muted">\{\{ plan\.price \}\}/);
+  assert.match(plan, /v-if="owner && team\.plan === 'team' && until"/);
+  assert.match(plan, /v-else-if="owner && team\.plan === 'team' && ends"/);
+  assert.match(plan, /v-if="!owner" label="Managed by"/);
+});
