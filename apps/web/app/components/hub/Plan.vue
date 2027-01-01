@@ -155,9 +155,9 @@ async function go(path: string, body: Record<string, unknown> = {}) {
       </div>
     </HubSettingRow>
 
-    <HubSettingRow v-if="owner && team.plan === 'team' && until" label="Given until">
+    <HubSettingRow v-if="owner && team.plan === 'team' && until" :label="team.plan_invoiced ? 'Paid until' : 'Given until'">
       <p class="m-0 text-fg tabular-nums">{{ until }}</p>
-      <p class="m-0 max-w-[44rem] text-muted">A gifted plan doesn't renew. After this date the team becomes read-only until it subscribes.</p>
+      <p class="m-0 max-w-[44rem] text-muted">{{ team.plan_invoiced ? "It's paid by invoice, so it doesn't renew by itself." : "A gifted plan doesn't renew." }} After this date the team becomes read-only until it subscribes.</p>
     </HubSettingRow>
     <HubSettingRow v-else-if="owner && team.plan === 'team' && ends" label="Ends on">
       <p class="m-0 text-fg tabular-nums">{{ ends }}</p>

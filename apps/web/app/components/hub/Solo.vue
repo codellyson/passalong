@@ -109,10 +109,10 @@ async function go(path: string, body: Record<string, unknown> = {}) {
     </HubSettingRow>
 
     <!-- When it stops, said plainly rather than left to be discovered on the day it ends. -->
-    <HubSettingRow v-if="until" label="Given until">
+    <HubSettingRow v-if="until" :label="data.me?.plan_invoiced ? 'Paid until' : 'Given until'">
       <p class="m-0 text-fg tabular-nums">{{ until }}</p>
       <p class="m-0 max-w-[44rem] text-muted">
-        It was given to you and lapses then. Nothing is taken away; new work past the free limit
+        {{ data.me?.plan_invoiced ? "It's paid by invoice, so it doesn't renew by itself." : "It was given to you and lapses then." }} Nothing is taken away; new work past the free limit
         goes in a team.
       </p>
     </HubSettingRow>

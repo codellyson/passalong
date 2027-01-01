@@ -192,14 +192,14 @@ const sep = (i: number) =>
 </script>
 
 <template>
-  <HubShell>
+  <HubShell top="Settings" :line="tab === 'teams' && myTeams.length ? '' : summary">
     <div class="flex min-w-0 flex-col gap-6">
       <div class="flex flex-col gap-1">
-        <h1 class="m-0 text-h2 font-medium tracking-tight">Settings</h1>
+        <h1 class="m-0 max-md:hidden text-h2 font-medium tracking-tight">Settings</h1>
         <p v-if="tab === 'teams' && myTeams.length" class="m-0 min-h-5 font-ui text-sm text-muted">
           In <template v-for="(t, i) in myTeams" :key="t.slug"><a :href="`#team-${t.slug}`" class="text-fg">{{ t.name || t.slug }}</a>{{ sep(i) }}</template>. Who is in each, its groups, its channels and its plan.
         </p>
-        <p v-else class="m-0 min-h-5 font-ui text-sm text-muted">{{ summary }}</p>
+        <p v-else class="m-0 min-h-5 font-ui text-sm text-muted max-md:hidden">{{ summary }}</p>
       </div>
 
       <!-- The hairline is the nav's own inset edge, so the row can scroll sideways on a phone

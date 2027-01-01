@@ -616,7 +616,7 @@ watch(
           </section>
         </div>
 
-        <div class="sticky bottom-(--dock,0px) z-1 -mx-1 flex flex-col gap-2 border-t border-line bg-bg px-1 py-3">
+        <div class="sticky bottom-(--dock,0px) z-1 -mx-1 flex flex-col gap-2 border-t border-line bg-bg px-1 py-3 max-md:after:absolute max-md:after:inset-x-0 max-md:after:top-full max-md:after:h-(--dock) max-md:after:bg-bg">
           <p v-if="trouble" role="alert" class="m-0 text-danger">{{ trouble }}</p>
           <div class="flex items-center gap-3">
             <button type="submit" form="chat-form" class="btn primary" :disabled="Boolean(busy || adding) || !changed || !parsed">{{ busy === "save" ? "Saving…" : "Save" }}</button>

@@ -15,6 +15,8 @@ export interface Team {
   review_first?: boolean;
   /** To its owners only, on a Premium plan that won't renew: when it ends, given or cancelled. */
   plan_until?: string;
+  /** The plan `plan_until` ends is paid for by invoice, not given. */
+  plan_invoiced?: boolean;
   plan_ends?: string;
 }
 
@@ -44,6 +46,8 @@ export interface Me {
   plan: string;
   /** Set only on a plan that was given rather than bought: when it stops. See apps/api/src/gifts.ts. */
   plan_until?: string;
+  /** That plan is paid for by invoice, not given. */
+  plan_invoiced?: boolean;
   /** Set on a bought plan that was cancelled: when it stops. It is paid until then. */
   plan_ends?: string;
   /** "" for everybody, "super" for whoever runs Passalong. Opens superadmin, and draws the way to it. */

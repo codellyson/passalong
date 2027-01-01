@@ -117,7 +117,7 @@ const SAID: Partial<Record<NeedRow["reason"], string>> = {
 <template>
   <HubShell>
     <div class="flex flex-col gap-6">
-      <header class="sticky top-14 z-20 m-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-bg py-3 md:top-0">
+      <header class="sticky top-0 z-20 m-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-bg py-3">
         <NuxtLink to="/hub/needs" class="inline-flex items-center gap-1 font-ui text-sm text-muted no-underline hover:text-fg"><AppIcon name="back" :size="14" />Back to Needs you</NuxtLink>
         <div v-if="order.length" class="flex flex-wrap items-center gap-2">
           <span v-if="done" class="font-ui text-sm font-medium text-fg" role="status">Off your list</span>

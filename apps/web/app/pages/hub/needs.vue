@@ -103,13 +103,13 @@ const actCls =
 </script>
 
 <template>
-  <HubShell>
+  <HubShell top="Needs you" :line="needs ? summary : ''">
     <div :class="groups.length && 'xl:grid-cols-[minmax(0,1fr)_18rem]'" class="grid items-start gap-x-10 gap-y-12">
       <section aria-labelledby="needs-h" class="@container min-w-0" data-work-list>
         <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pb-4">
           <div class="min-w-0">
-            <h1 id="needs-h" class="m-0 text-h2 font-medium tracking-tight">Needs you</h1>
-            <p v-if="needs && summary" class="m-0 mt-1 font-ui text-sm text-muted">{{ summary }}</p>
+            <h1 id="needs-h" class="m-0 max-md:hidden text-h2 font-medium tracking-tight">Needs you</h1>
+            <p v-if="needs && summary" class="m-0 max-md:hidden mt-1 font-ui text-sm text-muted">{{ summary }}</p>
           </div>
           <NuxtLink v-if="rows.length" :to="{ path: '/hub/next', query: { id: rows[0]!.id } }" class="btn primary sm">Start</NuxtLink>
         </div>

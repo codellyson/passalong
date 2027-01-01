@@ -56,6 +56,10 @@ test("a card is dragged by the pointer: it lifts, the board makes room, and it s
 
 test("the four-column board is untouched when it is off, and a phone's tabs always reach Done", () => {
   assert.match(board, /if \(!props\.byPerson\) return props\.columns;/);
-  assert.match(board, /role="tablist" aria-label="Board columns" class="[^"]*\boverflow-x-auto\b/);
-  assert.match(board, /class="tab [^"]*\bshrink-0\b[^"]*\bwhitespace-nowrap\b/);
+  // The tabs are tiles since 2027-01-01: a count over its stage.
+  assert.match(
+    board,
+    /role="tablist" aria-label="Board columns" ref="tiles" class="[^"]*\boverflow-x-auto\b/,
+  );
+  assert.match(board, /v-for="c in tileColumns"/);
 });

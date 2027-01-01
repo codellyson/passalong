@@ -8,7 +8,7 @@
   quiet: muted title, how it got there, and when.
 
   Two controls: a quiet tick that selects it for the bulk bar (shown on hover or focus, and on
-  every card once one is ticked; always on a touch screen), and the menu button, which opens the
+  every card once one is ticked; always on a tablet; on a phone its menu has Select), and the menu button, which opens the
   card's actions (HubCardMenu) — the keyboard's way to do everything dragging does. Right-clicking
   the card opens the same menu. Dragging is the board's (HubBoard): a press on the card is `grab`,
   and the browser's own drag of its link is refused.
@@ -98,7 +98,7 @@ function fromContext(e: MouseEvent) {
 
 <template>
   <li
-    class="group relative flex flex-col gap-1 overflow-hidden rounded-2 bg-card p-3 shadow-edge transition-[opacity,background-color] motion-reduce:transition-none"
+    class="group relative flex flex-col gap-1 overflow-hidden rounded-2 bg-card p-3 shadow-edge max-md:gap-2 max-md:rounded-[1.125rem] max-md:bg-raised max-md:p-4 transition-[opacity,background-color] motion-reduce:transition-none"
     :class="[moving ? 'opacity-60' : '', lifted ? 'lifted' : '', picked ? '!bg-surface' : '']"
     :aria-busy="moving || undefined"
     @pointerdown="emit('grab', $event)"
@@ -120,14 +120,14 @@ function fromContext(e: MouseEvent) {
         v-else
         ref="titleLink"
         :to="`/hub/w/${g.id}`"
-        class="line-clamp-3 min-w-0 grow font-ui text-sm font-medium text-pretty text-fg no-underline outline-none after:absolute after:inset-0 after:rounded-2 hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[var(--focus)] focus-visible:after:outline-solid"
+        class="line-clamp-3 min-w-0 grow font-ui text-sm font-medium text-pretty text-fg no-underline outline-none max-md:text-[1.0625rem] max-md:leading-snug after:absolute after:inset-0 after:rounded-2 hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[var(--focus)] focus-visible:after:outline-solid"
       ><AppLinked :text="g.title || 'Untitled'" inert /></NuxtLink>
       <!-- No room taken while hidden, so a narrow column's title keeps its width. -->
       <input
         v-if="pickable && !renaming"
         type="checkbox"
         class="relative z-10 mt-1 -ml-2 h-4 w-0 shrink-0 cursor-pointer opacity-0 transition-[width,margin,opacity] duration-150 group-hover:ml-0 group-hover:w-4 group-hover:opacity-100 focus-visible:ml-0 focus-visible:w-4 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:none)]:ml-0 [@media(hover:none)]:w-4 [@media(hover:none)]:opacity-100"
-        :class="picking || picked ? '!ml-0 !w-4 !opacity-100' : ''"
+        :class="picking || picked ? '!ml-0 !w-4 !opacity-100' : 'max-md:hidden'"
         :checked="picked"
         :aria-label="`Select ${g.title || 'this work'}`"
         @change="emit('pick')"
@@ -160,7 +160,7 @@ function fromContext(e: MouseEvent) {
          nothing), and who holds it moves under the state rather than off the card's edge. -->
     <p
       v-if="(g.stage === 'working' || g.stage === 'review') && lead"
-      class="m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-ui text-xs text-muted"
+      class="m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-ui text-xs text-muted max-md:text-sm"
     >
       <span v-if="lead.health === 'quiet' || lead.health === 'asking'" class="flex shrink-0 items-center gap-1 font-medium text-warn">
         <AppIcon :name="lead.health === 'asking' ? 'asking' : 'quiet'" :size="14" />{{ STATE[lead.health] }}
@@ -171,9 +171,10 @@ function fromContext(e: MouseEvent) {
         <HubFace :name="lead.you ? 'You' : lead.name" class="shrink-0" />
         <span class="min-w-0 truncate text-fg">{{ holder }}</span>
       </span>
-      <span v-if="lead.note" class="hidden min-w-0 flex-[1_1_6rem] truncate @[80rem]:inline">"<AppLinked :text="lead.note" inert />"</span>
+      <span v-if="lead.note" class="hidden min-w-0 flex-[1_1_6rem] truncate max-md:line-clamp-2 max-md:basis-full max-md:whitespace-normal @[80rem]:inline">"<AppLinked :text="lead.note" inert />"</span>
     </p>
-    <p class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 pr-2 font-ui text-xs text-muted">
+    <!-- On a phone, work somebody is on says who and their note, which is newer than its age. -->
+    <p class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 pr-2 font-ui text-xs text-muted" :class="lead && !g.project && !g.tags?.length ? 'max-md:hidden' : ''">
       <!-- The name keeps its width: the label and the age go under it when they do not fit beside
            it. Only a name longer than the card ends in "…" (HubCardDetail has it whole). -->
       <HubProjectChip v-if="g.project" :project="g.project" class="max-w-full" />

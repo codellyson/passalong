@@ -27,8 +27,8 @@ test("the title is three lines at most, who has it and the project name one each
   assert.match(detail, /<AppLinked :text="word\.note" inert \/>/, "the whole note on hover");
   assert.match(
     working,
-    /class="hidden min-w-0 flex-\[1_1_6rem\] truncate @\[80rem\]:inline"/,
-    "a long note is cut, never wrapped",
+    /class="hidden min-w-0 flex-\[1_1_6rem\] truncate max-md:line-clamp-2 [^"]*@\[80rem\]:inline"/,
+    "a long note is cut: to one line, or to two on a phone, which has no hover",
   );
   // The project is a chip (HubProjectChip) that keeps its name to one line, and its width: the
   // label and the age go under it. They used to squeeze it to one letter.

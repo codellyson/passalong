@@ -23,15 +23,15 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocument));
   <div ref="root" class="relative" @keydown.esc="open = false">
     <button
       type="button"
-      class="flex cursor-pointer items-center gap-2 rounded-1 border-0 bg-transparent text-left font-ui text-sm text-on-rail/80 hover:bg-rail-hover hover:text-on-rail"
-      :class="bar ? 'size-9 justify-center p-0' : 'h-9 w-full px-3'"
+      :class="bar ? 'phone-act phone-you' : 'flex h-9 w-full cursor-pointer items-center gap-2 rounded-1 border-0 bg-transparent px-3 text-left font-ui text-sm text-on-rail/80 hover:bg-rail-hover hover:text-on-rail'"
       :aria-label="bar ? label : undefined"
       :aria-expanded="open"
       aria-haspopup="menu"
       @click="open = !open"
     >
-      <span class="grid shrink-0 place-items-center rounded-1 bg-rail-current text-xs font-semibold text-on-rail" :class="bar ? 'size-8' : 'size-5'" aria-hidden="true">{{ initialsOf(label) }}</span>
-      <template v-if="!bar">
+      <span v-if="bar" aria-hidden="true">{{ initialsOf(label) }}</span>
+      <template v-else>
+        <span class="grid size-5 shrink-0 place-items-center rounded-1 bg-rail-current text-xs font-semibold text-on-rail" aria-hidden="true">{{ initialsOf(label) }}</span>
         <span class="min-w-0 grow truncate">{{ label }}</span>
         <AppIcon name="reveal" class="shrink-0" />
       </template>
@@ -40,7 +40,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocument));
       v-if="open"
       role="menu"
       class="menu"
-      :class="bar ? 'top-full right-0 mt-1 w-60' : 'top-auto right-auto bottom-full left-0 mb-1 w-full'"
+      :class="bar ? 'top-full right-0 mt-1 w-60 text-fg' : 'top-auto right-auto bottom-full left-0 mb-1 w-full'"
     >
       <p v-if="data.me?.email" class="menu-note mt-0 mb-1 break-words">{{ data.me.email }}</p>
       <NuxtLink class="menu-item" to="/security" @click="open = false">Your authenticator app</NuxtLink>

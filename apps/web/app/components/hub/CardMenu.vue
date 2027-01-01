@@ -12,8 +12,14 @@
 import type { Stage } from "~/composables/useWorkLists";
 import type { Task, Work, Working } from "~/types/hub";
 
-const props = defineProps<{ work: Work; x: number; y: number; canGive: boolean }>();
-const emit = defineEmits<{ close: []; give: []; rename: [] }>();
+const props = defineProps<{
+  work: Work;
+  x: number;
+  y: number;
+  canGive: boolean;
+  canPick?: boolean;
+}>();
+const emit = defineEmits<{ close: []; give: []; rename: []; pick: [] }>();
 const { onArchive, onFinish, onRemove, onReopen, onTaskDraft, onTaskReady, onTakeBack } = useHub();
 const columnName = useColumnNames();
 const nameOf = (id: Stage) => columnName(g.value.team, id);
@@ -124,6 +130,10 @@ function copyAndClose(text: string, e: Event) {
       <NuxtLink role="menuitem" class="menu-item" :to="`/hub/w/${g.id}`" @click="close">
         <AppIcon name="open" />Open
       </NuxtLink>
+      <!-- The tick a laptop shows on the card itself. -->
+      <button v-if="canPick" role="menuitem" class="menu-item md:hidden" type="button" @click="emit('pick'), close()">
+        <AppIcon name="check" />Select
+      </button>
       <button
         v-if="g.stage === 'draft'"
         role="menuitem"
