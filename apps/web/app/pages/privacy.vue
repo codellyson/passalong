@@ -2,7 +2,8 @@
   What Passalong collects, why, who else touches it, and what you can ask for.
 
   Every claim here is one the code keeps, and the place it is kept is named beside the section, so
-  a change there is a change here: analytics (apps/api/src/analytics.ts), the reader
+  a change there is a change here: analytics (apps/api/src/analytics.ts), visits and steps
+  (apps/api/src/posthog.ts, shared/page-views.ts), the reader
   (apps/api/src/reader.ts), push (apps/api/src/webpush.ts), passwords (apps/api/src/auth.ts),
   cookies (auth.ts `pa_session`, app.vue `theme`, Shell.vue `rail-small`), payments
   (apps/api/src/billing.ts), customers' requests (apps/api/src/requests.ts), GitHub and GitLab
@@ -134,6 +135,11 @@ const CONTACT = "support@passalong.dev";
             pages, and Meta never sees your work.
           </p>
           <p>
+            We also count visits, to learn how people find Passalong, which pages they use and where
+            they give up (our legitimate interest). Our server does the counting and sets no cookie
+            for it. What is counted is under "PostHog" below.
+          </p>
+          <p>
             Now and then we also email you about new features in Passalong, because you use it (our
             legitimate interest). Every one of those emails has a link to stop them, and you can turn
             them off in Settings. Stopping them doesn't stop the email about your work.
@@ -148,7 +154,7 @@ const CONTACT = "support@passalong.dev";
             A company can connect its own app, or put our chat on its website, so that what its
             customers ask for arrives in Passalong. If you are one of those customers, that company decides what it sends us and
             why. We hold it for them and use it only to run Passalong for them. We do not contact you
-            for ourselves, and nothing about you goes to Meta.
+            for ourselves, and nothing about you goes to Meta or PostHog.
           </p>
           <p>
             Your request can be read by that company's team and by the agents it connects. To see,
@@ -220,6 +226,16 @@ const CONTACT = "support@passalong.dev";
               <strong>Aptabase:</strong> product analytics, sent from our server, never from your
               browser. Only the names of events go, such as "work finished": never an id, an email,
               a name, a title or an address.
+            </li>
+            <li>
+              <strong>PostHog:</strong> counting visits, sent from our server, never from your
+              browser. With each page you open go the kind of page (such as "a piece of work", never
+              which one), the site or campaign that sent you, your country, and your IP address and
+              browser type. PostHog uses the last two to tell one visitor from another for a day,
+              then deletes the address. It is also told when someone signs up, adds an app, adds a
+              website chat, connects an agent or finishes work, with a code that stands for the
+              account. Never your name, your email address, your customers, or anything you write
+              or search for. Links you share and our website chat are not counted at all.
             </li>
             <li>
               <strong>Meta:</strong> measuring our ads, sent from our server, never from your

@@ -790,6 +790,16 @@ change. Its README says how.
   categorical props only**. Never an id, handle, email, team name, title or URL fragment. The
   session id is the current hour, so nothing points back at a person. `count()` in `index.ts` fires
   events through `waitUntil`; with `APTABASE_KEY` unset nothing is sent, which is the state in dev.
+- **Visits go to PostHog from the Worker too** (`src/posthog.ts`, 2027-01-01), for the same reasons:
+  no PostHog script, no CSP change, no cookie. A page is counted under its pattern (`/hub/w/:id`) from
+  the allowlist in `apps/web/shared/page-views.ts`; an address not on it is not sent, and
+  `test/page-views.test.mjs` fails until a new page is counted or left out on purpose. Whole loads are
+  counted in `server/plugins/page-views.ts`, moves inside the app by `app/plugins/page-views.client.ts`
+  through our own `/api/seen`. Share links, the website chat, superadmin and an admin's view of a
+  customer's hub are never counted. Five steps go through
+  `reportStep()` with fixed words and a hashed account id. PostHog's cookieless mode needs the IP and
+  user agent to tell visitors apart for a day, so both are sent with a browser's events and the
+  privacy page says so. Adding an event, a prop or a page means reading that page again.
 - **Ad measurement is server-side, three events, and the privacy page says what goes**
   (`src/meta.ts`, 2026-11-28). No Meta pixel: it would be a third-party script on every page and a
   widened CSP on the no-script ones. `measure()`/`startedPaying()` in `index.ts` send

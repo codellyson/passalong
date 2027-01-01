@@ -30,6 +30,14 @@ Worker to Meta's Conversions API, carrying a hashed email and, for sign-up and c
 user agent — never a key, id, title or URL beyond a fixed page. There is no browser pixel, so the
 no-script pages stay as they are.
 
+Visits are counted in PostHog, also from the Worker (`posthog.ts`, 2027-01-01). A page goes under its
+pattern from an allowlist (`apps/web/shared/page-views.ts`), so an id, invite code, query or fragment
+has no way out, and share links, reset links, the website chat, superadmin and an admin's view of a
+customer's hub are not counted. Five steps
+(signed up, app added, website chat added, agent connected, work finished) carry fixed words and the
+account id hashed. In its cookieless mode PostHog turns the IP and user agent into a code that changes
+daily and deletes them, so they are sent with what a browser did; nothing is stored in the browser.
+
 ## Pages that render someone else's markdown run no script
 
 A share page renders markdown a stranger wrote, and there is no sanitiser behind it — only the policy

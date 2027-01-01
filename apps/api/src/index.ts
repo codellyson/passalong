@@ -314,6 +314,7 @@ import {
 import { grantFor, issueCode, issueTokens } from "./oauth-store.js";
 import { renderOgImage } from "./og.js";
 import { openapi } from "./openapi.js";
+import { type PostHogEnv, reportStep } from "./posthog.js";
 import { contextFor, findVisible } from "./project-tree.js";
 import projectRoutes, {
   fileKey,
@@ -415,6 +416,7 @@ type Env = MailEnv &
   CodeEnv &
   AnalyticsEnv &
   MetaEnv &
+  PostHogEnv &
   TurnstileEnv & {
     DB: D1Database;
     ASSETS: Fetcher;
@@ -1978,7 +1980,7 @@ async function startVerify(c: { env: Env; req: { url: string } }, account: strin
   await sendVerify(c.env, { to: email, url: `${origin(c)}/v1/auth/verify/${code}` });
 }
 
-/** Everything a new account sets off: its verification mail, the admins' alert and Meta's sign-up. Off the response path. */
+/** Everything a new account sets off: its verification mail, the admins' alert, Meta's sign-up and PostHog's. Off the response path. */
 function signedUp(
   c: {
     env: Env;
@@ -1988,6 +1990,7 @@ function signedUp(
   account: string,
   email: string,
 ) {
+  reportStep(c, "signed_up", account);
   const run = later(c);
   const work = Promise.all([
     startVerify(c, account, email).catch((e) => console.error("verify mail", (e as Error).message)),
@@ -2140,6 +2143,7 @@ app.post("/v1/device/approve", async (c) => {
       404,
       "This sign-in link has expired or was already used. Run `passalong login` again.",
     );
+  reportStep(c, "agent_connected", c.get("account"), { from: "computer" });
   return c.json({ approved: true });
 });
 
@@ -6713,7 +6717,8 @@ async function received(
           else await sized;
         }
       }
-      for (const m of moved.filter((m) => m.finished))
+      for (const m of moved.filter((m) => m.finished)) {
+        reportStep(c, "work_finished", account, { by: "code" });
         await logShipped(
           c.env,
           account,
@@ -6721,6 +6726,7 @@ async function received(
           `${m.title}: ${change.commit ? "commit" : change.provider === "gitlab" ? "merge request" : "pull request"} “${change.title}” merged, ${change.url}`,
           at,
         );
+      }
       // Everyone the work is about hears that its change merged or closed, as Linear tells an
       // issue's subscribers; a change that only mentions the work is news too, without moving it.
       for (const m of moved.filter((m) => m.ended))
@@ -6763,7 +6769,8 @@ async function received(
     const at = now();
     const said = [green.title, green.url].filter(Boolean).join(": ");
     const done = await claims.finish(c.env.DB, open.work_id, { account, at, note: said });
-    if (!("done" in done))
+    if ("done" in done) reportStep(c, "work_finished", account, { by: "code" });
+    else
       await claims.event(c.env.DB, open.work_id, "noted", {
         account,
         body: `${said}. If that was the fix, finish it.`,
@@ -8531,6 +8538,7 @@ app.post("/v1/tasks/:id/person-hand_in", async (c) => {
   }
   const ended = await claims.complete(c.env.DB, result.claim.work_id, { account, at: now() });
   count(c, "task_finished", {});
+  if (ended.done) reportStep(c, "work_finished", account, { by: "person" });
   await taskEvent(c, result.claim.work_id, "task_finished", "");
   return c.json({ id: result.claim.work_id, state: ended.done ? "done" : "working" });
 });
@@ -9253,6 +9261,7 @@ app.post("/v1/work/:id/hand_in", async (c) => {
   }
   const ended = await claims.complete(c.env.DB, found.row.id, { account: who.account, at });
   count(c, "task_finished", {});
+  if (ended.done) reportStep(c, "work_finished", who.account, { by: "agent" });
   await taskEvent(c, found.row.id, "task_finished", "");
   return c.json({
     id: found.row.id,
@@ -9514,6 +9523,7 @@ app.post("/v1/work/:id/finish", async (c) => {
   });
   if ("error" in r) return err(c, r.status, r.error);
   count(c, "work_finished_by_hand", {});
+  reportStep(c, "work_finished", c.get("account"), { by: "person" });
   const found = await readableWork(c, id);
   if (found) await tellFollowers(c, id, found.row.team_id, "", "by hand");
   return c.json({ id, state: "done" });
@@ -9911,6 +9921,8 @@ app.post("/v1/oauth/approve", async (c) => {
   url.searchParams.set("code", code);
   if (body.state) url.searchParams.set("state", body.state);
   count(c, "oauth_granted", {});
+  // Connecting an app to a team grants the app no agent's access (CONNECT_SCOPE).
+  if (!connect) reportStep(c, "agent_connected", account, { from: "connector" });
   return c.json({ redirect: url.toString() });
 });
 
@@ -10282,6 +10294,7 @@ app.route(
     findVisible,
     manages: (c, p) => manages(c as never, p as never),
     writable: (c, p) => writableProject(c as never, p as never),
+    added: (c) => reportStep(c as never, "website_chat_added", c.get("account")),
     titleFrom,
     kit: mailKit,
     mail: (c, m) => sendMail(c.env as Env, m.to, m.subject, m.lines, m.html),
