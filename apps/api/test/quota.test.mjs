@@ -226,7 +226,7 @@ test("sign-up makes a Starter team, and an invite is refused once it is full", (
     index.indexOf('app.post("/v1/auth/signup"'),
     index.indexOf('app.post("/v1/auth/login"'),
   );
-  assert.match(signup, /await makeTeam\(c, id, /);
+  assert.match(signup, /makeTeam\(c, id, team, \[/);
   const invite = index.slice(
     index.indexOf('app.post("/v1/teams/:slug/invites"'),
     index.indexOf('app.post("/v1/invites/:code/accept"'),
