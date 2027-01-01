@@ -106,9 +106,8 @@ const CONTACT = "support@passalong.dev";
             </li>
             <li>
               <strong>Technical:</strong> your IP address is used for a moment to limit how often
-              sign-in and similar requests can be made, and is not stored with your account. When
-              you create an account or start a checkout, it is also sent to Meta with that event, as
-              described below. Our
+              sign-in and similar requests can be made, and is not stored with your account. It is
+              also shared with Meta when you sign up or start a checkout, as described below. Our
               host keeps short-lived request logs to run and secure the service. We note which
               client (CLI, MCP or hub) and version made a change.
             </li>
@@ -129,10 +128,8 @@ const CONTACT = "support@passalong.dev";
             We do not sell your data, show ads, or use your work to train AI models.
           </p>
           <p>
-            We advertise Passalong on Meta's platforms. To learn which of those ads lead to people
-            signing up, our server tells Meta when an account is created, a checkout is started or a
-            plan starts being paid for (our legitimate interest). There is no Meta script on our
-            pages, and Meta never sees your work.
+            We advertise Passalong on Meta's platforms, and measure which ads lead to sign-ups and
+            paid plans (our legitimate interest).
           </p>
           <p>
             Now and then we also email you about new features in Passalong, because you use it (our
@@ -149,7 +146,7 @@ const CONTACT = "support@passalong.dev";
             A company can connect its own app, or put our chat on its website, so that what its
             customers ask for arrives in Passalong. If you are one of those customers, that company decides what it sends us and
             why. We hold it for them and use it only to run Passalong for them. We do not contact you
-            for ourselves, and nothing about you goes to Meta.
+            for ourselves, or share anything about you for advertising.
           </p>
           <p>
             Your request can be read by that company's team and by the agents it connects. To see,
@@ -182,30 +179,19 @@ const CONTACT = "support@passalong.dev";
         <h2>AI</h2>
         <div class="say">
           <p>
-            When you write new work in Passalong, or email it in, a small AI model reads the text and
-            any pictures with it to suggest a title, a summary, a tag, and which app or group it
-            belongs to. In the hub it reads as you type, before you save.
-            When you finish work, it can read that work and its progress notes to draft the closing
-            note, which you can edit. These are sent to our AI model provider through its API for
-            that purpose only. What the model suggests is checked before it is used, and it never
-            rewrites what was said.
+            A small AI model saves your team some typing. It reads new work, and any pictures with
+            it, to suggest a title, a summary and where it belongs, including as you type in the
+            hub. It can also draft the note when work is finished.
           </p>
           <p>
-            When a team connects its own app, the model also reads each request its customers send, to
-            label it and say whether somebody already asked for the same thing. We send the words of
-            the request and the titles of earlier ones, not the name or email address of who wrote
-            it. A person on the team makes every decision.
+            It sorts what your customers ask for, and drafts a reply when someone on your team asks
+            for one, using the conversation and the app's documents. Customers' names and email
+            addresses are left out, unless they are in the message itself. People make the decisions
+            and send the replies.
           </p>
           <p>
-            When someone on the team asks for a drafted reply to a customer, the model reads that
-            conversation and parts of the app's documents. We leave out the customer's name and
-            email address, unless they are in the messages themselves, and any pictures. A person
-            edits the draft and sends it. We do not keep the draft.
-          </p>
-          <p>
-            The agents you connect (Claude, ChatGPT, Codex and others) read and write your work
-            because you connected them. What they do with it is governed by your agreement with
-            whoever runs them.
+            Agents you connect, such as Claude or ChatGPT, read and write your work under your own
+            agreement with whoever runs them.
           </p>
         </div>
       </section>
@@ -230,11 +216,9 @@ const CONTACT = "support@passalong.dev";
               and none of your work.
             </li>
             <li>
-              <strong>Meta:</strong> measuring our ads, sent from our server, never from your
-              browser. Only three events go: an account created, a checkout started, a plan paid
-              for. With each goes your email address, hashed so it can only be matched and not
-              read, and for the first two your IP address and browser type. Never your name, your
-              team, your work or anything you write.
+              <strong>Meta:</strong> measuring our ads. When you sign up, start a checkout or start
+              a paid plan, we send Meta your email address in scrambled (hashed) form and, for the
+              first two, your IP address and browser type. None of your work.
             </li>
             <li>
               <strong>GitHub and GitLab,</strong> if your team connects them. Passalong leaves one
