@@ -141,6 +141,7 @@ import {
   emailTeams,
   emailVisitors,
   fileUrl,
+  remindVisitors,
   takeEmail,
   teamFile,
 } from "./chat.js";
@@ -348,6 +349,7 @@ import {
 } from "./reader.js";
 import { setRecapZone, zoneOk } from "./recap.js";
 import {
+  closeQuiet,
   customerWrites,
   followWork,
   type NewWork,
@@ -370,6 +372,7 @@ import {
   SHOT_TYPES,
   shotKey,
 } from "./shots.js";
+import { readTimes, saveTimes, supportTimes } from "./support-times.js";
 import { endView, enterView, startView, viewOf } from "./support-view.js";
 import {
   checkTurnstile,
@@ -1419,6 +1422,13 @@ const chatMailer = (env: Env) => ({
 /** Email website chat customers who left before the team answered (chat.ts). */
 export const emailChatCustomers = async (env: Env): Promise<number> =>
   env.EMAIL ? emailVisitors(env, chatMailer(env)) : 0;
+
+/** Remind website chat customers who haven't answered (chat.ts). */
+export const remindChatCustomers = async (env: Env): Promise<number> =>
+  env.EMAIL ? remindVisitors(env, chatMailer(env)) : 0;
+
+/** Close website chats whose customer never answered (requests.ts). */
+export const closeQuietChats = (env: Env) => closeQuiet(env.DB);
 
 /** Email teams about website chat customers nobody has read (chat.ts). */
 export const emailWaitingTeams = async (env: Env): Promise<number> =>
@@ -2863,6 +2873,18 @@ app.get("/v1/admin/announcements/:id/preview", async (c) => {
 });
 
 // ---- the Monday email, sent by hand ------------------------------------------------------------
+
+/** How long support waits before each thing it does by itself, for every app (support-times.ts). */
+app.get("/v1/admin/support-times", async (c) => c.json(await supportTimes(c.env.DB)));
+app.put("/v1/admin/support-times", async (c) => {
+  const times = readTimes(await c.req.json().catch(() => null));
+  if (typeof times === "string") return err(c, 400, times);
+  const changed = await saveTimes(c.env.DB, times, now());
+  if (changed) await did(c, "support_times", { detail: changed });
+  return c.json(times);
+});
+/** The same, for the hub to say in its settings. */
+app.get("/v1/support-times", async (c) => c.json(await supportTimes(c.env.DB)));
 
 /** People in one request: each is about ten calls, and one request can only make so many. */
 const WEEK_BATCH = 25;

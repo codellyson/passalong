@@ -13,7 +13,7 @@ the action that caused it — and drops anything addressed to whoever caused it.
   `request_reply` (2026-12-17, `requestReplied()`) is a customer writing on their request's thread:
   told to whoever decided the topic, or everyone who decides on the product while nobody has; never
   to the team's room. Same actor and note as `requested`, and the same **Customer requests** group.
-  A customer who has waited 5 minutes with nobody reading or answering, in a website chat or on a connected app's request, is also
+  A customer who has waited 5 minutes (superadmin's Support times) with nobody reading or answering, in a website chat or on a connected app's request, is also
   emailed to the team (2026-12-23, `emailTeams()` in chat.ts, every minute): once a wait
   (`request.team_mailed`), 50 conversations a day for each product, to confirmed addresses, and off
   with that group's Email switch. A project can name other addresses for these instead (`chat_alert`,

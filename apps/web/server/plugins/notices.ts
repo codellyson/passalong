@@ -15,11 +15,13 @@
 
 import { alertStoppedMail, mailRecaps } from "#api/alerts";
 import {
+  closeQuietChats,
   connectChatDomains,
   emailChatCustomers,
   emailRequestCustomers,
   emailWaitingTeams,
   flushNotices,
+  remindChatCustomers,
   sendCampaigns,
   tellRequestApps,
 } from "#api/index";
@@ -49,6 +51,13 @@ export default defineNitroPlugin((nitro) => {
       } catch (err) {
         console.error("telling products' apps failed", err);
       }
+      // Before the emails, which say so.
+      try {
+        const n = await closeQuietChats(env as Parameters<typeof closeQuietChats>[0]);
+        if (n) console.log(`closed ${n} quiet website chat(s)`);
+      } catch (err) {
+        console.error("closing quiet website chats failed", err);
+      }
       try {
         await emailRequestCustomers(env as Parameters<typeof emailRequestCustomers>[0]);
       } catch (err) {
@@ -59,6 +68,12 @@ export default defineNitroPlugin((nitro) => {
         if (n) console.log(`emailed ${n} website chat customer(s)`);
       } catch (err) {
         console.error("emailing website chat customers failed", err);
+      }
+      try {
+        const n = await remindChatCustomers(env as Parameters<typeof remindChatCustomers>[0]);
+        if (n) console.log(`reminded ${n} website chat customer(s)`);
+      } catch (err) {
+        console.error("reminding website chat customers failed", err);
       }
       try {
         const n = await emailWaitingTeams(env as Parameters<typeof emailWaitingTeams>[0]);

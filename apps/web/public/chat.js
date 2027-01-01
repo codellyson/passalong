@@ -1564,7 +1564,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     if (STEP[conv.status] || conv.status === "declined")
       lines.push({ id: "step", kind: "step", at: conv.decided });
     for (const [i, x] of conv.closes.entries())
-      lines.push({ id: `close${i}`, kind: "closed", at: x.at });
+      lines.push({ id: `close${i}`, kind: "closed", at: x.at, quiet: x.quiet });
     // A close comes after the message or the step that made it.
     const rank = { say: 0, step: 1, closed: 2 };
     lines.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : rank[a.kind] - rank[b.kind]));
@@ -1576,7 +1576,11 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
       }
       if (x.kind === "closed") {
         shutNow = true;
-        out.push({ id: x.id, kind: "note", text: "Conversation closed" });
+        out.push({
+          id: x.id,
+          kind: "note",
+          text: x.quiet ? "Closed because we didn't hear back from you" : "Conversation closed",
+        });
       } else out.push(x);
     }
     if (conv.messages.length === 1 && !conv.seen && !conv.closed && conv.status === "received")

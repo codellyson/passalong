@@ -1,6 +1,6 @@
 <!--
   One app's connection to the team's own code, on its own page as a website chat is: its keys and the
-  call, the webhook that hears what was decided, and who is emailed. Changing the app moves the key,
+  call, the webhook that hears what was decided, what happens when a customer goes quiet, and who is emailed. Changing the app moves the key,
   the webhook and the requests together (docs/REQUESTS.md §2).
 -->
 <script setup lang="ts">
@@ -9,12 +9,14 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query";
 const props = defineProps<{ project: string }>();
 const { api, json, ready, projectsQ, reads } = useHub();
 const queries = useQueryClient();
+const times = useSupportTimes();
 const route = useRoute();
 const router = useRouter();
 
 const PARTS = [
   { key: "key", label: "API key" },
   { key: "webhook", label: "Webhook" },
+  { key: "replies", label: "Replies" },
   { key: "emails", label: "Emails" },
 ] as const;
 const part = computed(() => PARTS.find((x) => x.key === route.query.part)?.key ?? "key");
@@ -110,11 +112,12 @@ async function move() {
 
     <HubRequestKeys v-if="part === 'key'" :key="project" fixed :project="project" @changed="reload" />
     <HubRequestApp v-else-if="part === 'webhook'" :project="project" :title="title" @changed="reload" />
+    <HubRequestQuiet v-else-if="part === 'replies'" :project="project" />
     <div v-else class="@container flex flex-col gap-8">
       <section class="flex flex-col gap-3" aria-labelledby="alerts-h">
         <div class="flex flex-col gap-1">
           <h2 id="alerts-h" class="m-0 font-ui text-base font-semibold tracking-normal">When a customer is waiting</h2>
-          <p class="m-0 max-w-[65ch] text-muted">An email goes out when a request has waited 5 minutes and nobody has read it. This covers all of {{ title }}: what comes through the API and its website chats.</p>
+          <p class="m-0 max-w-[65ch] text-muted">An email goes out when a request has waited {{ times.alert }} and nobody has read it. This covers all of {{ title }}: what comes through the API and its website chats.</p>
         </div>
         <HubAlertAddresses :project="project" />
       </section>

@@ -18,6 +18,7 @@ import {
 } from "../src/notify.ts";
 import {
   answeredBadly,
+  closeQuiet,
   FILES_MAX,
   failedSend,
   followWork,
@@ -1362,4 +1363,103 @@ test("Build this with no project chosen makes work that has none", async () => {
   const { id } = w.db.raw.prepare("SELECT id FROM topic").get();
   assert.equal((await w.hub("POST", `/v1/topics/${id}/build`, { title: "Dark mode" })).status, 200);
   assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS n FROM job_work").get().n, 0);
+});
+
+test("the app reminds a customer who doesn't answer, and hears when it closes by itself", async (t) => {
+  const w = world();
+  const to = await receiver(t);
+  await listen(w, to.url);
+  await w.app("POST", "/v1/requests", ask("81"));
+  const topic = w.db.raw.prepare("SELECT topic_id AS id FROM request").get().id;
+  const at = `/v1/topics/${topic}/requests/${w.db.raw.prepare("SELECT id FROM request").get().id}`;
+  const DAY = 864e5;
+  const reply = (text) => w.hub("POST", `${at}/messages`, { text, state: "waiting" });
+  const quiet = async () => (await w.hub("GET", `${at}/messages`)).body.quiet;
+  /** What the app is sent on the tick `days` from now, and the one after. */
+  const tick = async (days) => {
+    const had = to.got.length;
+    await closeQuiet(w.db, later(days * DAY));
+    await tell(w, days * DAY + 60_000);
+    return to.got.slice(had).map((g) => g.body);
+  };
+
+  await reply("Which date range?");
+  assert.equal(await quiet(), null, "the app hasn't been sent the reply, so they can't answer it");
+  assert.deepEqual(
+    (await tick(0)).map((e) => e.event).filter((e) => e === "request.message"),
+    ["request.message"],
+  );
+  assert.ok((await quiet()).closes);
+  assert.deepEqual(await tick(0.9), []);
+
+  const [first, ...rest] = await tick(1.1);
+  assert.deepEqual(rest, []);
+  assert.equal(first.event, "request.reminder");
+  assert.deepEqual(first.request, { id: "81", from: { id: "cus_42" }, state: "waiting" });
+  assert.equal(first.message.text, "Which date range?");
+  assert.equal(first.last, false);
+  assert.equal(first.closes, (await quiet()).closes);
+  assert.deepEqual(await tick(2), [], "once");
+
+  // An app that doesn't know the event says no. It isn't sent again, and the webhook isn't failing.
+  to.answer = () => 400;
+  assert.equal((await tick(3.1))[0].last, true);
+  to.answer = () => 200;
+  assert.deepEqual(await tick(3.2), []);
+  assert.equal(w.db.raw.prepare("SELECT failures FROM product_app").get().failures, 0);
+
+  const closed = await tick(7.1);
+  assert.deepEqual(
+    closed.map((e) => [e.event, e.requests]),
+    [
+      [
+        "request.changed",
+        [{ id: "81", from: { id: "cus_42" }, state: "resolved", unanswered: true }],
+      ],
+    ],
+  );
+  assert.equal((await w.hub("GET", `${at}/messages`)).body.closes[0].quiet, 1);
+
+  await w.app("POST", "/v1/requests/81/messages", { text: "March, sorry" });
+  assert.equal((await w.app("GET", "/v1/requests/81")).body.state, "open");
+  // It was told of a close in a week that hasn't come.
+  w.db.raw.exec("UPDATE request SET told = ''");
+  await w.hub("POST", `${at}/messages`, { text: "Done.", state: "resolved" });
+  const done = (await tick(0.1)).find((e) => e.event === "request.changed");
+  assert.deepEqual(done.requests, [{ id: "81", from: { id: "cus_42" }, state: "resolved" }]);
+});
+
+test("an app's quiet customers are left alone while it is off, and only who holds the key says so", async (t) => {
+  const w = world();
+  const to = await receiver(t);
+  await listen(w, to.url);
+  const path = "/v1/projects/inv/app/quiet";
+  assert.deepEqual((await w.hub("GET", path)).body, { closes: true }, "on to begin with");
+  w.as("ben");
+  assert.equal((await w.hub("PUT", path, { closes: false })).status, 403);
+  w.as("ada");
+  assert.equal((await w.hub("PUT", path, {})).status, 400);
+
+  await w.app("POST", "/v1/requests", ask("81"));
+  const { id, topic_id } = w.db.raw.prepare("SELECT id, topic_id FROM request").get();
+  const at = `/v1/topics/${topic_id}/requests/${id}`;
+  const quiet = async () => (await w.hub("GET", `${at}/messages`)).body.quiet;
+  const pause = () => new Promise((r) => setTimeout(r, 5));
+  await w.hub("POST", `${at}/messages`, { text: "Which one?", state: "waiting" });
+  await tell(w);
+  assert.ok(await quiet());
+  assert.deepEqual((await w.hub("PUT", path, { closes: true })).body, { closes: true });
+  assert.ok(await quiet(), "saying on again changes nothing");
+
+  assert.deepEqual((await w.hub("PUT", path, { closes: false })).body, { closes: false });
+  assert.equal(await quiet(), null);
+  assert.equal(await closeQuiet(w.db, later(9 * 864e5)), 0);
+  // Moved, the choice goes along.
+  await w.hub("DELETE", "/v1/projects/book/keys/k-book");
+  assert.equal((await w.hub("POST", "/v1/projects/inv/app/move", { to: "book" })).status, 200);
+  const moved = "/v1/projects/book/app/quiet";
+  assert.deepEqual((await w.hub("GET", moved)).body, { closes: false });
+  await pause();
+  await w.hub("PUT", moved, { closes: true });
+  assert.equal(await quiet(), null, "a reply from while it was off is left alone");
 });

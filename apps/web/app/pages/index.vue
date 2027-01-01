@@ -157,7 +157,7 @@ const SUPPORT = [
   },
   {
     title: "Nobody is left waiting",
-    line: "After five minutes with no one on it, your team gets an email.",
+    line: "After a few minutes with no one on it, your team gets an email.",
   },
   {
     title: "They hear when it ships",
