@@ -384,7 +384,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
 @media (max-height:480px){.top{padding:10px 20px 6px}.leave{top:8px}.top h2{margin:6px 0 0;font-size:20px}.top p:not([role]){display:none}.tabs{padding-top:2px}.tabs button{flex-direction:row;justify-content:center;gap:8px}}
 @media (max-width:480px){
 .dock{right:16px;bottom:16px}.dock.left{left:16px}
-.dock.up{inset:0;bottom:auto;height:var(--tall,100dvh)}
+.dock.up{inset:0;top:var(--over,0);bottom:auto;height:var(--tall,100dvh)}
 .dock .win,.dock .win.fit{width:100%;height:100%;max-height:none;box-shadow:none}.dock.up .win.win.win{border-radius:0}
 .top{padding-top:calc(20px + env(safe-area-inset-top))}.leave{top:calc(16px + env(safe-area-inset-top))}.bar{padding-top:calc(10px + env(safe-area-inset-top))}
 .by{padding-bottom:calc(4px + env(safe-area-inset-bottom))}.tabs{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
@@ -1564,7 +1564,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     if (STEP[conv.status] || conv.status === "declined")
       lines.push({ id: "step", kind: "step", at: conv.decided });
     for (const [i, x] of conv.closes.entries())
-      lines.push({ id: `close${i}`, kind: "closed", at: x.at, quiet: x.quiet });
+      lines.push({ id: `close${i}`, kind: "closed", at: x.at, quiet: x.quiet, stars: x.stars });
     // A close comes after the message or the step that made it.
     const rank = { say: 0, step: 1, closed: 2 };
     lines.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : rank[a.kind] - rank[b.kind]));
@@ -1581,6 +1581,10 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
           kind: "note",
           text: x.quiet ? "Closed because we didn't hear back from you" : "Conversation closed",
         });
+        if (x.stars) {
+          const [face, name] = RATINGS[x.stars - 1];
+          out.push({ id: `rated${x.id}`, kind: "note", text: `You rated this ${name} ${face}` });
+        }
       } else out.push(x);
     }
     if (conv.messages.length === 1 && !conv.seen && !conv.closed && conv.status === "received")
@@ -1589,8 +1593,6 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
         kind: "note",
         text: `Sent to ${cfg.people.length ? names(cfg.people) : cfg.name}`,
       });
-    if (conv.closed && conv.closes.at(-1)?.stars)
-      out.push({ id: "thanks", kind: "note", text: "Thank you. We have your rating." });
     const last = conv.messages.at(-1);
     if (last.mine && conv.seen >= last.at && !outbox.length) {
       const at = out.find((x) => x.id === last.id);
@@ -1780,9 +1782,12 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
   ];
   function drawRating(opening) {
     const n = conv.closes.length;
-    const wanted = conv.closed && n > 0 && !conv.closes[n - 1].stars && !outbox.length ? n : 0;
     const given = answer;
     answer = 0;
+    // An answer chosen in the email is still asked for when they, or the team, have written since.
+    if (given) screen.asked = n;
+    const ask = screen.asked === n || (conv.closed && !outbox.length);
+    const wanted = ask && n > 0 && !conv.closes[n - 1].stars ? n : 0;
     if (screen.rating === wanted) return;
     screen.rating = wanted;
     if (!wanted) return screen.rate.replaceChildren();
@@ -1964,7 +1969,7 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     screen.list = h("div", { class: "list", role: "log", "aria-label": "Conversation" });
     screen.typing = h("div", { class: "them rise", hidden: true });
     screen.rate = h("div", {});
-    screen.rating = 0;
+    screen.rating = screen.asked = 0;
     if (!conv.messages) screen.list.append(h("div", { class: "note" }, "Opening\u2026"));
     screen.thread = h("div", { class: "thread" }, screen.list, screen.typing, screen.rate);
     screen.more = more();
@@ -2347,11 +2352,20 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
         },
         { capture: true, passive: true },
       );
-    // A phone's keyboard covers the page without resizing it.
-    window.visualViewport?.addEventListener("resize", () => {
-      root.style.setProperty("--tall", `${window.visualViewport.height}px`);
+    // A phone's keyboard covers the page without resizing it, and an iPhone also slides the page up
+    // to show the field, so the chat takes the part that can be seen: its height, and how far down it
+    // starts. Left alone while somebody has pinched the page bigger.
+    const fit = (e) => {
+      const { height, offsetTop, scale } = window.visualViewport;
+      if (scale > 1.01) return;
+      root.style.setProperty("--tall", `${height}px`);
+      root.style.setProperty("--over", `${offsetTop}px`);
+      if (e.type !== "resize") return;
       toEnd();
-    });
+      const field = root.getRootNode().activeElement;
+      if (field?.matches("input,textarea")) field.scrollIntoView({ block: "nearest" });
+    };
+    for (const on of ["resize", "scroll"]) window.visualViewport?.addEventListener(on, fit);
     if (link) return arrive();
     isOpen = alone;
     draw(false);

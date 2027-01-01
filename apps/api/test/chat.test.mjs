@@ -377,6 +377,13 @@ test("a conversation goes both ways, closes, is rated once, and opens again", as
     [4, 0],
     "asked again",
   );
+  await w.web("POST", `${at}/messages`, { text: "And another" });
+  const late = (await w.web("POST", `${at}/rating`, { stars: 5 })).body;
+  assert.deepEqual(
+    [late.closed, late.closes.map((x) => x.stars)],
+    [false, [4, 5]],
+    "kept though it is open again, and it stays open",
+  );
 });
 
 const IPHONE =

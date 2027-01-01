@@ -6,6 +6,8 @@
 <script setup lang="ts">
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import type { InboxTab } from "~/types/requests";
+import { dayName } from "~/utils/news";
+import { counted, waitedFor } from "~/utils/phone";
 import { age } from "~/utils/projects";
 
 usePage({
@@ -42,16 +44,74 @@ useRequestNews(
   (page) => !product.value && (tab.value.id === "all" || page.startsWith("/hub/inbox?id=")),
 );
 
+const now = ref(Date.now());
+let tick: ReturnType<typeof setInterval> | undefined;
+onMounted(() => {
+  tick = setInterval(() => (now.value = Date.now()), 60_000);
+});
+onBeforeUnmount(() => clearInterval(tick));
+/** Who is waiting, whichever list this is: what the top of the page on a phone says. */
+const waitingQ = useQuery({
+  queryKey: computed(() => reads.inbox("waiting", product.value).queryKey),
+  queryFn: () => reads.inbox("waiting", product.value).queryFn(),
+  enabled: computed(() => ready.value && !id.value),
+  placeholderData: keepPreviousData,
+});
+const waiting = computed(() => waitingQ.data.value?.conversations ?? []);
+const longest = computed(() => waiting.value.toSorted((a, b) => a.at.localeCompare(b.at))[0]);
+const top = computed(() => {
+  if (id.value) return "";
+  if (!waitingQ.data.value) return "Inbox";
+  if (!longest.value) return "Nobody is waiting";
+  const first = longest.value.name.trim().split(/\s+/)[0] || "Somebody";
+  return `${first} has waited ${waitedFor(longest.value.at, now.value)}`;
+});
+const line = computed(() => {
+  if (id.value || !waitingQ.data.value) return "";
+  const more = (waitingQ.data.value.waiting ?? 0) - 1;
+  if (more < 0) return "What customers write to you shows here.";
+  if (!more) return "Nobody else is waiting for a reply.";
+  return `${counted(more, "more", "more")} ${more === 1 ? "is" : "are"} waiting for a reply.`;
+});
+/** On a phone, what was dealt with today goes under who is waiting. Read only there. */
+const phone = ref(false);
+onMounted(() => {
+  phone.value = matchMedia("(max-width: 47.99rem)").matches;
+});
+const allQ = useQuery({
+  queryKey: computed(() => reads.inbox("all", product.value).queryKey),
+  queryFn: () => reads.inbox("all", product.value).queryFn(),
+  enabled: computed(() => ready.value && phone.value && !id.value),
+});
+const answered = computed(() =>
+  tab.value.id === "waiting"
+    ? (allQ.data.value?.conversations ?? [])
+        .filter(
+          (x) =>
+            !x.waiting &&
+            (x.author === "team" || x.state === "resolved") &&
+            dayName(x.at, now.value) === "Today",
+        )
+        .slice(0, 5)
+    : [],
+);
+const open = (x: { id: string; topic: string }) => ({
+  query: { ...route.query, id: x.topic, who: x.id, reply: undefined },
+});
+
 const col = "font-ui text-[0.6875rem] font-medium tracking-wider text-muted uppercase";
 const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_9rem_3rem]";
 </script>
 
 <template>
-  <HubShell>
+  <HubShell :top="top" :line="line">
+    <template v-if="!id" #tabs>
+      <NuxtLink v-for="t in TABS" :key="t.id" replace :to="{ query: { ...route.query, state: t.id === 'waiting' ? undefined : t.id } }" class="phone-tab" :data-on="tab.id === t.id || undefined" :aria-current="tab.id === t.id ? 'page' : undefined">{{ t.id === "all" ? "Everything" : waitingQ.data.value?.waiting ? `Waiting, ${waitingQ.data.value.waiting}` : "Waiting" }}</NuxtLink>
+    </template>
     <HubRequestPage v-if="id" :id="id" inbox />
     <section v-else class="@container flex min-w-0 flex-col gap-6" aria-labelledby="inbox-h">
-      <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div class="flex flex-col gap-1">
+      <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3" :class="products.length > 1 ? '' : 'max-md:hidden'">
+        <div class="flex flex-col gap-1 max-md:hidden">
           <h1 id="inbox-h" class="m-0 text-h2 font-medium tracking-tight">Inbox</h1>
           <p class="m-0 font-ui text-sm text-muted">What customers write to you, from your website chat and your apps.</p>
         </div>
@@ -65,7 +125,7 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_9rem_3rem]";
       </div>
 
       <template v-else>
-        <nav class="flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none] max-md:-mx-4 max-md:gap-5 max-md:px-4" aria-label="Which conversations">
+        <nav class="flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none] max-md:hidden" aria-label="Which conversations">
           <NuxtLink
             v-for="t in TABS"
             :key="t.id"
@@ -80,13 +140,17 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_9rem_3rem]";
           </NuxtLink>
         </nav>
 
-        <div v-if="!rows.length" class="flex flex-col gap-2 rounded-2 p-5 shadow-[inset_0_0_0_1px_var(--line)]">
+        <div v-if="!rows.length" class="flex flex-col gap-2 rounded-2 p-5 shadow-[inset_0_0_0_1px_var(--line)] max-md:p-0 max-md:shadow-none">
           <p class="m-0 font-ui text-base font-semibold">{{ tab.none }}</p>
           <p class="m-0 font-ui text-sm text-muted">{{ products.length ? "When a customer writes from your website chat or your app, it shows here." : "Add a website chat or connect your app, and what customers write shows here." }}</p>
           <NuxtLink v-if="!products.length" to="/hub/channels" class="btn sm mt-2 self-start">Open Channels</NuxtLink>
         </div>
 
         <div v-else :class="listQ.isPlaceholderData.value ? 'opacity-60' : ''">
+          <ol class="m-0 -mx-4 -mt-4 list-none p-0 md:hidden">
+            <HubInboxRow v-for="x in rows" :key="x.id" :row="x" :to="open(x)" :now="now" :app="products.length > 1 && !product" />
+          </ol>
+          <div class="max-md:hidden">
           <div aria-hidden="true" class="hidden gap-x-6 border-b border-line-strong px-3 pb-2 @2xl:grid" :class="[cols, col]">
             <span>Customer</span><span>App</span><span>Wrote from</span><span class="text-right">Latest</span>
           </div>
@@ -112,7 +176,14 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_9rem_3rem]";
               <span class="hidden text-right font-ui text-sm text-muted tabular-nums @2xl:block">{{ age(x.at) }}</span>
             </li>
           </ol>
+          </div>
         </div>
+        <section v-if="answered.length" class="md:hidden" aria-labelledby="answered-h">
+          <h2 id="answered-h" class="m-0 font-ui text-sm font-medium tracking-normal text-muted">Answered today</h2>
+          <ol class="m-0 -mx-4 list-none p-0">
+            <HubInboxRow v-for="x in answered" :key="x.id" :row="x" :to="open(x)" :now="now" :app="products.length > 1 && !product" />
+          </ol>
+        </section>
       </template>
     </section>
   </HubShell>

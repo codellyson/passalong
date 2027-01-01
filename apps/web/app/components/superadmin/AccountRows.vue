@@ -19,8 +19,8 @@ defineProps<{ accounts: Account[]; label: string }>();
     <tbody>
       <tr v-for="a in accounts" :key="a.id" class="group relative">
         <td :class="TABLE_CELL">
-          <NuxtLink :to="`/accounts/${a.id}`" class="block truncate font-medium text-fg no-underline group-hover:underline after:absolute after:inset-0">{{ accountName(a) }}</NuxtLink>
-          <span v-if="a.name && a.email" class="block truncate text-muted">{{ a.email }}</span>
+          <NuxtLink :to="`/accounts/${a.id}`" class="block truncate max-md:whitespace-normal max-md:[overflow-wrap:anywhere] font-medium text-fg no-underline group-hover:underline after:absolute after:inset-0">{{ accountName(a) }}</NuxtLink>
+          <span v-if="a.name && a.email" class="block truncate max-md:whitespace-normal max-md:[overflow-wrap:anywhere] text-muted">{{ a.email }}</span>
         </td>
         <td :class="TABLE_CELL">
           <span v-if="a.status === 'suspended'" class="text-danger">Suspended</span>

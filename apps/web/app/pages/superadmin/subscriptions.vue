@@ -3,7 +3,9 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/vue-query";
 import type { Subscriptions } from "~/types/superadmin";
 
-const { api, ready } = useSuperadmin();
+const { api, ready, overview } = useSuperadmin();
+/** Plans an admin gave, which nobody pays for, so they are on a page of their own. */
+const given = computed(() => overview.data.value?.given ?? 0);
 const { q, pick, set, search } = useListFilters(["state"]);
 const state = pick("state");
 const STATES = [
@@ -41,7 +43,7 @@ const split = computed(() => {
 </script>
 
 <template>
-  <SuperadminShell title="Subscriptions" lede="Plans people pay for. Amounts, cards and refunds are with the payment provider.">
+  <SuperadminShell title="Subscriptions" lede="Plans people pay for, by card or by invoice. Amounts aren't kept here.">
     <p v-if="first?.mode === 'test'" class="m-0 rounded-2 bg-warn-soft px-4 py-3 font-ui text-sm text-warn">Payments are in test mode here, so nobody is charged.</p>
     <p v-else-if="first?.mode === 'unset'" class="m-0 rounded-2 bg-warn-soft px-4 py-3 font-ui text-sm text-warn">Payments aren't set up here, so nobody can subscribe.</p>
 
@@ -55,6 +57,7 @@ const split = computed(() => {
         </div>
       </dl>
       <p class="m-0 font-ui text-sm text-muted">{{ split }}</p>
+      <p v-if="given" class="m-0 font-ui text-sm text-muted">{{ given === 1 ? "1 plan was" : `${given} plans were` }} given free and {{ given === 1 ? "isn't" : "aren't" }} counted here. <NuxtLink to="/plans">See plans given</NuxtLink></p>
     </section>
 
     <div class="flex flex-wrap items-center gap-3" role="search">
@@ -74,21 +77,21 @@ const split = computed(() => {
             <th :class="TABLE_HEAD" class="w-24 max-md:hidden">Plan</th>
             <th :class="TABLE_HEAD" class="w-24 max-md:hidden">People</th>
             <th :class="TABLE_HEAD" class="w-40 max-md:hidden">Since</th>
-            <th :class="TABLE_HEAD" class="w-44 max-md:w-32">State</th>
+            <th :class="TABLE_HEAD" class="w-64 max-md:w-36">State</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="s in rows" :key="s.kind + s.id" class="group relative">
             <td :class="TABLE_CELL">
-              <NuxtLink v-if="s.account_id" :to="`/accounts/${s.account_id}`" class="block truncate font-medium text-fg no-underline group-hover:underline after:absolute after:inset-0">{{ s.name }}</NuxtLink>
-              <span v-else class="block truncate font-medium text-fg">{{ s.name }}</span>
-              <span class="block truncate text-muted">{{ s.email || "No owner" }}</span>
+              <NuxtLink v-if="s.account_id" :to="`/accounts/${s.account_id}`" class="block truncate max-md:whitespace-normal max-md:[overflow-wrap:anywhere] font-medium text-fg no-underline group-hover:underline after:absolute after:inset-0">{{ s.name }}</NuxtLink>
+              <span v-else class="block truncate max-md:whitespace-normal max-md:[overflow-wrap:anywhere] font-medium text-fg">{{ s.name }}</span>
+              <span class="block truncate max-md:whitespace-normal max-md:[overflow-wrap:anywhere] text-muted">{{ s.email || "No owner" }}</span>
             </td>
             <td :class="TABLE_CELL" class="text-fg max-md:hidden">{{ planName(s.plan) }}</td>
             <td :class="TABLE_CELL" class="text-muted tabular-nums max-md:hidden">{{ s.kind === "team" ? `${s.members} of ${s.seats}` : "1" }}</td>
             <td :class="TABLE_CELL" class="text-muted tabular-nums max-md:hidden">{{ s.since ? day(s.since) : "Unknown" }}</td>
             <td :class="TABLE_CELL">
-              <span v-if="s.state === 'paying'" class="text-ok">Paying</span>
+              <span v-if="s.state === 'paying'" class="text-ok">Paying<span v-if="s.invoiced" class="block text-muted">By invoice, until {{ day(s.ends) }}</span></span>
               <span v-else-if="s.state === 'ending'" class="text-warn">Ends {{ day(s.ends) }}</span>
               <span v-else class="text-muted">Ended</span>
             </td>

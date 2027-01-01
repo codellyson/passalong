@@ -34,7 +34,7 @@ const acts = computed<
     id: "comp",
     label: "Give a plan",
     title: `Give ${name.value} a plan`,
-    does: "It costs them nothing and ends on its date. Premium goes to the team they own.",
+    does: "It ends on its date, whether it's free or they pay you by invoice. Premium goes to the team they own.",
     done: `${name.value} has the plan.`,
   },
   ...(props.admin && !suspended.value
@@ -89,6 +89,7 @@ const GIVEABLE = [
   { value: "team", label: "Premium, for the team they own" },
 ];
 const plan = ref("solo");
+const paid = ref("free");
 const until = ref("");
 const reason = ref("");
 const notify = ref(true);
@@ -144,7 +145,12 @@ async function go() {
   if (!act || busy.value || !ready.value) return;
   if (act.id === "view") return view();
   const body = {
-    comp: { plan: plan.value, until: until.value, reason: reason.value },
+    comp: {
+      plan: plan.value,
+      until: until.value,
+      reason: reason.value,
+      invoiced: paid.value === "invoice",
+    },
     suspend: { reason: reason.value, notify: notify.value },
     signout: {},
     unsuspend: {},
@@ -198,6 +204,9 @@ const label = "flex flex-col gap-1 font-ui text-sm text-muted";
         </div>
         <div :class="label" class="basis-52 max-md:grow"><span>Until</span>
           <AppDate v-model="until" label="Until" :min="today()" :soon="GIFT_LENGTHS" />
+        </div>
+        <div :class="label" class="basis-36 max-md:grow"><span>Payment</span>
+          <AppSelect v-model="paid" class="w-full" label="Payment" :options="PAYMENT" />
         </div>
       </div>
       <label v-if="['view', 'comp', 'suspend'].includes(current.id)" :class="label">

@@ -13,6 +13,7 @@ interface Gift {
   plan: string;
   until: string;
   why: string;
+  invoiced: boolean;
   by: string;
   live: boolean;
 }
@@ -55,6 +56,7 @@ const to = ref("");
 const until = ref("");
 const why = ref("");
 const seats = ref("");
+const paid = ref("free");
 const give = () =>
   act(async () => {
     await api(
@@ -64,13 +66,17 @@ const give = () =>
         until: until.value,
         why: why.value.trim(),
         seats: Number(seats.value || 0),
+        invoiced: paid.value === "invoice",
       }),
     );
     to.value = "";
     until.value = "";
     why.value = "";
     seats.value = "";
+    paid.value = "free";
   });
+const mark = (g: Gift, how: string) =>
+  act(() => api(`/v1/admin/gifts/${g.id}`, json("PATCH", { invoiced: how === "invoice" })));
 
 /** Destructive, so it asks on the row it is about rather than acting on the first click. */
 const taking = ref<string | null>(null);
@@ -96,14 +102,15 @@ const head =
 
     <HubSkeleton v-if="loading" variant="lines" :rows="2" label="Loading plans given away" />
     <p v-else-if="!gifts.length" class="m-0 font-ui text-sm text-muted">
-      No plans given yet. Give one to comp a design partner, or to resolve a support issue.
+      No plans given yet. Give one free to a design partner, or to a customer who pays you by invoice.
     </p>
     <table v-else class="w-full border-collapse">
       <thead>
         <tr>
           <th :class="head">Who</th>
-          <th :class="head">Plan</th>
-          <th :class="head">Until</th>
+          <th :class="head" class="max-md:hidden">Plan</th>
+          <th :class="head" class="max-md:hidden">Until</th>
+          <th :class="head">Payment</th>
           <th :class="head" class="max-md:hidden">Why</th>
           <!-- Room kept for the confirm that opens in this column, so asking does not reflow
                the four columns the reader is comparing. -->
@@ -115,14 +122,20 @@ const head =
           <td :class="cell">
             <span class="text-fg">{{ g.to }}</span>
             <span v-if="g.kind === 'team'" class="ml-1 text-muted">team</span>
+            <!-- A phone has no room for the two columns, so they are said under the name. -->
+            <span class="block text-muted md:hidden">{{ planName(g.plan) }}, {{ g.live ? `until ${day(g.until)}` : "over" }}</span>
           </td>
-          <td :class="cell">
+          <td :class="cell" class="max-md:hidden">
             <span class="rounded-pill px-2 py-0.5 font-ui text-xs font-semibold" :class="g.live ? 'bg-ok-soft text-ok' : 'bg-surface text-muted'">
-              {{ g.plan }}
+              {{ planName(g.plan) }}
             </span>
           </td>
-          <td :class="cell" class="tabular-nums text-muted">
+          <td :class="cell" class="tabular-nums text-muted max-md:hidden">
             {{ g.live ? day(g.until) : "over" }}
+          </td>
+          <td :class="cell" class="text-muted">
+            <AppSelect v-if="g.live" class="w-32" :label="`How ${g.to} pays`" :model-value="g.invoiced ? 'invoice' : 'free'" :options="PAYMENT" :disabled="busy" @update:model-value="mark(g, $event)" />
+            <template v-else>{{ g.invoiced ? "Invoice" : "Free" }}</template>
           </td>
           <td :class="cell" class="text-muted max-md:hidden">{{ g.why || "None" }}</td>
           <td :class="cell" class="text-right whitespace-nowrap">
@@ -133,8 +146,8 @@ const head =
                    downwards instead of widening this column and reflowing the four the reader
                    is comparing. -->
               <span v-if="taking === g.id" class="flex flex-col items-end gap-1">
-                <span class="font-ui text-xs text-muted">Take {{ g.to }}'s plan back?</span>
-                <span class="flex gap-2">
+                <span class="font-ui text-xs text-muted max-md:whitespace-normal">Take {{ g.to }}'s plan back?</span>
+                <span class="flex gap-2 max-md:flex-col">
                   <button class="btn outline danger sm" type="button" :disabled="busy" @click="takeBack(g.id)">Take it back</button>
                   <button class="btn sm" type="button" @click="taking = null">Keep it</button>
                 </span>
@@ -161,6 +174,10 @@ const head =
       <div class="basis-52 max-md:basis-full">
         <span :class="label">Until</span>
         <AppDate v-model="until" label="Until" :min="today()" :soon="GIFT_LENGTHS" />
+      </div>
+      <div class="basis-36 max-md:basis-full">
+        <span :class="label">Payment</span>
+        <AppSelect v-model="paid" class="w-full" label="Payment" :options="PAYMENT" />
       </div>
       <div class="grow basis-56">
         <label :class="label" for="gift-why">Why</label>

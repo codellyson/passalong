@@ -48,7 +48,7 @@ async function choose(n: number) {
     </p>
     <!-- Said once, quietly: a card with no button in it does not look tappable at rest, and on a
          phone there is no hover to show it. -->
-    <p v-if="!picked" class="m-0 text-xs text-muted">Tap one to choose it.</p>
+    <p v-if="!picked" class="m-0 text-xs text-muted max-md:hidden">Tap one to choose it.</p>
     <ol
       v-if="!picked"
       class="m-0 grid list-none gap-2 p-0"
@@ -60,7 +60,7 @@ async function choose(n: number) {
       <li v-for="(c, n) in choices" :key="n" class="flex">
         <button
           type="button"
-          class="flex w-full cursor-pointer flex-col gap-1.5 rounded-2 border border-line bg-surface p-2 text-left font-ui transition-colors hover:border-fg focus-visible:border-fg disabled:cursor-wait disabled:opacity-60"
+          class="flex w-full cursor-pointer flex-col gap-1.5 rounded-2 border border-line bg-surface p-2 text-left font-ui transition-colors hover:border-fg focus-visible:border-fg disabled:cursor-wait disabled:opacity-60 max-md:min-h-[3.25rem] max-md:justify-center max-md:gap-0.5 max-md:rounded-[0.875rem] max-md:border-transparent max-md:bg-raised max-md:px-4 max-md:py-3 max-md:shadow-edge"
           :disabled="busy"
           :aria-label="`Choose ${n + 1}: ${c.label}`"
           @click="choose(n)"
@@ -72,8 +72,8 @@ async function choose(n: number) {
             class="w-full rounded-1 border border-line"
             loading="lazy"
           />
-          <span class="text-sm font-medium text-fg">{{ n + 1 }}. {{ c.label }}</span>
-          <span v-if="c.detail && !compact" class="text-xs text-muted">{{ c.detail }}</span>
+          <span class="text-sm font-medium text-fg max-md:text-base"><span class="max-md:hidden">{{ n + 1 }}. </span>{{ c.label }}</span>
+          <span v-if="c.detail && !compact" class="text-xs text-muted max-md:text-sm">{{ c.detail }}</span>
         </button>
       </li>
     </ol>

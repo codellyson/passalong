@@ -46,6 +46,7 @@ const uploading = ref(false);
 const picker = ref<HTMLInputElement | null>(null);
 const written = computed(() => Boolean(text.value.trim() || attached.value.length));
 const box = ref<{ focus?: () => void } | null>(null);
+const form = ref<HTMLFormElement | null>(null);
 const drafting = ref(false);
 /** Where the words in the box came from, while any of them are there. */
 const draft = ref<ReplyDraft | null>(null);
@@ -64,6 +65,18 @@ watch(
 watch(text, (words) => {
   if (!words.trim()) draft.value = null;
 });
+/** Opened with Reply, from a swiped row in the Inbox: to the answer box, once the messages are in. */
+const answers = useRoute().query.reply === "1";
+watch(
+  () => answers && Boolean(threadQ.data.value),
+  async (read) => {
+    if (!read || import.meta.server) return;
+    await nextTick();
+    box.value?.focus?.();
+    form.value?.scrollIntoView({ block: "center" });
+  },
+  { immediate: true, flush: "post" },
+);
 
 const LABEL: Record<RequestState, string> = {
   "": "",
@@ -300,7 +313,7 @@ async function send(what: "reply" | "resolve") {
       <button class="btn sm shrink-0" type="button" :disabled="keeping" @click="keepOpen">{{ keeping ? "Keeping…" : "Keep open" }}</button>
     </p>
 
-    <form class="flex flex-col gap-2" @submit.prevent="send('reply')">
+    <form ref="form" class="flex flex-col gap-2" @submit.prevent="send('reply')">
       <LazyHubWriter
         ref="box"
         v-model="text"

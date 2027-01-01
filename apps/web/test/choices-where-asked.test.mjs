@@ -60,6 +60,6 @@ test("a question with options is not crowded: one quiet card each, and the rest 
 test("the cards say once that they are tapped, and show until one is", () => {
   assert.match(
     choices,
-    /<p v-if="!picked" class="m-0 text-xs text-muted">Tap one to choose it\.<\/p>\s*<ol\s+v-if="!picked"/,
+    /<p v-if="!picked" class="m-0 text-xs text-muted max-md:hidden">Tap one to choose it\.<\/p>\s*<ol\s+v-if="!picked"/,
   );
 });

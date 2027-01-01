@@ -9,6 +9,8 @@
   page adds back anything sent to you from outside your teams.
 -->
 <script setup lang="ts">
+/** `bare`: plain words with an arrow, for the tab at the top of a phone. */
+defineProps<{ bare?: boolean }>();
 const { data, scope } = useHub();
 const teams = computed(() => data.value.me?.teams || []);
 
@@ -40,7 +42,8 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocument));
   <div v-if="teams.length" ref="root" class="relative inline-block" @keydown.esc="open = false">
     <button
       type="button"
-      class="btn text-base font-semibold"
+      :class="bare ? 'flex h-8 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-inherit [font:inherit]' : 'btn text-base font-semibold'"
+      :aria-label="bare ? `Whose work: ${current}` : undefined"
       :aria-expanded="open"
       aria-haspopup="menu"
       @click="open = !open"

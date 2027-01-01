@@ -5,13 +5,19 @@
   The same matte rail as the hub, with its own name on it, because a tab that can delete anybody's
   account should never be mistaken for the one that holds your work. First on it is finding an account,
   then the places in groups, each with the number or the state that says whether to look: how many
-  accounts, how many are suspended, email paused. On a phone, finding and you are a bar at the top, and
-  the places are a dock along the bottom, as in the hub, with the rest behind More.
+  accounts, how many are suspended, email paused. On a phone it has the hub's look: finding and you are on
+  the coral top (PhoneTop), and three places and More float along the bottom (PhoneDock).
 
   Between signing in and any of it is the code from an authenticator app (SuperadminSecond).
 -->
 <script setup lang="ts">
-const props = defineProps<{ title: string; lede?: string }>();
+const props = defineProps<{
+  title: string;
+  lede?: string;
+  /** What a phone's top says instead of the title and lede: a count, and what it is of. */
+  top?: string;
+  line?: string;
+}>();
 
 usePage({
   title: `${props.title} · Passalong superadmin`,
@@ -35,10 +41,11 @@ const o = overview.data;
 type Place = {
   to: string;
   label: string;
-  /** What the dock has room for. Without one, a phone reaches it another way. */
-  short?: string;
+  /** One of the three a phone's bar has room for. The rest are behind its More. */
+  short?: boolean;
   icon:
     | "home"
+    | "chart"
     | "users"
     | "teams"
     | "card"
@@ -57,11 +64,17 @@ const groups = computed<{ label: string; places: Place[] }[]>(() => {
   const v = o.value;
   const stopped = v?.mail_stopped ?? 0;
   return [
-    { label: "", places: [{ to: "/", label: "Overview", short: "Overview", icon: "home" }] },
+    {
+      label: "",
+      places: [
+        { to: "/", label: "Overview", short: true, icon: "home" },
+        { to: "/analytics", label: "Analytics", short: true, icon: "chart" },
+      ],
+    },
     {
       label: "People",
       places: [
-        { to: "/accounts", label: "Accounts", short: "Accounts", icon: "users", note: v?.accounts },
+        { to: "/accounts", label: "Accounts", short: true, icon: "users", note: v?.accounts },
         { to: "/teams", label: "Teams", icon: "teams" },
         { to: "/admins", label: "Admins", icon: "key" },
       ],
@@ -72,7 +85,6 @@ const groups = computed<{ label: string; places: Place[] }[]>(() => {
         {
           to: "/subscriptions",
           label: "Subscriptions",
-          short: "Plans",
           icon: "card",
           note: v?.paying || "",
         },
@@ -85,7 +97,6 @@ const groups = computed<{ label: string; places: Place[] }[]>(() => {
         {
           to: "/email",
           label: "Outgoing email",
-          short: "Email",
           icon: "mail",
           note: v?.mail_paused ? "Paused" : stopped ? `${stopped} stopped` : "",
           alarm: Boolean(v?.mail_paused || stopped),
@@ -104,10 +115,29 @@ const groups = computed<{ label: string; places: Place[] }[]>(() => {
     },
   ];
 });
-const dock = computed(() => groups.value.flatMap((g) => g.places).filter((p) => p.short));
-/** The rest, behind the dock's last button. */
+const dock = computed(() =>
+  groups.value
+    .flatMap((g) => g.places)
+    .filter((p) => p.short)
+    .map((p) => ({
+      to: p.to,
+      label: p.label,
+      icon: p.icon as "home" | "chart" | "users",
+      on: inDock(p.to),
+    })),
+);
+/** The rest, behind the bar's last button, which wears a dot while one of them wants a look. */
 const more = computed(() => groups.value.flatMap((g) => g.places).filter((p) => !p.short));
+const alarm = computed(() => more.value.find((p) => p.alarm));
 const moreOpen = ref(false);
+/** Finding an account takes the whole of a phone's top row. */
+const finding = ref(false);
+const findRow = ref<HTMLElement | null>(null);
+async function find() {
+  finding.value = true;
+  await nextTick();
+  findRow.value?.querySelector("input")?.focus();
+}
 const moreRoot = ref<HTMLElement | null>(null);
 function outside(e: PointerEvent) {
   if (!moreRoot.value?.contains(e.target as Node)) moreOpen.value = false;
@@ -136,15 +166,6 @@ const tone = (on: boolean) =>
 
 <template>
   <div v-if="signedIn && ready" class="md:grid md:min-h-dvh md:grid-cols-[15rem_minmax(0,1fr)] md:bg-rail">
-    <!-- A phone's top bar. -->
-    <div class="rail sticky top-0 z-30 flex h-14 items-center gap-2 bg-rail px-3 text-on-rail md:hidden">
-      <NuxtLink to="/" class="grid size-9 shrink-0 place-items-center" aria-label="Superadmin, overview">
-        <img src="/favicon.svg" alt="" class="size-6" />
-      </NuxtLink>
-      <SuperadminFind class="grow" />
-      <SuperadminYou bar />
-    </div>
-
     <aside class="rail sticky top-0 z-20 flex h-dvh flex-col gap-4 bg-rail px-3 pt-4 pb-3 text-on-rail max-md:hidden">
       <NuxtLink to="/" class="flex items-center gap-2 px-3 py-1 font-ui text-sm font-semibold text-on-rail no-underline">
         <img src="/favicon.svg" alt="" class="size-5" />
@@ -178,53 +199,48 @@ const tone = (on: boolean) =>
     </aside>
 
     <!-- The page: a panel raised off the rail, as the hub's is. -->
-    <div class="min-w-0 md:mt-2 md:rounded-tl-3 md:border-t md:border-l md:border-rail-line md:bg-bg">
-    <main class="mx-auto flex w-full max-w-[64rem] flex-col gap-6 px-4 pt-6 pb-24 md:px-8 md:py-8">
-      <div>
+    <div class="phone-page min-w-0 md:mt-2 md:rounded-tl-3 md:border-t md:border-l md:border-rail-line md:bg-bg">
+    <PhoneTop :title="$slots.cover ? '' : (top ?? title)" :line="$slots.cover ? '' : (line ?? lede)">
+      <template #bar>
+        <div v-if="finding" ref="findRow" class="rail flex min-w-0 grow items-center gap-1 rounded-2 bg-rail pr-1" @keydown.esc="finding = false">
+          <SuperadminFind class="grow" />
+          <button type="button" class="grid size-9 shrink-0 cursor-pointer place-items-center border-0 bg-transparent p-0 text-on-rail" aria-label="Stop looking" @click="finding = false"><AppIcon name="x" /></button>
+        </div>
+        <template v-else>
+          <NuxtLink to="/" class="flex items-center gap-2.5 text-inherit no-underline" aria-label="Superadmin, overview"><img src="/mail-mark.png" alt="" width="32" height="32">Superadmin</NuxtLink>
+          <button type="button" class="phone-act ml-auto" aria-label="Find an account" @click="find"><AppIcon name="search" :size="22" /></button>
+          <SuperadminYou bar />
+        </template>
+      </template>
+      <slot name="cover" />
+    </PhoneTop>
+    <div class="phone-sheet">
+    <main class="mx-auto flex w-full max-w-[64rem] flex-col gap-6 px-4 pt-6 pb-[calc(var(--dock)+2rem)] md:px-8 md:py-8">
+      <div :class="$slots.above ? '' : 'max-md:hidden'">
         <slot name="above" />
-        <h1 class="m-0 text-h2 font-medium tracking-tight break-words">{{ title }}</h1>
-        <p v-if="lede" class="mt-2 mb-0 max-w-[42rem] font-ui text-sm text-muted">{{ lede }}</p>
+        <h1 class="m-0 max-md:hidden text-h2 font-medium tracking-tight break-words">{{ title }}</h1>
+        <p v-if="lede" class="mt-2 mb-0 max-md:hidden max-w-[42rem] font-ui text-sm text-muted">{{ lede }}</p>
       </div>
       <slot />
     </main>
     </div>
+    </div>
 
-    <nav aria-label="Places" data-dock class="fixed inset-x-0 bottom-0 z-30 border-t border-rail-line bg-rail pb-[env(safe-area-inset-bottom)] md:hidden">
-      <ul class="m-0 grid h-14 list-none grid-cols-5 p-0">
-        <li v-for="p in dock" :key="p.to" class="m-0">
-          <NuxtLink
-            :to="p.to"
-            class="relative flex h-full flex-col items-center justify-center gap-1 font-ui text-xs no-underline"
-            :class="inDock(p.to) ? 'font-medium text-coral' : 'text-on-rail-muted'"
-            :aria-current="inDock(p.to) ? 'page' : undefined"
-          >
-            <span v-if="inDock(p.to)" class="absolute inset-x-4 top-0 h-[2px] bg-coral" aria-hidden="true" />
-            <AppIcon :name="p.icon" :size="20" />
-            <span>{{ p.short }}</span>
-            <span v-if="p.alarm" class="absolute top-2 left-[calc(50%+0.5rem)] size-2 rounded-full bg-coral"><span class="sr-only">{{ p.note }}</span></span>
+    <PhoneDock :places="dock">
+      <div ref="moreRoot" class="flex" @keydown.esc="moreOpen = false">
+        <button type="button" class="phone-place" :data-on="inMore || undefined" aria-haspopup="menu" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen">
+          <AppIcon name="menu" :size="21" />
+          <span :class="inMore ? '' : 'sr-only'">More</span>
+          <span v-if="alarm && !inMore" class="phone-dot"><span class="sr-only">{{ alarm.label }}: {{ alarm.note }}</span></span>
+        </button>
+        <div v-if="moreOpen" role="menu" class="menu top-auto right-0 bottom-full left-auto mb-2 w-56">
+          <NuxtLink v-for="p in more" :key="p.to" class="menu-item" role="menuitem" :to="p.to" :aria-current="here(p.to) ? 'page' : undefined" @click="moreOpen = false">
+            <AppIcon :name="p.icon" class="text-muted" /><span class="grow">{{ p.label }}</span>
+            <span v-if="p.note" class="text-xs tabular-nums" :class="p.alarm ? 'text-accent' : 'text-muted'">{{ p.note }}</span>
           </NuxtLink>
-        </li>
-        <li ref="moreRoot" class="relative m-0" @keydown.esc="moreOpen = false">
-          <button
-            type="button"
-            class="relative flex size-full cursor-pointer flex-col items-center justify-center gap-1 border-0 bg-transparent p-0 font-ui text-xs"
-            :class="inMore ? 'font-medium text-coral' : 'text-on-rail-muted'"
-            aria-haspopup="menu"
-            :aria-expanded="moreOpen"
-            @click="moreOpen = !moreOpen"
-          >
-            <span v-if="inMore" class="absolute inset-x-4 top-0 h-[2px] bg-coral" aria-hidden="true" />
-            <AppIcon name="more" :size="20" />
-            <span>More</span>
-          </button>
-          <div v-if="moreOpen" role="menu" class="menu top-auto right-2 bottom-full left-auto mb-2 w-52">
-            <NuxtLink v-for="p in more" :key="p.to" class="menu-item" role="menuitem" :to="p.to" @click="moreOpen = false">
-              <AppIcon :name="p.icon" class="text-muted" /> {{ p.label }}
-            </NuxtLink>
-          </div>
-        </li>
-      </ul>
-    </nav>
+        </div>
+      </div>
+    </PhoneDock>
   </div>
 
   <main v-else-if="signedIn && isAdmin" class="px-4">

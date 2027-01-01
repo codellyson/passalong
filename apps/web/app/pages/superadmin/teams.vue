@@ -51,9 +51,9 @@ const total = computed(() => data.value?.pages[0]?.total ?? 0);
         <tbody>
           <tr v-for="t in rows" :key="t.id" class="group relative">
             <td :class="TABLE_CELL">
-              <NuxtLink v-if="t.account_id" :to="`/accounts/${t.account_id}`" class="block truncate font-medium text-fg no-underline group-hover:underline after:absolute after:inset-0">{{ t.name }}</NuxtLink>
-              <span v-else class="block truncate font-medium text-fg">{{ t.name }}</span>
-              <span class="block truncate text-muted">{{ t.owner ? `Owned by ${t.owner}` : "No owner" }}</span>
+              <NuxtLink v-if="t.account_id" :to="`/accounts/${t.account_id}`" class="block truncate max-md:whitespace-normal max-md:[overflow-wrap:anywhere] font-medium text-fg no-underline group-hover:underline after:absolute after:inset-0">{{ t.name }}</NuxtLink>
+              <span v-else class="block truncate max-md:whitespace-normal max-md:[overflow-wrap:anywhere] font-medium text-fg">{{ t.name }}</span>
+              <span class="block truncate max-md:whitespace-normal max-md:[overflow-wrap:anywhere] text-muted">{{ t.owner ? `Owned by ${t.owner}` : "No owner" }}</span>
             </td>
             <td :class="[TABLE_CELL, t.plan === 'free' ? 'text-muted' : 'text-fg']">{{ planName(t.plan) }}</td>
             <td :class="TABLE_CELL" class="text-muted tabular-nums max-md:hidden">{{ t.members }}</td>

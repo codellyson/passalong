@@ -47,6 +47,7 @@ work, not the person who missed a payment.
   sees their own plan first, then the team's named as the team's, without its price or when it ends
   (2027-01-01): "Premium" alone on that page read as the member's own.
 - **Gifts** end on their date, and never touch a subscription. The admin hub's "Give plan" gives one through the same `gift()`, so the same rules hold there. Deleting an account from the hub is refused while they own a team with anyone else in it, or still pay for Solo.
+- **Paid by invoice**: a plan set by hand in superadmin (Plans given, or an account's page) can be marked as paid by invoice, then or later (`plan_invoiced`, migration 0128). It ends on its date like a gift, but it is counted and listed under Subscriptions, and the customer reads "Paid until" rather than "Given until". Premium holds 10 people unless a number is said. Once they subscribe by card, the card subscription is the plan.
 
 ## Roles
 

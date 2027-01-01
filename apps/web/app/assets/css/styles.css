@@ -1171,6 +1171,20 @@ input:hover {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+/* On a touch screen a field is never under 16px: an iPhone zooms the whole page in when one is
+   tapped, and leaves it there. `!important`, because most fields are set smaller by a utility. 1em is
+   the text around it, so a heading edited in place keeps its size. The chat does the same (chat.js). */
+@media (hover: none), (pointer: coarse) {
+  input,
+  textarea,
+  select,
+  .writer-shell.compact .writer {
+    font-size: 16px !important;
+  }
+  .hub-app textarea.title-edit {
+    font-size: max(16px, 1em) !important;
+  }
+}
 /* One ring. This set both the border *and* an inset outline in the same colour, so a focused field
    wore a 3px band of accent — the loudest thing on a page whose job is to be read. The border
    carries the state and the soft halo carries the attention. `outline: none` is safe here because
@@ -2951,11 +2965,212 @@ button.chip-pick:focus-visible {
   color: var(--muted);
 }
 
-/* Below md the hub's places are a dock along the bottom, as on a phone app. */
+/* ---- a phone (PhoneTop, PhoneDock) ------------------------------------------------------------
+   The hub and superadmin below md (2027-01-01): a page is a sheet pulled out of a coral folder. The
+   coral is the brand's, with the grain the emails have, and it says the one thing that matters on the
+   page; its words are always dark ink, in light and dark mode alike. The places float over the foot. */
+.hub-app {
+  --on-coral: #1a1410;
+}
 @media (max-width: 47.99rem) {
   .hub-app {
-    --dock: calc(3.5rem + env(safe-area-inset-bottom));
+    --dock-foot: max(0.875rem, env(safe-area-inset-bottom));
+    --dock: calc(3.75rem + var(--dock-foot));
   }
+  .phone-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    background: var(--coral) url("/mail-grain.png") 0 0 / 180px 180px;
+  }
+  .phone-sheet {
+    flex: 1;
+    min-width: 0;
+    border-radius: 1.5rem 1.5rem 0 0;
+    background: var(--bg);
+  }
+  /* The first tab runs down the page's left edge, so the corner under it goes. */
+  .phone-top:has(.phone-tab:first-child[data-on]) + .phone-sheet {
+    border-top-left-radius: 0;
+  }
+}
+.phone-top {
+  --focus: var(--on-coral);
+  margin: 0;
+  border: 0;
+  padding: calc(0.75rem + env(safe-area-inset-top)) var(--s-4) 1.5rem;
+  color: var(--on-coral);
+}
+/* A button on the coral. Nothing behind it but the one that is you. */
+.phone-act {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.875rem;
+  background: none;
+  color: var(--on-coral);
+  cursor: pointer;
+}
+.phone-act:active {
+  background: rgb(26 20 16 / 0.12);
+}
+.phone-you {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-left: 0.25rem;
+  background: var(--on-coral);
+  color: #f9e3d9;
+  font: 600 0.8125rem / 1 var(--font-sans);
+}
+.phone-you:active {
+  background: var(--on-coral);
+}
+.phone-clock {
+  position: fixed;
+  z-index: 29;
+  inset: 0 0 auto;
+  height: 6px;
+  background: var(--coral);
+}
+.phone-tabs {
+  display: flex;
+  align-items: flex-end;
+  margin: 1.5rem calc(var(--s-4) * -1) -1.5rem;
+  padding-right: var(--s-2);
+}
+.phone-tab {
+  --focus: var(--fg);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.875rem;
+  color: var(--on-coral);
+  font: 500 0.875rem / 1 var(--font-sans);
+  white-space: nowrap;
+  text-decoration: none;
+}
+.phone-tab[data-on] {
+  /* Over the page's edge by a hair, so no line of coral shows between the two. */
+  z-index: 1;
+  margin-bottom: -1px;
+  padding: 0 0.125rem;
+  background: var(--bg);
+  color: var(--fg);
+}
+.phone-tab:first-child {
+  padding-left: var(--s-4);
+}
+.phone-tab[data-on]::after,
+.phone-tab[data-on]:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(100% - 1px);
+  width: 40px;
+  height: 2rem;
+  background: var(--bg);
+  clip-path: path("M0 0H4C22 0 20 32 40 32H0Z");
+  pointer-events: none;
+}
+.phone-tab[data-on]:not(:first-child)::before {
+  right: calc(100% - 1px);
+  left: auto;
+  transform: scaleX(-1);
+}
+/* Room for the curve on each side of the one showing. */
+.phone-tab[data-on] + .phone-tab {
+  margin-left: 1.625rem;
+}
+.phone-tab[data-on]:not(:first-child) {
+  margin-left: 1.625rem;
+}
+
+/* A customer in the Inbox on a phone: bright while they wait, grey once they have an answer. */
+.avatar.phone-face {
+  /* HubFace sets its own small size with !important. */
+  width: 2.625rem !important;
+  height: 2.625rem !important;
+  border-radius: 0.8125rem;
+  background: oklch(0.84 0.08 var(--h));
+  color: var(--on-coral);
+  font-size: 0.875rem !important;
+  box-shadow: none;
+}
+.avatar.phone-face.quiet {
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.phone-dock {
+  position: fixed;
+  z-index: 30;
+  inset: auto 0.875rem var(--dock-foot);
+  display: flex;
+  gap: 0.625rem;
+  color: var(--on-rail-muted);
+}
+.phone-dock > nav {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  height: 3.75rem;
+  padding: 0 0.5rem;
+  border-radius: 1.25rem;
+  background: var(--rail);
+  box-shadow:
+    0 8px 28px rgb(0 0 0 / 0.35),
+    0 0 0 1px rgb(255 255 255 / 0.09);
+}
+.phone-place {
+  --focus: var(--on-rail);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.75rem;
+  padding: 0 0.8125rem;
+  border: 0;
+  border-radius: 0.8125rem;
+  background: none;
+  color: inherit;
+  font: 500 0.875rem / 1 var(--font-sans);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.phone-place[data-on] {
+  background: var(--on-rail);
+  color: #191816;
+}
+.phone-dot {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5625rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--coral);
+  box-shadow: 0 0 0 2px var(--rail);
+}
+.phone-new {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: 1.25rem;
+  background: var(--coral);
+  color: var(--on-coral);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
 }
 
 /* The board's scrollers (Board.vue): a thin rounded thumb on no track, darker under the pointer,

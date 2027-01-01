@@ -35,6 +35,14 @@ near-white surface is the thing you act on. Hierarchy comes from fill, not outli
 - **Onest** for the interface — headings at 480 with negative tracking, never 600+. The hub uses it for everything and has no serif; counts and ages are tabular figures.
 - **Newsreader** for work, document and article prose — a reading face. Public headlines are the sans at 550, with no italic turn (2026-12-22).
 - **JetBrains Mono** for everything the machine wrote: ids, tags, commands, code.
+- **On a phone** (below 48rem) the hub and superadmin share one look since 2027-01-01. The top is
+  grainy coral with black on it (`PhoneTop`), and its title says what is going on ("Two things need
+  you") rather than naming the page. The page is a sheet under it, with a folder tab when there is
+  something to switch. Places float in a dark bar at the bottom (`PhoneDock`), New beside them in
+  coral. Coral filling a phone's top is the one large fill it has in the product; laptops keep it to
+  marks. Styles are the `.phone-*` rules in `styles.css`. Pages pass `top` and `line` to the shell
+  and hide their own heading with `max-md:hidden`.
+- **Fields** are 16px or more on a touch screen, whatever size they are on a laptop: below that an iPhone zooms the page in when one is tapped.
 - All three self-hosted: `font-src 'self'`.
 
 ## Spacing and shape

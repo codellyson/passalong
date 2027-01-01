@@ -40,25 +40,37 @@ export interface Subscription {
   ends: string;
   seats: number;
   members: number;
+  /** Paid by invoice: it stops on `ends` unless an admin sets it again. */
+  invoiced: 0 | 1;
 }
 
 /**
  * Everything somebody has ever paid for. `subscription_id` is kept when a subscription lapses, which
  * is what tells an ended one from a plan that was only ever given. A plan being given to somebody who
  * used to pay (`plan_until`) is a gift, so it is not here as paying.
+ *
+ * A plan set by hand and paid by invoice (`plan_invoiced`, migration 0128) is one too. It is paying
+ * until its date, which is its `ends`. `NOW` is when it is being read, written in rather than bound
+ * because both queries below number their own parameters.
  */
 const SUBSCRIPTIONS = `SELECT 'account' AS kind, a.id, ${NAME("a")} AS name, a.id AS account_id, a.email,
     'solo' AS plan, a.plan AS stored, a.plan_since AS since, a.plan_ends AS ends, a.plan_until AS until,
-    1 AS seats, 1 AS members
-  FROM account a WHERE a.deleted_at = '' AND a.subscription_id <> ''
+    1 AS seats, 1 AS members, a.subscription_id = '' AS invoiced
+  FROM account a WHERE a.deleted_at = '' AND (a.subscription_id <> '' OR a.plan_invoiced = 1)
   UNION ALL
   SELECT 'team', t.id, t.name, COALESCE(o.id, ''), COALESCE(o.email, ''),
     'team', t.plan, t.plan_since, t.plan_ends, t.plan_until,
-    t.seats, (SELECT COUNT(*) FROM membership m WHERE m.team_id = t.id)
-  FROM team t LEFT JOIN account o ON o.id = ${OWNER} WHERE t.subscription_id <> ''`;
+    t.seats, (SELECT COUNT(*) FROM membership m WHERE m.team_id = t.id), t.subscription_id = ''
+  FROM team t LEFT JOIN account o ON o.id = ${OWNER}
+  WHERE t.subscription_id <> '' OR t.plan_invoiced = 1`;
 
-const STATED = `SELECT *, CASE WHEN stored NOT IN ('solo', 'team') OR until <> '' THEN 'ended'
-    WHEN ends <> '' THEN 'ending' ELSE 'paying' END AS state FROM (${SUBSCRIPTIONS})`;
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+const STATED = `SELECT kind, id, name, account_id, email, plan, since, seats, members, invoiced,
+    CASE WHEN invoiced THEN until ELSE ends END AS ends,
+    CASE WHEN stored NOT IN ('solo', 'team') THEN 'ended'
+      WHEN invoiced THEN CASE WHEN until > ${NOW} THEN 'paying' ELSE 'ended' END
+      WHEN until <> '' THEN 'ended' WHEN ends <> '' THEN 'ending' ELSE 'paying' END AS state
+  FROM (${SUBSCRIPTIONS})`;
 
 export async function subscriptions(
   db: D1Database,
@@ -159,6 +171,8 @@ const DID: Record<string, string> = {
   delete: "deleted the account of",
   gift: "gave a plan to",
   gift_back: "took back a plan given",
+  invoiced: "marked as paid by invoice the plan of",
+  invoiced_off: "marked as given free the plan of",
   admin_add: "made an admin of",
   admin_new: "made an admin account for",
   admin_remove: "removed as an admin",

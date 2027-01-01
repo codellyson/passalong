@@ -5,8 +5,9 @@
   would have to render a heading above it that describes a screen the visitor cannot see.
 
   The rail (HubSidebar) holds the places: Home, Needs you, the projects, Work, the box, and you.
-  On a phone the places are a dock along the bottom (HubDock), as in a phone app, and the rest of the
-  rail — Go to id, each project, Settings, you — is a drawer behind the top bar's menu. The hub's tokens
+  On a phone a page is a sheet out of a coral folder (PhoneTop), the places float along the bottom
+  (HubDock), and the rest of the rail — Go to id, each project, Settings, you — is a drawer behind your
+  initials. The hub's tokens
   (`.hub-app` in styles.css) go on <body>, so what a page teleports there draws the same way.
 -->
 <script setup lang="ts">
@@ -17,8 +18,11 @@ withDefaults(
   defineProps<{
     /** The page's own title. The Work page draws its own, with the team picker in it. */
     heading?: string;
+    /** On a phone, the one sentence at the top of the page, and the line under it (PhoneTop). */
+    top?: string;
+    line?: string;
   }>(),
-  { heading: "" },
+  { heading: "", top: "", line: "" },
 );
 
 // Every form on these pages submits through JavaScript, and the CSP's `form-action 'none'` blocks
@@ -245,6 +249,7 @@ const ending = computed(() => {
             name: "Your Solo plan",
             end: endOf(me),
             given: endOf(me) === me.plan_until,
+            invoiced: me.plan_invoiced,
             to: "/hub/settings/plan",
             after: "new work past the free limit waits",
           },
@@ -257,6 +262,7 @@ const ending = computed(() => {
       name: `${t.name}'s Premium plan`,
       end: endOf(t),
       given: endOf(t) === t.plan_until,
+      invoiced: t.plan_invoiced,
       to: "/hub/settings/plan",
       after: `${t.name} can't take new work`,
     }));
@@ -318,39 +324,37 @@ const nearLimit = computed(() => {
     </template>
 
     <!-- The page: a panel raised off the rail, its corner and edge showing against the ink. -->
-    <div class="min-w-0" :class="framed ? 'md:mt-2 md:rounded-tl-3 md:border-t md:border-l md:border-rail-line md:bg-bg' : ''">
-      <!-- A phone's top bar: the mark, and the menu at the right, where the thumb is. -->
-      <div
-        v-if="framed"
-        class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-bg px-4 md:hidden"
-      >
-        <AppBrand to="/hub" />
-        <!-- What happened, a tap away, with how much of it is new: in the drawer alone nobody saw it. -->
-        <NuxtLink
-          v-if="signedIn"
-          to="/hub/notifications"
-          class="relative ml-auto -mr-2 grid h-11 w-9 place-items-center rounded-1 text-muted no-underline active:bg-surface aria-[current=page]:text-accent"
-        >
-          <AppIcon name="bell" :size="20" />
-          <span class="sr-only">Notifications</span>
-          <span
-            v-if="unread"
-            class="absolute top-1 left-6 grid h-4 min-w-4 place-items-center rounded-full bg-fg px-1 font-ui text-[0.625rem] leading-none font-semibold text-bg tabular-nums ring-2 ring-bg"
-          >{{ unread > 99 ? "99+" : unread }}<span class="sr-only"> unread</span></span>
-        </NuxtLink>
-        <button
-          type="button"
-          class="-mr-[0.6875rem] grid h-11 w-9 cursor-pointer place-items-center rounded-1 border-0 bg-transparent p-0 text-muted active:bg-surface"
-          :class="signedIn ? '' : 'ml-auto'"
-          aria-controls="hub-rail"
-          :aria-expanded="drawer"
-          aria-label="Open the menu"
-          @click="openDrawer"
-        >
-          <AppIcon name="menu" :size="20" />
-        </button>
-      </div>
+    <div class="min-w-0" :class="framed ? 'phone-page md:mt-2 md:rounded-tl-3 md:border-t md:border-l md:border-rail-line md:bg-bg' : ''">
+      <!-- A phone's top. What happened is a tap away, with how much of it is new: in the drawer alone
+           nobody saw it. Your initials open the rest of the rail. -->
+      <PhoneTop v-if="framed" :title="top" :line="line">
+        <template #bar>
+          <NuxtLink to="/hub" aria-label="Passalong, home" class="grid"><img src="/mail-mark.png" alt="" width="32" height="32"></NuxtLink>
+          <NuxtLink v-if="signedIn" to="/hub/notifications" class="phone-act ml-auto">
+            <AppIcon name="bell" :size="22" />
+            <span class="sr-only">Notifications</span>
+            <span
+              v-if="unread"
+              class="absolute top-1 left-6 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--on-coral)] px-1 font-ui text-[0.625rem] leading-none font-semibold text-[#f9e3d9] tabular-nums"
+            >{{ unread > 99 ? "99+" : unread }}<span class="sr-only"> unread</span></span>
+          </NuxtLink>
+          <button
+            type="button"
+            class="phone-act phone-you"
+            :class="signedIn ? '' : 'ml-auto'"
+            aria-controls="hub-rail"
+            :aria-expanded="drawer"
+            aria-label="You, and the menu"
+            @click="openDrawer"
+          >
+            <template v-if="data.me">{{ initialsOf(meName(data.me) || "You") }}</template>
+            <AppIcon v-else name="menu" :size="20" />
+          </button>
+        </template>
+        <template v-if="$slots.tabs" #tabs><slot name="tabs" /></template>
+      </PhoneTop>
 
+  <div :class="framed ? 'phone-sheet' : ''">
   <HubViewing v-if="viewing" />
   <main
     class="max-md:pt-6 max-md:pb-[calc(var(--dock)+var(--s-7))] md:pt-10"
@@ -377,7 +381,7 @@ const nearLimit = computed(() => {
 
     <section v-else class="hub" :class="fill ? 'md:flex md:min-h-0 md:flex-1 md:flex-col' : ''">
       <template v-if="heading">
-        <h1 class="mt-0">{{ heading }}</h1>
+        <h1 class="mt-0" :class="top ? 'max-md:hidden' : ''">{{ heading }}</h1>
         <p v-if="$slots.sub" class="-mt-2 mb-6 font-ui text-sm text-muted"><slot name="sub" /></p>
       </template>
 
@@ -449,7 +453,7 @@ const nearLimit = computed(() => {
           <span :class="dot" aria-hidden="true" />
           <span class="min-w-0 grow">
             <b class="text-fg">{{ e.name }} ends on {{ onDay(e.end) }}.</b>
-            {{ e.given ? "It was given, so it won't renew." : "It was cancelled, so it won't renew." }}
+            {{ e.given ? (e.invoiced ? "It's paid by invoice, so it won't renew by itself." : "It was given, so it won't renew.") : "It was cancelled, so it won't renew." }}
             After that, {{ e.after }}.
           </span>
           <span v-if="plansOffered" :class="acts">
@@ -515,6 +519,7 @@ const nearLimit = computed(() => {
       <slot v-else-if="signedIn" />
     </section>
   </main>
+  </div>
     </div>
   </div>
   <HubDock v-if="signedIn" />

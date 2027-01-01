@@ -59,6 +59,7 @@
 // `/w/**` routes that stayed because a crawler and an agent fetch them, not a browser — and
 // because `workers-og` is ~1.7MB of wasm that only the card should ever pay for.
 import { type Context, Hono } from "hono";
+import { analytics } from "./admin-analytics.js";
 import { type AdminAct, adminEvents, record, subscriptions, teams } from "./admin-lists.js";
 import { overview } from "./admin-overview.js";
 import {
@@ -229,6 +230,7 @@ import {
   isPlatformOwner,
   makeSuper,
   revokeGift,
+  setInvoiced,
   superAccounts,
   unSuper,
 } from "./gifts.js";
@@ -629,6 +631,8 @@ interface TeamRow {
   plan_ends: string;
   /** When a given plan stops; '' for a bought one (migration 0026). */
   plan_until?: string;
+  /** A plan set by hand is paid for by invoice, not given (migration 0128). */
+  plan_invoiced?: number;
   /** What it calls its board's columns, as JSON (migration 0100, columns.ts). */
   columns?: string;
   /** Finished work waits for review (migration 0112). */
@@ -2552,6 +2556,11 @@ app.get("/v1/admin/overview", async (c) => {
   return c.json({ ...counts, mail_paused: mail.paused, mail_stopped: mail.stopped.length });
 });
 
+/** How businesses use support, for ?days= 7, 30 or 90. Counts only (admin-analytics.ts). */
+app.get("/v1/admin/analytics", async (c) =>
+  c.json(await analytics(c.env.DB, c.req.query("days"), now())),
+);
+
 app.get("/v1/admin/users", async (c) => {
   return c.json(await adminUsers(c.env.DB, c.req.query()));
 });
@@ -2728,21 +2737,25 @@ app.post("/v1/admin/gifts", async (c) => {
     until?: string;
     why?: string;
     seats?: number;
+    invoiced?: boolean;
   };
+  const invoiced = body.invoiced === true;
   const given = await gift(c.env.DB, {
     to: String(body.to ?? ""),
     until: String(body.until ?? ""),
     why: String(body.why ?? ""),
     seats: Number(body.seats ?? 0),
+    invoiced,
     by,
     at: now(),
   });
   if ("error" in given) return err(c, given.status, given.error);
-  count(c, "plan_gifted", { kind: given.subject.kind });
+  count(c, "plan_gifted", { kind: given.subject.kind, invoiced });
   await did(c, "gift", {
     subject: given.subject.id,
     kind: given.subject.kind,
-    detail: `Until ${given.until.slice(0, 10)}. ${String(body.why ?? "").trim()}`.trim(),
+    detail:
+      `${invoiced ? "Paid by invoice, until" : "Until"} ${given.until.slice(0, 10)}. ${String(body.why ?? "").trim()}`.trim(),
   });
   return c.json({
     id: given.id,
@@ -2757,6 +2770,19 @@ app.post("/v1/admin/gifts", async (c) => {
 /** What has been given, newest first, and whether each one is still doing anything. */
 app.get("/v1/admin/gifts", async (c) => {
   return c.json({ gifts: await gifts(c.env.DB, { at: now() }) });
+});
+
+/** Mark one as paid for by invoice, or as given free. The plan itself stays as it is. */
+app.patch("/v1/admin/gifts/:id", async (c) => {
+  const { invoiced } = (await c.req.json().catch(() => ({}))) as { invoiced?: unknown };
+  if (typeof invoiced !== "boolean") return err(c, 400, "Say whether it's paid by invoice.");
+  const r = await setInvoiced(c.env.DB, c.req.param("id"), { invoiced, at: now() });
+  if ("error" in r) return err(c, r.status, r.error);
+  await did(c, invoiced ? "invoiced" : "invoiced_off", {
+    subject: r.subject_id,
+    kind: r.subject_kind,
+  });
+  return c.json({ id: c.req.param("id"), invoiced });
 });
 
 /** Take one back. The plan goes to `lapsed`; a subscription bought since is left alone. */
@@ -3156,7 +3182,7 @@ app.get("/v1/unfurl", async (c) => {
 app.get("/v1/me", async (c) => {
   const account = c.get("account");
   const me = await c.env.DB.prepare(
-    "SELECT id, handle, name, email, email_verified, password_hash, plan, plan_until, plan_ends, role, news_mail_off, week_mail_off, recap_zone, notify_off, columns FROM account WHERE id = ?",
+    "SELECT id, handle, name, email, email_verified, password_hash, plan, plan_until, plan_invoiced, plan_ends, role, news_mail_off, week_mail_off, recap_zone, notify_off, columns FROM account WHERE id = ?",
   )
     .bind(account)
     .first<
@@ -3165,6 +3191,7 @@ app.get("/v1/me", async (c) => {
         email_verified: string;
         plan: string;
         plan_until: string;
+        plan_invoiced: number;
         plan_ends: string;
         role: string;
         news_mail_off: string;
@@ -3192,7 +3219,11 @@ app.get("/v1/me", async (c) => {
     review_first: Boolean(t.review_first),
     // When a plan that won't renew ends, for whoever can renew it: the hub's last-week banner.
     ...(t.role === "owner" && t.plan === "team"
-      ? { plan_until: t.plan_until || "", plan_ends: t.plan_ends || "" }
+      ? {
+          plan_until: t.plan_until || "",
+          plan_invoiced: Boolean(t.plan_invoiced),
+          plan_ends: t.plan_ends || "",
+        }
       : {}),
   }));
   return c.json({
@@ -3217,6 +3248,8 @@ app.get("/v1/me", async (c) => {
     plan: ownPlan,
     // When it stops, and only for a plan that was given: a bought one ends when the provider says.
     plan_until: me?.plan_until || "",
+    // Whether that plan is paid for by invoice, so it is never called a gift (migration 0128).
+    plan_invoiced: Boolean(me?.plan_invoiced),
     // When a bought plan that was cancelled stops — it is paid until then (migration 0055).
     plan_ends: me?.plan_ends || "",
     // '' for everybody who uses Passalong, 'super' for whoever runs it (migrations/0027_super.sql).
@@ -3627,6 +3660,7 @@ app.get("/v1/teams/:slug", async (c) => {
     subscribed: !!team.subscription_id,
     plan_ends: team.plan_ends || "",
     plan_until: team.plan_until || "",
+    plan_invoiced: Boolean(team.plan_invoiced),
     members_count: members.length,
   });
 });
