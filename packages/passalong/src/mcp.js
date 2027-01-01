@@ -3,7 +3,7 @@
 //
 //   claude mcp add passalong -- passalong mcp
 //
-// Seventeen tools, four nouns: work, app, document, file (docs/WORK.md). The same tools are
+// Nineteen tools, five nouns: work, app, project, document, file (docs/WORK.md). The same tools are
 // served over HTTP by apps/api/src/mcp-http.ts; the two say the same things in the same words.
 import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -132,12 +132,18 @@ export async function pickTodo(server, todo = []) {
  * An answer a client can read as data as well as prose. The spec asks for both: structured content
  * "SHOULD also return the serialized JSON in a TextContent block" for clients that only read text.
  */
-/** What the routes still call a project, called an app in what a tool answers. Mirrors mcp-http.ts. */
+/**
+ * What the routes call a project is an app in what a tool answers, and what they call a job is a
+ * project. Never for /v1/jobs, which answers in people's words already. Mirrors mcp-http.ts.
+ */
 export const appKeys = (value) => {
   if (Array.isArray(value)) return value.map(appKeys);
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(
-    Object.entries(value).map(([k, v]) => [k.replace(/^project(?=s?$|_)/, "app"), appKeys(v)]),
+    Object.entries(value).map(([k, v]) => [
+      k === "job" ? "project" : k.replace(/^project(?=s?$|_)/, "app"),
+      appKeys(v),
+    ]),
   );
 };
 
@@ -208,13 +214,15 @@ const failWith = (err) => {
 };
 
 /** One call, its answer as JSON, its refusal as an error. */
-const run = (fn) => async (args) => {
-  try {
-    return json(appKeys(await fn(args)));
-  } catch (err) {
-    return fail(err);
-  }
-};
+const run =
+  (fn, keys = appKeys) =>
+  async (args) => {
+    try {
+      return json(keys(await fn(args)));
+    } catch (err) {
+      return fail(err);
+    }
+  };
 
 const CWD = z
   .string()
@@ -247,14 +255,17 @@ export function buildServer() {
     },
     {
       instructions:
-        "Passalong keeps a team's work and what it knows, as four things. WORK is something " +
+        "Passalong keeps a team's work and what it knows, as five things. WORK is something " +
         "someone must still do (one thing, with no kinds, sections or templates): a title, a " +
         "summary for a person, and whatever text, pictures and files the next reader needs, in " +
         "whatever shape fits. Read it and work out what done means; nothing tells you in advance. " +
         "AN APP is something the team's customers use: a web app, a phone app, a website (it was called " +
-        "a project before, and people may still say so). Its DOCUMENTS are what to know " +
+        "a project until 2026-12-31). Its DOCUMENTS are what to know " +
         "about it: a README saying what it is, who uses it and how it is built, a page per area, " +
-        "a Log of what changed. FILES are pictures and other files, on work or in an app.\n" +
+        "a Log of what changed. A PROJECT is a job the team is doing that somebody finishes, such as " +
+        "launching invoicing: what done means, and the work that gets it there. Work may be in an " +
+        "app, in a project, in both or in neither. FILES are pictures and other files, on work or " +
+        "in an app.\n" +
         "DOING WORK. take (with an id, or none for the next thing waiting here) says you are doing " +
         "it and returns it; nobody else can take it while you hold it, and whoever sent it sees " +
         "you are on it. progress, with a one-line note at each milestone; 30 minutes of silence " +
@@ -284,6 +295,12 @@ export function buildServer() {
         "and put the line it returns in the text: a screenshot described instead of attached is " +
         "the most useful thing in the report, thrown away. update_work changes work that exists: " +
         "Ready, Draft or archived, who it is for, or its text.\n" +
+        "PROJECTS. read_project lists the open ones, and with an id shows one and its work. Work you " +
+        "take says which project it is part of. When the person plans a job of several pieces, or " +
+        "names a project, write its work with create_work and that `project`; use write_project to " +
+        "start one only when the person wants one, never for a single piece of work, and to finish " +
+        "one only when the person says so. An older note or a person may say project and mean an app: " +
+        "look in read_project, then in find_apps, and say which you used.\n" +
         "WHAT YOU LEARN GOES INTO THE APP'S DOCUMENTS. When the user asks you to pass this " +
         "along, hand it off, capture it, or share what was just done, write what the next person " +
         "needs to know into the app's documents: find_apps, read_document its README and " +
@@ -350,7 +367,9 @@ export function buildServer() {
         "other agent can take it, and whoever sent it sees you are on it. You may hold several; " +
         "the person watches them on the board. If somebody else has it, the answer says who: " +
         "tell the user rather than doing the work twice. Every answer ends with what to call next. " +
-        "With `app` and no id, the next ready work filed in that app, whatever its repo.",
+        "With `app` and no id, the next ready work filed in that app, whatever its repo. With " +
+        "`project` and no id, the next ready work in that project for the repo you are in; with " +
+        "`any` too, for any repo.",
       inputSchema: {
         id: z
           .string()
@@ -362,7 +381,10 @@ export function buildServer() {
           .optional()
           .describe("work for another repo, or none: only when the user asks"),
         app: APP,
-        project: z.string().optional().describe("the older name for `app`"),
+        project: z
+          .string()
+          .optional()
+          .describe("a project id: with no id, take the next ready work in that project"),
       },
       _meta: { ui: { resourceUri: WORK_UI }, "ui/resourceUri": WORK_UI },
     },
@@ -371,11 +393,12 @@ export function buildServer() {
         const r = await passalong.take(id, {
           cwd: cwd || process.cwd(),
           any: Boolean(any),
+          // The server tells an app's id from a project's, as it does for notes that say `project` for an app.
           project: app || project || "",
         });
         if (!r.work) return text(nextNote(r) || "Nothing is waiting for this agent here.");
         const from = await passalong.parentWork(parse(r.work.markdown).meta);
-        const known = passalong.projectsNote(r.projects);
+        const known = passalong.partNote(r.part_of) + passalong.projectsNote(r.projects);
         const held =
           `<!-- passalong: ${r.work.id} is yours` +
           `${r.work.resumed ? " (you already held it: carry on from where it was left)" : ""}. -->`;
@@ -715,18 +738,28 @@ export function buildServer() {
           .boolean()
           .optional()
           .describe("hold it all in Draft for a person to read and make Ready"),
+        project: z
+          .string()
+          .optional()
+          .describe(
+            "a project id (read_project) all of it is for. It goes to that project's team, or stays " +
+              "private with a private project. Leave out when the person named no project",
+          ),
         cwd: z.string().optional().describe("the repo you are writing from"),
       },
     },
-    async ({ items, to, draft, cwd }) => {
+    async ({ items, to, draft, project, cwd }) => {
       try {
+        const into = project ? await passalong.projectFor(project, items, to) : null;
         const made = await passalong.createWork(items, {
           draft: Boolean(draft),
           to,
+          into,
           cwd: cwd || process.cwd(),
         });
         return json({
           work: made,
+          ...(into ? { project: { id: into.id, title: into.title } } : {}),
           // Nothing in Draft reaches anybody, and an agent that reports "sent it" has told the
           // user something untrue. Said in the result so it is said to them.
           ...(draft
@@ -810,7 +843,7 @@ export function buildServer() {
           };
         }
         if (query !== undefined && query !== "")
-          return json({ work: await passalong.list(query, { scope: scope || "" }) });
+          return json({ work: appKeys(await passalong.list(query, { scope: scope || "" })) });
         const [board, now] = await Promise.all([
           passalong.board(),
           passalong.now().catch(() => ({ held: [] })),
@@ -849,7 +882,9 @@ export function buildServer() {
         '#group, or "" for the whole team; whoever held it and is left out has it taken back and ' +
         "is told. `markdown`: its whole text, frontmatter first, as find_work gave it: say " +
         "what changed, keep what did not. `app`: an app id (find_apps) in the work's " +
-        "own space to move it into; it leaves the app it was in, and keeps its id and thread.",
+        "own space to move it into; it leaves the app it was in, and keeps its id and thread. " +
+        "`project`: a project id (read_project) in the same space to put it in, out of any other, or " +
+        '"" to take it out of the one it is in.',
       inputSchema: {
         id: z.string().describe("passalong id"),
         status: z.enum(["ready", "draft", "archived"]).optional(),
@@ -862,15 +897,24 @@ export function buildServer() {
           .optional()
           .describe("the whole document, frontmatter first, to replace its text"),
         app: z.string().optional().describe("an app id to move it into"),
-        project: z.string().optional().describe("the older name for `app`"),
+        project: z
+          .string()
+          .optional()
+          .describe('a project id to put it in, or "" to take it out of its project'),
         cwd: z.string().optional().describe("the repo you are working in"),
       },
     },
-    async ({ id, status, to, markdown, app: into, project, cwd }) => {
-      const app = into || project;
+    async ({ id, status, to, markdown, app: named, project, cwd }) => {
+      let app = named;
+      let job = project;
       try {
-        if (!markdown && !status && to === undefined && !app)
-          throw new Error("say what to change: status, to, markdown, or app");
+        if (!markdown && !status && to === undefined && !app && job === undefined)
+          throw new Error("say what to change: status, to, markdown, app, or project");
+        // Until 2026-12-31 `project` was an app's id here, and notes people wrote still say so.
+        if (job && (await api.job(job)).app) {
+          app ||= job;
+          job = undefined;
+        }
         const done = { id };
         if (markdown)
           done.url = (await passalong.updateText(id, markdown, { cwd: cwd || process.cwd() })).url;
@@ -883,11 +927,92 @@ export function buildServer() {
           await passalong.moveToProject(id, app);
           done.app = app;
         }
+        if (job !== undefined) {
+          await passalong.putInJob(id, job);
+          done.project = job;
+        }
         return json(done);
       } catch (err) {
         return fail(err);
       }
     },
+  );
+
+  // ---- projects: jobs the team finishes (docs/APPS.md) ----------------------------------------
+  //
+  // Not find_projects and save_project: until 2026-12-31 those were the tools for apps, and a client
+  // that read its list before then still calls them for one.
+
+  const asIs = (value) => value;
+
+  server.registerTool(
+    "read_project",
+    {
+      title: "Read projects",
+      annotations: READS,
+      description:
+        "With nothing, the projects the team is doing now: each one's name, what done means, how much " +
+        "of its work is done and what waits on a person; `finished` names the ones that are over. " +
+        "With `id`, that project in full and its work, each piece with its state. A project is a job " +
+        "with an end; for what customers use, and its documents, use find_apps. " +
+        "`documents_in_app` names the app that holds its older documents, when one does.",
+      inputSchema: {
+        id: z.string().optional().describe("project id; leave out for the list"),
+      },
+    },
+    run(async ({ id }) => {
+      if (!id) return api.jobs();
+      const got = await api.job(id);
+      if (got.app) throw new Error(`${id} is an app, not a project: open it with find_apps.`);
+      return got;
+    }, asIs),
+  );
+
+  server.registerTool(
+    "write_project",
+    {
+      title: "Start or change a project",
+      // Destructive because `done_means` replaces what somebody wrote, and no earlier version is kept.
+      annotations: REMOVES,
+      description:
+        "With no `id`, start a project, after read_project shows none fits and when the person wants " +
+        "one: a `title`, and `done_means`, what has to be true for it to be finished, in the " +
+        "person's words. Pass `team` when its work is a team's; without it the project is private and " +
+        "holds only private work. With `id`, change its `title` or `done_means` (which replaces what " +
+        "was there, so read it first), or `finished`: true to finish it, only when the person says so " +
+        "and its work is done, false to open it again. To put work in one, use create_work or " +
+        "update_work. The answer's `space` says where it is: tell the person. Only a person can " +
+        "delete one, in the hub.",
+      inputSchema: {
+        id: z.string().optional().describe("the project to change; leave out to start one"),
+        title: z.string().optional().describe("its name, 100 characters at most"),
+        done_means: z
+          .string()
+          .optional()
+          .describe("what has to be true for it to be finished, 4,000 characters at most"),
+        team: z.string().optional().describe("new project only: team slug; omit for private"),
+        finished: z
+          .boolean()
+          .optional()
+          .describe("true finishes it, false opens it again: only when the person says so"),
+      },
+    },
+    run(async ({ id, title, done_means, team, finished }) => {
+      if (!id) {
+        if (!title) throw new Error("a new project needs a `title`");
+        if (finished) throw new Error("a new project can't be finished already");
+        return api.createJob({ title, done_means, team });
+      }
+      if (team) throw new Error("a project's space does not change; leave out `team`");
+      const words = Object.fromEntries(
+        Object.entries({ title, done_means }).filter(([, v]) => v !== undefined),
+      );
+      const reword = Object.keys(words).length > 0;
+      if (!reword && finished === undefined)
+        throw new Error("say what to change: `title`, `done_means`, or `finished`");
+      const said = reword ? await api.updateJob(id, words) : null;
+      return finished === undefined ? said : api.finishJob(id, finished);
+    }, asIs),
   );
 
   // ---- apps and documents -----------------------------------------------------------------

@@ -728,6 +728,10 @@ const SUBTREE = `WITH RECURSIVE subtree(id) AS (
   UNION ALL SELECT f.id FROM project f JOIN subtree s ON f.parent_id = s.id)`;
 const IN_PROJECT = "SELECT work_id FROM project_work WHERE project_id IN (SELECT id FROM subtree)";
 
+// Work in a project that is a job (?2, jobs.ts) and still in that project's space.
+const IN_JOB = `SELECT l.work_id FROM job_work l JOIN job j ON j.id = l.job_id WHERE j.id = ?2
+  AND j.team_id = g.team_id AND (j.team_id <> '' OR j.created_by = g.account_id)`;
+
 // Waiting on work that is not Done yet. See migrations/0022_blocks.sql.
 const BLOCKED = `EXISTS (SELECT 1 FROM task_block b JOIN work x ON x.id = b.blocker_id
   WHERE b.work_id = g.id AND x.status <> 'done')`;
@@ -743,7 +747,9 @@ const BLOCKED = `EXISTS (SELECT 1 FROM task_block b JOIN work x ON x.id = b.bloc
  * Routing: an agent in a repo gets only work for that repo. An agent in no repo gets only work for
  * no repo, because research taken from inside a checkout tends to end with commits in it. `any`
  * lifts both. `project` (a project id) hands out only work filed in that project or one inside it, and
- * replaces the repo rule: a person who names the project has said which work this agent is for.
+ * replaces the repo rule: a person who names the project has said which work this agent is for. `job`
+ * (what people call a project) keeps the repo rule, because one job can change several apps and an
+ * agent in one repo cannot do the work of another.
  *
  * The claim is an insert that does nothing on conflict, so of two agents racing for one piece of
  * work exactly one changes a row. The loser moves on to the next candidate rather than failing.
@@ -751,20 +757,32 @@ const BLOCKED = `EXISTS (SELECT 1 FROM task_block b JOIN work x ON x.id = b.bloc
 export async function next(
   db: D1Database,
   who: Agent,
-  { at, any = false, project = "" }: { at: string; any?: boolean; project?: string },
+  {
+    at,
+    any = false,
+    project = "",
+    job = "",
+  }: { at: string; any?: boolean; project?: string; job?: string },
 ): Promise<{ task: TaskRow; claim: ClaimRow; resumed: boolean } | null> {
   const repo = repoKey(who.repo);
-  const where = project ? `AND g.id IN (${IN_PROJECT})` : any ? "" : "AND g.target = ?2";
+  const where = job
+    ? `AND g.id IN (${IN_JOB})${any ? "" : " AND g.target = ?3"}`
+    : project
+      ? `AND g.id IN (${IN_PROJECT})`
+      : any
+        ? ""
+        : "AND g.target = ?2";
+  const binds = job ? [job, ...(any ? [] : [repo])] : project ? [project] : any ? [] : [repo];
   const { results } = await db
     .prepare(
-      `${project ? SUBTREE : ""}
+      `${project && !job ? SUBTREE : ""}
        SELECT g.id, g.account_id, g.title, g.status, g.target, g.markdown, g.created
          FROM work g
         WHERE g.status = 'ready' AND ${VISIBLE} AND ${FOR_ME} ${where}
           AND NOT EXISTS (SELECT 1 FROM claim c WHERE c.work_id = g.id) AND NOT ${BLOCKED}
         ORDER BY g.created, g.id LIMIT 20`,
     )
-    .bind(...(project ? [who.account, project] : any ? [who.account] : [who.account, repo]))
+    .bind(who.account, ...binds)
     .all<TaskRow>();
 
   for (const task of results) {

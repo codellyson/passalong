@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { addToJob, findJob, jobRoutes } from "../src/jobs.ts";
+import { addToJob, findJob, jobRoutes, partOf } from "../src/jobs.ts";
 import { marksOf, projectsOf } from "../src/needs.ts";
 
 const MIGRATIONS = new URL("../migrations/", import.meta.url);
@@ -63,6 +63,7 @@ function world({ lapsed = false } = {}) {
     writable: async () => !lapsed,
     manages: async (c, j) => j.created_by === c.get("account"),
     isApp: async (_c, id) => id === "web",
+    hub: () => "https://passalong.dev/hub",
   });
   const outer = new routes.constructor();
   outer.use("*", async (c, next) => {
@@ -499,4 +500,130 @@ test("General is no app while it holds only work, and is one once a team wrote i
   assert.equal((await projectsOf(w.db, "ada", ["a"])).size, 0);
   page("gen");
   assert.equal((await projectsOf(w.db, "ada", ["a"])).get("a").title, "General");
+});
+
+// ---- what an agent is answered (`brief`), and what it is told on take ------------------------------
+
+test("an agent lists what is being done now, and opens one with each piece's state", async () => {
+  const w = world();
+  const p = await w.make();
+  const long = await w.make("Move office");
+  await w.call("PATCH", `/${long.id}`, { done_means: "x".repeat(300) });
+  const over = await w.make("Hire a designer");
+  await w.call("POST", `/${over.id}/finish`, {});
+  w.work("a", { status: "done", outcome: "finished" });
+  for (const id of ["b", "c", "d"]) w.work(id);
+  w.work("e", { status: "draft" });
+  w.work("gone", { status: "done", outcome: "archived" });
+  w.hold("b", "ben");
+  w.hold("c", "ada", "review");
+  w.sql.exec(`INSERT INTO task_block (work_id, blocker_id) VALUES ('d', 'b');
+    INSERT INTO project_work (project_id, work_id, added_by, added) VALUES ('web', 'b', 'ada', '${AT}')`);
+  const all = ["a", "b", "c", "d", "e", "gone"];
+  assert.equal((await w.call("POST", `/${p.id}/work`, { work: all })).status, 201);
+
+  const list = (await w.call("GET", "?brief=1")).body;
+  assert.deepEqual(
+    list.projects.map((x) => x.title),
+    ["Launch invoicing", "Move office"],
+  );
+  assert.deepEqual(
+    list.finished.map((x) => x.title),
+    ["Hire a designer"],
+  );
+  assert.equal(list.projects[1].done_means, `${"x".repeat(200)}…`, "cut short, and it says so");
+
+  const one = (await w.call("GET", `/${p.id}?brief=1`)).body;
+  assert.equal(one.project.space, "team Northwind (northwind)");
+  assert.equal(one.project.url, `https://passalong.dev/hub/projects/${p.id}`);
+  assert.deepEqual(
+    [one.project.work, one.project.done, one.project.waiting_on_a_person],
+    [5, 1, 1],
+  );
+  const states = Object.fromEntries(one.work.map((x) => [x.id, x.state]));
+  assert.deepEqual(states, {
+    a: "done",
+    b: "in progress",
+    c: "in review",
+    d: "waiting for other work",
+    e: "draft",
+  });
+  assert.equal(one.work.at(-1).id, "a", "what is done comes last");
+  const held = one.work.find((x) => x.id === "b");
+  assert.deepEqual([held.held_by, held.app], ["@ben", "Web app"]);
+  assert.equal("cards" in one, false);
+});
+
+test("several pieces of work go in together, or none of them does", async () => {
+  const w = world();
+  const p = await w.make();
+  w.work("a");
+  w.work("b");
+  w.work("mine", { team: "" });
+  const mixed = await w.call("POST", `/${p.id}/work`, { work: ["a", "mine"] });
+  assert.equal(mixed.status, 404);
+  assert.equal((await w.call("GET", `/${p.id}?brief=1`)).body.work.length, 0);
+  assert.equal((await w.call("POST", `/${p.id}/work`, { work: [] })).status, 404);
+  await w.call("POST", `/${p.id}/work`, { work: ["a", "b", "a"] });
+  assert.equal((await w.call("GET", `/${p.id}?brief=1`)).body.work.length, 2);
+});
+
+test("work leaves whichever project it is in, and only for somebody who can see that project", async () => {
+  const w = world();
+  const p = await w.make();
+  w.work("a");
+  await w.call("POST", `/${p.id}/work`, { work: "a" });
+  w.as("eve");
+  assert.equal((await w.call("DELETE", "/work/a")).status, 404);
+  w.as("ben");
+  const r = await w.call("DELETE", "/work/a");
+  assert.deepEqual(r.body, { removed: true, project: { id: p.id, title: "Launch invoicing" } });
+  assert.equal((await w.call("DELETE", "/work/a")).status, 404, "it is in none now");
+});
+
+test("an agent can't finish a project over open work, and is told who can", async () => {
+  const w = world();
+  const p = await w.make();
+  w.work("a");
+  await w.call("POST", `/${p.id}/work`, { work: "a" });
+  const r = await w.call("POST", `/${p.id}/finish?brief=1`, {});
+  assert.equal(r.status, 409);
+  assert.match(r.body.message, /^1 piece of work is still open\. The project was not finished\./);
+  assert.match(r.body.message, new RegExp(`/hub/projects/${p.id}$`));
+  assert.equal((await findJob(w.db, "ada", p.id)).finished, "");
+});
+
+test("whoever takes work is told the project it is part of, if they can see it", async () => {
+  const w = world();
+  const p = await w.make();
+  for (const [id, more] of [
+    ["a", { status: "done", outcome: "finished" }],
+    ["b", {}],
+    ["c", {}],
+    ["gone", { status: "done", outcome: "archived" }],
+    ["alone", {}],
+  ])
+    w.work(id, more);
+  await w.call("POST", `/${p.id}/work`, { work: ["a", "b", "c", "gone"] });
+  assert.deepEqual(
+    { ...(await partOf(w.db, "ben", "b")) },
+    {
+      id: p.id,
+      title: "Launch invoicing",
+      done_means: "Customers can pay.",
+      finished: "",
+      work: 3,
+      done: 1,
+    },
+  );
+  assert.equal(await partOf(w.db, "ben", "alone"), null);
+  assert.equal(await partOf(w.db, "eve", "b"), null, "not in the team");
+  w.sql.exec("UPDATE work SET team_id = 'u' WHERE id = 'b'");
+  assert.equal(await partOf(w.db, "ada", "b"), null, "sent to another team, it left the project");
+
+  const own = await w.make("My move", "");
+  w.work("mine", { team: "" });
+  await w.call("POST", `/${own.id}/work`, { work: "mine" });
+  assert.equal((await partOf(w.db, "ada", "mine")).title, "My move");
+  assert.equal(await partOf(w.db, "ben", "mine"), null);
 });

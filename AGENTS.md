@@ -1,17 +1,18 @@
 # Passalong — agent notes
 
-Passalong keeps a team's work and what it knows, for people and their agents, as four things:
+Passalong keeps a team's work and what it knows, for people and their agents, as five things:
 **work** (what someone must still do), **apps** (what the team's customers use),
-their **documents** (what to know) and **files**. Things come in — the hub's box, email, a phone's
+their **documents** (what to know), **projects** (jobs the team finishes) and **files**. Things come in — the hub's box, email, a phone's
 share sheet, webhooks — and are worked by whoever takes them; what is learned goes into
 the app's documents. `docs/LOOP.md` is the direction: **read §0 before building anything new**, and
-`docs/APPS.md` with it: a project became an app on 2026-12-31, and a project that is a job comes next.
+`docs/APPS.md` with it: a project became an app on 2026-12-31, and a project is now a job with an end.
 Step 1 of its build order, one thing called work (`docs/WORK.md`), is built (2026-10-29); the next
 steps (the agent tidying the board, onboarding, projects as the home of work) are not. `docs/PRD.md`
 is the intent, the principles and the numbers they are measured by.
 
-People and agents say the same four words — **work**, **app**, **document** and
-**file** — and **proof** for what finished work was shown with. The code, the database and the routes still say `project` for an app: the `work`,
+People and agents say the same five words — **work**, **app**, **project**, **document** and
+**file** — and **proof** for what finished work was shown with. The code, the database and the routes
+say `project` for an app, and `job` for a project (`apps/api/src/jobs.ts`, `/v1/jobs`): the `work`,
 `project`, `document`, `project_file`, `project_work` and `proof` tables (migration 0068), the
 `/v1/work/...` and `/v1/projects/...` routes, `fixtures/work/`, share links `/w/:id/:key` and
 `/p/:id/:key`. A status is `draft`, `ready` or `done`, and nothing else parses.
@@ -81,11 +82,14 @@ change. Its README says how.
     `pass`, `ask`, `reply`, `board`, `list`, `export`, …). The CLI and the stdio MCP server both call
     these.
   - `src/mcp.js` — MCP tools. `buildServer()` builds the surface and `serve()` connects it over
-    stdio, so `test/mcp-surface.test.js` can read what every tool tells a client. **Seventeen tools
-    over four nouns** (`docs/WORK.md`): work — `take`, `progress`, `hand_in`, `pass`, `ask`,
+    stdio, so `test/mcp-surface.test.js` can read what every tool tells a client. **Nineteen tools
+    over five nouns** (`docs/WORK.md`): work — `take`, `progress`, `hand_in`, `pass`, `ask`,
     `create_work`, `find_work`, `update_work`; apps — `find_apps`, `save_app`,
     `read_document`, `save_document`, `delete_document`; files — `add_file`, `read_file`,
-    `delete_file`; and `accounts`. About forty-five went: ten tools for four jobs, each pair
+    `delete_file`; projects — `read_project`, `write_project`; and `accounts`. **Never add a tool
+    called `find_projects` or `save_project`**: until 2026-12-31 those were the tools for apps, and
+    the hosted server still answers them about apps (`todaysCall()`). For the same reason `project`
+    on `take` and `update_work` may hold an app's id, and the id says which. About forty-five went: ten tools for four jobs, each pair
     described almost the same way, is a list a model misreads — which is how a session created
     work for something already pushed. One tool per job, one implementation each. Each carries
     `annotations` saying what it does to the world, and `progress`, `hand_in` and `pass` carry an

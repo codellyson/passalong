@@ -84,9 +84,10 @@ Invites are accepted in the browser, so a teammate needs no terminal to be part 
 `passalong setup` registers the server with Claude Code. For other clients, run `passalong mcp` over
 stdio, or add the hosted server at `https://passalong.dev/v1/mcp`.
 
-Seventeen tools over four nouns. Work: `take`, `progress`, `hand_in`, `pass`, `ask`, `create_work`,
+Nineteen tools over five nouns. Work: `take`, `progress`, `hand_in`, `pass`, `ask`, `create_work`,
 `find_work`, `update_work`. Apps and their documents: `find_apps`, `save_app`,
-`read_document`, `save_document`, `delete_document`. Files: `add_file`, `read_file`, `delete_file`.
+`read_document`, `save_document`, `delete_document`. Projects, the jobs a team finishes:
+`read_project`, `write_project`. Files: `add_file`, `read_file`, `delete_file`.
 And `accounts`, for a machine signed in more than once.
 
 ## Guides
