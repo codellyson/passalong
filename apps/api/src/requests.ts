@@ -330,6 +330,103 @@ const WAITS = `((${NEEDS_REPLY}) OR (q.chat = '' AND q.state = '' AND t.status =
 const VISIBLE = `((p.team_id = '' AND p.created_by = ?1)
   OR (p.team_id <> '' AND p.team_id IN (SELECT team_id FROM membership WHERE account_id = ?1)))`;
 
+/** What a person decides on. A question wants an answer instead, so it waits in the inbox. */
+const TO_DECIDE = `t.status = 'received' AND ${KIND} NOT IN ('junk', 'question')`;
+
+/** One conversation a customer wrote in during a stretch of time, for the nightly recap (recap.ts). */
+export interface Said {
+  /** The request, and the topic it is under. */
+  id: string;
+  topic: string;
+  /** Who wrote: the same for everything one customer sent one app. */
+  who: string;
+  /** '' when they gave none. */
+  name: string;
+  /** What they asked, when they asked it in that time; else the last thing they added. '' for only a file. */
+  text: string;
+  project: string;
+  /** They are still waiting for a reply. */
+  waits: boolean;
+}
+
+/** What customers wrote, in the order they wrote it, without junk. */
+export async function saidBetween(
+  db: Db,
+  account: string,
+  from: string,
+  to: string,
+): Promise<Said[]> {
+  const theirs = `FROM request_message m WHERE m.request_id = q.id AND m.author = 'requester'
+                     AND m.created >= ?2 AND m.created < ?3`;
+  const fresh = "q.created >= ?2 AND q.created < ?3";
+  const { results } = await db
+    .prepare(
+      `SELECT q.id, t.id AS topic, p.title AS project, q.from_name AS name,
+              p.id || ' ' || CASE WHEN q.from_id <> '' THEN 'f' || q.from_id ELSE 'r' || q.id END AS who,
+              CASE WHEN ${fresh} THEN COALESCE(NULLIF(q.text, ''), q.title)
+                   ELSE COALESCE((SELECT m.text ${theirs} AND m.text <> ''
+                                   ORDER BY m.created DESC, m.rowid DESC LIMIT 1), '') END AS text,
+              ${WAITS} AS waits
+         FROM request q JOIN topic t ON t.id = q.topic_id JOIN project p ON p.id = t.project_id ${FIRST}
+        WHERE ${VISIBLE} AND ${KIND} <> 'junk' AND q.created < ?3
+          AND ((${fresh}) OR EXISTS (SELECT 1 ${theirs}))
+        ORDER BY CASE WHEN ${fresh} THEN q.created ELSE (SELECT MAX(m.created) ${theirs}) END, q.id`,
+    )
+    .bind(account, from, to)
+    .all<Omit<Said, "waits"> & { waits: number }>();
+  return results.map((r) => ({ ...r, waits: Boolean(r.waits) }));
+}
+
+/** The customers who asked for a piece of work: how many, and the name of the first who gave one. */
+export interface Askers {
+  customers: number;
+  name: string;
+}
+
+/** Who asked for each of these, by the work made from their requests. Work nobody asked for is left out. */
+export async function askersOf(
+  db: Db,
+  account: string,
+  work: string[],
+): Promise<Map<string, Askers>> {
+  const { results } = await db
+    .prepare(
+      `SELECT t.work_id AS work, ${PEOPLE} AS customers,
+              COALESCE((SELECT n.from_name FROM request n JOIN topic u ON u.id = n.topic_id
+                         WHERE u.work_id = t.work_id AND n.from_name <> '' ORDER BY n.created, n.id LIMIT 1), '') AS name
+         FROM topic t JOIN project p ON p.id = t.project_id JOIN request r ON r.topic_id = t.id
+        WHERE ${VISIBLE} AND t.work_id <> '' AND t.work_id IN (SELECT value FROM json_each(?2))
+        GROUP BY t.work_id`,
+    )
+    .bind(account, JSON.stringify(work))
+    .all<Askers & { work: string }>();
+  return new Map(results.map(({ work, ...a }) => [work, a]));
+}
+
+/** What customers are waiting on a person's teams for. The counts Home, the Inbox and Requests show. */
+export interface TeamWaits {
+  /** Conversations waiting for a reply. */
+  replies: number;
+  /** Requests nobody has decided on. */
+  decide: number;
+}
+
+export async function teamWaits(db: Db, account: string): Promise<TeamWaits> {
+  const count = (from: string, where: string) =>
+    db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM ${from} JOIN project p ON p.id = t.project_id ${FIRST}
+          WHERE ${VISIBLE} AND ${where}`,
+      )
+      .bind(account)
+      .first<{ n: number }>();
+  const [replies, decide] = await Promise.all([
+    count("request q JOIN topic t ON t.id = q.topic_id", `${KIND} <> 'junk' AND ${WAITS}`),
+    count("topic t", TO_DECIDE),
+  ]);
+  return { replies: replies?.n ?? 0, decide: decide?.n ?? 0 };
+}
+
 /**
  * Bring topics in line with the work made from them: taken is `started`, put back is `planned`, and
  * work archived unfinished or deleted sends the topic back to be decided. Done changes nothing a
@@ -1387,8 +1484,7 @@ export function requestRoutes(deps: Deps) {
     const mine = `${VISIBLE} AND (?2 = '' OR t.project_id = ?2)`;
     const where = `${mine} AND (?3 = '' OR ${KIND} = ?3)`;
     const IN: Record<string, string> = {
-      // What a person decides on. A question wants an answer instead, so it waits in the inbox.
-      decide: `t.status = 'received' AND ${KIND} NOT IN ('junk', 'question')`,
+      decide: TO_DECIDE,
       received: `t.status = 'received' AND ${KIND} <> 'junk'`,
       junk: `t.status = 'received' AND ${KIND} = 'junk'`,
       planned: "t.status IN ('planned', 'started')",

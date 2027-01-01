@@ -24,6 +24,7 @@ import {
   choice,
   FIRST_NAME,
   firstName,
+  footLink,
   footnote,
   link,
   p,
@@ -41,7 +42,7 @@ const MUTED = "#6b6862";
 
 /** The footer line that points at everything, rather than at a command. */
 const seeEverything = (env: MailEnv) =>
-  footnote(`See everything in one place: ${link("your hub", hubUrl(env.PUBLIC_ORIGIN))}.`);
+  footnote(`See everything in one place: ${footLink("your hub", hubUrl(env.PUBLIC_ORIGIN))}.`);
 
 export function sendSentToYou(
   env: MailEnv,
@@ -294,7 +295,7 @@ export function sendInvite(env: MailEnv, o: { to: string; team: string; by: stri
       foot: [
         footnote(
           `Prefer a terminal? <code>npm i -g passalong</code>, then ` +
-            `<code>passalong team join</code> with ${link("that link", o.url)}.`,
+            `<code>passalong team join</code> with ${footLink("that link", o.url)}.`,
         ),
       ],
     }),
@@ -379,10 +380,9 @@ export function newsMail(
   env: MailEnv,
   o: { subject: string; body: string; off: string; oneClick: string; name?: unknown },
 ) {
-  const settings = `${hubUrl(env.PUBLIC_ORIGIN)}/settings#news`;
   const first = firstName(o.name);
   const fill = (s: string) => s.replaceAll(FIRST_NAME, first);
-  const copy = newsCopy({ subject: fill(o.subject), body: o.body, off: o.off, settings });
+  const copy = newsCopy({ subject: fill(o.subject), body: o.body, off: o.off });
   const headers: Record<string, string> = o.oneClick.startsWith("https://")
     ? {
         "List-Unsubscribe": `<${o.oneClick}>`,
@@ -395,13 +395,7 @@ export function newsMail(
     eyebrow: copy.eyebrow,
     heading: copy.subject,
     body: [prose(o.body, first)],
-    foot: [
-      footnote(
-        "You're getting this because you have a Passalong account. Mail about your work is " +
-          "separate and keeps coming either way.",
-      ),
-      footnote(`${link("Stop product news", o.off)} · ${link("Settings", settings)}`),
-    ],
+    foot: [footnote(`You have a Passalong account. ${footLink("Stop product news", o.off)}`)],
   });
   return { subject: copy.subject, text: copy.text.map(fill), html, headers };
 }

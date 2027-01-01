@@ -35,6 +35,30 @@ the action that caused it — and drops anything addressed to whoever caused it.
   `still_draft` (work untouched in Draft for a day, once per quiet day, feed only),
   `blocked` (an agent is stuck on you), and your own agent's `task_finished` are sent without an actor,
   so they reach you even when "you" caused them.
+- **The nightly recap.** One day told to one person, by email only, for whoever turns it on in Settings →
+  Notifications. Off until then, because nobody should get a daily email they did not ask for. A day runs
+  from 9 pm to 9 pm on the person's own clock: the email goes at the end of it, and the evening's last
+  hours belong to the next day rather than to none. `account.recap_zone` is both the switch and the time
+  zone, saved from the browser that turned it on (migration 0123), so someone who moves turns it off and
+  on again.
+  - **A letter, not a list** (`recapMail`, recap-mail.ts). The subject and heading are one sentence
+    (`headline`): up to three customers by first name, else how many, and how much got finished. Then the
+    one question an agent is waiting on, customers' own words, and finished work in its finisher's words
+    with who had asked for it (`askersOf`, from the work made from their requests). Every sentence is a
+    template; no model writes any of it. A name that is not a plain first name, a link for instance, is
+    counted instead, because it goes in a subject line.
+  - **Nothing on a quiet day.** What has only been waiting since before is not news.
+  - **Never twice.** `takeRecap` marks the night before the email is sent, so a send that fails is missed
+    rather than repeated. A night is sent up to 3 hours late, then left.
+  - **Confirmed addresses only**, since it carries what customers wrote.
+  - **One source each.** It keeps no record: `needs`, `saidBetween` and `teamWaits` (requests.ts) and
+    `finishedBetween` (week.ts) use the rules Home, the Inbox, Requests and the Monday email use.
+  `mailRecaps` (alerts.ts) sends it from the every-minute tick, 20 people a run.
+- **One template.** Every mail Passalong sends as itself goes through `shell` (mail-html.ts): a coral top
+  with the mark and what happened, the message on the plain page, and a coral footer with links, social
+  pages, why it came (`foot`), and where it is from. The place and the social pages are `ADDRESS` and
+  `SOCIAL` there; a new social page also needs its white picture in `apps/web/public`. What a
+  customer is sent is the business's own letter (`letter`, chat.ts) and has none of this.
 - **Admin alerts.** Some kinds are for whoever runs Passalong, not the people using it: `alertAdmins()`
   in `alerts.ts` sends them to every super admin's feed and mails the first one. `ADMIN_ALERTS` lists
   them (today `signed_up`, `billed_twice`, and `half_set`: a group of settings half set, from the hourly sweep, names only; and `mail_limit`, below); adding one is a kind, its sentence, an entry there and a call.
@@ -158,7 +182,7 @@ Without `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`, Settings sa
 `node scripts/vapid-keys.mjs` makes them. iOS delivers web push only to the home-screen app.
 
 ## Sources
-- `apps/api/src/notify.ts` (`notify`, `line`, `PUSHED`, `onPush`), `alerts.ts`, `inbound.ts`, `events.ts`, `webpush.ts`, `email.ts`, `mail-html.ts`
+- `apps/api/src/notify.ts` (`notify`, `line`, `PUSHED`, `onPush`), `alerts.ts`, `recap.ts`, `recap-mail.ts`, `inbound.ts`, `events.ts`, `webpush.ts`, `email.ts`, `mail-html.ts`
 - Migrations 0003 (notifications), 0033 (event indexes), 0034 (push), 0051 (inbound), 0061 (one thing), 0084 (no customer)
 - [docs/LOOP.md](../LOOP.md) §4 (the support experience)
 - `apps/web/app/composables/useLive.ts`, `components/hub/Toasts.vue`, `PushSettings.vue`, `PushNote.vue`, `composables/usePush.ts`, `public/sw.js`

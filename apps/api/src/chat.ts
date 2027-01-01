@@ -121,9 +121,9 @@ export type ChatDeps = {
   manages(c: C, project: Project): Promise<boolean>;
   writable(c: C, project: Project): Promise<boolean>;
   titleFrom(text: string): string;
-  /** Email somebody from Passalong, with a button of its own (mail-html.ts). False when it did not go. */
+  /** Email somebody from Passalong, in its own template (mail-html.ts). False when it did not go. */
   mail(c: C, m: TeamMail): Promise<boolean>;
-  button(label: string, href: string): string;
+  kit: MailKit;
   /** A project's documents as guides customers read (guide.ts). */
   guides: {
     max: number;
@@ -1201,9 +1201,11 @@ const WAIT_SHOWN = 5;
 
 export type TeamMail = { to: string; subject: string; lines: string[]; html: string };
 
-/** Passalong's own mark, as mail-html.ts draws it: with images off, the name beside it still reads. */
-const ours = (origin: string) =>
-  `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="line-height:0"><img src="${esc(origin)}/icon-192.png" width="26" height="26" alt="" style="display:block;width:26px;height:26px;border:0;border-radius:6px"></td><td style="padding-left:9px;font-size:13px;font-weight:700;line-height:1;letter-spacing:.14em">PASSALONG</td></tr></table>`;
+/** Passalong's own template and its parts, handed in so the tests can run this file without siblings. */
+export type MailKit = Pick<
+  typeof import("./mail-html.js"),
+  "shell" | "button" | "p" | "quote" | "footnote" | "footLink"
+>;
 
 /** What the team gets: the customer's own words and when they wrote them, who they are, one button. */
 export function waitingMail(o: {
@@ -1221,9 +1223,9 @@ export function waitingMail(o: {
   origin: string;
   /** For an address the project chose: the link that stops these. "" for somebody on the team. */
   stop: string;
-  /** Passalong\'s own, from mail-html.ts. */
-  button(label: string, href: string): string;
+  kit: MailKit;
 }): TeamMail {
+  const { kit } = o;
   const who = o.customer || "A customer";
   const [n, unit] = o.minutes < 60 ? [o.minutes, "minute"] : [Math.floor(o.minutes / 60), "hour"];
   const waited = `${who} has waited ${n} ${unit}${n === 1 ? "" : "s"} for an answer`;
@@ -1258,21 +1260,21 @@ export function waitingMail(o: {
       why,
       `Turn these emails off: ${off}`,
     ],
-    html: page({
-      title: waited,
-      head: ours(o.origin),
+    html: kit.shell({
+      origin: o.origin,
+      preview: opening,
+      eyebrow: place,
+      heading: waited,
       body: [
-        `<p style="margin:0 0 4px;font-size:14px;line-height:1.5;color:${GREY}">${esc(place)}</p>`,
-        `<h1 style="margin:0 0 24px;font-size:20px;line-height:1.35;font-weight:600">${esc(waited)}</h1>`,
-        ...said.map(
-          (m) =>
-            `<p style="margin:0 0 20px;font-size:17px;line-height:1.55;word-break:break-word">${esc(m.text).replace(/\n/g, "<br>")}<br><span style="font-size:13px;color:${GREY}">${m.time}</span></p>`,
-        ),
-        ...(rest ? [para(rest, `font-size:14px;color:${GREY};`)] : []),
-        `<div style="padding:8px 0 12px">${o.button(answer, o.open)}</div>`,
-        ...(about ? [para(esc(about), `font-size:14px;color:${GREY};`)] : []),
-      ].join(""),
-      foot: `${esc(why)}<br>${mailLink(off, "Turn these emails off")}`,
+        ...said.map((m) => kit.quote(m.text, { by: m.time })),
+        ...(rest ? [kit.p(rest, GREY)] : []),
+        kit.button(answer, o.open),
+        ...(about ? [kit.p(esc(about), GREY)] : []),
+      ],
+      foot: [
+        kit.footnote(esc(why)),
+        kit.footnote(`${kit.footLink("Turn these emails off", off)}.`),
+      ],
     }),
   };
 }
@@ -1311,8 +1313,9 @@ export function alertAskMail(o: {
   project: string;
   open: string;
   origin: string;
-  button(label: string, href: string): string;
+  kit: MailKit;
 }): TeamMail {
+  const { kit } = o;
   const title = `Get customer alerts for ${o.project}?`;
   const asked = `${o.by} chose this address for customer alerts from ${o.project}.`;
   const what =
@@ -1322,16 +1325,12 @@ export function alertAskMail(o: {
     to: o.to,
     subject: title,
     lines: [asked, "", what, "", `Confirm this address: ${o.open}`, "", "--", not],
-    html: page({
-      title,
-      head: ours(o.origin),
-      body: [
-        `<h1 style="margin:0 0 16px;font-size:20px;line-height:1.35;font-weight:600">${esc(title)}</h1>`,
-        para(esc(asked)),
-        para(what),
-        `<div style="padding:8px 0 12px">${o.button("Confirm this address", o.open)}</div>`,
-      ].join(""),
-      foot: not,
+    html: kit.shell({
+      origin: o.origin,
+      preview: asked,
+      heading: title,
+      body: [kit.p(esc(asked)), kit.p(what), kit.button("Confirm this address", o.open)],
+      foot: [kit.footnote(not)],
     }),
   };
 }
@@ -1362,7 +1361,7 @@ export async function emailTeams(
   env: ChatEnv,
   deps: {
     origin: string;
-    button(label: string, href: string): string;
+    kit: MailKit;
     send(m: TeamMail): Promise<{ failed: string }>;
   },
   at = Date.now(),
@@ -1449,7 +1448,7 @@ export async function emailTeams(
             open: `${deps.origin}/hub/inbox?id=${r.topic_id}&who=${r.id}`,
             origin: deps.origin,
             stop: code && alertLink(deps.origin, code),
-            button: deps.button,
+            kit: deps.kit,
           }),
         );
         if (!failed) went = true;
@@ -2665,7 +2664,7 @@ export function chatRoutes(deps: ChatDeps) {
         project: project.title,
         open: alertLink(origin, row!.code),
         origin,
-        button: deps.button,
+        kit: deps.kit,
       }),
     );
     if (went) return alerted(c, project);

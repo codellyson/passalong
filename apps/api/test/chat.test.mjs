@@ -32,7 +32,7 @@ import {
 import { AwsError, emailCustomers, freshText, threadHeaders } from "../src/customer-email.ts";
 import { findGuides, GUIDE_MAX, readGuide } from "../src/guide.ts";
 import { parseEmail } from "../src/inbound.ts";
-import { button } from "../src/mail-html.ts";
+import * as kit from "../src/mail-html.ts";
 import {
   customerWrites,
   requestRoutes,
@@ -133,7 +133,7 @@ async function world() {
     "/",
     chatRoutes({
       titleFrom,
-      button,
+      kit,
       mail: async (_c, m) => !deps.unsent && Boolean(asked.push(m)),
       guides: { max: 3, longest: GUIDE_MAX, read: readGuide, find: findGuides },
       ...deps,
@@ -1432,7 +1432,7 @@ test("the team is emailed once when a customer has waited and nobody has read it
       { DB: w.db },
       {
         origin: "https://passalong.dev",
-        button,
+        kit,
         send: async (m) => {
           if (!failed) out.push(m);
           return { failed };
@@ -1510,7 +1510,7 @@ async function waiting(chat = true) {
       { DB: w.db },
       {
         origin: "https://passalong.dev",
-        button,
+        kit,
         send: async (m) => {
           if (!refuse[m.to]) out.push(m);
           return { failed: refuse[m.to] ?? "" };
@@ -1734,7 +1734,7 @@ test("the team's email carries a customer's words as words, and not all of a lon
     open: "https://passalong.dev/hub/requests?id=x",
     origin: "https://passalong.dev",
     stop: "",
-    button,
+    kit,
   });
   assert.match(mail.html, /&lt;b&gt;Friday&lt;\/b&gt; &amp; more/);
   assert.match(

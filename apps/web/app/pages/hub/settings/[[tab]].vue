@@ -265,8 +265,11 @@ const sep = (i: number) =>
         <HubSettingsSection
           id="news"
           title="From Passalong"
-          blurb="Mail about your work is set above. These two are separate."
+          blurb="Mail about your work is set above. These are separate."
         >
+          <HubSettingRow label="Nightly recap" hint="What waits on you, what customers asked for and what was finished that day. Nothing is sent on a quiet day.">
+            <HubRecapMail />
+          </HubSettingRow>
           <HubSettingRow label="Week in review" hint="An email each Monday morning listing the work you and your teams finished the week before.">
             <HubNewsMail field="week_mail" label="Email me on Mondays" />
           </HubSettingRow>

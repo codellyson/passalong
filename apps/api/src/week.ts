@@ -49,6 +49,66 @@ export interface WeekMail {
   work: Finished[];
 }
 
+type Row = {
+  account_id: string;
+  email: string;
+  id: string;
+  title: string;
+  summary: string;
+  at: string;
+  writeup: string;
+  by: string;
+  project: string;
+};
+
+/** What was finished from ?1 up to ?2 that each of `who` can see, oldest first. */
+const finishedFor = (who: string) =>
+  `SELECT a.id AS account_id, a.email, w.id, w.title, w.summary, pr.at, pr.writeup,
+          COALESCE(NULLIF(f.name, ''), NULLIF(f.handle, ''), '') AS by,
+          -- Only a project this reader can see: the work's team's, or their own private one. Not
+          -- General, which is no app (docs/APPS.md).
+          COALESCE((SELECT p.title FROM project_work pw JOIN project p ON p.id = pw.project_id
+                     WHERE pw.work_id = w.id AND p.auto <> 'default'
+                       AND ((p.team_id <> '' AND p.team_id = w.team_id)
+                            OR (p.team_id = '' AND p.created_by = a.id))
+                     ORDER BY p.title LIMIT 1), '') AS project
+     FROM account a
+     JOIN work w ON w.account_id = a.id
+                 OR (w.team_id <> '' AND w.team_id IN
+                      (SELECT team_id FROM membership WHERE account_id = a.id))
+     JOIN proof pr ON pr.work_id = w.id
+     LEFT JOIN account f ON f.id = pr.account_id
+    WHERE ${who}
+      AND w.status = 'done' AND w.outcome = 'finished'
+      AND pr.at >= ?1 AND pr.at < ?2
+    ORDER BY a.id, pr.at`;
+
+/** Adds a row, unless its work is listed: a piece with two people's proof is told once, by the first. */
+function addTo(list: Finished[], r: Row) {
+  if (list.some((w) => w.id === r.id)) return;
+  list.push({
+    id: r.id,
+    title: r.title,
+    by: r.by,
+    at: r.at,
+    said: firstSentence(r.writeup || r.summary || r.title),
+    project: r.project,
+  });
+}
+
+/** What was finished in a stretch of time that one person can see, for the nightly recap (recap.ts). */
+export async function finishedBetween(
+  db: D1Database,
+  account: string,
+  from: string,
+  to: string,
+): Promise<Finished[]> {
+  const { results } = await db.prepare(finishedFor("a.id = ?3")).bind(from, to, account).all<Row>();
+  const out: Finished[] = [];
+  for (const r of results) addTo(out, r);
+  return out;
+}
+
 /**
  * Everyone with an address who could see something finished last week, and what. Oldest first, so
  * the mail reads as the week went. Someone who saw nothing finished is left out: an empty mail is
@@ -58,55 +118,16 @@ export async function weekToMail(db: D1Database, at: string): Promise<WeekMail[]
   const { from, to } = lastWeek(at);
   const { results } = await db
     .prepare(
-      `SELECT a.id AS account_id, a.email, w.id, w.title, w.summary, pr.at, pr.writeup,
-              COALESCE(NULLIF(f.name, ''), NULLIF(f.handle, ''), '') AS by,
-              -- Only a project this reader can see: the work's team's, or their own private one. Not
-              -- General, which is no app (docs/APPS.md).
-              COALESCE((SELECT p.title FROM project_work pw JOIN project p ON p.id = pw.project_id
-                         WHERE pw.work_id = w.id AND p.auto <> 'default'
-                           AND ((p.team_id <> '' AND p.team_id = w.team_id)
-                                OR (p.team_id = '' AND p.created_by = a.id))
-                         ORDER BY p.title LIMIT 1), '') AS project
-         FROM account a
-         JOIN work w ON w.account_id = a.id
-                     OR (w.team_id <> '' AND w.team_id IN
-                          (SELECT team_id FROM membership WHERE account_id = a.id))
-         JOIN proof pr ON pr.work_id = w.id
-         LEFT JOIN account f ON f.id = pr.account_id
-        WHERE a.email <> '' AND a.week_mail_off = '' AND a.suspended_at = '' AND a.deleted_at = ''
-          AND w.status = 'done' AND w.outcome = 'finished'
-          AND pr.at >= ?1 AND pr.at < ?2
-        ORDER BY a.id, pr.at`,
+      finishedFor(
+        "a.email <> '' AND a.week_mail_off = '' AND a.suspended_at = '' AND a.deleted_at = ''",
+      ),
     )
     .bind(from, to)
-    .all<{
-      account_id: string;
-      email: string;
-      id: string;
-      title: string;
-      summary: string;
-      at: string;
-      writeup: string;
-      by: string;
-      project: string;
-    }>();
+    .all<Row>();
   const out = new Map<string, WeekMail>();
   for (const r of results) {
-    const m: WeekMail = out.get(r.account_id) ?? {
-      account_id: r.account_id,
-      email: r.email,
-      work: [],
-    };
-    // A piece with two proofs (two people's) is listed once, under the first.
-    if (!m.work.some((w) => w.id === r.id))
-      m.work.push({
-        id: r.id,
-        title: r.title,
-        by: r.by,
-        at: r.at,
-        said: firstSentence(r.writeup || r.summary || r.title),
-        project: r.project,
-      });
+    const m = out.get(r.account_id) ?? { account_id: r.account_id, email: r.email, work: [] };
+    addTo(m.work, r);
     out.set(r.account_id, m);
   }
   return [...out.values()];

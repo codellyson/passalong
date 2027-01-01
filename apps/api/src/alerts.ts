@@ -13,10 +13,14 @@
  * Never throws: an alert must not fail the signup, payment or whatever else caused it.
  */
 import { markMailed, UNTAKEN_MAIL_LISTED, untakenToMail } from "./claims.js";
-import { button, esc, footnote, link, p, rows, shell, subhead } from "./mail-html.js";
+import { button, esc, footLink, footnote, p, rows, shell, subhead } from "./mail-html.js";
 import { type MailEnv, newlyStopped, sendMail } from "./mail-send.js";
+import { needs } from "./needs.js";
 import { type Event, type Kind, type LineFacts, line, type NotifyEnv, notify } from "./notify.js";
-import { byProject, type Finished, lastWeek, weekToMail } from "./week.js";
+import { type Parts, recapOf, recapsDue, takeRecap } from "./recap.js";
+import { recapMail } from "./recap-mail.js";
+import { askersOf, saidBetween, teamWaits } from "./requests.js";
+import { byProject, type Finished, finishedBetween, lastWeek, weekToMail } from "./week.js";
 
 /** The kinds that go to admins, each with the mail subject that announces it. */
 export const ADMIN_ALERTS: Partial<Record<Kind, string>> = {
@@ -261,7 +265,6 @@ export async function mailWeek(env: AlertEnv, at = new Date().toISOString()): Pr
       const more = person.work.length - listed.length;
       const intro =
         "What you and your teams finished, app by app, in the words of whoever finished it.";
-      const outside = "Only work done in Passalong is listed.";
       const tail = more ? `${more} more are on the board.` : "";
       const urlOf = (id: string) => `${origin}/hub/w/${id}`;
       // The title says what the sentence is about when the sentence is not already it.
@@ -280,8 +283,7 @@ export async function mailWeek(env: AlertEnv, at = new Date().toISOString()): Pr
         ...(tail ? [tail, ""] : []),
         `  ${origin}/hub/work`,
         "",
-        outside,
-        `You can turn this mail off in Settings: ${origin}/hub/settings#notifications`,
+        `Sent on Mondays. Turn it off: ${origin}/hub/settings#notifications`,
       ];
       const html = shell({
         origin: env.PUBLIC_ORIGIN,
@@ -299,7 +301,7 @@ export async function mailWeek(env: AlertEnv, at = new Date().toISOString()): Pr
         ],
         foot: [
           footnote(
-            `${esc(outside)} You can turn this mail off in ${link("Settings", `${origin}/hub/settings#notifications`)}.`,
+            `Sent on Mondays. ${footLink("Turn it off", `${origin}/hub/settings#notifications`)}`,
           ),
         ],
       });
@@ -307,6 +309,41 @@ export async function mailWeek(env: AlertEnv, at = new Date().toISOString()): Pr
     }
   } catch (err) {
     console.error("week mail", (err as Error).message);
+  }
+  return mailed;
+}
+
+/** The recap's parts, each from whoever owns it. */
+const RECAP_PARTS: Parts = {
+  needs,
+  said: saidBetween,
+  waits: teamWaits,
+  finished: finishedBetween,
+  askers: askersOf,
+};
+
+/**
+ * The nightly recap to whoever turned it on and whose 9 pm has come (recap.ts), from the every-minute
+ * tick. A night when nothing happened sends nothing. Returns how many people were mailed. Never throws.
+ */
+export async function mailRecaps(env: AlertEnv, at = new Date().toISOString()): Promise<number> {
+  let mailed = 0;
+  try {
+    const origin = (env.PUBLIC_ORIGIN || "https://passalong.dev").replace(/\/$/, "");
+    for (const due of await recapsDue(env.DB, at)) {
+      // One person's recap failing must not cost the next person theirs.
+      try {
+        if (!(await takeRecap(env.DB, due, at))) continue;
+        const recap = await recapOf(env.DB, due.id, due.day, due.zone, at, RECAP_PARTS);
+        if (!recap.news) continue;
+        const { subject, lines, html } = recapMail(recap, origin);
+        if (await sendMail(env, due.email, subject, lines, html)) mailed++;
+      } catch (err) {
+        console.error("recap mail", due.id, (err as Error).message);
+      }
+    }
+  } catch (err) {
+    console.error("recap mail", (err as Error).message);
   }
   return mailed;
 }
