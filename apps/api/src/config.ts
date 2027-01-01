@@ -51,6 +51,12 @@ const GROUPS: { name: string; settings: string[]; complete: (env: Env) => boolea
     complete: (env) => has(env, "META_PIXEL_ID") && has(env, "META_CAPI_TOKEN"),
   },
   {
+    // posthog.ts sends nothing unless both are set: a key alone does not say which region it is for.
+    name: "posthog",
+    settings: ["POSTHOG_KEY", "POSTHOG_HOST"],
+    complete: (env) => has(env, "POSTHOG_KEY") && has(env, "POSTHOG_HOST"),
+  },
+  {
     // githubReady() in connect.ts: the app's name, its OAuth pair and its webhook secret.
     name: "github",
     settings: [

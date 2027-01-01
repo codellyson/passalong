@@ -14,3 +14,10 @@ DEMO_LOGIN=1
 # check off locally.
 TURNSTILE_SECRET=1x0000000000000000000000000000000AA
 NUXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA
+
+# Visits and steps, counted in PostHog (src/posthog.ts). Leave both out and nothing is sent, which is
+# how development should stay. To watch events arrive, use the key of a PostHog project made for
+# testing, never the live one, with its region's address: https://us.i.posthog.com or
+# https://eu.i.posthog.com. The project key (phc_...) only, never a personal one.
+# POSTHOG_KEY=
+# POSTHOG_HOST=

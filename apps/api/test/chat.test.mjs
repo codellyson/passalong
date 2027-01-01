@@ -120,6 +120,8 @@ async function world() {
     drafter: () => null,
     arrived: async (_c, topic) => void told.push(["arrived", topic]),
     replied: async (_c, request) => void told.push(["replied", request]),
+    added: () => void deps.chats++,
+    chats: 0,
   };
   const requests = requestRoutes(deps);
   const app = new requests.constructor();
@@ -633,6 +635,7 @@ test("setting it up is for whoever manages the project, signed in to the hub", a
   );
   const own = await w.hub("PUT", path, { ...good, color: "#0F62FE" });
   assert.equal(own.body.chat.color, "#0f62fe", "any hex colour is taken");
+  assert.equal(w.deps.chats, 1, "counted when it was added, and not each time it is saved");
   w.as("ben", "hub");
   assert.equal((await w.hub("GET", path)).status, 404);
   w.as("ada", "token");
