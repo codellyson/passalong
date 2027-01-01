@@ -75,6 +75,7 @@ async function submit() {
             id="handle"
             v-model="draft.handle"
             name="handle"
+            placeholder="mark"
             required
             spellcheck="false"
             pattern="[a-zA-Z0-9][a-zA-Z0-9-]{1,30}"
@@ -88,11 +89,11 @@ async function submit() {
       </HubSettingRow>
 
       <HubSettingRow label="Name" for="name" hint="Shown beside your work instead of your @name.">
-        <input id="name" v-model="draft.name" name="name" class="w-full max-w-sm" autocomplete="name" />
+        <input id="name" v-model="draft.name" name="name" placeholder="Mark Taylor" class="w-full max-w-sm" autocomplete="name" />
       </HubSettingRow>
 
       <HubSettingRow label="Email" for="email" hint="Where Passalong writes about work that needs you.">
-        <input id="email" v-model="draft.email" name="email" type="email" class="w-full max-w-sm" autocomplete="email" />
+        <input id="email" v-model="draft.email" name="email" type="email" placeholder="mark@example.com" class="w-full max-w-sm" autocomplete="email" />
       </HubSettingRow>
 
       <!-- Nothing at rest: "Saved." before anyone has saved anything reads as a claim. -->

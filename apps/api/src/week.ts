@@ -1,5 +1,5 @@
 // The week in review: last week, mailed to each person on Monday morning. Which customers wrote in,
-// who is still waiting, and what got finished. week-mail.ts writes it.
+// how the week went in numbers, who is still waiting, and what got finished. week-mail.ts writes it.
 //
 // Finished work is told in its finisher's own words (the first sentence of their hand-in write-up, else
 // the work's summary), never a sentence somebody else wrote for them: a summary written afterwards by
@@ -11,7 +11,7 @@
 // Imports no sibling: requests.ts is handed in as `WeekParts`, so test/week.test.mjs can run it against
 // real SQLite with every migration.
 
-import type { Askers, Said } from "./requests.js";
+import type { Askers, Said, Tally } from "./requests.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -117,17 +117,18 @@ export async function finishedBetween(
 /**
  * Everyone with an address who could see something finished last week, and what. Oldest first, so
  * the mail reads as the week went. Someone who saw nothing finished is left out: an empty mail is
- * noise.
+ * noise. Nor anyone who has had that week, unless it is for `only` one person, whom an admin chose.
  */
-export async function weekToMail(db: D1Database, at: string): Promise<WeekMail[]> {
+export async function weekToMail(db: D1Database, at: string, only = ""): Promise<WeekMail[]> {
   const { from, to } = lastWeek(at);
   const { results } = await db
     .prepare(
       finishedFor(
-        "a.email <> '' AND a.week_mail_off = '' AND a.suspended_at = '' AND a.deleted_at = ''",
+        `a.email <> '' AND a.week_mail_off = '' AND a.suspended_at = '' AND a.deleted_at = ''
+           AND CASE WHEN ?3 = '' THEN a.week_mailed <> ?1 ELSE a.id = ?3 END`,
       ),
     )
-    .bind(from, to)
+    .bind(from, to, only)
     .all<Row>();
   const out = new Map<string, WeekMail>();
   for (const r of results) {
@@ -145,9 +146,15 @@ export async function weekToMail(db: D1Database, at: string): Promise<WeekMail[]
 
 /** Where the customers' half comes from (requests.ts). */
 export interface WeekParts {
-  heard(db: D1Database, from: string, to: string): Promise<{ id: string; email: string }[]>;
+  heard(
+    db: D1Database,
+    from: string,
+    to: string,
+    only: string,
+  ): Promise<{ id: string; email: string }[]>;
   said(db: D1Database, account: string, from: string, to: string): Promise<Said[]>;
   askers(db: D1Database, account: string, work: string[]): Promise<Map<string, Askers>>;
+  tally(db: D1Database, account: string, from: string, to: string): Promise<Tally>;
 }
 
 export interface Week {
@@ -155,48 +162,73 @@ export interface Week {
   from: string;
   to: string;
   said: Said[];
+  /** The week's numbers. null for an address nobody confirmed. */
+  tally: Tally | null;
   /** What customers had asked for first, then in the order it was finished. */
   finished: (Finished & { askers: Askers })[];
 }
 
 const NOBODY: Askers = { customers: 0, name: "" };
 
-/** Last week for everyone who has one: a customer wrote to them, or something they can see got finished. */
-// shortcut: a few reads for each person, in one run; batch them when there are more than a hundred or so.
-export async function* weeksToMail(
+/** Everyone with a last week to be told: a customer wrote to them, or something they can see got finished. */
+export async function weekPeople(
   db: D1Database,
   at: string,
   parts: WeekParts,
-): AsyncGenerator<Week> {
+  only = "",
+): Promise<WeekMail[]> {
   const { from, to } = lastWeek(at);
-  const people = new Map((await weekToMail(db, at)).map((m) => [m.account_id, m]));
-  for (const { id, email } of await parts.heard(db, from, to))
+  const people = new Map((await weekToMail(db, at, only)).map((m) => [m.account_id, m]));
+  for (const { id, email } of await parts.heard(db, from, to, only))
     if (!people.has(id)) people.set(id, { account_id: id, email, confirmed: true, work: [] });
-  for (const { account_id: id, email, confirmed, work } of people.values()) {
-    const [said, askers] = confirmed
-      ? await Promise.all([
-          parts.said(db, id, from, to),
-          parts.askers(
-            db,
-            id,
-            work.map((w) => w.id),
-          ),
-        ])
-      : [[], new Map<string, Askers>()];
-    // Somebody may have been written to by spam alone.
-    if (!said.length && !work.length) continue;
-    const finished = work.map((w) => ({ ...w, askers: askers.get(w.id) ?? NOBODY }));
-    yield {
-      email,
-      from,
-      to,
-      said,
-      finished: [
-        ...finished.filter((w) => w.askers.customers),
-        ...finished.filter((w) => !w.askers.customers),
-      ],
-    };
-  }
+  return [...people.values()];
+}
+
+/** One person's last week. */
+export async function weekOf(
+  db: D1Database,
+  { account_id: id, email, confirmed, work }: WeekMail,
+  at: string,
+  parts: WeekParts,
+): Promise<Week> {
+  const { from, to } = lastWeek(at);
+  const [said, askers, tally] = confirmed
+    ? await Promise.all([
+        parts.said(db, id, from, to),
+        parts.askers(
+          db,
+          id,
+          work.map((w) => w.id),
+        ),
+        parts.tally(db, id, from, to),
+      ])
+    : [[], new Map<string, Askers>(), null];
+  const finished = work.map((w) => ({ ...w, askers: askers.get(w.id) ?? NOBODY }));
+  return {
+    email,
+    from,
+    to,
+    said,
+    tally,
+    finished: [
+      ...finished.filter((w) => w.askers.customers),
+      ...finished.filter((w) => !w.askers.customers),
+    ],
+  };
+}
+
+/** Claimed before it is sent, so two runs never both send it. False when they have had this week. */
+export async function takeWeek(db: D1Database, account: string, from: string): Promise<boolean> {
+  const { meta } = await db
+    .prepare("UPDATE account SET week_mailed = ?1 WHERE id = ?2 AND week_mailed <> ?1")
+    .bind(from, account)
+    .run();
+  return meta.changes > 0;
+}
+
+/** Put back, when the mailer didn't take it, so it can be sent again. */
+export async function returnWeek(db: D1Database, account: string): Promise<void> {
+  await db.prepare("UPDATE account SET week_mailed = '' WHERE id = ?").bind(account).run();
 }
 
 /** On or off from Settings. Off records when. */

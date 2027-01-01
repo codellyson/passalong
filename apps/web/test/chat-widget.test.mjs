@@ -137,3 +137,41 @@ test("the same tag twice on a page is one chat, until the page throws its window
   window.WebsiteChat.running.host = { isConnected: false };
   assert.equal(load({ id: "two" }), 3, "its window is gone from the page");
 });
+
+test("a visit is counted where somebody arrives, once, and kept nowhere in their browser", async () => {
+  const code = readFileSync(new URL("../public/chat.js", import.meta.url), "utf8");
+  const visit = (referrer, type = "navigate", again = false) => {
+    const asked = [];
+    const kept = [];
+    const page = vm.createContext({
+      window: {},
+      document: { body: {}, referrer, addEventListener() {} },
+      URL,
+      console: { warn() {} },
+      clearTimeout() {},
+      performance: { getEntriesByType: () => [{ type }] },
+      location: { host: "shop.test", hash: "", pathname: "/", search: "" },
+      localStorage: { getItem: () => null, setItem: (k) => kept.push(k) },
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      CSSStyleSheet: class {
+        replaceSync() {}
+      },
+      fetch: async (url) => {
+        asked.push(url);
+        throw new Error("offline");
+      },
+    });
+    for (const id of again ? ["one", "two"] : ["one"]) {
+      page.document.currentScript = { src: "https://passalong.dev/chat.js", dataset: { id } };
+      vm.runInContext(code, page);
+    }
+    assert.deepEqual(kept, []);
+    return asked.map((url) => url.endsWith("?visit=1"));
+  };
+  assert.deepEqual(visit(""), [true]);
+  assert.deepEqual(visit("https://search.test/?q=lamps"), [true]);
+  assert.deepEqual(visit("https://shop.test/lamps"), [false], "a link within the website");
+  assert.deepEqual(visit("", "reload"), [false]);
+  assert.deepEqual(visit("https://search.test/", "back_forward"), [false]);
+  assert.deepEqual(visit("", "navigate", true), [true, false], "the script ran again on one page");
+});

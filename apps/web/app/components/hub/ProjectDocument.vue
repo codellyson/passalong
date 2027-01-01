@@ -309,7 +309,7 @@ function cancel() {
       <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-line pb-3">
         <form v-if="renaming" class="flex min-w-0 flex-1 flex-wrap items-center gap-2" @submit.prevent="rename($event.target as HTMLFormElement)" @keydown.esc="renaming = false">
           <label class="sr-only" for="doc-name">Document name</label>
-          <input id="doc-name" name="name" class="min-w-0 flex-1" maxlength="120" :value="current.name" required />
+          <input id="doc-name" name="name" placeholder="Pricing, Setup, Log…" class="min-w-0 flex-1" maxlength="120" :value="current.name" required />
           <button class="btn primary sm" type="submit" :disabled="saving">Save name</button>
           <button class="btn sm" type="button" @click="renaming = false">Cancel</button>
         </form>

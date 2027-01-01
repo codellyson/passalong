@@ -75,6 +75,7 @@ function onKey(e: KeyboardEvent) {
     :maxlength="max"
     enterkeyhint="done"
     :aria-label="label"
+    :placeholder="label"
     :readonly="busy"
     @keydown.stop="onKey"
     @blur="finish(false)"

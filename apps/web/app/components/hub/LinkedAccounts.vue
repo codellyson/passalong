@@ -154,7 +154,7 @@ const unlink = (i: Identity) =>
             </div>
             <label class="flex flex-col gap-2">
               Your username there
-              <input v-model="username" class="max-w-[24rem]" autocomplete="off" required />
+              <input v-model="username" placeholder="mark-taylor" class="max-w-[24rem]" autocomplete="off" required />
             </label>
             <div class="flex gap-2">
               <button class="btn primary" type="submit" :disabled="Boolean(busy) || !username.trim()">{{ busy === "typed" ? "Linking…" : "Link" }}</button>

@@ -94,13 +94,14 @@ const saveDraft = () =>
     said.value = "Saved as a draft.";
   });
 
-const preview = ref<{ html: string; text: string } | null>(null);
+/** Saved first, as a test is: the preview is a page of its own, made from the draft. */
+const preview = ref<{ src: string; text: string } | null>(null);
 const showPreview = () =>
   run("preview", async () => {
-    preview.value = await api(
-      "/v1/admin/announcements/preview",
-      json("POST", { subject: subject.value, body: body.value }),
-    );
+    const at = `/v1/admin/announcements/${await save()}/preview`;
+    const r = await api<{ text: string }>(`${at}?as=text`);
+    // A new address each time, or the frame keeps showing the words before the last change.
+    preview.value = { src: `${at}?at=${Date.now()}`, text: r?.text ?? "" };
   });
 
 const test = () =>
@@ -183,7 +184,7 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
       </div>
       <div>
         <span :class="label">Body</span>
-        <LazyHubWriter v-model="body" plain class="compact tall" label="Body" :maxlength="20000" />
+        <LazyHubWriter v-model="body" plain class="compact tall" label="Body" placeholder="You can now…" :maxlength="20000" />
         <p class="m-0 mt-1 font-ui text-xs text-muted">
           A blank line between paragraphs. <code class="font-code">## </code> starts a heading,
           <code class="font-code">- </code> a list item. Also <code class="font-code">`code`</code>,
@@ -214,7 +215,7 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
         </button>
       </div>
       <p v-if="!editing && (subject || body)" class="m-0 font-ui text-xs text-muted">
-        Save it as a draft or send yourself a test, and the send to everyone appears here.
+        Save, preview or test it, and the send to everyone appears here.
       </p>
     </form>
 
@@ -224,7 +225,7 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
         <button class="linkish font-ui text-xs" type="button" @click="preview = null">Close preview</button>
       </div>
       <!-- Sandboxed with nothing allowed: the mail's own markup, and none of it may run. -->
-      <iframe :srcdoc="preview.html" sandbox="" title="Preview of the email" class="h-[32rem] w-full rounded-1 border border-line bg-white" />
+      <iframe :src="preview.src" sandbox="" title="Preview of the email" class="h-[32rem] w-full rounded-1 border border-line bg-white" />
       <details class="font-ui text-xs text-muted">
         <summary class="cursor-pointer">The plain-text version</summary>
         <pre class="mt-2 overflow-auto rounded-1 bg-surface p-3 font-code text-xs whitespace-pre-wrap text-fg">{{ preview.text }}</pre>

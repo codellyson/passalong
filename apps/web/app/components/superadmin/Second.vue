@@ -126,6 +126,7 @@ onBeforeUnmount(() => {
               :key="String(withRecovery)"
               v-model="typed"
               name="code"
+              :placeholder="withRecovery ? 'one of the codes you kept' : '123 456'"
               :inputmode="withRecovery ? 'text' : 'numeric'"
               :autocomplete="withRecovery ? 'off' : 'one-time-code'"
               :maxlength="withRecovery ? 20 : 7"

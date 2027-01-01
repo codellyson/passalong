@@ -282,7 +282,7 @@ const sep = (i: number) =>
           <HubSettingRow label="Nightly recap" hint="What waits on you, what customers asked for and what was finished that day. Nothing is sent on a quiet day.">
             <HubRecapMail />
           </HubSettingRow>
-          <HubSettingRow label="Week in review" hint="An email each Monday morning: which customers wrote in, who is still waiting, and what got finished.">
+          <HubSettingRow label="Week in review" hint="An email each Monday morning with last week in numbers: who wrote in, how fast they were answered, and what got resolved.">
             <HubNewsMail field="week_mail" label="Email me on Mondays" />
           </HubSettingRow>
           <HubSettingRow label="New features" hint="Now and then, an email about what's new in Passalong.">

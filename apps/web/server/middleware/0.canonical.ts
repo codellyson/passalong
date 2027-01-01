@@ -34,9 +34,13 @@ export default defineEventHandler((event) => {
   const host = getRequestHeader(event, "host");
   if (isCopyHost(host) || isSuperadminHost(host) || isViewHost(host))
     setResponseHeader(event, "x-robots-tag", "noindex, nofollow, noarchive");
-  // And superadmin is never drawn inside another page, where a click could be steered, or kept.
+  // And superadmin is never drawn inside another page, where a click could be steered, or kept. An
+  // email's preview is, by superadmin itself.
   if (isSuperadminHost(host)) {
-    setResponseHeader(event, "x-frame-options", "DENY");
+    const framed = /^\/v1\/admin\/(?:week|announcements\/[^/]+)\/preview$/.test(
+      getRequestURL(event).pathname,
+    );
+    setResponseHeader(event, "x-frame-options", framed ? "SAMEORIGIN" : "DENY");
     setResponseHeader(event, "cache-control", "private, no-store");
   }
   // A customer's hub being looked at is kept nowhere either. It frames its own pages, so no DENY.

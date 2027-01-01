@@ -153,16 +153,16 @@ const statuses = [
       <template v-if="call.id === 'sendRequest'">
         <label class="field">
           <span>What they asked <code>text</code></span>
-          <textarea v-model="values.text" rows="2" required maxlength="8000" />
+          <textarea v-model="values.text" placeholder="Could I pay with a gift card?" rows="2" required maxlength="8000" />
         </label>
         <div class="pair">
           <label class="field">
             <span>Who asked <code>from.name</code></span>
-            <input v-model="values['from.name']" maxlength="120" />
+            <input v-model="values['from.name']" placeholder="Maya Lindqvist" maxlength="120" />
           </label>
           <label class="field">
             <span>Their id in your app <code>from.id</code></span>
-            <input v-model="values['from.id']" maxlength="100" spellcheck="false" />
+            <input v-model="values['from.id']" placeholder="customer-42" maxlength="100" spellcheck="false" />
           </label>
         </div>
       </template>
@@ -178,7 +178,7 @@ const statuses = [
       </div>
       <label v-else class="field">
         <span>The request's id in your app <code>id</code></span>
-        <input v-model="values.id" required maxlength="100" spellcheck="false" />
+        <input v-model="values.id" placeholder="request-1001" required maxlength="100" spellcheck="false" />
       </label>
 
       <button type="submit" class="btn primary" :disabled="busy">{{ busy ? words.busy : words.act }}</button>

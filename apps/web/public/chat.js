@@ -2282,9 +2282,25 @@ input,textarea{font-size:16px}.round{width:44px;height:44px}.comp .round,.add{he
     if (ms) timer = setTimeout(poll, ms);
   }
 
+  /**
+   * Whether this page is where a visit to the website began: not a link within it, a reload or Back.
+   * Read off the page itself, so nothing is kept in the browser and nobody is recognised.
+   */
+  function arrived() {
+    // A page that changes its address without loading may run this script again: still one visit.
+    if (alone || window.WebsiteChatVisit) return false;
+    window.WebsiteChatVisit = true;
+    const how = performance.getEntriesByType?.("navigation")[0]?.type;
+    if (how && how !== "navigate") return false;
+    try {
+      return new URL(document.referrer).host !== location.host;
+    } catch {
+      return true;
+    }
+  }
   async function begin() {
     try {
-      cfg = await call("");
+      cfg = await call(arrived() ? "?visit=1" : "");
     } catch (e) {
       running.tag = "";
       if (alone) document.querySelector("p").textContent = `${e.message} Then reload this page.`;

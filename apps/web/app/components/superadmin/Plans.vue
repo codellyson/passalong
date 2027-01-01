@@ -168,7 +168,7 @@ const head =
       </div>
       <div v-if="to.startsWith('team/')" class="basis-24">
         <label :class="label" for="gift-seats">Seats</label>
-        <input id="gift-seats" v-model="seats" :class="field" inputmode="numeric" pattern="[1-9][0-9]*" title="A whole number" />
+        <input id="gift-seats" v-model="seats" :class="field" placeholder="10" inputmode="numeric" pattern="[1-9][0-9]*" title="A whole number" />
       </div>
       <button class="btn primary" type="submit" :disabled="busy || !to.trim() || !until">Give plan</button>
     </form>

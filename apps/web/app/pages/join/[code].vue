@@ -199,6 +199,7 @@ async function submit() {
           <input
             v-model="handle"
             name="handle"
+            placeholder="mark"
             required
             spellcheck="false"
             autocomplete="username"

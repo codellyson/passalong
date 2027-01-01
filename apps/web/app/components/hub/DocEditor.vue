@@ -130,6 +130,7 @@ const pressed = (t: (typeof TOOLS)[number]) => {
       :id="`${label}-source`"
       class="doc-source min-h-[28rem] w-full border-0 font-code text-sm"
       :value="text"
+      placeholder="Write or paste Markdown"
       spellcheck="true"
       @input="onSource"
     />
