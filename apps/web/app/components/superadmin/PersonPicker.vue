@@ -1,7 +1,7 @@
 <!--
   A field that takes an account or a team, and suggests them as you type.
 
-  The routes behind /admin take `@handle`, `team/slug` or an account id, all three exact — and
+  The routes behind superadmin take `@handle`, `team/slug` or an account id, all three exact — and
   nobody remembers a handle. This was a native <datalist> first, for the list, the filtering and the
   keyboard behaviour the browser gives away. The browser also draws that popup itself, outside the
   page, and positions it against the window: inside an embedded view it landed hundreds of pixels
@@ -42,7 +42,7 @@ const optionId = (i: number) => `${props.id}-option-${i}`;
 
 /**
  * Which side of the field the list opens on. The second of these fields sits near the bottom of
- * /admin, where a list below it opens into the fold: the first suggestion is the only one you can
+ * Admins, where a list below it opens into the fold: the first suggestion is the only one you can
  * see, and choosing means scrolling a page that moves the field you are typing in. Measured each
  * time it opens, because where the field is depends on how far down the page has been scrolled.
  */

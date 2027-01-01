@@ -7,7 +7,7 @@ first, because the package's default API URL points at it.
 
 | Piece | Where | Config |
 | --- | --- | --- |
-| API + web view | Worker `passalong-web` on `passalong.dev` (and `passalong.kreativekorna.com`; `json.passalong.dev` serves only the JSON formatter) | `apps/web/wrangler.jsonc` |
+| API + web view | Worker `passalong-web` on `passalong.dev` (and `passalong.kreativekorna.com`; `json.passalong.dev` serves only the JSON formatter, `superadmin.passalong.dev` only superadmin; `view.passalong.dev` only a customer's hub an admin is looking at; staging has `superadmin-staging.passalong.dev` and `view-staging.passalong.dev`) | `apps/web/wrangler.jsonc` |
 | Database | D1 `passalong` (id `1c3e3932-…`) | binding in `apps/web`, migrations in `apps/api` |
 | Screenshots | R2 `passalong-shots` — evidence attached to bug reports | `apps/web/wrangler.jsonc` |
 | Hourly cron | `17 * * * *` → `apps/web/server/plugins/sweep.ts` | sweeps, and tells an author when work has gone quiet |
@@ -133,6 +133,9 @@ Then, in `apps/web`: `wrangler secret put GITHUB_APP_SLUG` (the app's URL name),
 it is (`wrangler secret put GITHUB_PRIVATE_KEY < passalong.pem`); the PKCS#1 form GitHub gives is
 read directly. Without the key everything else works, but Passalong cannot act as the app: no run
 logs and no comments on GitHub.
+
+Superadmin needs `CODE_KEY` too: admins' authenticator secrets are encrypted with it, so changing it
+makes every admin's app stop working.
 
 GitLab: `wrangler secret put CODE_KEY` with a long random string; it encrypts stored GitLab tokens,
 so changing it disconnects every GitLab. That alone turns on self-managed GitLab (address and access

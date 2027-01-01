@@ -109,7 +109,7 @@ test("the manifest names the fields, filters, actions and links", () => {
       ["reason", "text", true],
     ],
   );
-  assert.equal(MANIFEST.links[0].url, "https://passalong.dev/admin");
+  assert.equal(MANIFEST.links[0].url, "https://superadmin.passalong.dev/");
 });
 
 test("accounts come newest first in the contract's shape", async () => {

@@ -82,7 +82,7 @@ export function avatarHue(seed: string): number {
 }
 
 /**
- * Who somebody might mean, as they type: the /admin picker's rows.
+ * Who somebody might mean, as they type: the superadmin picker's rows.
  *
  * The routes take `@handle`, `team/slug` or an account id, all three exact, so `value` is what the
  * field must end up holding. The two lines beside it are what makes one row tellable from the next:

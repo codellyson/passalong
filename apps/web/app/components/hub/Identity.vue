@@ -140,7 +140,7 @@ async function submit() {
             : "Somebody made this account an admin; only an account the deployment names can add or remove one."
         }}
       </p>
-      <NuxtLink class="btn sm self-start no-underline" to="/admin">Open Admin</NuxtLink>
+      <a class="btn sm self-start no-underline" href="/admin">Open superadmin</a>
     </HubSettingRow>
   </div>
 </template>

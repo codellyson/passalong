@@ -93,7 +93,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocument));
       :disabled="disabled"
       @click="open ? close() : show()"
     >
-      <span class="min-w-0 truncate">{{ shorten(current, shortAt || 26).text }}</span>
+      <span class="min-w-0 truncate leading-normal">{{ shorten(current, shortAt || 26).text }}</span>
       <AppIcon name="reveal" class="shrink-0 text-muted" />
     </button>
     <div v-if="open" ref="menu" v-fit class="menu under-field" role="menu" :aria-label="label">
