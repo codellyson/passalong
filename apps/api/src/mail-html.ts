@@ -342,7 +342,6 @@ const SOCIAL = [
     name: "YouTube",
     href: "https://www.youtube.com/channel/UCSDBy6eVlRVxBRVmSV7C2dQ",
   },
-  { id: "github", name: "GitHub", href: "https://github.com/codellyson/passalong" },
 ] as const;
 
 /** The mark and the name, as the top and the bottom both wear them. */
