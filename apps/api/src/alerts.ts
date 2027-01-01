@@ -19,7 +19,7 @@ import { needs } from "./needs.js";
 import { type Event, type Kind, type LineFacts, line, type NotifyEnv, notify } from "./notify.js";
 import { type Parts, recapOf, recapsDue, takeRecap } from "./recap.js";
 import { recapMail } from "./recap-mail.js";
-import { askersOf, heardBetween, saidBetween, teamWaits } from "./requests.js";
+import { askersOf, heardBetween, saidBetween, tallyBetween, teamWaits } from "./requests.js";
 import { finishedBetween, type WeekParts, weeksToMail } from "./week.js";
 import { weekMail } from "./week-mail.js";
 
@@ -243,6 +243,7 @@ const WEEK_PARTS: WeekParts = {
   heard: heardBetween,
   said: saidBetween,
   askers: askersOf,
+  tally: tallyBetween,
 };
 
 /**

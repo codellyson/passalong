@@ -55,12 +55,18 @@ the action that caused it — and drops anything addressed to whoever caused it.
     `finishedBetween` (week.ts) use the rules Home, the Inbox, Requests and the Monday email use.
   `mailRecaps` (alerts.ts) sends it from the every-minute tick, 20 people a run.
 - **The week in review.** Monday's letter about last week, UTC (`weeksToMail`, week.ts; `weekMail`,
-  week-mail.ts). Three things, kept short
-  on purpose: how many customers wrote in; who is still waiting, with one button; and up to three finished
-  things, what customers had asked for first, each in the first sentence of its finisher's write-up.
+  week-mail.ts). Numbers and nothing else, a row for each kind (`weekNumbers`, sentences.ts): wrote in,
+  answered, still waiting; response rate, first reply, rating; visits, new requests, resolved
+  (`tallyBetween`, requests.ts). Customers are counted once each and junk never. The response rate is
+  of those owed a reply, so a request waiting for a decision is not held against the team. First reply is the
+  median, so one slow answer doesn't move it. What can't be measured is left out, never shown as 0. A
+  week with no such numbers is told by up to three finished things instead, never both.
+  Visits are `chat_visit` (migration 0125): one more on the day's count when somebody arrives on a
+  website with the chat on it, which chat.js reads off the page (`arrived`), so a link within the site, a
+  reload or Back is not one, and nothing is kept about who. They are told from the first whole week.
   On unless turned off, for anyone
   a customer wrote to or whose team finished something. An address nobody has confirmed gets the finished
-  work and none of the customers' names or words. It shares its parts and sentences with the recap
+  work and none of the numbers. It shares its parts and sentences with the recap
   (letters.ts, sentences.ts), so the two read alike and their plain-text halves cannot drift.
 - **One template.** Every mail Passalong sends as itself goes through `shell` (mail-html.ts): a coral top
   with the mark and what happened, the message in panels, and a coral footer with links, social

@@ -4,7 +4,7 @@
 //
 // Imports no sibling, so test/sentences.test.mjs can run it as it is.
 
-import type { Askers } from "./requests.js";
+import type { Askers, Tally } from "./requests.js";
 
 /** "Thursday 31 December", from the day "2026-12-31". */
 export function dayName(day: string): string {
@@ -112,4 +112,63 @@ export function askedFor(a: Askers): string {
   return others
     ? `${who} and ${counted(others, "other customer", "other customers")} asked for this.`
     : `${who} asked for this.`;
+}
+
+/** "12 min", "3.5 h", "2 days": short enough for a third of a phone. Under a minute is 1. */
+export function howLong(minutes: number): string {
+  if (minutes < 59.5) return `${Math.max(1, Math.round(minutes))} min`;
+  const days = minutes >= 48 * 60;
+  const n = Math.round((minutes / (days ? 24 * 60 : 60)) * 2) / 2;
+  return `${n} ${days ? "days" : "h"}`;
+}
+
+/** One number of the week's, and what it counts. */
+export interface Count {
+  value: string;
+  label: string;
+  warn?: boolean;
+}
+
+/**
+ * The week in numbers, a row for each kind: who wrote, how they were answered, and everything else.
+ * Customers are counted once each, as the heading counts them. The response rate is of those owed a
+ * reply: what an app sends may wait for a decision instead, which is neither answered nor waiting.
+ * What could not be measured is left out, never shown as 0.
+ */
+export function weekNumbers({
+  said,
+  tally,
+}: {
+  said: { who: string; waits: boolean; answered: boolean }[];
+  tally: Tally | null;
+}): Count[][] {
+  if (!tally) return [];
+  const count = (who: string[]) => new Set(who).size;
+  const waits = new Set(said.filter((m) => m.waits).map((m) => m.who));
+  const wrote = count(said.map((m) => m.who));
+  const answered = count(said.filter((m) => m.answered && !waits.has(m.who)).map((m) => m.who));
+  const { visits, requests, done, reply, rating } = tally;
+  if (!wrote && !visits && !requests && !done && rating === null) return [];
+  const n = (x: number) => x.toLocaleString("en-GB");
+  const owed = answered + waits.size;
+  const rate = owed && `${Math.round((answered / owed) * 100)}%`;
+  return [
+    [
+      { value: n(wrote), label: "Wrote in" },
+      { value: n(answered), label: "Answered" },
+      { value: n(waits.size), label: "Still waiting", warn: waits.size > 0 },
+    ],
+    [
+      ...(rate ? [{ value: rate, label: "Response rate" }] : []),
+      ...(reply === null ? [] : [{ value: howLong(reply), label: "First reply" }]),
+      ...(rating === null
+        ? []
+        : [{ value: String(Math.round(rating * 10) / 10), label: "Rating of 5" }]),
+    ],
+    [
+      ...(visits === null ? [] : [{ value: n(visits), label: "Visits" }]),
+      { value: n(requests), label: requests === 1 ? "New request" : "New requests" },
+      { value: n(done), label: "Resolved" },
+    ],
+  ].filter((row) => row.length);
 }

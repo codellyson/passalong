@@ -382,6 +382,66 @@ export async function saidBetween(
   return results.map((r) => ({ ...r, waits: Boolean(r.waits), answered: Boolean(r.answered) }));
 }
 
+/** A stretch of time in numbers that `Said` does not hold. null where there is nothing to measure. */
+export interface Tally {
+  /** Arrivals on the websites with a chat. null until they have been counted for the whole time. */
+  visits: number | null;
+  /** Requests that came in, and requests done, whenever those came in. */
+  requests: number;
+  done: number;
+  /** Minutes to the team's first reply, for half of the new conversations that got one. */
+  reply: number | null;
+  /** Out of 5, on average. */
+  rating: number | null;
+}
+
+/** The numbers of one person's teams, for the week's mail. Junk is in none of them. */
+export async function tallyBetween(
+  db: Db,
+  account: string,
+  from: string,
+  to: string,
+): Promise<Tally> {
+  const [counts, { results: replies }] = await Promise.all([
+    db
+      .prepare(
+        `WITH mine AS (SELECT p.id FROM project p WHERE ${VISIBLE}),
+              asked AS (SELECT t.status, t.created, t.decided_at FROM topic t ${FIRST}
+                         WHERE t.project_id IN (SELECT id FROM mine) AND ${KIND} NOT IN ('junk', 'question'))
+         SELECT (SELECT COUNT(*) FROM asked WHERE created >= ?2 AND created < ?3) AS requests,
+                (SELECT COUNT(*) FROM asked WHERE status = 'shipped' AND decided_at >= ?2 AND decided_at < ?3) AS done,
+                (SELECT AVG(x.stars) FROM request_close x JOIN request r ON r.id = x.request_id
+                  WHERE r.project_id IN (SELECT id FROM mine) AND x.stars > 0 AND x.at >= ?2 AND x.at < ?3) AS rating,
+                (SELECT SUM(v.n) FROM chat_visit v JOIN website_chat w ON w.public_id = v.chat_id
+                  WHERE w.project_id IN (SELECT id FROM mine) AND v.day >= substr(?2, 1, 10) AND v.day < substr(?3, 1, 10)
+                    -- The week counting began is not a whole one, and would read as a bad week.
+                    AND (SELECT MIN(day) FROM chat_visit) <= substr(?2, 1, 10)) AS visits`,
+      )
+      .bind(account, from, to)
+      .first<Omit<Tally, "reply">>(),
+    db
+      .prepare(
+        `SELECT q.created AS asked, MIN(m.created) AS at
+           FROM request q JOIN topic t ON t.id = q.topic_id JOIN project p ON p.id = t.project_id ${FIRST}
+           JOIN request_message m ON m.request_id = q.id AND m.author = 'team'
+          WHERE ${VISIBLE} AND ${KIND} <> 'junk' AND q.created >= ?2 AND q.created < ?3
+          GROUP BY q.id`,
+      )
+      .bind(account, from, to)
+      .all<{ asked: string; at: string }>(),
+  ]);
+  const waits = replies
+    .map((r) => (Date.parse(r.at) - Date.parse(r.asked)) / 60_000)
+    .sort((x, y) => x - y);
+  return {
+    visits: counts?.visits ?? null,
+    requests: counts?.requests ?? 0,
+    done: counts?.done ?? 0,
+    rating: counts?.rating ?? null,
+    reply: waits[Math.floor((waits.length - 1) / 2)] ?? null,
+  };
+}
+
 /** Everyone a customer wrote to in a stretch of time who can be mailed about it on a Monday. */
 export async function heardBetween(
   db: Db,

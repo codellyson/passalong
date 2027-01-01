@@ -1,5 +1,5 @@
 // The week in review: last week, mailed to each person on Monday morning. Which customers wrote in,
-// who is still waiting, and what got finished. week-mail.ts writes it.
+// how the week went in numbers, who is still waiting, and what got finished. week-mail.ts writes it.
 //
 // Finished work is told in its finisher's own words (the first sentence of their hand-in write-up, else
 // the work's summary), never a sentence somebody else wrote for them: a summary written afterwards by
@@ -11,7 +11,7 @@
 // Imports no sibling: requests.ts is handed in as `WeekParts`, so test/week.test.mjs can run it against
 // real SQLite with every migration.
 
-import type { Askers, Said } from "./requests.js";
+import type { Askers, Said, Tally } from "./requests.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -148,6 +148,7 @@ export interface WeekParts {
   heard(db: D1Database, from: string, to: string): Promise<{ id: string; email: string }[]>;
   said(db: D1Database, account: string, from: string, to: string): Promise<Said[]>;
   askers(db: D1Database, account: string, work: string[]): Promise<Map<string, Askers>>;
+  tally(db: D1Database, account: string, from: string, to: string): Promise<Tally>;
 }
 
 export interface Week {
@@ -155,6 +156,8 @@ export interface Week {
   from: string;
   to: string;
   said: Said[];
+  /** The week's numbers. null for an address nobody confirmed. */
+  tally: Tally | null;
   /** What customers had asked for first, then in the order it was finished. */
   finished: (Finished & { askers: Askers })[];
 }
@@ -173,7 +176,7 @@ export async function* weeksToMail(
   for (const { id, email } of await parts.heard(db, from, to))
     if (!people.has(id)) people.set(id, { account_id: id, email, confirmed: true, work: [] });
   for (const { account_id: id, email, confirmed, work } of people.values()) {
-    const [said, askers] = confirmed
+    const [said, askers, tally] = confirmed
       ? await Promise.all([
           parts.said(db, id, from, to),
           parts.askers(
@@ -181,8 +184,9 @@ export async function* weeksToMail(
             id,
             work.map((w) => w.id),
           ),
+          parts.tally(db, id, from, to),
         ])
-      : [[], new Map<string, Askers>()];
+      : [[], new Map<string, Askers>(), null];
     // Somebody may have been written to by spam alone.
     if (!said.length && !work.length) continue;
     const finished = work.map((w) => ({ ...w, askers: askers.get(w.id) ?? NOBODY }));
@@ -191,6 +195,7 @@ export async function* weeksToMail(
       from,
       to,
       said,
+      tally,
       finished: [
         ...finished.filter((w) => w.askers.customers),
         ...finished.filter((w) => !w.askers.customers),
