@@ -135,11 +135,6 @@ const CONTACT = "support@passalong.dev";
             pages, and Meta never sees your work.
           </p>
           <p>
-            We also count visits, to learn how people find Passalong, which pages they use and where
-            they give up (our legitimate interest). Our server does the counting and sets no cookie
-            for it. What is counted is under "PostHog" below.
-          </p>
-          <p>
             Now and then we also email you about new features in Passalong, because you use it (our
             legitimate interest). Every one of those emails has a link to stop them, and you can turn
             them off in Settings. Stopping them doesn't stop the email about your work.
@@ -154,7 +149,7 @@ const CONTACT = "support@passalong.dev";
             A company can connect its own app, or put our chat on its website, so that what its
             customers ask for arrives in Passalong. If you are one of those customers, that company decides what it sends us and
             why. We hold it for them and use it only to run Passalong for them. We do not contact you
-            for ourselves, and nothing about you goes to Meta or PostHog.
+            for ourselves, and nothing about you goes to Meta.
           </p>
           <p>
             Your request can be read by that company's team and by the agents it connects. To see,
@@ -228,14 +223,11 @@ const CONTACT = "support@passalong.dev";
               a name, a title or an address.
             </li>
             <li>
-              <strong>PostHog:</strong> counting visits, sent from our server, never from your
-              browser. With each page you open go the kind of page (such as "a piece of work", never
-              which one), the site or campaign that sent you, your country, and your IP address and
-              browser type. PostHog uses the last two to tell one visitor from another for a day,
-              then deletes the address. It is also told when someone signs up, adds an app, adds a
-              website chat, connects an agent or finishes work, with a code that stands for the
-              account. Never your name, your email address, your customers, or anything you write
-              or search for. Links you share and our website chat are not counted at all.
+              <strong>PostHog:</strong> website statistics, so we can see which pages are useful and
+              improve Passalong (our legitimate interest). It sees the pages opened, where visitors
+              came from, their country and device, and steps such as signing up, with accounts shown
+              as a code. Your IP address is used only to count visits and is not kept. No cookies,
+              and none of your work.
             </li>
             <li>
               <strong>Meta:</strong> measuring our ads, sent from our server, never from your
