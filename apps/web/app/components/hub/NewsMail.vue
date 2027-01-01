@@ -1,8 +1,8 @@
 <!--
   Settings: one switch for a mail to this account, not per device: it is mail. `news_mail` is the
   occasional mail about what's new in Passalong (apps/api/src/announcements.ts), the same thing the
-  "Stop product news" link in each of those mails turns off; `week_mail` is Monday's mail of what was
-  finished last week (apps/api/src/week.ts).
+  "Stop product news" link in each of those mails turns off; `week_mail` is Monday's letter
+  about last week (apps/api/src/week.ts).
 -->
 <script setup lang="ts">
 const props = withDefaults(defineProps<{ field?: "news_mail" | "week_mail"; label?: string }>(), {

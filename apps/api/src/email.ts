@@ -23,7 +23,9 @@ import {
   button,
   choice,
   FIRST_NAME,
+  faces,
   firstName,
+  footLink,
   footnote,
   link,
   p,
@@ -41,7 +43,7 @@ const MUTED = "#6b6862";
 
 /** The footer line that points at everything, rather than at a command. */
 const seeEverything = (env: MailEnv) =>
-  footnote(`See everything in one place: ${link("your hub", hubUrl(env.PUBLIC_ORIGIN))}.`);
+  footnote(`See everything in one place: ${footLink("your hub", hubUrl(env.PUBLIC_ORIGIN))}.`);
 
 export function sendSentToYou(
   env: MailEnv,
@@ -59,12 +61,13 @@ export function sendSentToYou(
       eyebrow: copy.eyebrow,
       heading: o.title,
       body: [
-        button("Open it", o.url),
+        faces([o.fromName]),
         p(
           `Take it there when you start: nobody else can take it while you hold it, and ` +
             `${b(o.fromName)} sees you have it.`,
         ),
         p("Hand it in when it is done, with what you ran to show it.", MUTED),
+        button("Open it", o.url),
       ],
       // The CLI is for whoever lives in a terminal or hands this to an agent: the same verb as the
       // button, so every kind is taken the one way.
@@ -95,6 +98,7 @@ export function sendPulled(
       eyebrow: copy.eyebrow,
       heading: o.title,
       body: [
+        faces([o.byName]),
         p("They have it. What's still open is whether it worked for them."),
         button("Open it", o.url),
       ],
@@ -155,6 +159,7 @@ export function sendArchived(
       eyebrow: copy.eyebrow,
       heading: o.title,
       body: [
+        faces([o.byName]),
         p(`${b(o.byName)} is done with what you sent. Nothing is waiting on either of you.`),
         button("Open it", o.url),
       ],
@@ -188,6 +193,7 @@ export function sendAsked(
       preview: copy.preview,
       eyebrow: copy.eyebrow,
       heading: o.title,
+      panel: "needs",
       // With options, a button for each: one tap picks it, from wherever the mail is read.
       body: o.choices?.length
         ? [
@@ -218,6 +224,7 @@ export function sendReplied(
       eyebrow: copy.eyebrow,
       heading: o.title,
       body: [
+        faces([o.byName]),
         quote(o.body),
         p("Your agent reads it the next time it checks in.", MUTED),
         button("Open it", o.url),
@@ -282,6 +289,7 @@ export function sendInvite(env: MailEnv, o: { to: string; team: string; by: stri
       eyebrow: `${o.by} invited you`,
       heading: `Join ${o.team} on Passalong`,
       body: [
+        faces([o.by]),
         // The button first and alone, for the same reason the text version leads with the link:
         // whoever opens this may never have seen a terminal, and an install command above it
         // reads as "this is not for you".
@@ -294,7 +302,7 @@ export function sendInvite(env: MailEnv, o: { to: string; team: string; by: stri
       foot: [
         footnote(
           `Prefer a terminal? <code>npm i -g passalong</code>, then ` +
-            `<code>passalong team join</code> with ${link("that link", o.url)}.`,
+            `<code>passalong team join</code> with ${footLink("that link", o.url)}.`,
         ),
       ],
     }),
@@ -379,10 +387,9 @@ export function newsMail(
   env: MailEnv,
   o: { subject: string; body: string; off: string; oneClick: string; name?: unknown },
 ) {
-  const settings = `${hubUrl(env.PUBLIC_ORIGIN)}/settings#news`;
   const first = firstName(o.name);
   const fill = (s: string) => s.replaceAll(FIRST_NAME, first);
-  const copy = newsCopy({ subject: fill(o.subject), body: o.body, off: o.off, settings });
+  const copy = newsCopy({ subject: fill(o.subject), body: o.body, off: o.off });
   const headers: Record<string, string> = o.oneClick.startsWith("https://")
     ? {
         "List-Unsubscribe": `<${o.oneClick}>`,
@@ -395,13 +402,7 @@ export function newsMail(
     eyebrow: copy.eyebrow,
     heading: copy.subject,
     body: [prose(o.body, first)],
-    foot: [
-      footnote(
-        "You're getting this because you have a Passalong account. Mail about your work is " +
-          "separate and keeps coming either way.",
-      ),
-      footnote(`${link("Stop product news", o.off)} · ${link("Settings", settings)}`),
-    ],
+    foot: [footnote(`You have a Passalong account. ${footLink("Stop product news", o.off)}`)],
   });
   return { subject: copy.subject, text: copy.text.map(fill), html, headers };
 }

@@ -9,10 +9,11 @@
 // person (2026-12-26). See flushNotices in apps/api/src/notify.ts.
 //
 // The same tick tells each team's app which of its customers' requests changed (requests.ts), and sends
-// the next batch of the admin hub's campaigns (sendCampaigns, announcements.ts). Last, it tells admins about any address
+// the next batch of the admin hub's campaigns (sendCampaigns, announcements.ts), and the nightly recap to
+// whoever turned it on and whose 9 pm has come (mailRecaps, alerts.ts). Last, it tells admins about any address
 // that reached the hourly email limit (allowMail in apps/api/src/mail-send.ts).
 
-import { alertStoppedMail } from "#api/alerts";
+import { alertStoppedMail, mailRecaps } from "#api/alerts";
 import {
   connectChatDomains,
   emailChatCustomers,
@@ -77,6 +78,8 @@ export default defineNitroPlugin((nitro) => {
       } catch (err) {
         console.error("campaign send failed", err);
       }
+      const recaps = await mailRecaps(env as Parameters<typeof mailRecaps>[0]);
+      if (recaps) console.log(`mailed ${recaps} person(s) their day`);
       try {
         const n = await alertStoppedMail(env as Parameters<typeof alertStoppedMail>[0]);
         if (n) console.log(`stopped emailing ${n} address(es) for up to an hour`);

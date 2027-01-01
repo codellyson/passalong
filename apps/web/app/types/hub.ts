@@ -58,6 +58,8 @@ export interface Me {
   /** Whether product news is mailed to this account (migrations/0075). Absent from an older server. */
   news_mail?: boolean;
   week_mail?: boolean;
+  /** Whose 9 pm the nightly recap is mailed at, like "Africa/Lagos"; "" while it is off. */
+  recap_zone?: string;
   /** Settings › Notifications: `group:channel` pairs turned off, and the channels each group reaches. */
   notify_off?: string[];
   notify_cells?: Record<string, string[]>;

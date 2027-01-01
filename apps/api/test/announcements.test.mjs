@@ -178,13 +178,11 @@ test("the text half ends with why it came and how to stop it", () => {
     subject: "What's new",
     body: "First paragraph [here](https://x.dev).\n\n## More\n- a",
     off: "https://passalong.dev/news/off#t=abc",
-    settings: "https://passalong.dev/hub/settings#news",
   });
   const text = copy.text.join("\n");
   assert.equal(copy.preview, "First paragraph here (https://x.dev).");
   assert.match(text, /Stop product news: https:\/\/passalong\.dev\/news\/off#t=abc/);
-  assert.match(text, /Or turn it off in Settings: https:\/\/passalong\.dev\/hub\/settings#news/);
-  assert.match(text, /Mail about your work is separate/);
+  assert.doesNotMatch(text, /Mail about your work/, "the foot says one thing");
 });
 
 test("every mail carries one-click unsubscribe headers, a reply-to, and is admin-only to send", () => {
