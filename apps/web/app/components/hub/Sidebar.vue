@@ -128,6 +128,8 @@ const fold = computed(() => (props.small ? "md:justify-center md:px-0" : ""));
 /** A name said on hover when only an icon shows. */
 const tip = (name: string) => (props.small ? name : undefined);
 
+const { onScroll, onPress } = useRailPlace(useTemplateRef<HTMLElement>("places-box"));
+
 /** Opened, with the cursor in Go to: from the search icon, or ⌘K while folded. */
 async function openGoTo() {
   if (props.small) emit("toggle");
@@ -194,7 +196,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
         </NuxtLink>
       </div>
 
-      <div class="rail-scroll flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
+      <div ref="places-box" class="rail-scroll flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto" @scroll.passive="onScroll" @click.capture="onPress">
       <ul class="m-0 flex list-none flex-col gap-0.5 p-0">
         <li class="m-0">
           <NuxtLink to="/hub" :class="[item, tone(at.home.value), fold]" :title="tip('Home')" :aria-current="at.home.value ? 'page' : undefined">
