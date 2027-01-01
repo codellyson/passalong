@@ -49,7 +49,7 @@ export function superadminSite(url: string): string {
 
 /** Its pages, the theme switch and static files. Any other page belongs to the site. */
 const servedOnSuperadmin = (path: string) =>
-  /^\/(?:accounts(?:\/[^/]+)?|subscriptions|teams|plans|email|weekly|news|admins|security|activity|theme|health)?$/.test(
+  /^\/(?:accounts(?:\/[^/]+)?|subscriptions|teams|plans|email|weekly|news|times|admins|security|activity|theme|health)?$/.test(
     path,
   ) ||
   /^\/(?:v1|_[^/]*|fonts|media)\//.test(path) ||

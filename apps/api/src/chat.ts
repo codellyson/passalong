@@ -44,6 +44,8 @@ type Chat = {
   site: string;
   color: string;
   look: string;
+  /** When closing quiet conversations was turned on, '' while it is off (migration 0127). */
+  closes: string;
   secret: string;
   visited: string;
   slug: string;
@@ -712,10 +714,16 @@ export function readLook(raw: unknown): Look | string {
 
 // ---- emailing a customer who left the page, from the every-minute tick --------------------------
 
-/** Sent once the team has been quiet this long, so replies close together are one email… */
-const QUIET_MS = 3 * 60_000;
-/** …and no later than this after the first of them. */
-const LONGEST_MS = 15 * 60_000;
+/** In minutes, as an admin last set it: support-times.ts says what each is. */
+const timeOf = async (env: ChatEnv, which: "reply" | "alert") =>
+  (await env.DB.prepare(`SELECT ${which} AS n FROM support_times ORDER BY id DESC LIMIT 1`).first<{
+    n: number;
+  }>())!.n * 60_000;
+/**
+ * Sent once the team has been quiet for the `reply` time, so replies close together are one email, and
+ * no later than this many times that after the first of them.
+ */
+const LONGEST = 5;
 /** Past this, an email is stale news and is never sent. */
 const STALE_MS = 3 * 24 * 3600_000;
 /** How long the link in an email opens the conversation. The one that stops emails works for twice that. */
@@ -844,6 +852,8 @@ export function chatMail(
     reason: string;
     /** It is closed and they haven't said how it went, so this asks. */
     ask: boolean;
+    /** Why this is sent when it isn't news: a reminder, or that it closed by itself. */
+    lead?: { title: string; text: string };
     open: string;
     stop: string;
     replyTo: string;
@@ -853,13 +863,15 @@ export function chatMail(
   const by = o.replies.length ? and([...new Set(o.replies.map((m) => m.by || o.business))]) : "";
   const shipped = o.decision === "shipped";
   const declined = o.decision === "declined";
-  const news = shipped
-    ? "What you asked for is ready. You can use it from today."
-    : declined
-      ? "We've decided not to do this for now."
-      : o.replies.length
-        ? ""
-        : "We've closed this conversation.";
+  const news = o.lead
+    ? o.lead.text
+    : shipped
+      ? "What you asked for is ready. You can use it from today."
+      : declined
+        ? "We've decided not to do this for now."
+        : o.replies.length
+          ? ""
+          : "We've closed this conversation.";
   const reason = declined ? o.reason : "";
   const how = o.ask ? question(o.open, o.color) : null;
   // After a close there may be nothing to answer.
@@ -942,13 +954,15 @@ export function chatMail(
     ],
     html: letter({
       ...o,
-      title: shipped
-        ? "It is ready"
-        : declined
-          ? "About your request"
-          : by
-            ? `${by} replied`
-            : "Your conversation is closed",
+      title: o.lead
+        ? o.lead.title
+        : shipped
+          ? "It is ready"
+          : declined
+            ? "About your request"
+            : by
+              ? `${by} replied`
+              : "Your conversation is closed",
       body,
       foot: `${esc(why)}${o.site && ` on ${mailLink(`https://${o.site}`, o.site)}`}.<br>${mailLink(o.stop, "Stop these emails")} &middot; `,
       home,
@@ -993,16 +1007,14 @@ async function linksTo(
   };
 }
 
-/** The close an email sent now asks about, marked so no other email does. 0 when there is none. */
-const claimClose = async (env: ChatEnv, request: string, at: string) =>
-  (
-    await env.DB.prepare(
-      `UPDATE request_close SET mailed = ?
-        WHERE id = (SELECT id FROM close_to_ask WHERE request_id = ?) RETURNING id`,
-    )
-      .bind(at, request)
-      .first<{ id: number }>()
-  )?.id ?? 0;
+/** The close an email sent now asks about, marked so no other email does. Null when there is none. */
+const claimClose = (env: ChatEnv, request: string, at: string) =>
+  env.DB.prepare(
+    `UPDATE request_close SET mailed = ?
+      WHERE id = (SELECT id FROM close_to_ask WHERE request_id = ?) RETURNING id, quiet`,
+  )
+    .bind(at, request)
+    .first<{ id: number; quiet: number }>();
 const markClose = (env: ChatEnv, close: number, mailed: "" | "held") =>
   env.DB.prepare("UPDATE request_close SET mailed = ? WHERE id = ?").bind(mailed, close);
 
@@ -1027,9 +1039,27 @@ export async function askByEmail(
   const links = await linksTo(env, deps, r, at);
   return {
     ...question(links.open, r.color),
-    undo: (mailed: "" | "held") => env.DB.batch([links.undo(), markClose(env, close, mailed)]),
+    undo: (mailed: "" | "held") => env.DB.batch([links.undo(), markClose(env, close.id, mailed)]),
   };
 }
+
+/** Where a reply to an email about `r` goes: one address for the whole conversation, so an old email still works. */
+async function repliesTo(
+  env: ChatEnv,
+  deps: Pick<ChatMailDeps, "rand" | "inbox">,
+  r: { id: string; reply_token: string },
+): Promise<string> {
+  if (!deps.inbox) return "";
+  const token = r.reply_token || deps.rand(24);
+  if (!r.reply_token)
+    await env.DB.prepare("UPDATE request SET reply_token = ? WHERE id = ?").bind(token, r.id).run();
+  return `chat+${token}@${deps.inbox}`;
+}
+
+const CLOSED_ITSELF = {
+  title: "Your conversation is closed",
+  text: "We haven't heard back from you, so we've closed this conversation. You can open it again any time.",
+};
 
 /**
  * Email customers what they have not seen: the team's replies, shipped or declined, and that it
@@ -1043,6 +1073,7 @@ export async function emailVisitors(
   at = Date.now(),
 ): Promise<number> {
   const before = (ms: number) => new Date(at - ms).toISOString();
+  const quiet = await timeOf(env, "reply");
   const { results } = await env.DB.prepare(
     `WITH news AS (
        SELECT request_id, created AS at FROM request_message
@@ -1065,7 +1096,7 @@ export async function emailVisitors(
       GROUP BY r.id HAVING latest <= ?2 OR since <= ?3
       ORDER BY since LIMIT 50`,
   )
-    .bind(before(STALE_MS), before(QUIET_MS), before(LONGEST_MS), before(0).slice(0, 10))
+    .bind(before(STALE_MS), before(quiet), before(LONGEST * quiet), before(0).slice(0, 10))
     .all<{
       id: string;
       project_id: string;
@@ -1122,12 +1153,7 @@ export async function emailVisitors(
       .first<{ text: string; created: string }>();
     const wroteLast = (replies.length && asked) || r;
     const links = await linksTo(env, deps, r, before(0));
-    // One address for the whole conversation, so a reply to an old email still arrives.
-    const reply = deps.inbox && (r.reply_token || deps.rand(24));
-    if (reply && !r.reply_token)
-      await env.DB.prepare("UPDATE request SET reply_token = ? WHERE id = ?")
-        .bind(reply, r.id)
-        .run();
+    const replyTo = await repliesTo(env, deps, r);
     const mail = chatMail({
       to: r.from_email,
       customer: first(r.from_name),
@@ -1144,9 +1170,10 @@ export async function emailVisitors(
       decision,
       reason: r.reason,
       ask: Boolean(close),
+      ...(close?.quiet && !replies.length && !decision && { lead: CLOSED_ITSELF }),
       open: links.open,
       stop: links.stop,
-      replyTo: reply && `chat+${reply}@${deps.inbox}`,
+      replyTo,
       origin: deps.origin,
     });
     // shortcut: the last five, so the header stays well inside a mail service's length limit.
@@ -1166,7 +1193,7 @@ export async function emailVisitors(
         ).bind(r.id),
       );
     else {
-      if (close) undo.push(markClose(env, close, failed === "HELD" ? "held" : ""));
+      if (close) undo.push(markClose(env, close.id, failed === "HELD" ? "held" : ""));
       // Stopped by us (allowMail) is final too, but not sent: the thread must not say it was.
       if (failed === "HELD")
         undo.push(
@@ -1192,10 +1219,144 @@ export async function emailVisitors(
   return sent;
 }
 
+/**
+ * Remind customers who haven't answered: once when they haven't opened the reply, and once more to
+ * say when the conversation closes (the `quiet_request` view says who and when; closeQuiet in
+ * requests.ts closes them). A project that emails from its own address does it there instead.
+ */
+export async function remindVisitors(
+  env: ChatEnv,
+  deps: ChatMailDeps,
+  time = Date.now(),
+): Promise<number> {
+  const at = new Date(time).toISOString();
+  const { results } = await env.DB.prepare(
+    `SELECT r.id, r.project_id, r.text, r.created, r.url, r.from_name, r.from_email, r.chat_read, r.reply_token, r.mail_ids,
+            r.reminded, r.reminders, q.said, q.closes_at, q.last_at <= ?1 AS last,
+            w.name, w.site, w.color, w.look, w.slug, w.domain, w.domain_live
+       FROM quiet_request q JOIN request r ON r.id = q.request_id JOIN project p ON p.id = r.project_id ${IN_CHAT}
+      WHERE q.due_at <> '' AND q.due_at <= ?1 AND q.closes_at > ?1
+        AND r.from_email <> '' AND r.mail_stopped = '' AND ${CONFIRMED} AND NOT ${OWN_ADDRESS}
+        AND (SELECT COUNT(*) FROM chat_link l WHERE l.project_id = p.id AND l.created >= ?2) < ${EMAILS_A_DAY}
+      ORDER BY q.due_at LIMIT 50`,
+  )
+    .bind(at, at.slice(0, 10))
+    .all<
+      Paged & {
+        id: string;
+        project_id: string;
+        text: string;
+        created: string;
+        url: string;
+        from_name: string;
+        from_email: string;
+        chat_read: string;
+        reply_token: string;
+        mail_ids: string;
+        reminded: string;
+        reminders: number;
+        said: string;
+        closes_at: string;
+        last: number;
+        name: string;
+        site: string;
+        color: string;
+        look: string;
+      }
+    >();
+  let sent = 0;
+  for (const r of results) {
+    // Claimed first, and not if they answered or came back since.
+    const { meta } = await env.DB.prepare(
+      `UPDATE request SET reminded = ?, reminders = ?
+        WHERE id = ? AND reminded = ? AND chat_read = ? AND state = 'waiting'`,
+    )
+      .bind(at, r.last ? 2 : 1, r.id, r.reminded, r.chat_read)
+      .run();
+    if (!meta.changes) continue;
+    const asked =
+      (await env.DB.prepare(
+        `SELECT text, created FROM request_message WHERE request_id = ? AND author = 'requester'
+            AND text <> '' ORDER BY created DESC, rowid DESC LIMIT 1`,
+      )
+        .bind(r.id)
+        .first<{ text: string; created: string }>()) ?? r;
+    // What they have not answered: the last few things said since they wrote.
+    const { results: replies } = await env.DB.prepare(
+      `SELECT * FROM (SELECT m.text, m.files, m.created, m.rowid AS n, COALESCE(NULLIF(a.name, ''), a.handle, '') AS by
+         FROM request_message m LEFT JOIN account a ON a.id = m.account_id
+        WHERE m.request_id = ?1 AND m.author = 'team' AND m.created > COALESCE(
+            (SELECT MAX(x.created) FROM request_message x WHERE x.request_id = ?1 AND x.author = 'requester'), '')
+        ORDER BY m.created DESC, m.rowid DESC LIMIT 3) ORDER BY created, n`,
+    )
+      .bind(r.id)
+      .all<{ text: string; files: string; by: string }>();
+    const links = await linksTo(env, deps, r, at);
+    const mail = chatMail({
+      to: r.from_email,
+      customer: first(r.from_name),
+      site: links.site,
+      ...brandOf(r, deps.origin),
+      title: deps.titleFrom(r.text),
+      asked: asked.text,
+      askedAt: asked.created,
+      replies: replies.map((m) => ({
+        by: signer(r, m.by),
+        text: m.text,
+        files: filesOf(m.files),
+      })),
+      decision: "",
+      reason: "",
+      ask: false,
+      lead: reminder(Boolean(r.last), r.closes_at, time),
+      open: links.open,
+      stop: links.stop,
+      replyTo: await repliesTo(env, deps, r),
+      origin: deps.origin,
+    });
+    Object.assign(mail.headers, deps.threadHeaders(JSON.parse(r.mail_ids).slice(-5)));
+    const { failed, id } = await deps.send(mail);
+    if (!failed) {
+      await joinThread(env, r.id, id);
+      sent++;
+      continue;
+    }
+    const undo = [links.undo()];
+    if (failed === "E_RECIPIENT_SUPPRESSED" || failed === "E_VALIDATION_ERROR")
+      undo.push(
+        env.DB.prepare(
+          "UPDATE request SET mail_stopped = 'Their address does not accept our emails.' WHERE id = ?",
+        ).bind(r.id),
+      );
+    // Stopped by us is final. Anything else is tried again next minute.
+    else if (failed !== "HELD")
+      undo.push(
+        env.DB.prepare(
+          "UPDATE request SET reminded = ?, reminders = ? WHERE id = ? AND reminded = ?",
+        ).bind(r.reminded, r.reminders, r.id, at),
+      );
+    await env.DB.batch(undo);
+  }
+  return sent;
+}
+/** The day, and the time as well when it is less than a day away. customer-email.ts says it the same. */
+const closingOn = (closes: string, time: number) =>
+  new Date(closes).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) +
+  (Date.parse(closes) - time < 24 * 3600_000 ? ` at ${closes.slice(11, 16)} UTC` : "");
+/** What a reminder says above the reply. customer-email.ts says the same. */
+const reminder = (last: boolean, closes: string, time: number) =>
+  last
+    ? {
+        title: "Do you still need help?",
+        text: `We haven't heard back from you. If you don't need anything else, there's nothing to do: this conversation closes on ${closingOn(closes, time)}.`,
+      }
+    : {
+        title: "A reminder of our reply",
+        text: "You may have missed our reply, so here it is again.",
+      };
+
 // ---- emailing the team about a customer nobody has read, from the same tick ----------------------
 
-/** How long a customer waits before the team is emailed. */
-const WAIT_MS = 5 * 60_000;
 /** A wait older than this is not news: the feed and Needs you have it. */
 const WAIT_STALE_MS = 24 * 3600_000;
 /** Conversations per product, so a flood of chats cannot fill the team's inboxes. */
@@ -1359,7 +1520,7 @@ const teamMailed = async (db: Db, project: { team_id: string; created_by: string
   ).results;
 
 /**
- * Email the team about each customer who has waited `WAIT_MS` with nobody reading or answering,
+ * Email the team about each customer who has waited the `alert` time with nobody reading or answering,
  * in a website chat or on a request from the business's own app: once a wait, however much they write, and again only after somebody has read it. Told are the addresses
  * the project chose, once confirmed. Without one that can be reached, it is whoever decided on the
  * request, or everyone when nobody has or that person cannot be emailed.
@@ -1394,7 +1555,7 @@ export async function emailTeams(
       GROUP BY r.id HAVING since <= ?2 AND since > r.team_mailed
       ORDER BY since LIMIT 50`,
   )
-    .bind(before(WAIT_STALE_MS), before(WAIT_MS), before(0).slice(0, 10))
+    .bind(before(WAIT_STALE_MS), before(await timeOf(env, "alert")), before(0).slice(0, 10))
     .all<{
       id: string;
       project_id: string;
@@ -1938,9 +2099,11 @@ export function chatRoutes(deps: ChatDeps) {
           created: string;
           by: string;
         }>(),
-      c.env.DB.prepare("SELECT at, stars FROM request_close WHERE request_id = ? ORDER BY id")
+      c.env.DB.prepare(
+        "SELECT at, stars, quiet FROM request_close WHERE request_id = ? ORDER BY id",
+      )
         .bind(r.id)
-        .all<{ at: string; stars: number }>(),
+        .all<{ at: string; stars: number; quiet: number }>(),
     ]);
     return {
       id: r.id,
@@ -2428,6 +2591,7 @@ export function chatRoutes(deps: ChatDeps) {
         hours: w.hours,
         site: w.site,
         color: w.color,
+        closes: Boolean(w.closes),
         visited: w.visited,
         signs: Boolean(w.secret),
         slug: w.slug,
@@ -2484,12 +2648,15 @@ export function chatRoutes(deps: ChatDeps) {
       .bind(project.id, JSON.stringify(images))
       .first<{ n: number }>();
     if (kept?.n !== images.length) return err(c, 400, "An image is missing. Add it again.");
+    // Left out, it stays as it is, and a new chat starts with it on. Turned on again, it starts over.
+    const closes =
+      b.closes === undefined ? (had ? had.closes : now()) : b.closes ? had?.closes || now() : "";
     const id = had?.public_id ?? deps.rand(16);
     await c.env.DB.prepare(
-      `INSERT INTO website_chat (project_id, public_id, name, greeting, hours, site, color, created, look, slug)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, COALESCE(?9, '{}'), ?10)
+      `INSERT INTO website_chat (project_id, public_id, name, greeting, hours, site, color, created, look, slug, closes)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, COALESCE(?9, '{}'), ?10, ?11)
        ON CONFLICT (public_id) DO UPDATE SET name = excluded.name, greeting = excluded.greeting,
-         hours = excluded.hours, color = excluded.color, look = COALESCE(?9, look),
+         hours = excluded.hours, color = excluded.color, look = COALESCE(?9, look), closes = excluded.closes,
          visited = CASE WHEN site = excluded.site THEN visited ELSE '' END, site = excluded.site`,
     )
       .bind(
@@ -2503,6 +2670,7 @@ export function chatRoutes(deps: ChatDeps) {
         now(),
         look && JSON.stringify(look),
         had ? "" : await freeSlug(c, name),
+        closes,
       )
       .run();
     if (!had) deps.added(c);

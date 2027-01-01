@@ -31,6 +31,7 @@ keeps checks running but pauses production changes during the 1.0 cutover.
 | Screenshots | `apps/api/src/shots.ts` |
 | Plans, billing | `apps/api/src/quota.ts`, `billing.ts`, `gifts.ts` |
 | Superadmin: its address, numbers, lists, pages | `apps/api/src/hosts.ts`, `admin-overview.ts`, `admin-lists.ts`, `apps/web/app/pages/superadmin/`, `components/superadmin/` |
+| How long support waits: reminders, closing, emailing the team | `apps/api/src/support-times.ts`, `components/superadmin/SupportTimes.vue` |
 | Superadmin's authenticator code | `apps/api/src/second-factor.ts`, `components/superadmin/Second.vue` |
 | Looking at a customer's hub | `apps/api/src/support-view.ts`, `hosts.ts` (`viewRefuses`), `components/hub/Viewing.vue` |
 | The owner's admin hub (reads, actions, account deletion) | `apps/api/src/admin-users.ts`, `delete-account.ts` |

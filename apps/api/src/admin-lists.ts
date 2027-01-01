@@ -167,6 +167,7 @@ const DID: Record<string, string> = {
   news_send: "sent product news",
   week_send: "sent the Monday email",
   week_one: "sent the Monday email to",
+  support_times: "changed the support times",
 };
 export type AdminAct = keyof typeof DID & string;
 

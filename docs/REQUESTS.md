@@ -382,7 +382,7 @@ shown in Details. Noted once, never the IP address, never followed, and deleted 
 app's requests have none: they come from its server.
 
 **Emailing a customer who left** (migration 0109). Replies, **Shipped** and **Not now** that the
-customer has not opened are emailed once the team has been quiet for 3 minutes, at most 15 after the
+customer has not opened are emailed once the team has been quiet for 3 minutes (an admin can change it, §4d), at most 15 after the
 first, so replies close together are one email. Read from the conversations by the every-minute tick
 (`emailVisitors`), never queued. Nothing older than 3 days is sent.
 
@@ -415,6 +415,7 @@ first, so replies close together are one email. Read from the conversations by t
     working on it, and that a reply opens it again. Only when the team told them something since the
     last close (`close_to_ask.answered`), so a "thank you" that opened it, or a conversation nobody
     answered, sends nothing.
+- **When they don't answer**, they are reminded and then it closes: §4d.
 - **Against abuse:** only when whoever made the project, or a team owner, has confirmed their own
   email, and at most 200 a product a day. These share a sending domain with sign-in emails.
 
@@ -454,6 +455,51 @@ still emailed if they don't come back.
 **Not built.** A socket: the script asks every 3 seconds while a conversation is open, 20 when the
 window is shut, and 30 in another tab for up to two hours after they last used the chat. Browsers
 slow that to about a minute.
+
+## 4d. When a customer doesn't answer
+
+The `quiet_request` view (migration 0127) alone says who and when. Counted from the team's last reply,
+and any message from the customer ends it. These are the usual times; an admin can change them, below:
+
+| After | Website chat | Sent through the API |
+| --- | --- | --- |
+| 1 day | An email with the reply again, if they haven't opened it | The same, without knowing whether they opened it |
+| 3 days | One more, with the day it closes | The same |
+| 7 days | It closes (`closeQuiet`, `request_close.quiet`), and the email that says so asks how it went | It closes, and they are told |
+
+A reply opens it again. Nothing happens while what they asked for is planned or being built, nor after
+**Keep open** in the conversation until the team's next reply.
+
+**How an API customer hears it.** As with a reply: the team's app is sent `request.reminder`, and if the
+project emails from its own address the customer gets an email too. `closeQuiet` marks the reminder as due
+(`request.reminded`), and each way keeps the one it last sent (`reminder_told`, `reminder_mailed`).
+
+```json
+{
+  "event": "request.reminder",
+  "request": { "id": "81", "from": { "id": "cus_42" }, "state": "waiting" },
+  "message": { "id": "8k9wazyjc6vx", "author": "team", "text": "Which date range?", "files": [], "at": "2026-12-17T19:40:02.000Z" },
+  "last": false,
+  "closes": "2026-12-24T19:40:02.000Z"
+}
+```
+
+Only the app knows whether its customer read the reply, so it may skip the first. An app that refuses the
+event is not sent it again, and that isn't counted as a failure: it may not know the event yet. Closing
+arrives as `request.changed`, with `state` as `resolved` and `unanswered: true` on that request. A reply
+that reached neither the app nor an inbox starts nothing, since the customer doesn't know of it.
+
+**Changing the times.** Superadmin's **Support times** sets them for every app (`support_times`,
+`apps/api/src/support-times.ts`), with two more from §4c: how long a chat's reply waits before it is
+emailed, and how long a customer waits before the team is. Each save is a new row, and a conversation goes
+by the times its reply was written under: a customer told "closes on 5 January" is never closed on sooner,
+and a shorter time never sends a burst about old replies. Any of them can be minutes, to try it out;
+the first reminder has to come after a chat's reply is emailed. The hub reads them for its own wording.
+
+**Turning it off.** **When a customer doesn't answer**, in a chat's Replies tab or the API connection's.
+It is on to begin with, and only replies written since it was turned on count (`website_chat.closes`,
+`project.requests_close`), so no old conversation is reminded or closed. Moving a connection to another
+app takes its choice along.
 
 ## 5. The classifier
 

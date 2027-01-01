@@ -16,9 +16,12 @@ export interface ThreadView {
   email: { to: string; stopped: string } | null;
   /** On a website chat: everything the team said up to then went out by email too. "" for none. */
   emailed: string;
-  /** On a website chat: whether the customer is writing, and each time it closed, rated or not. */
+  /** On a website chat: whether the customer is writing, and each time it closed, rated or not. What
+   * came through the API has only the closes that happened by themselves. */
   typing: boolean;
-  closes: { at: string; stars: number; comment: string }[];
+  closes: { at: string; stars: number; comment: string; quiet: number }[];
+  /** Waiting on a customer who hasn't answered: when it closes by itself, and the last reminder, if any. */
+  quiet: { closes: string; reminded: string } | null;
   /** Whether a reply can be drafted here. */
   drafts: boolean;
   messages: {
@@ -79,6 +82,8 @@ export interface ChatSetup {
     hours: string;
     site: string;
     color: string;
+    /** Quiet conversations are followed up and then close by themselves. */
+    closes: boolean;
     visited: string;
     signs: boolean;
     /** The link's own part, and the whole of it. '' while it is off. */

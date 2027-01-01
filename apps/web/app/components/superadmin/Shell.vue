@@ -47,6 +47,7 @@ type Place = {
     | "mail"
     | "calendar"
     | "announce"
+    | "clock"
     | "history";
   /** What its row says at the end, and whether it is something to act on. */
   note?: string | number;
@@ -92,6 +93,10 @@ const groups = computed<{ label: string; places: Place[] }[]>(() => {
         { to: "/weekly", label: "Monday email", icon: "calendar" },
         { to: "/news", label: "Product news", icon: "announce" },
       ],
+    },
+    {
+      label: "Support",
+      places: [{ to: "/times", label: "Support times", icon: "clock" }],
     },
     {
       label: "Record",

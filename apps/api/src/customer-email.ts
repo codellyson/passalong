@@ -959,7 +959,7 @@ export async function emailCustomers(
   // asks then, nor when their reply never went out, nor when the customer saw it close in the chat.
   const { results: closed } = await db
     .prepare(
-      `SELECT ${OUT} FROM close_to_ask q JOIN request r ON r.id = q.request_id
+      `SELECT ${OUT}, k.quiet, r.chat, k.id AS close FROM close_to_ask q JOIN request_close k ON k.id = q.id JOIN request r ON r.id = q.request_id
          JOIN topic t ON t.id = r.topic_id ${READY}
         WHERE ${TOLD} AND q.answered AND q.at <= ?1 AND q.at > MAX(e.verified_at, r.chat_read, ?2)
           AND NOT (${TO_TELL}) AND NOT EXISTS (SELECT 1 FROM request_message n
@@ -968,17 +968,25 @@ export async function emailCustomers(
         ORDER BY q.at LIMIT ${A_RUN}`,
     )
     .bind(ago(at, CLOSED_MS), oldest)
-    .all<Out>();
+    .all<Out & { quiet: number; chat: string; close: number }>();
+  const mark = (close: number, mailed: string) =>
+    db.prepare("UPDATE request_close SET mailed = ? WHERE id = ?").bind(mailed, close).run();
   for (const r of closed) {
-    const asking = await ask(r.id);
-    if (!asking) continue;
+    // Only a chat asks how it went. A request an app sent is just told that it closed.
+    const asking = r.chat ? await ask(r.id) : null;
+    if (r.chat && !asking) continue;
+    if (!r.chat) await mark(r.close, at);
     try {
       await send(
         r,
         [
-          "We've closed this conversation.",
+          r.quiet
+            ? "We haven't heard back from you, so we've closed this conversation."
+            : "We've closed this conversation.",
           "",
-          "If you need anything else, reply to this email.",
+          r.quiet
+            ? "Reply to this email any time to open it again."
+            : "If you need anything else, reply to this email.",
           ...signed(r),
           "",
           `You asked ${r.sender} about this on ${day(r.created)}.`,
@@ -989,6 +997,82 @@ export async function emailCustomers(
     } catch (e) {
       console.error("customer email", (e as AwsError).code ?? "", (e as Error).message);
       await unask(e, asking);
+      if (!r.chat && passing(e)) await mark(r.close, "");
+    }
+  }
+
+  // Customers who haven't answered. A chat's are reminded as chat.ts does it (remindVisitors); one
+  // who wrote through an app is marked as due by closeQuiet, since the app hears of it too.
+  const { results: quiet } = await db
+    .prepare(
+      `SELECT ${OUT}, r.chat, r.reminded, r.reminders, r.reminder_mailed, r.chat_read, q.closes_at,
+              CASE WHEN r.chat = '' THEN r.reminders > 1 ELSE q.last_at <= ?1 END AS last,
+              (SELECT m.text FROM request_message m WHERE m.request_id = r.id AND m.author = 'team' AND m.created = q.said
+                ORDER BY m.rowid DESC LIMIT 1) AS text
+         FROM quiet_request q JOIN request r ON r.id = q.request_id JOIN topic t ON t.id = r.topic_id ${READY}
+        WHERE ${TOLD} AND q.closes_at > ?1 AND q.said > e.verified_at
+          AND CASE WHEN r.chat = '' THEN q.reminded > r.reminder_mailed ELSE q.due_at <> '' AND q.due_at <= ?1 END
+        ORDER BY q.said LIMIT ${A_RUN}`,
+    )
+    .bind(at)
+    .all<
+      Out & {
+        chat: string;
+        reminder_mailed: string;
+        reminded: string;
+        reminders: number;
+        chat_read: string;
+        closes_at: string;
+        last: number;
+        text: string;
+      }
+    >();
+  for (const r of quiet) {
+    const claim = r.chat
+      ? db
+          .prepare(
+            `UPDATE request SET reminded = ?, reminders = ?
+              WHERE id = ? AND reminded = ? AND chat_read = ? AND state = 'waiting'`,
+          )
+          .bind(at, r.last ? 2 : 1, r.id, r.reminded, r.chat_read)
+      : db
+          .prepare(
+            `UPDATE request SET reminder_mailed = reminded
+              WHERE id = ? AND reminder_mailed = ? AND state = 'waiting'`,
+          )
+          .bind(r.id, r.reminder_mailed);
+    const { meta } = await claim.run();
+    if (!meta.changes) continue;
+    try {
+      await send(
+        r,
+        [
+          r.last
+            ? `We haven't heard back from you. If you don't need anything else, there's nothing to do: this conversation closes on ${day(r.closes_at)}${Date.parse(r.closes_at) - Date.parse(at) < 24 * 3600_000 ? ` at ${r.closes_at.slice(11, 16)} UTC` : ""}.`
+            : "You may have missed our reply, so here it is again.",
+          ...(r.text ? ["", r.text] : []),
+          "",
+          "Reply to this email to answer.",
+          ...signed(r),
+          "",
+          `You asked ${r.sender} about this on ${day(r.created)}.`,
+        ],
+        true,
+        null,
+      );
+    } catch (e) {
+      console.error("customer email", (e as AwsError).code ?? "", (e as Error).message);
+      if (passing(e))
+        await (r.chat
+          ? db
+              .prepare(
+                "UPDATE request SET reminded = ?, reminders = ? WHERE id = ? AND reminded = ?",
+              )
+              .bind(r.reminded, r.reminders, r.id, at)
+          : db
+              .prepare("UPDATE request SET reminder_mailed = ? WHERE id = ?")
+              .bind(r.reminder_mailed, r.id)
+        ).run();
     }
   }
   return sent;

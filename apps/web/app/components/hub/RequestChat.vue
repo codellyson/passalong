@@ -110,6 +110,7 @@ const EMPTY: ChatLook = {
   avatar: "",
   rows: [],
 };
+const times = useSupportTimes();
 const blank = () => ({
   // A second chat on a project is named by the person, or customers see two called the same.
   name: another.value ? "" : title.value,
@@ -117,6 +118,7 @@ const blank = () => ({
   hours: "Monday to Friday",
   site: "",
   color: COLORS[0]!.value,
+  closes: true,
   look: copyOf(chatQ.data.value?.look ?? EMPTY),
 });
 const form = ref(blank());
@@ -136,8 +138,8 @@ const custom = computed(() => !COLORS.some((x) => x.value === form.value.color))
 /** What is saved, to know whether there is anything to save. */
 const saved = computed(() => {
   if (!chat.value) return null;
-  const { name, greeting, hours, site, color } = chat.value;
-  return { name, greeting, hours, site, color, look: chatQ.data.value!.look };
+  const { name, greeting, hours, site, color, closes } = chat.value;
+  return { name, greeting, hours, site, color, closes, look: chatQ.data.value!.look };
 });
 // Filled once for each chat: checking for the first visit must not undo what is being typed.
 const filled = ref("");
@@ -217,6 +219,7 @@ const store = () =>
         hours: got.chat.hours,
         site: got.chat.site,
         color: got.chat.color,
+        closes: got.chat.closes,
         look: copyOf(got.look),
       };
     if (got?.chat && isNew.value) {
@@ -290,6 +293,10 @@ const CHOICES = {
   sound: [
     ["on", "On"],
     ["off", "Off"],
+  ],
+  closes: [
+    ["on", "Remind and close"],
+    ["off", "Leave open"],
   ],
   text: [
     ["auto", "Automatic"],
@@ -510,13 +517,23 @@ watch(
                 <span class="@sm:pt-2.5">{{ chatQ.data.value?.emails === "on" ? "On" : "Off" }}</span>
               </HubChatSetting>
             </section>
+            <section :class="section" aria-labelledby="chat-quiet">
+              <h2 id="chat-quiet" :class="heading">When a customer doesn't answer</h2>
+              <HubChatSetting
+                label="After your reply"
+                :options="CHOICES.closes"
+                :model-value="form.closes ? 'on' : 'off'"
+                :note="form.closes ? `They get an email after ${times.remind} if they haven't opened your reply, and another after ${times.again}. After ${times.close} the conversation closes. They can reply to open it again.` : 'Conversations stay open until your team closes them.'"
+                @update:model-value="form.closes = $event === 'on'"
+              />
+            </section>
           </div>
         </form>
 
         <section v-if="chat" v-show="part === 'replies'" data-part="replies" class="flex flex-col gap-5 border-t border-line pt-6" aria-labelledby="chat-alerts">
           <div class="flex flex-col gap-1">
             <h2 id="chat-alerts" :class="heading">When a customer is waiting</h2>
-            <p class="m-0 text-muted">An email goes out when a message has waited 5 minutes and nobody has read it. This covers all of {{ title }}: its chats and what comes through the API.</p>
+            <p class="m-0 text-muted">An email goes out when a message has waited {{ times.alert }} and nobody has read it. This covers all of {{ title }}: its chats and what comes through the API.</p>
           </div>
           <HubChatSetting label="Email alerts to" group><HubAlertAddresses :project="product" /></HubChatSetting>
         </section>

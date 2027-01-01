@@ -15,6 +15,7 @@ import {
   snsAuthorized,
   threadHeaders,
 } from "../src/customer-email.ts";
+import { closeQuiet } from "../src/requests.ts";
 
 const MIGRATIONS = new URL("../migrations/", import.meta.url);
 const AT = "2026-12-01T09:00:00.000Z";
@@ -54,7 +55,9 @@ function fakeSes() {
     },
     async remove() {},
     async attach() {},
+    fail: "",
     async send(m, tenant) {
+      if (this.fail) throw new Error(this.fail);
       sent.push({ ...m, tenant });
       return { messageId: `m${sent.length}@eu-west-1.amazonses.com` };
     },
@@ -161,6 +164,44 @@ test("the address: added with its records, checked, refused for free mail and ta
     (await w.call("PUT", base, { address: "x@acme.com" }, {}, { SES_STAND_IN: "" })).status,
     503,
   );
+});
+
+test("emails: a customer who wrote through an app is reminded twice and told it closed", async () => {
+  const w = world();
+  const ses = fakeSes();
+  verify(w);
+  w.db.raw.exec(`INSERT INTO request_message (id, request_id, author, account_id, text, created)
+    VALUES ('m1', 'r1', 'team', 'ada', 'Which invoices?', '${LATER}');
+    UPDATE request SET state = 'waiting' WHERE id = 'r1';`);
+  /** What is emailed on the tick `days` after the reply. */
+  const tick = async (days, minutes = 1) => {
+    const at = new Date(Date.parse(LATER) + days * 864e5 + minutes * 6e4).toISOString();
+    await closeQuiet(w.db, at);
+    return emailCustomers(w.env, w.deps.rand, at, ses);
+  };
+  assert.equal(await tick(0), 1, "the reply itself");
+  assert.equal(await tick(0.9), 0);
+  assert.equal(await tick(1), 1);
+  assert.match(ses.sent[1].text, /^You may have missed our reply[^]*Which invoices\?/);
+  assert.equal(ses.sent[1].replyTo, ses.sent[0].replyTo);
+  assert.equal(await tick(2), 0, "once");
+  ses.fail = "the network is down";
+  assert.equal(await tick(3), 0);
+  ses.fail = "";
+  assert.equal(await tick(3, 2), 1, "tried again when it could not go");
+  assert.match(ses.sent.at(-1).text, /this conversation closes on \d+ December 2026\./);
+  await tick(7);
+  assert.equal(
+    w.db.raw.prepare("SELECT state FROM request WHERE id = 'r1'").get().state,
+    "resolved",
+  );
+  assert.equal(await tick(7, 5), 1);
+  assert.match(
+    ses.sent.at(-1).text,
+    /so we've closed this conversation\.\n\nReply to this email any time/,
+  );
+  assert.doesNotMatch(ses.sent.at(-1).text, /How did we do/);
+  assert.equal(await tick(7, 9), 0);
 });
 
 test("emails: a team reply and a decision, threaded, once, from the project's address", async () => {
