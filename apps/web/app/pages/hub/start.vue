@@ -470,11 +470,11 @@ const label = "font-ui text-sm font-medium text-fg";
 </script>
 
 <template>
-  <HubShell>
+  <HubShell :top="`Set up ${team?.name || 'Passalong'}`">
     <div class="flex flex-col gap-8">
       <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div class="min-w-0">
-          <h1 class="m-0 text-h2 font-medium tracking-tight">Set up {{ team?.name || "Passalong" }}</h1>
+          <h1 class="m-0 max-md:hidden text-h2 font-medium tracking-tight">Set up {{ team?.name || "Passalong" }}</h1>
           <p class="m-0 mt-1 font-ui text-sm text-muted">
             <span class="tabular-nums">{{ doneCount }} of {{ CHECKLIST.length }}</span> done · skip anything, it's saved as you go
           </p>

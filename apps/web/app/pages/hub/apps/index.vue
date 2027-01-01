@@ -132,12 +132,12 @@ const day = (at?: string) =>
 </script>
 
 <template>
-  <HubShell>
+  <HubShell top="Apps" :line="projects.length ? summary : ''">
     <section aria-labelledby="projects-h" class="@container flex min-w-0 flex-col">
       <!-- The title and its one act share a line; the summary sits under them, and the list starts a
            clear step lower, so the head reads as the page's and not as the table's. -->
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 id="projects-h" class="m-0 text-h2 font-medium tracking-tight">Apps</h1>
+        <h1 id="projects-h" class="m-0 max-md:hidden text-h2 font-medium tracking-tight">Apps</h1>
         <button
           v-if="projects.length"
           type="button"
@@ -149,9 +149,9 @@ const day = (at?: string) =>
           New app
         </button>
       </div>
-      <p v-if="projects.length" class="m-0 mt-1 font-ui text-sm text-muted">{{ summary }}</p>
+      <p v-if="projects.length" class="m-0 max-md:hidden mt-1 font-ui text-sm text-muted">{{ summary }}</p>
       <HubAppNote v-if="projects.length && !creating" class="mt-3" />
-      <div class="h-8" aria-hidden="true" />
+      <div class="h-8 max-md:h-5" aria-hidden="true" />
 
       <p v-if="notice" role="status" class="m-0 mb-4 border-t border-line pt-3 font-ui text-sm">{{ notice }}</p>
 

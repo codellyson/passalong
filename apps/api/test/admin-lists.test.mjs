@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { adminEvents, record, subscriptions, teams } from "../src/admin-lists.ts";
+import { overview } from "../src/admin-overview.ts";
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
@@ -73,6 +74,29 @@ test("a subscription is paying, cancelled and still on, or ended; a gift is none
   assert.equal(found.counts.paying, 1, "the counts stay everybody's while the list is filtered");
   assert.equal((await teams(db, {})).teams[0].owner, "mei@example.com");
   assert.equal((await teams(db, { plan: "free" })).total, 0);
+});
+
+test("a plan paid by invoice is a subscription until its date", async () => {
+  const db = d1();
+  db.raw.exec(`
+    UPDATE account SET plan = 'solo', plan_until = '2999-01-01T00:00:00.000Z', plan_invoiced = 1 WHERE id = 'ada';
+    UPDATE account SET plan = 'solo', plan_until = '2020-01-01T00:00:00.000Z', plan_invoiced = 1 WHERE id = 'ivan';
+    UPDATE account SET plan = 'solo', plan_until = '2999-01-01T00:00:00.000Z' WHERE id = 'mei';
+    UPDATE account SET plan = 'solo', subscription_id = 's4', plan_invoiced = 1 WHERE id = 'sam';
+  `);
+  const all = await subscriptions(db, {});
+  assert.deepEqual(
+    all.subscriptions.map((s) => [s.id, s.state, s.invoiced, s.ends]).sort(),
+    [
+      ["ada", "paying", 1, "2999-01-01T00:00:00.000Z"],
+      ["ivan", "ended", 1, "2020-01-01T00:00:00.000Z"],
+      ["sam", "paying", 0, ""],
+    ],
+    "one given free isn't here, and one who went on to pay by card is no longer by invoice",
+  );
+  assert.deepEqual(all.counts, { paying: 2, ending: 0, ended: 1, premium: 0, solo: 2 });
+  const now = await overview(db, "2027-01-01T00:00:00.000Z");
+  assert.deepEqual([now.paying, now.given], [2, 1]);
 });
 
 test("the record pages, reads one account alone, and forgets who a deleted account was", async () => {

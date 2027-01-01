@@ -96,14 +96,14 @@ const cols = "@3xl:grid-cols-[minmax(0,1fr)_9rem_7rem_minmax(0,12rem)]";
 </script>
 
 <template>
-  <HubShell>
+  <HubShell top="Projects" :line="all.length ? summary : ''">
     <section aria-labelledby="projects-h" class="@container flex min-w-0 flex-col">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 id="projects-h" class="m-0 text-h2 font-medium tracking-tight">Projects</h1>
+        <h1 id="projects-h" class="m-0 max-md:hidden text-h2 font-medium tracking-tight">Projects</h1>
         <button v-if="all.length" type="button" class="btn primary sm" :aria-expanded="creating" aria-controls="new-project" @click="creating = !creating">New project</button>
       </div>
-      <p v-if="all.length" class="m-0 mt-1 font-ui text-sm text-muted">{{ summary }}</p>
-      <div class="h-8" aria-hidden="true" />
+      <p v-if="all.length" class="m-0 max-md:hidden mt-1 font-ui text-sm text-muted">{{ summary }}</p>
+      <div class="h-8 max-md:h-5" aria-hidden="true" />
 
       <p v-if="notice" role="status" class="m-0 mb-4 border-t border-line pt-3 font-ui text-sm">{{ notice }}</p>
 

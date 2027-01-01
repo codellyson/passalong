@@ -475,7 +475,7 @@ export function openapi(origin: string) {
           summary: "The customer writes on their request. Your team sees it in the Inbox.",
           description:
             "It sets the request's `state` to `open`. Your team's replies come to your app as " +
-            "`request.message` events. To make a retry safe, add `id` to the body: your own id for " +
+            "`request.message` events, and a `request.reminder` when the customer hasn't answered one. To make a retry safe, add `id` to the body: your own id for " +
             "the message, up to 100 characters. Sent twice, it answers 200 with the first. " +
             "A different message under a used `id` is refused with 409.",
           security: productKey,

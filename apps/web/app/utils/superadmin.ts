@@ -14,6 +14,12 @@ export const GIFT_LENGTHS = [
   { label: "1 year", months: 12 },
 ];
 
+/** Whether a plan set by hand costs them anything. */
+export const PAYMENT = [
+  { value: "free", label: "Free" },
+  { value: "invoice", label: "Invoice" },
+];
+
 export const planName = (id: string) => PLANS.find((p) => p.id === id)?.label ?? id;
 
 /** Somebody who gave no name is their email, and somebody who gave neither is their id. */

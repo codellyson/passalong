@@ -7,7 +7,8 @@
 <script setup lang="ts">
 const { data, api, json, setMe } = useHub();
 
-const ROWS = [
+const times = useSupportTimes();
+const ROWS = computed(() => [
   {
     id: "sent",
     label: "Sent to you",
@@ -28,11 +29,11 @@ const ROWS = [
   {
     id: "requests",
     label: "Customer requests",
-    hint: "A customer wrote to you. Emailed when nobody reads it for 5 minutes, unless the app names other addresses",
+    hint: `A customer wrote to you. Emailed when nobody reads it for ${times.value.alert}, unless the app names other addresses`,
   },
   { id: "reminders", label: "Reminders", hint: "A draft left a day, or work back in the queue" },
   { id: "team", label: "Team", hint: "Someone joined, or your role in a team changed" },
-] as const;
+]);
 const COLUMNS = [
   { id: "feed", label: "In Passalong" },
   { id: "push", label: "Push" },

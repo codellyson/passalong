@@ -120,11 +120,11 @@ const cols = "@2xl:grid-cols-[minmax(0,1fr)_11rem_11rem_3rem]";
 </script>
 
 <template>
-  <HubShell>
+  <HubShell :top="id ? '' : head[0]" :line="id ? '' : head[1]">
     <HubRequestPage v-if="id" :id="id" />
     <section v-else class="@container flex min-w-0 flex-col gap-6" aria-labelledby="req-h">
-      <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div class="flex flex-col gap-1">
+      <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3" :class="products.length > 1 ? '' : 'max-md:hidden'">
+        <div class="flex flex-col gap-1 max-md:hidden">
           <h1 id="req-h" class="m-0 text-h2 font-medium tracking-tight">{{ head[0] }}</h1>
           <p class="m-0 font-ui text-sm text-muted">{{ head[1] }}</p>
         </div>

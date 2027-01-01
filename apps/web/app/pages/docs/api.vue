@@ -144,6 +144,24 @@ const EVENT = JSON.stringify(
   2,
 );
 
+const REMIND = JSON.stringify(
+  {
+    event: "request.reminder",
+    request: { id: "81", from: { id: "cus_42" }, state: "waiting" },
+    message: {
+      id: "8k9wazyjc6vx",
+      author: "team",
+      text: "Which date range?",
+      files: [],
+      at: "2026-12-17T19:40:02.000Z",
+    },
+    last: false,
+    closes: "2026-12-24T19:40:02.000Z",
+  },
+  null,
+  2,
+);
+
 const HEAR = `// rawBody is the request's body as text, before any JSON parsing
 app.post("/passalong", async (req, res) => {
   const signature = req.headers["passalong-signature"];
@@ -298,6 +316,14 @@ const open = ref(false);
               <code>request.changed</code>, with the same <code>status</code> as before.
             </p>
             <p>
+              When a customer doesn't answer a reply, your app gets <code>request.reminder</code>, and a second one later,
+              with that reply in <code>message</code>. Skip the first if your app knows they have read it. The second
+              has <code>last</code> set to <code>true</code>: tell them the conversation ends at
+              <code>closes</code>. Then it does, and <code>request.changed</code> brings that request with
+              <code>state</code> as <code>resolved</code> and <code>unanswered</code> as <code>true</code>. Tell them it
+              closed, and that writing again opens it. <b>Channels → API</b>, under <b>Replies</b>, says how long each wait is and turns this off.
+            </p>
+            <p>
               Everyone who asked for the same thing is in one event, up to 100. More come in further events. It
               carries ids, not names or what anyone wrote, except your team's <code>reason</code>.
             </p>
@@ -307,7 +333,7 @@ const open = ref(false);
             </p>
           </div>
           <div class="code">
-            <ApiCode quiet :tabs="[{ label: 'What your app receives', code: EVENT }]" />
+            <ApiCode quiet :tabs="[{ label: 'What your app receives', code: EVENT }, { label: 'A reminder', code: REMIND }]" />
             <ApiCode :tabs="[{ label: 'Node', code: HEAR }, { label: 'fromPassalong', code: VERIFY }]" />
           </div>
         </section>

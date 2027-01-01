@@ -102,11 +102,12 @@ test("the manifest names the fields, filters, actions and links", () => {
   assert.equal(comp.label, "Give plan");
   assert.deepEqual(comp.inputs[0].values, ["solo", "team"]);
   assert.deepEqual(
-    comp.inputs.map((i) => [i.key, i.type, i.required]),
+    comp.inputs.map((i) => [i.key, i.type, !!i.required]),
     [
       ["plan", "enum", true],
       ["until", "date", true],
       ["reason", "text", true],
+      ["invoiced", "bool", false],
     ],
   );
   assert.equal(MANIFEST.links[0].url, "https://superadmin.passalong.dev/");

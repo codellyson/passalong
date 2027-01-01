@@ -26,7 +26,7 @@ const heading = "m-0 font-ui text-base font-semibold tracking-normal";
 </script>
 
 <template>
-  <HubShell>
+  <HubShell :top="chat || apps ? '' : 'Channels'" :line="chat || apps ? '' : 'The ways customers reach you. What they write arrives in your Inbox.'">
     <HubRequestChat v-if="chat" :project="product" :chat="typeof route.query.chat === 'string' ? route.query.chat : ''" />
     <HubApiConnection v-else-if="apps && product && !adding" :project="product" />
     <section v-else-if="apps" class="flex min-w-0 max-w-3xl flex-col gap-6" aria-labelledby="apps-h">
@@ -47,8 +47,8 @@ const heading = "m-0 font-ui text-base font-semibold tracking-normal";
     </section>
     <section v-else class="flex min-w-0 flex-col gap-10" aria-labelledby="channels-h">
       <div class="flex flex-col gap-1">
-        <h1 id="channels-h" class="m-0 text-h2 font-medium tracking-tight">Channels</h1>
-        <p class="m-0 font-ui text-sm text-muted">The ways customers reach you. What they write arrives in your Inbox.</p>
+        <h1 id="channels-h" class="m-0 max-md:hidden text-h2 font-medium tracking-tight">Channels</h1>
+        <p class="m-0 font-ui text-sm text-muted max-md:hidden">The ways customers reach you. What they write arrives in your Inbox.</p>
       </div>
       <section class="flex flex-col gap-4" aria-labelledby="ch-chat">
         <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">

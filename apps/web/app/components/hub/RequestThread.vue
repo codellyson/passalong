@@ -46,6 +46,7 @@ const uploading = ref(false);
 const picker = ref<HTMLInputElement | null>(null);
 const written = computed(() => Boolean(text.value.trim() || attached.value.length));
 const box = ref<{ focus?: () => void } | null>(null);
+const form = ref<HTMLFormElement | null>(null);
 const drafting = ref(false);
 /** Where the words in the box came from, while any of them are there. */
 const draft = ref<ReplyDraft | null>(null);
@@ -64,6 +65,18 @@ watch(
 watch(text, (words) => {
   if (!words.trim()) draft.value = null;
 });
+/** Opened with Reply, from a swiped row in the Inbox: to the answer box, once the messages are in. */
+const answers = useRoute().query.reply === "1";
+watch(
+  () => answers && Boolean(threadQ.data.value),
+  async (read) => {
+    if (!read || import.meta.server) return;
+    await nextTick();
+    box.value?.focus?.();
+    form.value?.scrollIntoView({ block: "center" });
+  },
+  { immediate: true, flush: "post" },
+);
 
 const LABEL: Record<RequestState, string> = {
   "": "",
@@ -152,6 +165,31 @@ const emailed = computed(() => {
   const last = thread.value?.messages.at(-1);
   return last?.author === "team" && last.at <= (thread.value?.emailed ?? "");
 });
+
+/** When it closes by itself if they don't answer, and whether they were reminded. */
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+const quiet = computed(() => (state.value === "waiting" && thread.value?.quiet) || null);
+/** With the time when it is less than a day away. */
+const closing = (iso: string) =>
+  Date.parse(iso) - Date.now() < 24 * 3600_000
+    ? `${day(iso)} at ${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`
+    : day(iso);
+const keeping = ref(false);
+async function keepOpen() {
+  if (keeping.value) return;
+  const of = props.request.id;
+  keeping.value = true;
+  trouble.value = "";
+  try {
+    const got = await api<ThreadView>(`${base.value}/keep`, json("POST", {}));
+    if (got) queryClient.setQueryData(["request-thread", of], got);
+  } catch (e) {
+    if (props.request.id === of) trouble.value = (e as Error).message;
+  } finally {
+    keeping.value = false;
+  }
+}
 
 /** The customer sees that somebody is writing, never what. */
 let typed = 0;
@@ -245,7 +283,7 @@ async function send(what: "reply" | "resolve") {
         :class="[m.close ? 'items-center' : m.author === 'team' ? 'items-end' : 'items-start', m.head && i ? 'mt-3' : '']"
       >
         <template v-if="m.close">
-          <p class="m-0 text-xs text-muted">Conversation closed · {{ age(m.at) }} ago</p>
+          <p class="m-0 text-xs text-muted">{{ m.close.quiet ? "Closed by itself, because they didn't answer" : "Conversation closed" }} · {{ age(m.at) }} ago</p>
           <div v-if="m.close.stars" class="flex w-full flex-col gap-1 rounded-3 px-4 py-3 shadow-edge">
             <p class="m-0 flex flex-wrap items-center gap-x-2">
               <span aria-hidden="true" class="text-xl leading-none">{{ RATINGS[m.close.stars - 1]?.[0] }}</span>
@@ -270,8 +308,12 @@ async function send(what: "reply" | "resolve") {
     <p v-if="threadQ.isError.value" role="alert" class="m-0 text-danger">{{ threadQ.error.value?.message }}</p>
     <p v-if="thread?.typing" class="m-0 text-muted" role="status">{{ request.name || "The customer" }} is writing…</p>
     <p v-else-if="emailed && !thread?.email?.stopped" class="m-0 self-end text-xs text-muted">Sent by email</p>
+    <p v-if="quiet" class="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-muted">
+      <span class="min-w-0 grow"><template v-if="quiet.reminded">Reminder sent on {{ day(quiet.reminded) }}. </template>Closes on {{ closing(quiet.closes) }} if {{ request.name || "the customer" }} doesn't answer.</span>
+      <button class="btn sm shrink-0" type="button" :disabled="keeping" @click="keepOpen">{{ keeping ? "Keeping…" : "Keep open" }}</button>
+    </p>
 
-    <form class="flex flex-col gap-2" @submit.prevent="send('reply')">
+    <form ref="form" class="flex flex-col gap-2" @submit.prevent="send('reply')">
       <LazyHubWriter
         ref="box"
         v-model="text"

@@ -18,6 +18,7 @@ import {
   readView,
   restoreView,
 } from "~/utils/board-view";
+import { counted } from "~/utils/phone";
 import { projectsFrom } from "~/utils/projects";
 
 usePage({
@@ -203,6 +204,20 @@ const summary = computed(() =>
     .filter(Boolean)
     .join(" · "),
 );
+/** The top of the page on a phone: what is moving, then what waits for somebody. */
+const top = computed(() => {
+  if (waiting.value || unavailable.value) return "Work";
+  const n = count("working");
+  return n
+    ? `${counted(n, "piece of work", "pieces of work")} ${n === 1 ? "is" : "are"} moving`
+    : "Nothing is moving right now";
+});
+const line = computed(() => {
+  if (waiting.value || unavailable.value) return "";
+  const [look, next] = [count("review"), count("todo")];
+  if (look) return `${counted(look, "is", "are")} done and waiting for somebody to look.`;
+  return next ? `${counted(next, "more", "more")} can be started.` : "";
+});
 /** The same board with no filter on, to say how much the filters are hiding. */
 const { columns: unfiltered } = useWorkLists(ref(""), ref(""), ref(false), ref(""));
 const hidden = computed(() => unfiltered.value.reduce((n, c) => n + c.cards.length, 0));
@@ -288,15 +303,20 @@ const emptyFor = computed<{
 });
 
 /**
- * On a phone the filters fold behind one button beside the search: laid out in full they took
+ * On a phone the search and filters fold behind one button at the top: laid out in full they took
  * three rows, most of the first screen, before a single card (2026-11-06). The button says how many
  * are set, so a folded filter is never a hidden one.
  */
 const filtersOpen = ref(false);
 const filtersOn = computed(
   () =>
-    [project.value, job.value, mineOnly.value, people.value && !byPerson.value].filter(Boolean)
-      .length,
+    [
+      q.value.trim(),
+      project.value,
+      job.value,
+      mineOnly.value,
+      people.value && !byPerson.value,
+    ].filter(Boolean).length,
 );
 function clearFilters() {
   q.value = "";
@@ -311,10 +331,19 @@ function clearFilters() {
 </script>
 
 <template>
-  <HubShell>
+  <HubShell :top="top" :line="line">
+    <template #tabs>
+      <span class="phone-tab" data-on><HubScopes v-if="hasTeams" bare /><template v-else>Board</template></span>
+      <!-- Search and the filters are behind one button: the cards are what a phone has room for. -->
+      <button v-if="waiting || total || filtering" class="phone-act -mb-1 ml-auto" type="button" aria-controls="board-filters" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
+        <AppIcon name="search" :size="22" />
+        <span class="sr-only">Search and filter</span>
+        <span v-if="filtersOn" class="absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--on-coral)] px-1 font-ui text-[0.625rem] leading-none font-semibold text-[#f9e3d9] tabular-nums">{{ filtersOn }}<span class="sr-only"> on</span></span>
+      </button>
+    </template>
     <!-- From md up the board fills what is left of the window under the heading and filters. -->
     <div class="flex flex-col gap-6 md:min-h-0 md:flex-1">
-      <div class="flex flex-col gap-1">
+      <div class="flex flex-col gap-1 max-md:hidden">
         <h1 class="m-0 flex flex-wrap items-center gap-2 text-h2 font-medium tracking-tight">
           Work<template v-if="hasTeams"> in <HubScopes /></template>
           <span v-if="updating || scopeChanging" role="status" class="font-ui text-sm font-normal text-muted">Updating…</span>
@@ -338,21 +367,10 @@ function clearFilters() {
 
       <template v-else>
         <!-- Nothing to filter on an empty board. -->
-        <div v-if="waiting || total || filtering" class="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div v-if="waiting || total || filtering" id="board-filters" class="flex flex-wrap items-center gap-x-4 gap-y-3" :class="filtersOpen ? '' : 'max-md:hidden'">
           <div class="toolbar m-0 min-w-0 flex-1 md:order-last md:ml-auto md:w-64 md:flex-none">
             <input v-model="q" type="search" placeholder="Search work" aria-label="Search work" />
           </div>
-          <button
-            class="btn shrink-0 md:hidden"
-            type="button"
-            aria-controls="board-filters"
-            :aria-expanded="filtersOpen"
-            @click="filtersOpen = !filtersOpen"
-          >
-            <AppIcon name="filter" />Filters
-            <span v-if="filtersOn" class="grid h-5 min-w-5 place-items-center rounded-full bg-coral px-1 text-xs font-semibold tabular-nums text-accent-fg">{{ filtersOn }}</span>
-          </button>
-          <div id="board-filters" class="contents" :class="filtersOpen ? '' : 'max-md:hidden'">
             <AppSelect v-model="project" class="w-56 max-md:w-full" label="App" :options="projectOptions" :short-at="28" />
             <AppSelect v-if="jobs.length" v-model="job" class="w-56 max-md:w-full" label="Project" :options="jobOptions" :short-at="28" />
             <label class="flex items-center gap-2 font-ui text-sm">
@@ -363,7 +381,6 @@ function clearFilters() {
               <input v-model="byPerson" type="checkbox" />
               By person
             </label>
-          </div>
         </div>
 
         <section
@@ -374,7 +391,7 @@ function clearFilters() {
         >
           <HubSkeleton v-if="waiting" :rows="4" label="Loading the board" />
 
-          <div v-else-if="!total && !filtering" class="flex flex-col items-start gap-3 border-t border-line-strong py-10">
+          <div v-else-if="!total && !filtering" class="flex flex-col items-start gap-3 border-t border-line-strong py-10 max-md:border-0 max-md:pt-2">
             <p class="m-0 text-h3 font-medium">Nothing on the board</p>
             <p class="m-0 max-w-[36rem] font-ui text-sm text-muted">
               Work your team or its agents are doing shows here, from Draft to Done, grouped under

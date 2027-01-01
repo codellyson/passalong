@@ -172,6 +172,7 @@ export const MANIFEST = {
         { key: "plan", label: "Plan", type: "enum", values: ["solo", "team"], required: true },
         { key: "until", label: "Until", type: "date", required: true },
         { key: "reason", label: "Reason", type: "text", required: true },
+        { key: "invoiced", label: "They pay for it by invoice", type: "bool" },
       ],
     },
     {
@@ -373,7 +374,7 @@ export type ActionRefusal = { status: 400 | 404 | 409; error: string };
 /** gifts.ts's `gift()`, handed in by the caller so this module imports no sibling. */
 export type Give = (
   db: DB,
-  o: { to: string; until: string; why: string; by: string; at: string },
+  o: { to: string; until: string; why: string; invoiced: boolean; by: string; at: string },
 ) => Promise<{ id: string } | { status: 400 | 404 | 409; error: string }>;
 
 export type ActionContext = {
@@ -483,7 +484,14 @@ async function comp(db: DB, id: string, input: Input, ctx: ActionContext) {
       } as const;
     why = `${reason} (given from the admin hub by ${ctx.operator})`;
   }
-  const given = await ctx.give(db, { to, until, why, by, at: ctx.at });
+  const given = await ctx.give(db, {
+    to,
+    until,
+    why,
+    invoiced: input.invoiced === true,
+    by,
+    at: ctx.at,
+  });
   return "error" in given ? given : null;
 }
 

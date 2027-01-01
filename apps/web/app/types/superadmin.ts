@@ -56,6 +56,8 @@ export interface Subscriptions {
     ends: string;
     seats: number;
     members: number;
+    /** Paid by invoice: it stops on `ends` unless it's set again. */
+    invoiced: 0 | 1;
   }[];
   next_cursor: string | null;
   counts: { paying: number; ending: number; ended: number; premium: number; solo: number };
@@ -91,3 +93,6 @@ export interface AdminEvents {
   }[];
   next_cursor: string | null;
 }
+
+/** How businesses use support (apps/api/src/admin-analytics.ts). */
+export type { Analytics, Business, Look, Numbers } from "#api/admin-analytics";

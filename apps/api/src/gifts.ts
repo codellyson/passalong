@@ -12,6 +12,10 @@
  *
  * Imports no sibling `.ts`, like claims.ts and billing.ts: it is tested against a real SQLite with
  * the real migrations, and a value import of a sibling is what Node's type stripping cannot follow.
+ *
+ * A plan set here may also be one the customer pays for by invoice (`invoiced`, migration 0128). It
+ * is given and ends the same way; only who is counted as paying, and what they are told, differ.
+ *
  * `planNow()` in quota.ts is the reading half of the same feature and is deliberately separate —
  * every request reads a plan, and almost none of them give one away.
  */
@@ -212,6 +216,10 @@ export async function findSubject(db: D1Database, ref: string): Promise<Subject 
   return { kind: "account", id: row.id, name: row.name || `@${row.handle || row.id}` };
 }
 
+/** What a Premium plan paid by invoice holds when nobody said, as one bought by card does. Mirrors
+ * TEAM_SEATS in billing.ts. */
+const INVOICED_SEATS = 10;
+
 const ISO = /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/;
 
 /**
@@ -229,9 +237,19 @@ export async function gift(
     until,
     why = "",
     seats = 0,
+    invoiced = false,
     by,
     at,
-  }: { to: string; until: string; why?: string; seats?: number; by: string; at: string },
+  }: {
+    to: string;
+    until: string;
+    why?: string;
+    seats?: number;
+    /** They pay for it by invoice, rather than being given it. */
+    invoiced?: boolean;
+    by: string;
+    at: string;
+  },
 ): Promise<{ id: string; subject: Subject; until: string; seats: number } | Refusal> {
   const said = String(until ?? "").trim();
   if (!said) return { status: 400, error: "say when it ends: a gift with no `until` never ends" };
@@ -260,25 +278,33 @@ export async function gift(
   // value for a team that never bought seats, and seatsFull() reads it as no limit — which is the
   // right answer for a free team and the wrong one for a gift, where nobody chose it. So an
   // unstated count becomes the number of members it has, and the answer says which number that was.
+  // Somebody paying by invoice gets what the plan holds when it is bought by card.
   const seatCount =
     subject.kind === "team"
-      ? Math.max(1, Math.trunc(Number(seats) || 0) || (await members(db, subject.id)))
+      ? Math.max(
+          1,
+          Math.trunc(Number(seats) || 0) ||
+            Math.max(await members(db, subject.id), invoiced ? INVOICED_SEATS : 0),
+        )
       : 0;
+  const paid = invoiced ? 1 : 0;
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
   await db.batch([
     subject.kind === "account"
       ? db
-          .prepare("UPDATE account SET plan = ?, plan_until = ?, plan_since = ? WHERE id = ?")
-          .bind(plan, ends, at, subject.id)
+          .prepare(
+            "UPDATE account SET plan = ?, plan_until = ?, plan_since = ?, plan_invoiced = ? WHERE id = ?",
+          )
+          .bind(plan, ends, at, paid, subject.id)
       : db
           .prepare(
-            "UPDATE team SET plan = ?, seats = ?, plan_until = ?, plan_since = ? WHERE id = ?",
+            "UPDATE team SET plan = ?, seats = ?, plan_until = ?, plan_since = ?, plan_invoiced = ? WHERE id = ?",
           )
-          .bind(plan, seatCount, ends, at, subject.id),
+          .bind(plan, seatCount, ends, at, paid, subject.id),
     db
       .prepare(
-        `INSERT INTO plan_grant (id, subject_kind, subject_id, plan, seats, until, why, by_account, at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO plan_grant (id, subject_kind, subject_id, plan, seats, until, why, by_account, at, invoiced)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         id,
@@ -292,9 +318,44 @@ export async function gift(
           .slice(0, 400),
         by,
         at,
+        paid,
       ),
   ]);
   return { id, subject, until: ends, seats: seatCount };
+}
+
+/**
+ * Say that a plan already set by hand is paid for by invoice, or that it isn't after all. Nothing
+ * about the plan itself changes. The holder is marked only while this is the plan they are on
+ * (`plan_until` is its date), since an older one says nothing about a later one.
+ */
+export async function setInvoiced(
+  db: D1Database,
+  id: string,
+  { invoiced, at }: { invoiced: boolean; at: string },
+): Promise<{ subject_kind: "account" | "team"; subject_id: string } | Refusal> {
+  const row = await db
+    .prepare("SELECT subject_kind, subject_id, until, revoked_at FROM plan_grant WHERE id = ?")
+    .bind(id)
+    .first<{
+      subject_kind: "account" | "team";
+      subject_id: string;
+      until: string;
+      revoked_at: string;
+    }>();
+  if (!row) return { status: 404, error: "That plan isn't in the list any more." };
+  if (row.revoked_at || row.until <= at)
+    return { status: 409, error: "That plan is over, so this can't be changed." };
+  const table = row.subject_kind === "account" ? "account" : "team";
+  await db.batch([
+    db.prepare("UPDATE plan_grant SET invoiced = ? WHERE id = ?").bind(invoiced ? 1 : 0, id),
+    db
+      .prepare(
+        `UPDATE ${table} SET plan_invoiced = ? WHERE id = ? AND plan_until = ? AND subscription_id = ''`,
+      )
+      .bind(invoiced ? 1 : 0, row.subject_id, row.until),
+  ]);
+  return { subject_kind: row.subject_kind, subject_id: row.subject_id };
 }
 
 /** How many people are in a team right now. What an unstated seat count is taken to mean. */
@@ -368,6 +429,8 @@ export async function gifts(
     why: string;
     by: string;
     at: string;
+    /** Paid for by invoice, rather than given free. */
+    invoiced: boolean;
     /** Still doing something: not revoked, and not past its date. */
     live: boolean;
   }[]
@@ -395,6 +458,7 @@ export async function gifts(
       why: string;
       at: string;
       revoked_at: string;
+      invoiced: number;
       to_person: string;
       to_team: string;
       by_name: string;
@@ -409,6 +473,7 @@ export async function gifts(
     why: r.why,
     by: r.by_name || r.at,
     at: r.at,
+    invoiced: Boolean(r.invoiced),
     live: !r.revoked_at && r.until > at,
   }));
 }

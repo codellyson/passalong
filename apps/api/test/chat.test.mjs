@@ -20,6 +20,7 @@ import {
   fileUrl,
   onSite,
   readCustomer,
+  remindVisitors,
   siteHost,
   sweepLinks,
   sweepPhotos,
@@ -34,6 +35,7 @@ import { findGuides, GUIDE_MAX, readGuide } from "../src/guide.ts";
 import { parseEmail } from "../src/inbound.ts";
 import * as kit from "../src/mail-html.ts";
 import {
+  closeQuiet,
   customerWrites,
   requestRoutes,
   startRequest,
@@ -374,6 +376,13 @@ test("a conversation goes both ways, closes, is rated once, and opens again", as
     (await w.web("GET", at)).body.closes.map((x) => x.stars),
     [4, 0],
     "asked again",
+  );
+  await w.web("POST", `${at}/messages`, { text: "And another" });
+  const late = (await w.web("POST", `${at}/rating`, { stars: 5 })).body;
+  assert.deepEqual(
+    [late.closed, late.closes.map((x) => x.stars)],
+    [false, [4, 5]],
+    "kept though it is open again, and it stays open",
   );
 });
 
@@ -775,31 +784,30 @@ async function mailed(inbox = "") {
   const out = [];
   let refuse = "";
   let n = 0;
+  const env = { DB: w.db, EMAIL: {} };
+  const deps = {
+    rand: (len) => (++n).toString(36).padStart(len, "z"),
+    sha256: async (s) => sha(s),
+    titleFrom,
+    threadHeaders,
+    origin: "https://passalong.dev",
+    inbox,
+    send: async (m) => {
+      if (!refuse) out.push(m);
+      return { failed: refuse, id: refuse ? "" : `<sent-${out.length}@mail.passalong.dev>` };
+    },
+  };
   return {
     ...w,
     out,
     refuse: (code) => {
       refuse = code;
     },
-    tick: (min) =>
-      emailVisitors(
-        { DB: w.db, EMAIL: {} },
-        {
-          rand: (len) => (++n).toString(36).padStart(len, "z"),
-          sha256: async (s) => sha(s),
-          titleFrom,
-          threadHeaders,
-          origin: "https://passalong.dev",
-          inbox,
-          send: async (m) => {
-            if (!refuse) out.push(m);
-            return { failed: refuse, id: refuse ? "" : `<sent-${out.length}@mail.passalong.dev>` };
-          },
-        },
-        Date.now() + min * 60_000,
-      ),
+    tick: (min) => emailVisitors(env, deps, Date.now() + min * 60_000),
+    remind: (days) => remindVisitors(env, deps, Date.now() + days * DAY),
   };
 }
+const DAY = 24 * 3600_000;
 test("an email stopped by the pause or the limit is never sent later, nor said to be sent", async () => {
   const w = await mailed();
   await w.start();
@@ -1169,6 +1177,138 @@ test("a project's own address asks in the reply that closed it, once, and the li
   assert.equal(await w.tick(9), 0, "nor one from our address");
   const code = /#website-chat=([a-z0-9]{40})/.exec(w.sent[1].text)[1];
   assert.equal((await w.web("POST", "/open", { code }, EVE)).body.id, w.id);
+});
+
+/** The every-minute tick `days` from now, for a chat whose customer says nothing. */
+const quietTick = async (w, days) => {
+  const at = Date.now() + days * DAY;
+  return {
+    closed: await closeQuiet(w.db, new Date(at).toISOString()),
+    // Four minutes on, which is when a close is emailed.
+    emails: (await w.tick(days * 24 * 60 + 4)) + (await w.remind(days)),
+  };
+};
+const stateOf = (w) => w.db.raw.prepare("SELECT state FROM request").get().state;
+
+test("a customer who never answers is reminded twice, then it closes and a reply opens it again", async () => {
+  const w = await closing("in.passalong.dev");
+  await w.reply("Yes, it does.", "waiting");
+  assert.equal(await w.tick(4), 1, "the reply itself");
+  assert.deepEqual(await quietTick(w, 0.9), { closed: 0, emails: 0 });
+  assert.deepEqual(await quietTick(w, 1.1), { closed: 0, emails: 1 });
+  assert.match(w.text(1), /You may have missed our reply, so here it is again\.\n\nYes, it does\./);
+  assert.ok(!asks(w.out[1]));
+  assert.equal(w.out[1].subject, w.out[0].subject, "the same thread");
+  assert.deepEqual(await quietTick(w, 2.9), { closed: 0, emails: 0 }, "once");
+  assert.deepEqual(await quietTick(w, 3.1), { closed: 0, emails: 1 });
+  const said = w.db.raw.prepare("SELECT created FROM request_message").get().created;
+  const on = new Date(Date.parse(said) + 7 * DAY).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+  assert.ok(w.text(2).includes(`this conversation closes on ${on}.`), w.text(2));
+  assert.deepEqual(await quietTick(w, 6.9), { closed: 0, emails: 0 });
+  assert.equal(stateOf(w), "waiting");
+  assert.deepEqual(await quietTick(w, 7.1), { closed: 1, emails: 1 });
+  assert.equal(stateOf(w), "resolved");
+  assert.equal((await w.hub("GET", `${w.at}/messages`)).body.closes[0].quiet, 1);
+  assert.match(w.text(3), /We haven't heard back from you, so we've closed this conversation\./);
+  assert.ok(asks(w.out[3]));
+  assert.deepEqual(await quietTick(w, 20), { closed: 0, emails: 0 }, "nothing after that");
+  await w.web("POST", `/conversations/${w.id}/messages`, {
+    id: "back-again-1",
+    text: "Sorry, yes",
+  });
+  assert.equal(stateOf(w), "open");
+});
+
+test("a reply the customer opened gets one reminder, and any answer stops them", async () => {
+  const w = await closing();
+  await w.reply("Yes, it does.", "waiting");
+  await w.web("GET", `/conversations/${w.id}?reading=1`);
+  assert.equal(await w.remind(1.1), 0, "they have seen it");
+  assert.equal(await w.remind(3.1), 1);
+  assert.equal(await w.remind(4), 0);
+  await w.web("POST", `/conversations/${w.id}/messages`, { id: "an-answer-1", text: "Thank you" });
+  assert.deepEqual(await quietTick(w, 8), { closed: 0, emails: 0 });
+  assert.equal(stateOf(w), "open");
+  // The reminder above was sent in a day that hasn't come.
+  w.db.raw.prepare("UPDATE request SET reminded = ?").run(new Date().toISOString());
+  await w.reply("You're welcome.", "waiting");
+  assert.equal(await w.remind(1.1), 1, "a new reply starts over");
+});
+
+test("nothing is reminded or closed while it is off, kept open, or being built, nor from before it was on", async () => {
+  const w = await closing();
+  const path = "/v1/projects/lamps/chat";
+  const { chat, look } = (await w.hub("GET", path)).body;
+  assert.equal(chat.closes, true, "on for a new chat");
+  await w.reply("Yes, it does.", "waiting");
+  const quiet = async () => (await w.hub("GET", `${w.at}/messages`)).body.quiet;
+  assert.ok((await quiet()).closes);
+  const none = async (why) => {
+    assert.equal(await quiet(), null, why);
+    assert.equal(await w.remind(3.1), 0, why);
+    assert.equal(await closeQuiet(w.db, new Date(Date.now() + 9 * DAY).toISOString()), 0, why);
+  };
+  w.db.raw.exec("UPDATE topic SET status = 'planned'");
+  await none("being built");
+  w.db.raw.exec("UPDATE topic SET status = 'received'");
+  assert.ok(await quiet());
+  await w.hub("PUT", path, { ...chat, look, closes: false });
+  await none("off");
+  // Later than the reply, so the old conversation is left alone.
+  await new Promise((r) => setTimeout(r, 5));
+  const again = await w.hub("PUT", path, { ...chat, look, closes: true });
+  assert.equal(again.body.chat.closes, true);
+  await none("from before it was turned on");
+  await w.reply("Anything else?", "waiting");
+  assert.ok(await quiet());
+  const { closes, ...without } = chat;
+  await w.hub("PUT", path, { ...without, look });
+  assert.ok(await quiet(), "left out, it stays as it is");
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await w.hub("POST", `${w.at}/keep`, {})).body.quiet, null);
+  await none("kept open");
+});
+
+test("a reminder that could not go is tried again, and one Passalong stopped is not", async () => {
+  const w = await closing();
+  await w.reply("Yes, it does.", "waiting");
+  w.refuse("E_RATE_LIMIT");
+  assert.equal(await w.remind(1.1), 0);
+  w.refuse("");
+  assert.equal(await w.remind(1.1), 1);
+  w.refuse("HELD");
+  assert.equal(await w.remind(3.1), 0);
+  w.refuse("");
+  assert.equal(await w.remind(3.2), 0);
+});
+
+test("a project's own address reminds and says it closed by itself, and ours stays quiet", async () => {
+  const w = await own();
+  await w.reply("Yes, it does.", "waiting");
+  assert.equal(await w.run(31), 1);
+  const day = 24 * 3600;
+  assert.equal(await w.run(1.1 * day), 1);
+  assert.match(
+    w.sent[1].text,
+    /^You may have missed our reply[^]*Yes, it does\.[^]*Halden Support/,
+  );
+  assert.equal(await w.run(3.1 * day), 1);
+  assert.match(
+    w.sent[2].text,
+    /^We haven't heard back from you\.[^]*this conversation closes on \d/,
+  );
+  assert.equal(await w.run(4 * day), 0);
+  await closeQuiet(w.db, new Date(Date.now() + 7.1 * DAY).toISOString());
+  assert.equal(await w.run(7.2 * day), 1);
+  assert.match(
+    w.sent[3].text,
+    /so we've closed this conversation\.[^]*open it again[^]*How did we/,
+  );
+  assert.equal((await w.remind(3.1)) + (await w.tick(5)), 0, "not from our address too");
 });
 
 test("a project's own address says it closed when nothing else was said, unless they saw it", async () => {
@@ -2072,7 +2212,10 @@ test("a chat and its conversations made before 0116 keep working as they were", 
   const row = () => ({ ...sql.prepare("SELECT * FROM website_chat").get() });
   const before = row();
   run(files.filter((f) => f >= "0116"));
-  assert.deepEqual(row(), before);
+  // 0127 turned following up on for it, for replies from then on.
+  const { closes, ...after } = row();
+  assert.deepEqual(after, before);
+  assert.ok(closes > AT);
   const widgets = sql.prepare("SELECT id, widget FROM request ORDER BY id").all();
   assert.deepEqual(
     widgets.map((r) => [r.id, r.widget]),
@@ -2230,4 +2373,37 @@ test("the settings list the guides and the documents that could be, and a delete
   w.db.raw.exec("DELETE FROM document WHERE id = 'fees'");
   assert.deepEqual((await setup()).guides, []);
   assert.equal((await w.web("GET", "/guides/fees")).status, 404);
+});
+
+test("how long a reply waits before it is emailed is what an admin set", async () => {
+  const w = await closing();
+  w.db.raw.exec("UPDATE support_times SET reply = 20");
+  await w.reply("Yes, it does.", "waiting");
+  assert.equal(await w.tick(4), 0);
+  assert.equal(await w.tick(21), 1);
+});
+
+test("set to minutes, it runs in order: the reply, two reminders, then it closes", async () => {
+  const w = await closing();
+  w.db.raw.exec(
+    `UPDATE support_times SET remind = 2, again = 3, "close" = 4, reply = 1, alert = 1`,
+  );
+  await w.reply("Yes, it does.", "waiting");
+  const at = Date.now();
+  const minute = async (n) => {
+    const had = w.out.length;
+    await closeQuiet(w.db, new Date(at + n * 6e4).toISOString());
+    await w.tick(n);
+    await w.remind(n / 1440);
+    return w.out.slice(had).map((m) => m.lines.join("\n"));
+  };
+  const all = [];
+  for (let n = 0; n < 9; n++) all.push(await minute(n + 0.1));
+  assert.deepEqual(
+    all.map((x) => x.length),
+    [0, 1, 1, 1, 0, 1, 0, 0, 0],
+  );
+  assert.match(all[2][0], /You may have missed our reply/);
+  assert.match(all[3][0], /this conversation closes on \d+ \w+ at \d\d:\d\d UTC\./);
+  assert.match(all[5][0], /so we've closed this conversation/);
 });

@@ -22,13 +22,13 @@ test("the bulk bar is one row on a phone, each act an icon over a short word", (
   assert.match(bar, /<span class="max-sm:sr-only">selected<\/span>/);
 });
 
-test("on a phone the board's filters fold behind one button that counts the ones set", () => {
+test("on a phone the board's search and filters fold behind one button that counts the ones set", () => {
   assert.match(
     work,
-    /id="board-filters" class="contents" :class="filtersOpen \? '' : 'max-md:hidden'"/,
+    /id="board-filters" class="[^"]*" :class="filtersOpen \? '' : 'max-md:hidden'"/,
   );
   assert.match(work, /aria-controls="board-filters"/);
-  assert.match(work, /class="btn shrink-0 md:hidden"/);
+  assert.match(work, /class="phone-act [^"]*" type="button" aria-controls="board-filters"/);
   assert.match(work, /v-if="filtersOn"/);
   // Wide, search stays at the end of the one row, as before.
   assert.match(work, /md:order-last md:ml-auto md:w-64/);

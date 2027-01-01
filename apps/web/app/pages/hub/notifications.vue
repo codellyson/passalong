@@ -44,12 +44,12 @@ onBeforeUnmount(() => clearInterval(tick));
 </script>
 
 <template>
-  <HubShell>
+  <HubShell top="Notifications" :line="unread ? `${unread} unread` : 'Nothing new'">
     <section aria-labelledby="news-h" class="min-w-0" data-work-list>
       <div class="flex items-start justify-between gap-x-4 pb-4 md:items-end">
         <div class="min-w-0">
-          <h1 id="news-h" class="m-0 text-h2 font-medium tracking-tight">Notifications</h1>
-          <p v-if="unread" class="m-0 mt-1 font-ui text-sm text-muted tabular-nums">{{ unread }} unread</p>
+          <h1 id="news-h" class="m-0 max-md:hidden text-h2 font-medium tracking-tight">Notifications</h1>
+          <p v-if="unread" class="m-0 mt-1 font-ui text-sm text-muted tabular-nums max-md:hidden">{{ unread }} unread</p>
         </div>
         <!-- On a phone, words and an icon without their keys: two keys outweighed the title. -->
         <div class="flex shrink-0 items-center gap-2 max-md:-mt-1 max-md:-mr-4 max-md:gap-0">
@@ -81,7 +81,7 @@ onBeforeUnmount(() => clearInterval(tick));
 
       <template v-else>
         <section v-for="(d, i) in days" :key="d.day" :aria-labelledby="`day-${i}`" :class="i ? 'mt-8' : 'mt-2'">
-          <h2 :id="`day-${i}`" class="m-0 border-b border-line-strong pb-2 font-ui text-sm font-semibold tracking-normal max-md:sticky max-md:top-14 max-md:z-20 max-md:-mx-4 max-md:bg-bg max-md:px-4 max-md:pt-2">{{ d.day }}</h2>
+          <h2 :id="`day-${i}`" class="m-0 border-b border-line-strong pb-2 font-ui text-sm font-semibold tracking-normal max-md:sticky max-md:top-0 max-md:z-20 max-md:-mx-4 max-md:bg-bg max-md:px-4 max-md:pt-2">{{ d.day }}</h2>
           <TransitionGroup
             tag="ol"
             class="m-0 list-none p-0"

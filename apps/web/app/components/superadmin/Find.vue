@@ -123,8 +123,8 @@ onBeforeUnmount(() => {
         @mousemove="active = i"
       >
         <span class="min-w-0 grow">
-          <span class="block truncate">{{ accountName(a) }}</span>
-          <span v-if="a.name && a.email" class="block truncate text-xs text-muted">{{ a.email }}</span>
+          <span class="block truncate max-md:whitespace-normal max-md:[overflow-wrap:anywhere]">{{ accountName(a) }}</span>
+          <span v-if="a.name && a.email" class="block truncate max-md:whitespace-normal max-md:[overflow-wrap:anywhere] text-xs text-muted">{{ a.email }}</span>
         </span>
         <span class="shrink-0 text-xs" :class="a.status === 'suspended' ? 'text-danger' : 'text-muted'">
           {{ a.status === "suspended" ? "Suspended" : planName(a.fields.plan) }}

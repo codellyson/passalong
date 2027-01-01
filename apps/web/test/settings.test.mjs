@@ -250,12 +250,11 @@ test("superadmin can find an account from any page, and every place is reached o
     2,
     "in the rail and in a phone's bar",
   );
-  // The dock has room for four, and More holds every place without a short name.
-  assert.equal([...shell.matchAll(/short: "/g)].length, 4);
+  // The floating bar has room for three places, and More holds every other.
+  assert.equal([...shell.matchAll(/short: true/g)].length, 3);
   assert.match(shell, /const more = computed\(.*filter\(\(p\) => !p\.short\)\);/);
   assert.match(shell, /v-for="p in more"/);
-  // A phone's places fit: a row that scrolls sideways hid three of them.
-  assert.match(shell, /grid-cols-5/);
+  assert.match(shell, /<PhoneDock :places="dock">/);
   assert.doesNotMatch(shell, /overflow-x/);
 });
 

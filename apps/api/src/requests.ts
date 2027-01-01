@@ -298,16 +298,47 @@ const said = (m: Message) => ({
 /** Typing shows this long after the last sign of it, which is sent every three seconds. */
 const TYPING_MS = 6000;
 /** Each time a chat was closed, with the customer's rating once they gave one. */
-const closesOf = (db: Db, r: { id: string; chat: string }) =>
-  r.chat
-    ? db
-        .prepare("SELECT at, stars, comment FROM request_close WHERE request_id = ? ORDER BY id")
-        .bind(r.id)
-        .all<{ at: string; stars: number; comment: string }>()
-    : { results: [] };
+const closesOf = (db: Db, r: { id: string }) =>
+  db
+    .prepare("SELECT at, stars, comment, quiet FROM request_close WHERE request_id = ? ORDER BY id")
+    .bind(r.id)
+    .all<{ at: string; stars: number; comment: string; quiet: number }>();
 /** A chat about to be closed, kept so the customer can say how it went. Run before `state` moves. */
 const CLOSED = "INSERT INTO request_close (request_id, at) SELECT id, ?1 FROM request";
 const CLOSING = "chat <> '' AND state <> 'resolved'";
+
+/**
+ * What the every-minute tick does about customers who never answered, before the emails that say so.
+ * The `quiet_request` view (migration 0127) says which, and is asked again in each write, so a
+ * customer who answers at that moment is not closed on. Requests an app sent are marked as due a
+ * reminder here, for tellProducts and customer-email.ts to pass on; a chat's own email marks its own.
+ */
+export async function closeQuiet(db: Db, at = now()): Promise<number> {
+  await db
+    .prepare(
+      `UPDATE request SET reminded = ?1, reminders = CASE WHEN q.last_at <= ?1 THEN 2 ELSE 1 END
+         FROM quiet_request q
+        WHERE q.request_id = request.id AND request.chat = ''
+          AND q.due_at <> '' AND q.due_at <= ?1 AND q.closes_at > ?1`,
+    )
+    .bind(at)
+    .run();
+  const { results } = await db
+    .prepare("SELECT request_id AS id FROM quiet_request WHERE closes_at <= ? LIMIT 100")
+    .bind(at)
+    .all<{ id: string }>();
+  const DUE = "id = ?2 AND id IN (SELECT request_id FROM quiet_request WHERE closes_at <= ?1)";
+  for (const r of results)
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO request_close (request_id, at, quiet) SELECT id, ?1, 1 FROM request WHERE ${DUE}`,
+        )
+        .bind(at, r.id),
+      db.prepare(`UPDATE request SET state = 'resolved', changed = ?1 WHERE ${DUE}`).bind(at, r.id),
+    ]);
+  return results.length;
+}
 
 /** A topic is as urgent as its most urgent request: 0 low, 1 normal, 2 urgent. `r` is a request. */
 const URGENCY = `MAX(CASE r.priority WHEN 'urgent' THEN 2 WHEN 'low' THEN 0 ELSE 1 END)`;
@@ -652,11 +683,19 @@ export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<numb
     FROM request_message m JOIN request r ON r.id = m.request_id
    WHERE r.project_id = a.project_id AND r.chat = '' AND m.author = 'team' AND m.told = ''
      AND m.created > a.since AND m.created > ?2`;
+  // A customer who hasn't answered, for the app to remind. It goes once, and not if they since have.
+  const REMINDERS = `SELECT r.id AS request, r.reminded, r.reminders, q.closes_at, r.sender_id, r.from_id, r.state,
+         m.id, m.text, m.files, m.created
+    FROM quiet_request q JOIN request r ON r.id = q.request_id
+    JOIN request_message m ON m.rowid = (SELECT n.rowid FROM request_message n
+      WHERE n.request_id = r.id AND n.author = 'team' ORDER BY n.created DESC, n.rowid DESC LIMIT 1)
+   WHERE r.project_id = a.project_id AND r.chat = '' AND q.reminded > r.reminder_told AND q.said > a.since`;
   const window = [ago(at, SETTLE_MS), ago(at, GIVE_UP_MS)];
   const { results: apps } = await db
     .prepare(
       `SELECT a.* FROM product_app a WHERE a.next_at <= ?3
-          AND (EXISTS (SELECT 1 FROM request r WHERE ${UNTOLD}) OR EXISTS (${REPLIES} LIMIT 1))
+          AND (EXISTS (SELECT 1 FROM request r WHERE ${UNTOLD}) OR EXISTS (${REPLIES} LIMIT 1)
+            OR EXISTS (${REMINDERS} LIMIT 1))
         ORDER BY a.next_at LIMIT 50`,
     )
     .bind(...window, at)
@@ -670,12 +709,14 @@ export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<numb
       if (!meta.changes) return 0;
       const { results: rows } = await db
         .prepare(
-          `SELECT r.id, r.sender_id, r.from_id, r.state, r.changed, r.topic_id, t.status, t.reason
+          `SELECT r.id, r.sender_id, r.from_id, r.state, r.changed, r.topic_id, t.status, t.reason,
+                  r.state = 'resolved' AND EXISTS (SELECT 1 FROM request_close k
+                    WHERE k.request_id = r.id AND k.quiet AND k.at = r.changed) AS unanswered
              FROM product_app a JOIN request r ON ${UNTOLD} JOIN topic t ON t.id = r.topic_id
             WHERE a.project_id = ?3 ORDER BY r.changed LIMIT 2000`,
         )
         .bind(...window, app.project_id)
-        .all<Request_ & { status: Status; reason: string }>();
+        .all<Request_ & { status: Status; reason: string; unanswered: number }>();
       // Everyone who asked for the same thing goes in one event, up to a page of them.
       const events: (typeof rows)[] = [];
       for (const r of rows) {
@@ -692,7 +733,12 @@ export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<numb
           event: "request.changed",
           status,
           reason: status === "declined" ? reason : "",
-          requests: of.map((r) => ({ id: r.sender_id, from: { id: r.from_id }, state: r.state })),
+          requests: of.map((r) => ({
+            id: r.sender_id,
+            from: { id: r.from_id },
+            state: r.state,
+            ...(r.unanswered && { unanswered: true }),
+          })),
           at: of.at(-1)!.changed,
         } as { event: string });
         if (got.error) {
@@ -747,6 +793,51 @@ export async function tellProducts(db: Db, sign: Sign, at = now()): Promise<numb
         }
         sent++;
         await db.prepare("UPDATE request_message SET told = ? WHERE id = ?").bind(at, m.id).run();
+      }
+      const { results: reminders } = down
+        ? { results: [] }
+        : await db
+            .prepare(
+              `${REMINDERS.replace("a.project_id", "?1").replace("a.since", "?2")} ORDER BY r.reminded LIMIT ${EVENTS_A_RUN}`,
+            )
+            .bind(app.project_id, app.since)
+            .all<{
+              request: string;
+              reminded: string;
+              reminders: number;
+              closes_at: string;
+              sender_id: string;
+              from_id: string;
+              state: State;
+              id: string;
+              text: string;
+              files: string;
+              created: string;
+            }>();
+      for (const m of reminders) {
+        const got = await sendEvent(sign, app, {
+          event: "request.reminder",
+          request: { id: m.sender_id, from: { id: m.from_id }, state: m.state },
+          message: {
+            id: m.id,
+            author: "team",
+            text: m.text,
+            files: filesOf(m.files),
+            at: m.created,
+          },
+          last: m.reminders > 1,
+          closes: m.closes_at,
+        } as { event: string });
+        if (got.error && !got.status) {
+          error = got.error;
+          break;
+        }
+        // An app that answers no to an event it doesn't know is working, so that isn't a failure.
+        if (!got.error) sent++;
+        await db
+          .prepare("UPDATE request SET reminder_told = ? WHERE id = ?")
+          .bind(m.reminded, m.request)
+          .run();
       }
       const failures = error ? app.failures + 1 : 0;
       await db
@@ -1287,6 +1378,34 @@ export function requestRoutes(deps: Deps) {
     await c.env.DB.prepare("DELETE FROM product_app WHERE project_id = ?").bind(project.id).run();
     return c.json({ removed: true });
   });
+  // Whether customers who don't answer are reminded and closed on, for what comes through the API.
+  const quietly = async (c: C, project: string) =>
+    c.json({
+      closes: Boolean(
+        await c.env.DB.prepare("SELECT 1 FROM project WHERE id = ? AND requests_close <> ''")
+          .bind(project)
+          .first(),
+      ),
+    });
+  app.get("/v1/projects/:project/app/quiet", async (c) => {
+    const project = await keyProject(c);
+    return project instanceof Response ? project : quietly(c, project.id);
+  });
+  app.put("/v1/projects/:project/app/quiet", async (c) => {
+    const project = await keyProject(c);
+    if (project instanceof Response) return project;
+    if (!(await deps.writable(c, project))) return err(c, 402, LAPSED);
+    const { closes } = (await c.req.json().catch(() => ({}))) as { closes?: unknown };
+    if (typeof closes !== "boolean") return err(c, 400, "`closes` is true or false.");
+    // Turned on again, it starts over: replies from while it was off are left alone.
+    await c.env.DB.prepare(
+      `UPDATE project SET requests_close = CASE WHEN ?1 = '' OR requests_close = '' THEN ?1 ELSE requests_close END
+        WHERE id = ?2`,
+    )
+      .bind(closes ? now() : "", project.id)
+      .run();
+    return quietly(c, project.id);
+  });
   /**
    * The connection belongs to another app: its keys, its webhook and every request it sent go there
    * together, because the team's code reads those requests back with the same key. Work already made
@@ -1377,12 +1496,24 @@ export function requestRoutes(deps: Deps) {
         .bind(from.id),
       db
         .prepare(
+          `UPDATE request SET reminder_mailed = reminded
+            WHERE id IN (${SENT}) AND ${SILENT} AND reminded <> ''`,
+        )
+        .bind(from.id),
+      db
+        .prepare(
           `UPDATE topic SET project_id = ?2
             WHERE project_id = ?1 AND id IN (SELECT topic_id FROM request WHERE project_id = ?1 AND chat = '')`,
         )
         .bind(from.id, to.id),
       db
         .prepare("UPDATE product_key SET project_id = ?2 WHERE project_id = ?1 AND revoked = ''")
+        .bind(from.id, to.id),
+      // And whether its quiet customers are reminded and closed on.
+      db
+        .prepare(
+          "UPDATE project SET requests_close = (SELECT requests_close FROM project WHERE id = ?1) WHERE id = ?2",
+        )
         .bind(from.id, to.id),
       db
         .prepare("UPDATE product_app SET project_id = ?2 WHERE project_id = ?1")
@@ -1951,7 +2082,7 @@ export function requestRoutes(deps: Deps) {
     return r ?? err(c, 404, GONE);
   }
   const conversation = async (c: C, r: Request_) => {
-    const [{ results }, { results: closes }, now_] = await Promise.all([
+    const [{ results }, { results: closes }, now_, quiet] = await Promise.all([
       thread(c.env.DB, r.id),
       closesOf(c.env.DB, r),
       // Whether replies go out by email too (customer-email.ts), and why not when they stopped.
@@ -1968,6 +2099,11 @@ export function requestRoutes(deps: Deps) {
           chat_mailed: string;
           emails: number;
         }>(),
+      c.env.DB.prepare(
+        "SELECT reminded, closes_at AS closes FROM quiet_request WHERE request_id = ?",
+      )
+        .bind(r.id)
+        .first<{ reminded: string; closes: string }>(),
     ]);
     return {
       state: now_?.state ?? r.state,
@@ -1979,6 +2115,7 @@ export function requestRoutes(deps: Deps) {
       drafts: Boolean(deps.drafter(c)),
       typing: Date.now() - Date.parse(now_?.chat_typing || "0") < TYPING_MS,
       closes,
+      quiet,
       messages: results.map((m) => ({
         ...said(m),
         by:
@@ -2132,6 +2269,14 @@ export function requestRoutes(deps: Deps) {
     if (!r.chat) return err(c, 409, "Your app sent this one, so your app deletes it.");
     await forget(c.env.DB, r);
     return c.body(null, 204);
+  });
+
+  // Keep a quiet conversation from closing by itself, until the team's next reply.
+  app.post("/v1/topics/:id/requests/:request/keep", async (c) => {
+    const r = await customer(c, true);
+    if (r instanceof Response) return r;
+    await c.env.DB.prepare("UPDATE request SET kept_open = ? WHERE id = ?").bind(now(), r.id).run();
+    return c.json(await conversation(c, r));
   });
 
   app.patch("/v1/topics/:id/requests/:request", async (c) => {

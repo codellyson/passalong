@@ -606,6 +606,21 @@ const shown = computed(() => {
   );
 });
 
+/** A phone's tiles leave out Draft while there are none, so the four that move fit without scrolling. */
+const tileColumns = computed(() =>
+  shownColumns.value.filter((c) => c.id !== "draft" || c.cards.length || shown.value === c.id),
+);
+const tiles = ref<HTMLElement | null>(null);
+watch(
+  [shown, tiles],
+  () => {
+    const row = tiles.value;
+    const on = row?.querySelector<HTMLElement>("[aria-selected=true]");
+    if (row && on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  },
+  { flush: "post" },
+);
+
 const labelClass = "font-ui text-[0.6875rem] font-medium tracking-wider text-muted uppercase";
 const cardList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:grid-cols-1";
 /** Inside one of Ready's groups, cards keep the same 12px; groups stand 16px apart (DESIGN.md §5). */
@@ -636,20 +651,20 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
 
     <!-- A phone shows one column at a time. By person adds a tab each, so the row scrolls on its own
          rather than pushing Done off the edge. -->
-    <div role="tablist" aria-label="Board columns" class="flex gap-5 overflow-x-auto border-b border-line [scrollbar-width:none] md:hidden">
+    <div role="tablist" aria-label="Board columns" ref="tiles" class="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] md:hidden">
       <button
-        v-for="c in shownColumns"
+        v-for="c in tileColumns"
         :id="`tab-${c.id}`"
         :key="c.id"
         type="button"
         role="tab"
         :aria-selected="shown === c.id"
         :aria-controls="`col-${c.id}`"
-        class="tab -mb-px flex shrink-0 cursor-pointer items-baseline gap-1 border-0 border-b-2 bg-transparent px-0 py-2 font-ui text-sm whitespace-nowrap"
-        :class="shown === c.id ? 'border-accent font-medium text-fg' : 'border-transparent text-muted hover:text-fg'"
+        class="tab flex h-[5.25rem] min-w-[5rem] flex-1 shrink-0 cursor-pointer flex-col justify-between rounded-[0.875rem] border-0 px-2.5 py-[0.6875rem] text-left font-ui text-[0.8125rem] whitespace-nowrap focus-visible:-outline-offset-2"
+        :class="shown === c.id ? 'bg-fg text-bg' : 'bg-surface text-muted'"
         @click="picked = c.id"
       >
-        {{ c.label }} <span class="text-xs text-muted tabular-nums">{{ c.cards.length }}</span>
+        <span class="text-[1.375rem] leading-none font-medium tracking-tight tabular-nums" :class="shown === c.id ? '' : 'text-fg'">{{ c.cards.length }}</span>{{ c.label }}
       </button>
     </div>
 
@@ -706,7 +721,7 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
           <span v-if="naming !== c.id" class="font-ui text-xs text-muted tabular-nums">{{ c.cards.length }}</span>
         </div>
         <div
-          class="board-scroll flex min-h-0 grow flex-col gap-4 rounded-3 bg-lane p-2 md:overflow-y-auto"
+          class="board-scroll flex min-h-0 grow flex-col gap-4 rounded-3 bg-lane p-2 md:overflow-y-auto max-md:bg-transparent max-md:p-0"
         >
           <!-- Where a dragged card would land opens up, the card's own height. -->
           <div v-if="lift && isOver(c)" class="drop-gap" :style="{ height: `${lift.h}px` }" aria-hidden="true" />
@@ -814,6 +829,8 @@ const groupList = "m-0 grid list-none gap-3 p-0 @[28rem]:grid-cols-2 @[44rem]:gr
       :x="menu.x"
       :y="menu.y"
       :can-give="canGive(menu.work)"
+      :can-pick="pickable(menu.work)"
+      @pick="pick(menu!.work)"
       @close="menu = null"
       @give="openGive(menu!.work, menu!.x, menu!.y)"
       @rename="renaming = `${menu!.place}:${menu!.work.id}`"
