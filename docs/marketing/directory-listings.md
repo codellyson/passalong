@@ -70,11 +70,12 @@ Any MCP client, by hand:
 
 Remote (Streamable HTTP, OAuth or a bearer token): `https://passalong.dev/v1/mcp`
 
-### Tools (17)
+### Tools (19)
 
 - Working a piece of work: `take`, `progress`, `hand_in`, `pass`, `ask`
 - Writing and finding work: `create_work`, `find_work`, `update_work`
 - Apps: `find_apps`, `save_app`, `read_document`, `save_document`, `delete_document`
+- Projects: `read_project`, `write_project`
 - Files: `add_file`, `read_file`, `delete_file`
 - Accounts: `accounts`
 
@@ -97,14 +98,14 @@ Remote (Streamable HTTP, OAuth or a bearer token): `https://passalong.dev/v1/mcp
 Refused 2026-12-13, automatically, for two things: `add_file` returned a curl command for Claude to
 run, and the listing did not say which tools send or delete. The server now returns only the upload
 address. Paste this as the description, which the reviewer reads as the README. The hosted server
-has 16 tools: all of the above but `accounts`.
+has 18 tools: all of the above but `accounts`.
 
 > Passalong keeps a team's work and what it knows in one place. Claude can take a piece of work,
 > report progress, ask you a question, and hand the work in with evidence. It can also read and
 > update your apps' documents.
 >
-> **What Claude can read:** the work, apps, documents and files your Passalong account can open
-> (`find_work`, `find_apps`, `read_document`, `read_file`).
+> **What Claude can read:** the work, apps, projects, documents and files your Passalong account can
+> open (`find_work`, `find_apps`, `read_project`, `read_document`, `read_file`).
 >
 > **What Claude can send or publish to your team:**
 >

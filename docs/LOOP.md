@@ -64,7 +64,7 @@ completely — code, routes, tools, columns, docs — not kept alive beside the 
 agents are moved by publishing the new CLI and raising `MIN_CLIENT`, not by keeping old routes.
 Data is migrated, never silently dropped.
 
-**Agent tools: 17, four nouns.** Work: `take`, `progress`, `hand_in`, `pass`, `ask`, `create_work`,
+**Agent tools: 17, four nouns** (19 and five since 2027-01-01, with projects: [WORK.md](WORK.md)). Work: `take`, `progress`, `hand_in`, `pass`, `ask`, `create_work`,
 `find_work`, `update_work`. Projects: `find_projects`, `save_project`, `read_document`,
 `save_document`, `delete_document`. Files: `add_file`, `read_file`, `delete_file`. Account:
 `accounts`. Everything else (about 45 today) goes.

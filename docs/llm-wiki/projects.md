@@ -5,7 +5,7 @@
 > an old `/hub/projects/:id` address still opens its app with its query (`GET /v1/jobs/:id`), and `/hub/projects` is now the
 > team's projects, which are a different thing ([hub.md](hub.md)). The tools are `find_apps` and
 > `save_app` with an `app` parameter; the hosted server turns calls under the old names into today's
-> (`todaysCall`, mcp-http.ts), and the local one still reads `project` where it is optional.
+> (`todaysCall`, mcp-http.ts). On `take` and `update_work`, `project` is a project's id or an app's, and the id says which.
 
 > **Direction since 2026-10-29** ([LOOP.md §0](../LOOP.md)): projects become **projects**, one per
 > product or repo, and all work lives in one (build step 4). Agents already call them projects: the

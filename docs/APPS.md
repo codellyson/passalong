@@ -63,8 +63,8 @@ work in it. A project has no status besides open and finished.
 The word is the risk: `find_projects` means apps today and would mean the new thing tomorrow.
 
 - The document and app tools take `app` names first (`find_apps`, `save_app`), before projects exist.
-- The old names keep answering, about apps, until installed CLIs have moved (`MIN_CLIENT`). Only then is
-  `project` used for the new thing.
+- The old names keep answering, about apps. `find_projects` and `save_project` are never used for the
+  new thing: its tools are `read_project` and `write_project`, so neither has to wait for the other.
 - The customer API does not change. A key is already for one app, and never says project.
 
 ## Order
@@ -89,8 +89,7 @@ thing is a `job` in the code and a project to everybody else.
   until somebody reopens it.
 - Anyone in the team can change a project. Only its maker or a team owner can delete it, and its work stays.
 - Archived work counts towards neither side of the progress.
-- The agents' tools do not know about projects yet: there `project` still means an app until installed
-  versions have moved.
+- The agents' tools learned about projects on 2027-01-01 (below).
 
 ## What step 3 settled
 
@@ -104,6 +103,20 @@ thing is a `job` in the code and a project to everybody else.
 - An item with others inside it is not asked about until they have moved, because a project holds no apps.
 - **General** is in no list of apps and is never made again. Work with no repo is in no app. A General somebody
   wrote documents in, or gave a chat or a key, is being used as an app, so it stays listed.
+
+## What agents can do with projects (2027-01-01)
+
+- **See them.** `read_project` lists the open ones, or opens one with its work. `take` says which project the
+  work is part of, what done means and how far it is, before the app's README.
+- **Put work in one.** `create_work` with `project` writes all its items into it, in the project's own space.
+  `update_work` with `project` moves work in, and `""` takes it out. An app's id, a finished project or work
+  addressed to another team is refused before anything is written.
+- **Work through one.** `take` with `project` and no id is the next ready work in it, for the repo the agent is
+  in: one project can change several apps, and an agent in one repo cannot do another's work.
+- **Start, reword and finish one**, when the person wants it. An agent cannot finish a project while work is
+  open. It is told to tell the person, who can finish it anyway in the hub. No tool deletes one.
+- **`project` on `take` and `update_work` may still be an app's id**, from an older note or client. No id is both,
+  so the server and the tools look it up instead of guessing.
 
 ## Not decided
 

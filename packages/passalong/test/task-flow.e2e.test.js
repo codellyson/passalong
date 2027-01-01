@@ -1332,6 +1332,112 @@ test("one project, several repos: work from any of them is filed there, and list
   await call("POST", `/v1/work/${third}/pass`, { agent: "e2e-agent-repos", why: "testing repos" });
 });
 
+test("an agent starts a project, fills it, works through it and finishes it", {
+  skip,
+}, async () => {
+  const { p } = await setup();
+  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+  const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
+  const { StreamableHTTPClientTransport } = await import(
+    "@modelcontextprotocol/sdk/client/streamableHttp.js"
+  );
+  const { buildServer } = await import("../src/mcp.js");
+  const local = new Client({ name: "e2e", version: "0" });
+  const [left, right] = InMemoryTransport.createLinkedPair();
+  await Promise.all([buildServer().connect(right), local.connect(left)]);
+  const hosted = new Client({ name: "e2e", version: "0" });
+  await hosted.connect(
+    new StreamableHTTPClientTransport(new URL(`${API}/v1/mcp`), {
+      requestInit: { headers: { authorization: `Bearer ${process.env.PASSALONG_TOKEN}` } },
+    }),
+  );
+  // Each half of the work through a different server: they have to agree about one project.
+  const use = async (client, name, args) => {
+    const r = await client.callTool({ name, arguments: args });
+    return {
+      error: r.isError === true,
+      said: r.content.map((c) => c.text ?? "").join("\n"),
+      data: r.structuredContent,
+    };
+  };
+  const agent = "e2e-projects-1";
+  try {
+    const made = await use(local, "write_project", {
+      title: "Launch invoicing",
+      done_means: "A customer can pay an invoice.",
+    });
+    assert.equal(made.error, false, made.said);
+    const id = made.data.project.id;
+    assert.equal(made.data.project.space, "private");
+
+    const wrote = async (client, title, more = {}) => {
+      const r = await use(client, "create_work", {
+        project: id,
+        items: [{ title, summary: "Said to a person for the test.", repo: "", ...more }],
+      });
+      assert.equal(r.error, false, r.said);
+      return r.data.work[0].id;
+    };
+    const first = await wrote(local, "Add a pay button");
+    const second = await wrote(hosted, "Send the receipt");
+    await p.publish("---\ntitle: Nothing to do with it\nsummary: Not in the project.\n---\n\nx\n");
+
+    for (const client of [local, hosted]) {
+      const open = await use(client, "read_project", { id });
+      assert.deepEqual(open.data.work.map((w) => w.id).sort(), [first, second].sort());
+      const list = await use(client, "read_project", {});
+      assert.equal(list.data.projects.find((x) => x.id === id).work, 2);
+    }
+
+    // The next ready work in it, and nothing else, with what it is part of.
+    const took = await use(hosted, "take", { agent, project: id });
+    assert.equal(took.data.work.id, first, took.said);
+    assert.match(took.said, /THIS IS PART OF THE PROJECT "Launch invoicing"/);
+    assert.match(took.said, /A customer can pay an invoice\./);
+
+    const early = await use(local, "write_project", { id, finished: true });
+    assert.equal(early.error, true);
+    assert.match(early.said, /2 pieces of work are still open\. The project was not finished\./);
+
+    const out = await use(local, "update_work", { id: second, project: "" });
+    assert.equal(out.error, false, out.said);
+    assert.equal((await use(hosted, "read_project", { id })).data.project.work, 1);
+    const back = await use(hosted, "update_work", { id: second, project: id });
+    assert.equal(back.error, false, back.said);
+
+    // An app's id under `project`, as older notes have it, still files the work in that app.
+    const { project: app } = await call("POST", "/v1/projects", { title: "Customer web app" });
+    const old = await use(local, "update_work", { id: second, project: app.id });
+    assert.deepEqual(old.data, { id: second, app: app.id });
+    const seen = await use(hosted, "read_project", { id });
+    assert.equal(seen.data.work.find((w) => w.id === second).app, "Customer web app");
+    const wrong = await use(hosted, "create_work", {
+      project: app.id,
+      items: [{ title: "x", summary: "Said to a person." }],
+    });
+    assert.match(wrong.said, /is an app, not a project/);
+
+    const evidence = "$ node --test\n12 pass, 0 fail";
+    const handed = await use(hosted, "hand_in", { agent, id: first, note: "done", evidence });
+    assert.equal(handed.error, false, handed.said);
+    const last = await use(hosted, "take", { agent, project: id });
+    assert.equal(last.data.work.id, second);
+    assert.match(last.said, /1 of 2 pieces of work done/);
+    await use(hosted, "hand_in", { agent, id: second, note: "done", evidence });
+    const done = await use(local, "write_project", { id, finished: true });
+    assert.equal(done.error, false, done.said);
+    assert.ok(done.data.project.finished);
+    const full = await use(local, "create_work", {
+      project: id,
+      items: [{ title: "Late", summary: "Said to a person." }],
+    });
+    assert.match(full.said, /is finished, so it takes no new work/);
+  } finally {
+    await local.close();
+    await hosted.close();
+  }
+});
+
 test("work is always filed: a new repo gets a project, asked once whether it joins a product", {
   skip,
 }, async () => {

@@ -248,7 +248,7 @@ import {
   titleOf,
   withPictures,
 } from "./inbound.js";
-import { addToJob, findJob, jobRoutes } from "./jobs.js";
+import { addToJob, findJob, jobRoutes, partOf } from "./jobs.js";
 import { logFeed, summary as logSummary, SINCE_RE } from "./log.js";
 import { BRAND, button } from "./mail-html.js";
 import { allowMail, fromLine, mailState, pauseMail } from "./mail-send.js";
@@ -8323,8 +8323,11 @@ app.post("/v1/take", async (c) => {
     news ? { ...body, say: body.say ? `${news}\n${body.say}` : news } : body;
 
   if (!id) {
-    const project = typeof who.project === "string" ? who.project.trim() : "";
-    const got = await claims.next(c.env.DB, who, { at, any: who.any === true, project });
+    // A project, or an app under the name apps had until 2026-12-31. Their ids are never the same.
+    const named = typeof who.project === "string" ? who.project.trim() : "";
+    const job = named && (await findJob(c.env.DB, c.get("account"), named)) ? named : "";
+    const project = job ? "" : named;
+    const got = await claims.next(c.env.DB, who, { at, any: who.any === true, project, job });
     if (!got) return c.json(told({ work: null, ...claims.steps("nothing") }));
     count(c, "task_claimed", { resumed: got.resumed });
     if (!got.resumed) await taskEvent(c, got.task.id, "task_claimed", got.task.account_id);
@@ -8332,6 +8335,7 @@ app.post("/v1/take", async (c) => {
     const replies = await claims.deliver(c.env.DB, got.task.id, who, { resume: got.resumed });
     // What the people who know the product wrote about it, to read before starting.
     const projects = await contextFor(c.env.DB, c.get("account"), got.task.id);
+    const part = await partOf(c.env.DB, c.get("account"), got.task.id);
     const customers = await saidFor(c.env.DB, got.task.id);
     return c.json(
       told({
@@ -8341,6 +8345,7 @@ app.post("/v1/take", async (c) => {
         },
         ...(replies.length ? { replies } : {}),
         ...(projects.length ? { projects } : {}),
+        ...(part ? { part_of: part } : {}),
         ...heard(claims.steps("taken", replies.length), customers),
       }),
     );
@@ -8372,6 +8377,7 @@ app.post("/v1/take", async (c) => {
   // anybody took it. See claims.deliver().
   const replies = await claims.deliver(c.env.DB, id, who, { resume: got.resumed });
   const projects = await contextFor(c.env.DB, c.get("account"), id);
+  const part = await partOf(c.env.DB, c.get("account"), id);
   const customers = await saidFor(c.env.DB, id);
   return c.json(
     told({
@@ -8381,6 +8387,7 @@ app.post("/v1/take", async (c) => {
       },
       ...(replies.length ? { replies } : {}),
       ...(projects.length ? { projects } : {}),
+      ...(part ? { part_of: part } : {}),
       ...heard(claims.steps("taken", replies.length), customers),
     }),
   );
@@ -9944,6 +9951,7 @@ app.route(
     writable: (c, job) => writableProject(c as never, job as never),
     manages: (c, job) => manages(c as never, job as never),
     isApp: async (c, id) => Boolean(await findVisible(c.env.DB, c.get("account"), id)),
+    hub: (c) => `${origin(c as never)}/hub`,
   }),
 );
 const requestDeps: RequestDeps = {

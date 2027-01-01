@@ -269,6 +269,14 @@ const KEY_REFUSED = {
   },
 };
 
+const JOB = { name: "job", in: "path", required: true, schema: { type: "string" } };
+const BRIEF = {
+  name: "brief",
+  in: "query",
+  description: "1 for the short answer agents get.",
+  schema: { type: "string", enum: ["1"] },
+};
+
 export function openapi(origin: string) {
   return {
     openapi: "3.1.0",
@@ -531,13 +539,14 @@ export function openapi(origin: string) {
       "/v1/projects": {
         get: {
           operationId: "listProjects",
-          summary: "List projects this account can use.",
+          summary:
+            "List apps this account can use. The `/v1/projects` routes are what people call apps.",
           parameters: [SCOPE_PARAMETER],
-          responses: { 200: { description: "Visible projects." } },
+          responses: { 200: { description: "Visible apps." } },
         },
         post: {
           operationId: "createProject",
-          summary: "Create a private or team project.",
+          summary: "Create a private or team app.",
           requestBody: {
             required: true,
             content: {
@@ -548,7 +557,7 @@ export function openapi(origin: string) {
                   properties: {
                     title: { type: "string" },
                     description: { type: "string" },
-                    team: { type: "string", description: "Team slug; omit for a private project." },
+                    team: { type: "string", description: "Team slug; omit for a private app." },
                     repo: {
                       type: "string",
                       description: "The repo it is built from; omit for none.",
@@ -558,24 +567,24 @@ export function openapi(origin: string) {
               },
             },
           },
-          responses: { 201: { description: "The new project." } },
+          responses: { 201: { description: "The new app." } },
         },
       },
       "/v1/projects/{project}": {
         get: {
           operationId: "getProject",
-          summary: "List a project's documents, files and linked work.",
+          summary: "List an app's documents, files and linked work.",
           parameters: [{ name: "project", in: "path", required: true, schema: { type: "string" } }],
           responses: {
-            200: { description: "Project contents." },
-            404: { description: "Unavailable project." },
+            200: { description: "The app's contents." },
+            404: { description: "Unavailable app." },
           },
         },
       },
       "/v1/projects/{project}/documents": {
         post: {
           operationId: "createProjectDocument",
-          summary: "Add a Markdown document to a project.",
+          summary: "Add a Markdown document to an app.",
           parameters: [{ name: "project", in: "path", required: true, schema: { type: "string" } }],
           requestBody: {
             required: true,
@@ -595,7 +604,7 @@ export function openapi(origin: string) {
       "/v1/projects/{project}/documents/{document}": {
         get: {
           operationId: "getProjectDocument",
-          summary: "Read a project document and its current version.",
+          summary: "Read an app's document and its current version.",
           parameters: [
             { name: "project", in: "path", required: true, schema: { type: "string" } },
             { name: "document", in: "path", required: true, schema: { type: "string" } },
@@ -641,7 +650,7 @@ export function openapi(origin: string) {
       "/v1/projects/{project}/work": {
         post: {
           operationId: "linkProjectWork",
-          summary: "Link existing work to a project without changing it.",
+          summary: "Link existing work to an app without changing it.",
           parameters: [{ name: "project", in: "path", required: true, schema: { type: "string" } }],
           requestBody: {
             required: true,
@@ -656,6 +665,85 @@ export function openapi(origin: string) {
             },
           },
           responses: { 201: { description: "The linked work's id." } },
+        },
+      },
+      "/v1/jobs": {
+        get: {
+          operationId: "listJobs",
+          summary: "List projects: jobs the team is doing, that somebody finishes.",
+          parameters: [BRIEF],
+          responses: { 200: { description: "Open projects, and the names of finished ones." } },
+        },
+        post: {
+          operationId: "createJob",
+          summary: "Start a private or team project.",
+          parameters: [BRIEF],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["title"],
+                  properties: {
+                    title: { type: "string", maxLength: 100 },
+                    done_means: {
+                      type: "string",
+                      maxLength: 4000,
+                      description: "What has to be true for it to be finished.",
+                    },
+                    team: { type: "string", description: "Team slug; omit for a private project." },
+                  },
+                },
+              },
+            },
+          },
+          responses: { 201: { description: "The new project." } },
+        },
+      },
+      "/v1/jobs/{job}": {
+        get: {
+          operationId: "getJob",
+          summary: "One project: what done means, how far it is, and its work.",
+          parameters: [JOB, BRIEF],
+          responses: {
+            200: { description: "The project, or `app` when the id is an app's." },
+            404: { description: "Unavailable project." },
+          },
+        },
+      },
+      "/v1/jobs/{job}/work": {
+        post: {
+          operationId: "addJobWork",
+          summary: "Put work in a project, out of any other.",
+          parameters: [JOB, BRIEF],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["work"],
+                  properties: {
+                    work: {
+                      oneOf: [
+                        { type: "string" },
+                        { type: "array", items: { type: "string" }, maxItems: 50 },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            201: { description: "The project." },
+            404: {
+              description:
+                "The work or the project isn't available, or they are in different spaces.",
+            },
+            409: { description: "The project is finished." },
+          },
         },
       },
       "/v1/work": {
@@ -744,7 +832,8 @@ export function openapi(origin: string) {
             project: {
               type: "string",
               description:
-                "With no id: the next ready work filed in this project (or one inside it), whatever its repo.",
+                "With no id: the next ready work in this project (/v1/jobs) for your repo, or, with an app's " +
+                "id (/v1/projects), filed in that app or one inside it, whatever its repo.",
             },
           }),
           responses: {

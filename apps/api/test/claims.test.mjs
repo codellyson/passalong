@@ -350,6 +350,25 @@ test("take with a project hands out only that project's work, whatever its repo"
   assert.equal(await next(db, A, { at: T0, project: "p" }), null, "nothing else is filed there");
 });
 
+test("take with a job hands out its work for this repo, and any repo's only when asked", async () => {
+  const db = d1();
+  const work = seed(db);
+  db.raw.exec(`INSERT INTO job (id, created_by, title, created, updated) VALUES
+    ('j', 'me', 'Launch invoicing', '${T0}', '${T0}')`);
+  const add = (id) =>
+    db.raw
+      .prepare("INSERT INTO job_work (work_id, job_id, added_by, added) VALUES (?, 'j', 'me', ?)")
+      .run(id, T0);
+  work("outside", { target: "o/r" });
+  work("other-repo", { target: "o/other", created: later(1) });
+  work("here", { target: "o/r", created: later(2) });
+  add("other-repo");
+  add("here");
+  assert.equal((await next(db, A, { at: T0, job: "j" })).task.id, "here");
+  assert.equal(await next(db, A, { at: T0, job: "j" }), null, "the rest is another repo's");
+  assert.equal((await next(db, A, { at: T0, job: "j", any: true })).task.id, "other-repo");
+});
+
 test("progress renews the lease only for the agent holding the task", async () => {
   const db = d1();
   seed(db)("t1");

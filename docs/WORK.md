@@ -73,7 +73,7 @@ work holding their bugs (migration below).
 - **The reader** no longer chooses a kind or writes sections: it writes the title, the summary, an
   optional tag, picks the group (and, in step 4, the project) and says why. The writer's own words are quoted into the body by code, as now.
 
-## Agent tools: 17, four nouns
+## Agent tools: 19, five nouns
 
 The same tools on both MCP servers (`packages/passalong/src/mcp.js` over stdio,
 `apps/api/src/mcp-http.ts` at `/v1/mcp`), each dispatching to the server's routes.
@@ -87,7 +87,9 @@ The same tools on both MCP servers (`packages/passalong/src/mcp.js` over stdio,
 | `ask` | Stop and ask the person |
 | `create_work` | One or many pieces of work (`draft: true` for a plan a person should read first) |
 | `find_work` | An id → that work (read only); words → search; nothing → the board |
-| `update_work` | Status (Ready, Draft, archive), who it is for, its text |
+| `update_work` | Status (Ready, Draft, archive), who it is for, its text, its app, its project |
+| `read_project` | The projects being done, or one and its work (a job the team finishes, docs/APPS.md; since 2027-01-01) |
+| `write_project` | Start a project, change its name or what done means, finish it |
 | `find_apps` | List, search or open an app (`find_projects` until 2026-12-31) |
 | `save_app` | Create an app or change its name, description, place or colour |
 | `read_document` | One document, optionally its history |

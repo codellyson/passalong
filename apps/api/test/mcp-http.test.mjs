@@ -11,7 +11,7 @@ import { handleMcp, todaysCall } from "../src/mcp-http.ts";
 const PROTOCOL = "2025-06-18";
 const VOCAB = { shotTypes: "Accepts image/png, image/jpeg" };
 
-/** docs/WORK.md's seventeen, less `accounts`: over HTTP the bearer token is the account. */
+/** docs/WORK.md's nineteen, less `accounts`: over HTTP the bearer token is the account. */
 const TOOLS = [
   "add_file",
   "ask",
@@ -25,10 +25,12 @@ const TOOLS = [
   "progress",
   "read_document",
   "read_file",
+  "read_project",
   "save_app",
   "save_document",
   "take",
   "update_work",
+  "write_project",
 ];
 
 /** Stands in for the app: records what a tool asked for, answers what the test wants. */
@@ -149,8 +151,19 @@ test("every tool says what it does to the world, so a client does not assume the
       .filter(([, t]) => t.annotations[hint] === true)
       .map(([n]) => n)
       .sort();
-  assert.deepEqual(where("readOnlyHint"), ["find_apps", "find_work", "read_document", "read_file"]);
-  assert.deepEqual(where("destructiveHint"), ["delete_document", "delete_file", "update_work"]);
+  assert.deepEqual(where("readOnlyHint"), [
+    "find_apps",
+    "find_work",
+    "read_document",
+    "read_file",
+    "read_project",
+  ]);
+  assert.deepEqual(where("destructiveHint"), [
+    "delete_document",
+    "delete_file",
+    "update_work",
+    "write_project",
+  ]);
   assert.deepEqual(where("openWorldHint"), ["add_file", "create_work"], "only these fetch a URL");
   for (const [name, t] of tools) {
     assert.equal(typeof t.annotations.readOnlyHint, "boolean", `${name} declares nothing`);
@@ -796,15 +809,21 @@ test("a call under an old name becomes today's, and nothing else is touched", ()
     message: calls("find_apps", { query: "x" }),
     old: true,
   });
-  // `project` is optional on take, so dropping it would hand over any work at all.
+  // `project` is optional on add_file, so dropping it would put the file nowhere.
   assert.deepEqual(
-    todaysCall(calls("take", { agent: "a", project: "p1" })).message,
-    calls("take", { agent: "a", app: "p1" }),
+    todaysCall(calls("add_file", { name: "a", project: "p1" })).message,
+    calls("add_file", { name: "a", app: "p1" }),
   );
   assert.deepEqual(
-    todaysCall(calls("take", { app: "a1", project: "p1" })).message,
-    calls("take", { app: "a1" }),
+    todaysCall(calls("add_file", { app: "a1", project: "p1" })).message,
+    calls("add_file", { app: "a1" }),
   );
+  // These know projects, and read for themselves which of the two the id is.
+  for (const name of ["take", "create_work", "update_work"])
+    assert.deepEqual(todaysCall(calls(name, { project: "p1" })), {
+      message: calls(name, { project: "p1" }),
+      old: false,
+    });
   assert.deepEqual(todaysCall([calls("save_project", {})]).message, [calls("save_app", {})]);
   for (const same of [calls("take", { app: "a1" }), { method: "tools/list" }, null, undefined, "x"])
     assert.deepEqual(todaysCall(same), { message: same, old: false });
@@ -846,4 +865,179 @@ test("over HTTP, a client holding the old list still works, and the list shows o
   const names = list.body.result.tools.map((t) => t.name);
   assert.ok(names.includes("find_apps") && !names.includes("find_projects"));
   assert.equal((await post("{not json")).status, 400);
+});
+
+// ---- projects: jobs the team finishes (docs/APPS.md, 2027-01-01) ----------------------------------
+
+const JOB = {
+  project: {
+    id: "job1",
+    title: "Launch invoicing",
+    team: "northwind",
+    space: "team Northwind (northwind)",
+    finished: "",
+    apps: [{ id: "web", title: "Web app" }],
+  },
+  work: [],
+};
+const ok = (body, status = 200) => ({ status, text: JSON.stringify(body) });
+
+test("read_project lists and opens projects in their own words, and says when an id is an app's", async () => {
+  const { call, seen } = recorder({
+    "GET /v1/jobs": ok({ projects: [JOB.project], finished: [] }),
+    "GET /v1/jobs/job1": ok(JOB),
+    "GET /v1/jobs/web": ok({ app: "web" }),
+  });
+  const all = await tool(call, "read_project");
+  // Not put through the app wording: `projects` here are projects.
+  assert.deepEqual(all.structuredContent, { projects: [JOB.project], finished: [] });
+  assert.deepEqual((await tool(call, "read_project", { id: "job1" })).structuredContent, JOB);
+  const app = await tool(call, "read_project", { id: "web" });
+  assert.equal(app.isError, true);
+  assert.match(textOf(app), /is an app, not a project: open it with find_apps/);
+  assert.ok(seen.every((s) => s.path.endsWith("?brief=1")));
+});
+
+test("write_project starts, rewords, finishes and reopens, and keeps a refusal's words", async () => {
+  const { call, seen } = recorder({
+    "POST /v1/jobs": ok(JOB, 201),
+    "PATCH /v1/jobs/job1": ok(JOB),
+    "POST /v1/jobs/job1/finish": {
+      status: 409,
+      text: '{"message":"2 pieces of work are still open.","open":2}',
+    },
+    "POST /v1/jobs/job1/reopen": ok(JOB),
+  });
+  await tool(call, "write_project", { title: "Launch invoicing", team: "northwind" });
+  assert.deepEqual(seen[0].body, {
+    title: "Launch invoicing",
+    done_means: undefined,
+    team: "northwind",
+  });
+  const done = await tool(call, "write_project", { id: "job1", title: "Billing", finished: true });
+  assert.deepEqual(
+    seen.slice(1).map((s) => `${s.method} ${s.path}`),
+    ["PATCH /v1/jobs/job1?brief=1", "POST /v1/jobs/job1/finish?brief=1"],
+  );
+  assert.deepEqual(seen[2].body, {}, "never `anyway`: that is a person's to say");
+  assert.equal(done.isError, true);
+  assert.equal(textOf(done), "2 pieces of work are still open.");
+  await tool(call, "write_project", { id: "job1", finished: false });
+  assert.equal(seen[3].path, "/v1/jobs/job1/reopen?brief=1");
+  for (const bad of [{}, { id: "job1" }, { id: "job1", team: "x" }, { title: "x", finished: true }])
+    assert.equal((await tool(call, "write_project", bad)).isError, true, JSON.stringify(bad));
+  assert.equal(seen.length, 4, "and none of those reached a route");
+});
+
+const item = (more = {}) => ({
+  title: "Add a pay button",
+  summary: "So customers can pay.",
+  ...more,
+});
+
+test("create_work with a project writes into that project's team, and puts it all in at once", async () => {
+  const { call, seen } = recorder({
+    "GET /v1/jobs/job1": ok(JOB),
+    "POST /v1/jobs/job1/work": ok(JOB, 201),
+  });
+  const wrote = async (method, path, body) =>
+    method === "PUT"
+      ? (seen.push({ method, path, body }), ok({ url: "u" }))
+      : call(method, path, body);
+  const r = await tool(wrote, "create_work", { project: "job1", items: [item(), item()] });
+  assert.equal(r.isError, undefined);
+  const puts = seen.filter((s) => s.method === "PUT");
+  assert.equal(puts.length, 2);
+  for (const p of puts) assert.match(p.body.markdown, /\nteam: northwind\n/);
+  const last = seen.at(-1);
+  assert.equal(last.path, "/v1/jobs/job1/work?brief=1");
+  assert.deepEqual(last.body, { work: r.structuredContent.work.map((w) => w.id) });
+  assert.deepEqual(r.structuredContent.project, { id: "job1", title: "Launch invoicing" });
+  assert.ok(!seen.some((s) => s.path === "/v1/me"), "the project settles the team");
+});
+
+test("create_work writes nothing when the project can't take it", async () => {
+  const own = { project: { ...JOB.project, team: "", space: "private" } };
+  const cases = [
+    [{ app: "web" }, {}, /is an app, not a project/],
+    [{ project: { ...JOB.project, finished: "2026-12-31" } }, {}, /is finished/],
+    [JOB, { to: "other/@sam" }, /is for other, but .* is in team Northwind/],
+    [own, { to: "northwind" }, /private and holds only private work/],
+  ];
+  for (const [answer, more, said] of cases) {
+    const { call, seen } = recorder({ "GET /v1/jobs/job1": ok(answer) });
+    const r = await tool(call, "create_work", { project: "job1", items: [item(more)] });
+    assert.equal(r.isError, true);
+    assert.match(textOf(r), said);
+    assert.equal(seen.length, 1, "only the project was read");
+  }
+  const gone = recorder({ "GET /v1/jobs/job1": { status: 404, text: '{"message":"Gone."}' } });
+  const r = await tool(gone.call, "create_work", { project: "job1", items: [item()] });
+  assert.equal(textOf(r), "Gone.");
+});
+
+test("when a later piece fails, what was written still goes in the project", async () => {
+  const seen = [];
+  let puts = 0;
+  const call = async (method, path, body) => {
+    seen.push({ method, path, body });
+    if (method === "GET") return ok(JOB);
+    if (method === "POST") return ok(JOB, 201);
+    return ++puts === 1 ? ok({ url: "u" }) : { status: 429, text: '{"message":"slow down"}' };
+  };
+  const r = await tool(call, "create_work", { project: "job1", items: [item(), item()] });
+  assert.match(textOf(r), /wrote 1 of 2 before failing/);
+  assert.equal(seen.at(-1).body.work.length, 1);
+});
+
+test("update_work puts work in a project, takes it out, and still reads an app's id as an app", async () => {
+  const { call, seen } = recorder({
+    "GET /v1/jobs/job1": ok(JOB),
+    "GET /v1/jobs/web": ok({ app: "web" }),
+    "POST /v1/jobs/job1/work": ok(JOB, 201),
+    "POST /v1/projects/web/work": ok({ work: "abc12345" }, 201),
+    "DELETE /v1/jobs/work/abc12345": ok({ removed: true }),
+  });
+  const into = await tool(call, "update_work", { id: "abc12345", project: "job1" });
+  assert.deepEqual(into.structuredContent, { id: "abc12345", project: "job1" });
+  assert.deepEqual(seen[1].body, { work: "abc12345" });
+  const old = await tool(call, "update_work", { id: "abc12345", project: "web" });
+  assert.deepEqual(old.structuredContent, { id: "abc12345", app: "web" });
+  const out = await tool(call, "update_work", { id: "abc12345", project: "" });
+  assert.deepEqual(out.structuredContent, { id: "abc12345", project: "" });
+  assert.equal(seen.at(-1).method, "DELETE");
+});
+
+test("take passes the project on, and says what the work is part of before the README", async () => {
+  const { call, seen } = recorder({
+    "POST /v1/take": ok({
+      work: { id: "abc12345", markdown: "---\ntitle: t\n---\n" },
+      part_of: {
+        id: "job1",
+        title: "Launch invoicing",
+        done_means: "Customers can pay.",
+        finished: "",
+        work: 7,
+        done: 3,
+      },
+      projects: [{ id: "web", title: "Web app" }],
+    }),
+  });
+  const r = await tool(call, "take", { agent: "chat-7f3k2m9q", project: "job1" });
+  assert.equal(seen[0].body.project, "job1");
+  const said = textOf(r);
+  assert.match(said, /THIS IS PART OF THE PROJECT "Launch invoicing" \(job1\).*3 of 7 pieces/);
+  assert.match(said, /Done means, in the team's words:\nCustomers can pay\./);
+  assert.ok(said.indexOf("THIS IS PART OF") < said.indexOf("WHAT TO KNOW FIRST"));
+});
+
+test("a search names each thing as people do: the app, and the project", async () => {
+  const { call } = recorder({
+    "GET /v1/work": ok({
+      work: [{ id: "abc12345", title: "t", project: { id: "web" }, job: { id: "job1" } }],
+    }),
+  });
+  const r = await tool(call, "find_work", { query: "pay" });
+  assert.deepEqual(r.structuredContent.work[0].app, { id: "web" });
+  assert.deepEqual(r.structuredContent.work[0].project, { id: "job1" });
 });

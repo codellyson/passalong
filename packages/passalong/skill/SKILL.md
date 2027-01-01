@@ -5,8 +5,9 @@ description: Write what this session learned into the team's Passalong app docum
 
 # Passalong capture
 
-Passalong has four things: **work** (what someone must still do), **apps** (what the team's
-customers use), **documents** (what to know about an app) and **files**. Capturing a session means
+Passalong has five things: **work** (what someone must still do), **apps** (what the team's
+customers use), **documents** (what to know about an app), **projects** (jobs the team finishes) and
+**files**. Capturing a session means
 writing what it learned into the app's **documents**, where everyone who takes work on that
 product reads it — not handing a one-off write-up to one person. Every version of a document is
 kept, so editing a page is safe: a bad edit can be put back.
@@ -25,7 +26,8 @@ worktree holds.
   documents say what is now true.
 - **Something is still open** — a defect you found and did not fix, a follow-on job — that is work,
   not knowledge. Write it down with `create_work`: one call, one item each, every item with a
-  `summary` a person can read. Never record open work only in a document: a document has no owner
+  `summary` a person can read, and with `project` when the work you took was part of one and this is
+  too. Never record open work only in a document: a document has no owner
   and no state and tells nobody.
 - **The ask is vague** — "update the passalong", "add this to passalong" — it may mean hand in what
   you hold, update the documents, or write new work. Ask which, in one line.

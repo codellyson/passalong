@@ -22,7 +22,7 @@ async function tools() {
   return new Map(tools.map((t) => [t.name, t]));
 }
 
-/** docs/WORK.md, "Agent tools: 17, four nouns". */
+/** docs/WORK.md, "Agent tools: 19, five nouns". */
 const TOOLS = [
   "take",
   "progress",
@@ -34,6 +34,8 @@ const TOOLS = [
   "update_work",
   "find_apps",
   "save_app",
+  "read_project",
+  "write_project",
   "read_document",
   "save_document",
   "delete_document",
@@ -44,13 +46,20 @@ const TOOLS = [
 ];
 // `accounts` reads, and `use` is this process remembering a name: nothing on disk or on the server
 // changes, so the machine's default stays where it was.
-const READ_ONLY = ["find_work", "find_apps", "read_document", "read_file", "accounts"];
+const READ_ONLY = [
+  "find_work",
+  "find_apps",
+  "read_project",
+  "read_document",
+  "read_file",
+  "accounts",
+];
 
-test("the surface is the seventeen tools, and nothing else", async () => {
+test("the surface is the nineteen tools, and nothing else", async () => {
   assert.deepEqual([...(await tools()).keys()].sort(), [...TOOLS].sort());
 });
 
-test("no tool name, description or instruction uses an old word: four nouns, work, app, document, file", async () => {
+test("no tool name, description or instruction uses an old word: five nouns, work, app, project, document, file", async () => {
   const [left, right] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0" });
   await Promise.all([buildServer().connect(right), client.connect(left)]);
@@ -104,8 +113,14 @@ test("only the calls that replace or remove something say they are destructive",
     .filter(([, t]) => t.annotations.destructiveHint === true)
     .map(([name]) => name);
   // update_work's `markdown` replaces the text that was there, and the two deletes remove what
-  // cannot be brought back. save_document is not here: every version of a document is kept.
-  assert.deepEqual(destructive.sort(), ["delete_document", "delete_file", "update_work"]);
+  // cannot be brought back. write_project replaces what done means, with no earlier version.
+  // save_document is not here: every version of a document is kept.
+  assert.deepEqual(destructive.sort(), [
+    "delete_document",
+    "delete_file",
+    "update_work",
+    "write_project",
+  ]);
 });
 
 test("only the tools that reach outside Passalong say so", async () => {
@@ -245,7 +260,10 @@ test("both servers hand over a project's README the same way, between the parent
   assert.equal(projectsNote(undefined), "", "work in no project says nothing about one");
 
   const stdio = await readFile(new URL("../src/mcp.js", import.meta.url), "utf8");
-  assert.match(stdio, /const known = passalong\.projectsNote\(r\.projects\);/);
+  assert.match(
+    stdio,
+    /const known = passalong\.partNote\(r\.part_of\) \+ passalong\.projectsNote\(r\.projects\);/,
+  );
   assert.match(
     stdio,
     /\$\{from\}\$\{known\}\$\{LEAD\}\$\{r\.work\.markdown\}/,
@@ -335,4 +353,47 @@ test("hand_in takes a bare string as a check line, so the refusal is ours and no
   assert.doesNotMatch(said, /Invalid arguments/i);
   const t = (await tools()).get("hand_in");
   assert.equal(t.inputSchema.properties.checks.items.type, "object", "listed as an object still");
+});
+
+test("both servers say the same about projects, and about the one some work is part of", async () => {
+  const http = await import("../../../apps/api/src/mcp-http.ts");
+  const { partNote } = await import("../src/passalong.js");
+  const part = {
+    id: "j1",
+    title: "Launch",
+    done_means: "They can pay.\n",
+    finished: "",
+    work: 7,
+    done: 3,
+  };
+  for (const p of [
+    undefined,
+    part,
+    { ...part, done_means: "", work: 1, done: 1, finished: "2027" },
+  ])
+    assert.equal(partNote(p), http.partNote(p), JSON.stringify(p));
+  assert.equal(partNote(undefined), "");
+  assert.match(
+    partNote(part),
+    /3 of 7 pieces of work done\. Done means, in the team's words:\nThey can pay\./,
+  );
+
+  // Written twice, so held to each other: the two tools, and `project` on the three that take one.
+  const [left, right] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "test", version: "0" });
+  const hosted = http.buildServer(async () => ({ status: 200, text: "{}" }), { shotTypes: "" });
+  await Promise.all([hosted.connect(right), client.connect(left)]);
+  const there = new Map((await client.listTools()).tools.map((t) => [t.name, t]));
+  await client.close();
+  const here = await tools();
+  for (const name of ["read_project", "write_project"]) {
+    assert.equal(here.get(name).description, there.get(name).description, name);
+    assert.deepEqual(here.get(name).inputSchema.properties, there.get(name).inputSchema.properties);
+  }
+  for (const name of ["take", "create_work", "update_work"])
+    assert.equal(
+      here.get(name).inputSchema.properties.project.description,
+      there.get(name).inputSchema.properties.project.description,
+      name,
+    );
 });

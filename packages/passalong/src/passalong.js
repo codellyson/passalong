@@ -37,9 +37,10 @@ export function parseTarget(to) {
 /**
  * Store a piece of work from its markdown: fill in what is missing, validate, and send it. `to`
  * addresses it: "team", "team/@handle", or "team/#group"; with no team it goes to the account's
- * current one. `parent` names the work it came out of. Returns { work, url, notified }.
+ * current one. `parent` names the work it came out of. `space` is a team slug, or "" for private,
+ * when something else has settled it, such as the project it is for. Returns { work, url, notified }.
  */
-export async function publish(markdown, { cwd = process.cwd(), to, parent } = {}) {
+export async function publish(markdown, { cwd = process.cwd(), to, parent, space } = {}) {
   const c = context(cwd);
   let work = stamp(parse(markdown), {
     author: c.author,
@@ -53,7 +54,8 @@ export async function publish(markdown, { cwd = process.cwd(), to, parent } = {}
   const target = parseTarget(to);
   if (target.team) work.meta.team = target.team;
   if (target.to) work.meta.to = target.to;
-  if (!work.meta.team && api.loggedIn()) {
+  if (space) work.meta.team = space;
+  if (!work.meta.team && space === undefined && api.loggedIn()) {
     const team = api.currentTeam();
     if (team) work.meta.team = team;
   }
@@ -86,9 +88,13 @@ export async function publish(markdown, { cwd = process.cwd(), to, parent } = {}
  *
  * Only earlier ones: work that waits on itself or on a later one never finishes, and it is refused
  * before anything is written rather than discovered as a queue that never moves. `draft` holds them
- * all in Draft, for a plan a person should read before any of it runs.
+ * all in Draft, for a plan a person should read before any of it runs. `into` is the project it is
+ * all for (projectFor()), which settles its space too.
  */
-export async function createWork(items, { draft = false, to, cwd = process.cwd() } = {}) {
+export async function createWork(
+  items,
+  { draft = false, to, into = null, cwd = process.cwd() } = {},
+) {
   if (!Array.isArray(items) || !items.length)
     throw new PassalongError("say what the work is: at least one item");
   items.forEach((item, i) => {
@@ -100,6 +106,17 @@ export async function createWork(items, { draft = false, to, cwd = process.cwd()
   });
   const repo = context(cwd).repo;
   const made = [];
+  /** What was written goes in the project: all of it, or what there is when a later one fails. */
+  const join = async () => {
+    if (!into || !made.length) return;
+    const ids = made.map((w) => w.id);
+    await api.addToJob(into.id, ids).catch((err) => {
+      throw new PassalongError(
+        `The work was written, but it is not in the project: ${err.message} Work: ${ids.join(", ")}. ` +
+          "Put each in with update_work, rather than writing it again.",
+      );
+    });
+  };
   for (const item of items) {
     const meta = {
       title: item.title,
@@ -110,14 +127,50 @@ export async function createWork(items, { draft = false, to, cwd = process.cwd()
     };
     const after = (item.after || []).map((j) => made[j].id);
     if (after.length) meta.blocked_by = after;
-    const { work, url } = await publish(serialize({ meta, body: item.body || "" }), {
-      cwd,
-      to: item.to || to,
-      parent: item.parent,
-    });
-    made.push({ id: work.meta.id, title: work.meta.title, status: work.meta.status, url });
+    try {
+      const { work, url } = await publish(serialize({ meta, body: item.body || "" }), {
+        cwd,
+        to: item.to || to,
+        parent: item.parent,
+        ...(into ? { space: into.team } : {}),
+      });
+      made.push({ id: work.meta.id, title: work.meta.title, status: work.meta.status, url });
+    } catch (err) {
+      await join();
+      throw err;
+    }
   }
+  await join();
   return made;
+}
+
+/**
+ * The project new work is for, or a refusal before anything is written: an app's id, a finished
+ * project, or work addressed outside the project's space. Mirrors projectFor in
+ * apps/api/src/mcp-http.ts.
+ */
+export async function projectFor(id, items, to) {
+  needsSync("writing work for a project");
+  const got = await api.job(id);
+  if (got.app)
+    throw new PassalongError(
+      `${id} is an app, not a project. Work is filed in its app by its \`repo\`, or with update_work and \`app\`. read_project lists the projects.`,
+    );
+  const p = got.project;
+  if (p.finished)
+    throw new PassalongError(
+      `"${p.title}" is finished, so it takes no new work. Ask the person whether to open it again.`,
+    );
+  for (const w of items) {
+    const team = String(w.to || to || p.team)
+      .split("/")[0]
+      .trim();
+    if (team !== p.team)
+      throw new PassalongError(
+        `"${w.title}" is for ${team || "nobody else"}, but the project "${p.title}" is ${p.team ? `in ${p.space}` : "private and holds only private work"}. Nothing was written. Change \`to\`, or leave out \`project\`.`,
+      );
+  }
+  return p;
 }
 
 /**
@@ -406,6 +459,13 @@ export async function handIn(
 export async function moveToProject(ref, project) {
   needsSync("moving work");
   return api.moveToProject(project, await resolveId(ref));
+}
+
+/** Into a project (a job the team finishes), out of any other; "" takes it out of the one it is in. */
+export async function putInJob(ref, job) {
+  needsSync("putting work in a project");
+  const work = await resolveId(ref);
+  return job ? api.addToJob(job, work) : api.leaveJob(work);
 }
 
 export async function assign(ref, to) {
@@ -873,6 +933,23 @@ export function projectsNote(projects) {
     return `${lead}${readme}${docs}`;
   });
   return `${blocks.join("\n")}\n`;
+}
+
+/**
+ * The project the work is part of and how far that is, as the server hands it over on take, or "".
+ * Mirrors partNote in apps/api/src/mcp-http.ts.
+ */
+export function partNote(part) {
+  if (!part?.id) return "";
+  const far = `${part.done} of ${part.work} ${part.work === 1 ? "piece" : "pieces"} of work done`;
+  const means = part.done_means
+    ? `Done means, in the team's words:\n${part.done_means.trimEnd()}\n`
+    : "Nobody has written what done means for it.\n";
+  return (
+    `THIS IS PART OF THE PROJECT "${part.title}" (${part.id}), ${part.finished ? "which is finished" : "a job the team is doing"}: ${far}. ${means}` +
+    `Do this piece, not the whole project; read_project ${part.id} shows the rest. Work you find it ` +
+    `still needs is create_work with \`project\` set to ${part.id}.\n\n`
+  );
 }
 
 export async function parentWork(meta = {}, { parent = api.parent, loggedIn = api.loggedIn } = {}) {
